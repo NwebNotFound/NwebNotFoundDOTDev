@@ -688,7 +688,7 @@ try {
       ok(ext.length === 0, "keine fremden Requests (kein CDN, kein Tracker, keine externen Schriften; nur Discord-Avatare)", ext.slice(0, 3).join(" ")); }
     const en = await hub("/", { headers: { "accept-language": "en-GB,en;q=0.9" } });
     ok(/<html lang="en" class="no-js nwebos">/.test(en.t) && en.t.includes("What's new"), "Accept-Language en → englische Oberfläche");
-    ok(en.t.includes('<a href="/" hreflang="de" lang="de">DE</a>') && en.t.includes('<a href="/en" hreflang="en" lang="en" aria-current="true">EN</a>'), "Sprachumschalter verlinkt beide Sprachen und markiert die aktuelle");
+    ok(en.t.includes('<a href="/de" hreflang="de" lang="de">DE</a>') && en.t.includes('<a href="/en" hreflang="en" lang="en" aria-current="true">EN</a>'), "Sprachumschalter verlinkt beide Sprachen und markiert die aktuelle");
     const bare = await hub("/");
     ok(/<html lang="de"/.test(bare.t), "ohne Accept-Language → Deutsch als Standard");
     ok(bare.s === 200, "/ leitet nicht um (kein Redirect-Loop)", bare.s);
@@ -1470,6 +1470,7 @@ try {
   py("NwebOS-Stil-Wächter Verwaltung (Tippflächen) fehlgeschlagen", "scripts/nwebos-guard-ui.py", BASE, c1);
   delete process.env.GUARD_ROUTES; delete process.env.GUARD_WHO;
   sql("DELETE FROM projects WHERE title_de = 'Guard-Projekt'"); sql("DELETE FROM changelog WHERE title_de = 'Guard-Neuigkeit'");
+  py("NwebOS-UX-Regressionen (Sprache, Icons, Selektion, Musik, Edit-Stift) fehlgeschlagen", "scripts/nwebos-ux-ui.py", BASE, c1);
   sql("DELETE FROM mc_player_ranks WHERE name = 'Nils' AND rank = 'admin' AND weight = 100 AND updated_at = 0");
   // NwebOS (src/nwebos.js) is the default (Nils 07.11.); ?nwebos=0 opts out to the current pages, which stay for
   // paths without an NwebOS app yet.

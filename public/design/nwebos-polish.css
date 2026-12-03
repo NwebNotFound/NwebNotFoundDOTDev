@@ -32,7 +32,8 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 .mctl button,.mctl button.sm{width:44px;height:44px;min-height:0;padding:0;border-radius:12px;font-size:0}
 .mctl .pp{width:60px;height:60px;border-radius:16px;background:var(--c-on);color:#fff;font-size:0}.mctl .pp .ic2{width:28px;height:28px}
 .mctl button[aria-pressed=true]:not(.pp){background:#e8e1ff;color:var(--c-on)}
-.mctl button[aria-disabled=true]:not(.pp){opacity:.6;cursor:default}
+.mctl button:disabled,.mctl button[aria-disabled=true]{opacity:.55;cursor:default;box-shadow:none;transform:none}
+.mctl .pp:disabled,.mctl .pp[aria-disabled=true]{background:var(--pn2);color:var(--mut2)}
 .mvol{display:flex;grid-column:1/-1;justify-content:center;gap:10px;margin:0}.mvol input{width:180px}
 @media (pointer:coarse){.mvol{display:none}} /* iOS ignores volume on <audio>; the hardware buttons do it */
 .pl{margin:0;border:2px solid var(--edge);border-radius:var(--c-r);background:var(--pn)}.pl button{min-height:44px;color:var(--txt)}.pl li+li button{border-top:1px dashed var(--line);border-radius:0}
@@ -77,6 +78,7 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
  .xtbl td,.xtbl th{padding:10px 12px;font-size:14px}
  .say,.btns{gap:8px}.btns .xpbtn{min-height:44px}
 }
+.mp>.empty{margin:4px 0 0;padding:4px 2px;border:0;border-radius:0;background:none;color:var(--mut2);text-align:center;font-size:13px}
 /* (12) night: content panes go dark too, not only the chrome */
 [data-theme=summer-night] .wc{background:var(--pn);color:var(--txt);border-color:#0b1020}
 [data-theme=summer-night] .nf,[data-theme=summer-night] .chat,[data-theme=summer-night] .msgs,[data-theme=summer-night] .lib,[data-theme=summer-night] .cl2,[data-theme=summer-night] .pad{background:var(--pn);color:var(--txt)}
