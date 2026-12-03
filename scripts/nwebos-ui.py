@@ -62,6 +62,31 @@ def path(pg):
     return urlsplit(pg.url).path
 
 
+def check_desktop_icons(pg):
+    if pg.viewport_size["width"] < 700:
+        columns = pg.locator(".dicons").evaluate("grid => getComputedStyle(grid).gridTemplateColumns.split(' ').map(parseFloat)")
+        assert len(columns) == 4 and max(columns) - min(columns) < 0.1, ("equal mobile icon columns", columns)
+    icons = pg.locator(".dicons .dicon").evaluate_all("""links => links.map(link => {
+        const art = link.firstElementChild.getBoundingClientRect();
+        const label = link.lastElementChild.getBoundingClientRect();
+        return { width: art.width, height: art.height, labelOffset: label.top - link.getBoundingClientRect().top };
+    })""")
+    assert all(icon == icons[0] for icon in icons), ("desktop icon sizes and label alignment", icons)
+    logo = pg.locator("[data-p3i] .dsc")
+    if logo.is_visible():
+        logo.evaluate("""tile => {
+            const box = tile.getBoundingClientRect();
+            const mark = tile.querySelector("svg").getBoundingClientRect();
+            const inset = parseFloat(getComputedStyle(tile).borderLeftWidth);
+            if (mark.left < box.left + inset || mark.right > box.right - inset ||
+                mark.top < box.top + inset || mark.bottom > box.bottom - inset ||
+                Math.abs(mark.left + mark.right - box.left - box.right) > 1 ||
+                Math.abs(mark.top + mark.bottom - box.top - box.bottom) > 1) {
+                throw new Error("Discord logo must be centered inside its tile border");
+            }
+        }""")
+
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"  # CI container; elsewhere Playwright's own Chromium
     br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
@@ -168,6 +193,12 @@ with sync_playwright() as p:
         expect(logo).to_be_visible()
         pg.locator(".win.focus .wb.x").click()
         expect(pg.locator(".win")).to_have_count(0)
+        check_desktop_icons(pg)
+        shot(pg, "discord-icon-1280.png")
+        pg.set_viewport_size({"width": 375, "height": 812})
+        check_desktop_icons(pg)
+        shot(pg, "discord-icon-375.png")
+        pg.set_viewport_size({"width": 1280, "height": 800})
 
         # Model the callback landing with its session cookie, in the same browser that used guest mode.
         n, v = LO.split("=", 1)
@@ -177,8 +208,10 @@ with sync_playwright() as p:
         pg.wait_for_function("() => window.__me?.user?.name === 'Logout'")
         pg.locator(".win.focus .wb.x").click()
         expect(pg.locator(".win")).to_have_count(0)
+        check_desktop_icons(pg)
         shot(pg, "profile-shortcut-1280.png")
         pg.set_viewport_size({"width": 375, "height": 812})
+        check_desktop_icons(pg)
         shot(pg, "profile-shortcut-375.png")
         pg.set_viewport_size({"width": 1280, "height": 800})
         expect(shortcut).to_have_accessible_name("Mein Profil")
