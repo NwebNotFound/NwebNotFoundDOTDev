@@ -1,0 +1,80 @@
+"""Stop page and context routing before disposing a test context."""
+
+
+def close_routed_context(context):
+    # Context.unroute_all does not remove handlers registered with Page.route.
+    # Ignore errors only from callbacks still in flight at teardown. Waiting
+    # can hang on optional asset handlers that return without resolving a route.
+    for page in context.pages:
+        page.unroute_all(behavior="ignoreErrors")
+    context.unroute_all(behavior="ignoreErrors")
+    context.close()
+
+
+if __name__ == "__main__":
+    import os
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Event, Thread
+    from time import monotonic
+    from playwright.sync_api import sync_playwright
+
+    started, release = Event(), Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/api/mc-status":
+                started.set()
+                if not release.wait(10):
+                    raise TimeoutError("test did not release the status response")
+            try:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass  # The test deliberately closes the status client first.
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as p:
+            chrome = "/usr/bin/google-chrome"
+            browser = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
+            context = browser.new_context()
+            page = context.new_page()
+            finished = []
+
+            def route(request):
+                try:
+                    response = request.fetch()
+                    request.fulfill(response=response)
+                finally:
+                    finished.append(True)
+
+            page.route("**/api/mc-status", route)
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.evaluate("void fetch('/api/mc-status')")
+            # Pump Playwright until Route.fetch is suspended on the server.
+            deadline = monotonic() + 5
+            while not started.is_set() and monotonic() < deadline:
+                page.wait_for_timeout(10)
+            assert started.is_set(), "status callback did not reach the server"
+            assert not finished, "regression needs a callback in flight"
+            # Keep the response blocked throughout disposal: this reproduces
+            # Route.fetch's teardown error without relying on network timing.
+            close_routed_context(context)
+            release.set()
+            following = browser.new_context()
+            following.new_page().goto(f"http://127.0.0.1:{server.server_port}/")
+            assert finished == [True], "pending callback was not exercised"
+            following.close()
+            browser.close()
+            print("browser route teardown: in-flight status canceled safely; next context works")
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        thread.join()
