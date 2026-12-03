@@ -137,15 +137,15 @@ export const ic2 = (k) => `<svg class="ic2" viewBox="0 0 16 16" aria-hidden="tru
 export function music(lang) {
   const de = lang !== "en";
   const bars = [0.5, 0.8, 0.6, 0.95, 0.7, 0.4, 0.85, 0.55, 0.75, 0.35, 0.65, 0.9, 0.45, 0.7, 0.5, 0.3];
-  const none = TRACKS.length === 0, dis = none ? ' aria-disabled="true"' : "";
+  const none = TRACKS.length === 0, dis = none ? ' disabled aria-disabled="true"' : "";
   const t0 = TRACKS[0] || null;
   const lcdRow = none ? `<span>${de ? "NOCH KEIN TRACK" : "NO TRACK YET"}</span><span data-time>--:-- / --:--</span>` : `<span>TRACK 01</span><span data-time>00:00 / ${esc(t0[1])}</span>`;
-  const ticker = none ? (de ? "ERSTER LOOP KOMMT BALD · FL STUDIO ·&nbsp;" : "FIRST LOOP COMING SOON · FL STUDIO ·&nbsp;") : `${esc(t0[0].toUpperCase())} · NILS · FL STUDIO ·&nbsp;`;
+  const ticker = none ? (de ? "ERSTER LOOP KOMMT BALD · FL STUDIO" : "FIRST LOOP COMING SOON · FL STUDIO") : `${esc(t0[0].toUpperCase())} · NILS · FL STUDIO ·&nbsp;`;
   const list = none
     ? `<p class="empty">${de ? "Noch keine Tracks. Sobald der erste Loop aus FL Studio fertig ist, spielt er hier." : "No tracks yet. Once the first loop from FL Studio is done, it plays here."}</p>`
     : `<p class="plh">Playlist</p><ol class="pl">${TRACKS.map(([t, d], n) => `<li${n === 0 ? ' class="on"' : ""}><button type="button"><span class="n">${String(n + 1).padStart(2, "0")}</span><b>${esc(t)}</b><span>${esc(d)}</span></button></li>`).join("")}</ol>`;
   return `<div class="mp" data-mp><div class="mlcd"><div class="row">${lcdRow}</div>
-<div class="msc"><span>${ticker}</span><span>${ticker}</span></div>
+<div class="msc"><span>${ticker}</span>${none ? "" : `<span aria-hidden="true">${ticker}</span>`}</div>
 <div class="viz" aria-hidden="true">${bars.map((h) => `<i style="--h:${h}"></i>`).join("")}</div></div>
 <input class="seek" type="range" min="0" max="100" value="0" style="--v:0" aria-label="${de ? "Position" : "Position"}"${none ? " disabled" : ""}>
 <div class="mctl"><button type="button" class="sm" data-toggle aria-pressed="false" aria-label="${de ? "Zufall" : "Shuffle"}"${dis}>${ic2("shuffle")}</button><button type="button" aria-label="${de ? "Zurück" : "Previous"}"${dis}>${ic2("prev")}</button><button type="button" class="pp" data-play aria-label="${de ? "Abspielen" : "Play"}" aria-pressed="false"${dis}><span class="i-play">${ic2("play")}</span><span class="i-pause">${ic2("pause")}</span></button><button type="button" aria-label="${de ? "Weiter" : "Next"}"${dis}>${ic2("next")}</button><button type="button" class="sm" data-toggle aria-pressed="false" aria-label="${de ? "Wiederholen" : "Repeat"}"${dis}>${ic2("repeat")}</button>
@@ -316,7 +316,7 @@ export function profile(lang, d) {
   const days = d.session && d.session.expires_at ? Math.max(0, Math.ceil((Date.parse(String(d.session.expires_at).replace(" ", "T") + "Z") - Date.now()) / 864e5)) : null;
   const since = d.session && d.session.created_at ? String(d.session.created_at).slice(0, 10).split("-").reverse().join(".") : "";
   const setV = `<div class="p3-set">${grp(T("Darstellung", "Display"), [
-    row(ic("about", 24), T("Sprache", "Language"), "", `<span class="p3-seg" role="group" aria-label="${T("Sprache", "Language")}"><a href="/profile" hreflang="de" aria-pressed="${de}" data-p3-lang="de">DE</a><a href="/en/profile" hreflang="en" aria-pressed="${!de}" data-p3-lang="en">EN</a></span>`),
+    row(ic("about", 24), T("Sprache", "Language"), "", `<span class="p3-seg" role="group" aria-label="${T("Sprache", "Language")}"><a href="/de/profile" hreflang="de" aria-pressed="${de}" data-p3-lang="de">DE</a><a href="/en/profile" hreflang="en" aria-pressed="${!de}" data-p3-lang="en">EN</a></span>`),
     row(PX(ART.sun, 24), T("Design", "Theme"), T("Automatisch folgt deinem Gerät", "Auto follows your device"), `<span class="p3-seg" role="group" aria-label="${T("Design", "Theme")}">${[["day", T("Tag", "Day")], ["night", T("Nacht", "Night")], ["auto", "Auto"]].map(([k, t]) => `<button type="button" data-p3-theme="${k}" aria-pressed="${(p.theme || "day") === k}">${t}</button>`).join("")}</span>`),
     row(ic("about", 24), T("Start-Animation", "Boot animation"), T("NwebOS-Startbildschirm beim ersten Besuch am Tag", "NwebOS boot screen on the first visit of the day"), sw("boot", p.boot !== 0, T("Start-Animation", "Boot animation"))),
     row(PX(ART.pixel, 24), T("Bewegung reduzieren", "Reduce motion"), T("keine Fenster-, Wolken- und Pop-Animationen", "no window, cloud and pop animations"), sw("reduced_motion", p.reduced_motion === 1, T("Bewegung reduzieren", "Reduce motion"))),

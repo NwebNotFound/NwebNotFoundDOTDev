@@ -32,7 +32,8 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 .mctl button,.mctl button.sm{width:44px;height:44px;min-height:0;padding:0;border-radius:12px;font-size:0}
 .mctl .pp{width:60px;height:60px;border-radius:16px;background:var(--c-on);color:#fff;font-size:0}.mctl .pp .ic2{width:28px;height:28px}
 .mctl button[aria-pressed=true]:not(.pp){background:#e8e1ff;color:var(--c-on)}
-.mctl button[aria-disabled=true]:not(.pp){opacity:.6;cursor:default}
+.mctl button:disabled,.mctl button[aria-disabled=true]{opacity:.55;cursor:default;box-shadow:none;transform:none}
+.mctl .pp:disabled,.mctl .pp[aria-disabled=true]{background:var(--pn2);color:var(--mut2)}
 .mvol{display:flex;grid-column:1/-1;justify-content:center;gap:10px;margin:0}.mvol input{width:180px}
 @media (pointer:coarse){.mvol{display:none}} /* iOS ignores volume on <audio>; the hardware buttons do it */
 .pl{margin:0;border:2px solid var(--edge);border-radius:var(--c-r);background:var(--pn)}.pl button{min-height:44px;color:var(--txt)}.pl li+li button{border-top:1px dashed var(--line);border-radius:0}
@@ -77,6 +78,7 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
  .xtbl td,.xtbl th{padding:10px 12px;font-size:14px}
  .say,.btns{gap:8px}.btns .xpbtn{min-height:44px}
 }
+.mp>.empty{margin:4px 0 0;padding:4px 2px;border:0;border-radius:0;background:none;color:var(--mut2);text-align:center;font-size:13px}
 /* (12) night: content panes go dark too, not only the chrome */
 [data-theme=summer-night] .wc{background:var(--pn);color:var(--txt);border-color:#0b1020}
 [data-theme=summer-night] .nf,[data-theme=summer-night] .chat,[data-theme=summer-night] .msgs,[data-theme=summer-night] .lib,[data-theme=summer-night] .cl2,[data-theme=summer-night] .pad{background:var(--pn);color:var(--txt)}
@@ -84,6 +86,7 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 [data-theme=summer-night] .msg>div{background:var(--pn2)}
 [data-theme=summer-night] .hint,[data-theme=summer-night] .meta,[data-theme=summer-night] small,[data-theme=summer-night] .files small{color:var(--mut2)}
 [data-theme=summer-night] .files b,[data-theme=summer-night] .tl ul li p,[data-theme=summer-night] .props dd,[data-theme=summer-night] .props dt{color:var(--txt)}
+[data-theme=summer-night] .files a:hover,[data-theme=summer-night] .files a:focus-visible,[data-theme=summer-night] .files a.sel,[data-theme=summer-night] .files a[aria-current="true"]{background:#242e5c;border-color:var(--edge);color:var(--txt)}
 [data-theme=summer-night] .xtbl th{background:var(--pn2);color:var(--txt);border-color:var(--line)}[data-theme=summer-night] .xtbl td{border-color:var(--line)}[data-theme=summer-night] .xtbl tr:hover td{background:var(--pn2)}
 [data-theme=summer-night] .tl{border-color:var(--line)}[data-theme=summer-night] .tl ul li{border-color:var(--line)}
 [data-theme=summer-night] .mp{background:var(--pn)}[data-theme=summer-night] .mlcd{background:linear-gradient(#1f3a2a,#14281c);color:#8fe36a;border-color:#0b1020}[data-theme=summer-night] .viz i{background:#8fe36a}
@@ -92,6 +95,9 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 [data-theme=summer-night] .bl-main,[data-theme=summer-night] .trm{background:var(--pn);color:var(--txt)}
 [data-theme=summer-night] .bkc{box-shadow:4px 4px 0 rgba(0,0,0,.4)}
 [data-theme=summer-night] a{color:#9ec1ff}[data-theme=summer-night] .xpbtn{color:var(--c-fg)}[data-theme=summer-night] .xpbtn.go{color:#fff}
+[data-theme=summer-night] #startm .progs a{color:#1b1f2a}[data-theme=summer-night] #startm .side a{color:#0a246a}
+[data-theme=summer-night] #startm .progs a:hover,[data-theme=summer-night] #startm .progs a:focus-visible,[data-theme=summer-night] #startm .side a:hover,[data-theme=summer-night] #startm .side a:focus-visible{color:#fff}
+[data-theme=summer-night] .tp a:not(.subb){color:#1747a6}
 @media (prefers-reduced-motion:reduce){.xpbtn,.mctl button,.tbtn{transition:none}}
 [data-theme=summer-night] .ctag{color:#1b2238;border-color:#05070f}
 [data-theme=summer-night] .cats button.on{background:var(--c-on);border-color:var(--c-on)}
