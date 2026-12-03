@@ -142,7 +142,13 @@ with sync_playwright() as p:
                     name = f"{tag}-{language}-{app}"
                     shot(page, name)
                     check(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name + " fits viewport")
+                    if app == "blog" and width == 1280:
+                        sb_links = page.locator(".win.focus .bl-side .tp a").evaluate_all(CONTRAST)
+                        check(bool(sb_links) and all(x["ratio"] >= 4.5 for x in sb_links), name + " Blog sidebar link contrast", sb_links)
                     if app == "portfolio":
+                        if width == 1280:
+                            pt_links = page.locator(".win.focus .tasks .tp a").evaluate_all(CONTRAST)
+                            check(bool(pt_links) and all(x["ratio"] >= 4.5 for x in pt_links), name + " Projects sidebar link contrast", pt_links)
                         row = page.locator(".win.focus .files a[href$='/writing']")
                         check(row.count() == 1, name + " Writing row exists")
                         if row.count():
@@ -231,6 +237,19 @@ with sync_playwright() as p:
                 icon.press("Enter")
                 page.wait_for_timeout(200)
                 check(page.locator(".win.focus .mp").count() == 1 and page.locator(".dicon.sel").count() == 0, tag + " Enter opens without lasting selection")
+                page.locator("#startb").click()
+                links = page.locator("#startm .progs a, #startm .side a")
+                for state in ("normal", "hover", "focus"):
+                    link = links.first
+                    if state == "hover":
+                        link.hover()
+                    elif state == "focus":
+                        page.mouse.move(0, 0)
+                        page.keyboard.press("Tab")
+                        link.focus()
+                    data = links.evaluate_all(CONTRAST)
+                    check(bool(data) and all(x["ratio"] >= 4.5 for x in data), tag + " start menu link contrast " + state, data)
+                shot(page, tag + "-startm")
             check(not errors, tag + " no page errors", errors)
             context.unroute_all(behavior="ignoreErrors")
             context.close()

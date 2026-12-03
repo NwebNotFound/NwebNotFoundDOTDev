@@ -95,6 +95,9 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 [data-theme=summer-night] .bl-main,[data-theme=summer-night] .trm{background:var(--pn);color:var(--txt)}
 [data-theme=summer-night] .bkc{box-shadow:4px 4px 0 rgba(0,0,0,.4)}
 [data-theme=summer-night] a{color:#9ec1ff}[data-theme=summer-night] .xpbtn{color:var(--c-fg)}[data-theme=summer-night] .xpbtn.go{color:#fff}
+[data-theme=summer-night] #startm .progs a{color:#1b1f2a}[data-theme=summer-night] #startm .side a{color:#0a246a}
+[data-theme=summer-night] #startm .progs a:hover,[data-theme=summer-night] #startm .progs a:focus-visible,[data-theme=summer-night] #startm .side a:hover,[data-theme=summer-night] #startm .side a:focus-visible{color:#fff}
+[data-theme=summer-night] .tp a{color:#1747a6}
 @media (prefers-reduced-motion:reduce){.xpbtn,.mctl button,.tbtn{transition:none}}
 [data-theme=summer-night] .ctag{color:#1b2238;border-color:#05070f}
 [data-theme=summer-night] .cats button.on{background:var(--c-on);border-color:var(--c-on)}
