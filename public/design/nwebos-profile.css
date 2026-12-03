@@ -100,8 +100,10 @@
 .p3-out li svg{width:22px;height:22px;flex:none}
 .p3-out .xpbtn{width:100%;min-height:50px;font-size:16px;background:#5865f2;color:#fff;border-color:var(--ink)}
 /* entry points */
-.dicon.p3i img,.dicon.p3i .av{width:48px;height:48px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #1b2238,0 3px 0 2px #1b2238;background:#5865f2}
-.dicon.p3i .dsc{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;border:3px solid #fff;background:#5865f2;box-shadow:0 0 0 2px #1b2238,0 3px 0 2px #1b2238}
+.dicon.p3i>img,.dicon.p3i>.dsc{width:var(--desktop-icon-size);height:var(--desktop-icon-size);border:3px solid #fff;box-shadow:0 0 0 2px #1b2238,0 3px 0 2px #1b2238;background:#5865f2}
+.dicon.p3i>img{border-radius:50%;object-fit:cover;image-rendering:auto}
+.dicon.p3i>.dsc{display:grid;place-items:center;border-radius:14px}
+.dicon.p3i .dsc svg{width:26px;height:26px;filter:none}
 .qs a.acct{color:var(--txt);text-decoration:none}
 .qs .acct em{margin-left:auto;font-style:normal;font-size:22px;color:var(--mut2)}
 .smtop .p3sub{display:block;font:600 12px var(--f);opacity:.9}

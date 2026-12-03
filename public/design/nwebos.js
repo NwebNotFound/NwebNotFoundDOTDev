@@ -177,7 +177,9 @@
   /* a window's address; `data-q` keeps the query of the address it was opened on (a draft's ?preview= token) */
   var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : ""; return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
   var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); return hit; };
-  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname !== p) history.pushState({ k: k || "" }, "", p); document.title = (k ? title(k) + " · " : "") + "NwebOS"; };
+  var langHref = function (code) { var b = bare(location.pathname); return "/" + (code === "en" ? "en" : "de") + (b === "/" ? "" : b) + location.search + location.hash; };
+  var syncLangLinks = function () { $$(".lang a[hreflang]").forEach(function (a) { var c = a.getAttribute("hreflang"); if (c === "de" || c === "en") a.setAttribute("href", langHref(c)); }); };
+  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname !== p) history.pushState({ k: k || "" }, "", p); document.title = (k ? title(k) + " · " : "") + "NwebOS"; syncLangLinks(); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   /* ---------- sound: tiny WebAudio synth, created on the first gesture only ---------- */
@@ -198,7 +200,7 @@
   /* ---------- window state in localStorage ---------- */
   function save() {
     var list = [];
-    open.forEach(function (o, k) { if (!APPS[k] || k === "notfound" || k === "blog-edit" || k === "admin") return;   /* the editor is admin-only: never restored (Gatekeeper #119) */ list.push({ k: k, p: APPS[k].dataset.path || "", x: parseFloat(o.el.style.getPropertyValue("--x")) || 0, y: parseFloat(o.el.style.getPropertyValue("--y")) || 0, w: o.el.offsetWidth || parseFloat(o.el.style.width), h: o.el.offsetHeight || parseFloat(o.el.style.height), min: o.el.classList.contains("min"), max: o.el.classList.contains("max"), z: +o.el.style.zIndex || 0 }); });
+    open.forEach(function (o, k) { if (!APPS[k] || k === "notfound" || k === "blog-edit" || k === "admin") return;   /* the editor is admin-only: never restored (Gatekeeper #119) */ list.push({ k: k, p: APPS[k].dataset.path || "", x: parseFloat(o.el.style.getPropertyValue("--x")) || 0, y: parseFloat(o.el.style.getPropertyValue("--y")) || 0, w: parseFloat(o.el.style.width) || o.el.offsetWidth, h: parseFloat(o.el.style.height) || o.el.offsetHeight, min: o.el.classList.contains("min"), max: o.el.classList.contains("max"), z: +o.el.style.zIndex || 0 }); });
     store.set("wins", JSON.stringify(list));
   }
   function saved() { try { return JSON.parse(store.get("wins") || "[]").filter(function (w) { return w && w.k && (APPS[w.k] || w.p); }); } catch (e) { return []; } }
@@ -239,6 +241,7 @@
         document.dispatchEvent(new CustomEvent("nwebos:content", { detail: o.el }));
         restore(k); focus(k, !opt.noPush);
         if (opt.fresh && !u.search && location.search && location.pathname === pathOf(k).split("?")[0]) history.replaceState({ k: k }, "", pathOf(k));   /* × on a filter: same path, so push() skips it — drop the query (reload must show all) */
+        syncLangLinks();
       } else openWin(k, opt);
       return k;
     }).catch(function () { delete pending[key]; if (!opt.restore) location.href = u.href; return null; }));
@@ -319,7 +322,7 @@
   function toBtn(k) { var o = open.get(k), r = o.btn.getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
   function minimize(k) {
     var o = open.get(k); if (!o) return; toBtn(k);
-    var done = function () { o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on"); var t = topWindow(); if (t) focus(t, false); history.replaceState({ k: t || "" }, "", pathOf(t)); save(); };
+    var done = function () { o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on"); var t = topWindow(); if (t) focus(t, false); history.replaceState({ k: t || "" }, "", pathOf(t)); syncLangLinks(); save(); };
     if (RM || PHONE()) return done();
     o.el.classList.add("mining"); after(o.el, done);
   }
@@ -333,6 +336,7 @@
     var t = topWindow(); if (t) { focus(t, false); open.get(t).el.focus({ preventScroll: true }); } else { $("#mtitle").textContent = "NwebOS"; var di = $(".dicon"); if (di) di.focus({ preventScroll: true }); }
     if (!fromHistory) history.replaceState({ k: t && APPS[t] ? t : "" }, "", pathOf(t && APPS[t] ? t : ""));
     document.title = (t && APPS[t] ? title(t) + " · " : "") + "NwebOS";
+    syncLangLinks();
     save();
   }
   function dialog(t, msg) {
@@ -452,6 +456,7 @@
     if (op && !op.classList.contains("dicon") && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); if (APPS[op.dataset.open]) openWin(op.dataset.open); else if (op.href || ROUTES[op.dataset.open]) openUrl(op.href || ROUTES[op.dataset.open]); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */
     var a = e.target.closest("#desk a[href]");
+    if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
     if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
     var cw = e.target.closest("[data-closewin]"); if (cw) { var w = cw.closest(".win"); open.forEach(function (o, k) { if (o.el === w) close(k, true); }); return; }
@@ -475,12 +480,14 @@
     var s = sheet({ cls: "qs", label: en ? "Quick menu" : "Schnellmenü", html: acct +
       '<div class="tiles"><button type="button" class="tile2" data-qtheme aria-pressed="' + n + '"><span>' + (n ? (en ? "Night" : "Nacht") : (en ? "Day" : "Tag")) + "<small>" + (en ? "Tap to switch" : "Tippen zum Wechseln") + '</small></span></button>' +
       '<button type="button" class="tile2" data-qsound aria-pressed="' + (!muted) + '"><span>' + (muted ? (en ? "Sound off" : "Ton aus") : (en ? "Sound on" : "Ton an")) + "<small>" + (en ? "Clicks and start jingle" : "Klicks und Start-Jingle") + "</small></span></button>" +
-      '<div class="seg3"><span>' + (en ? "Language" : "Sprache") + '</span><a href="' + escH(path) + '" hreflang="de"' + (en ? "" : ' aria-current="true"') + '>Deutsch</a><a href="' + escH("/en" + (path === "/" ? "" : path)) + '" hreflang="en"' + (en ? ' aria-current="true"' : "") + ">English</a></div></div>" +
+      '<div class="seg3"><span>' + (en ? "Language" : "Sprache") + '</span><a href="' + escH(langHref("de")) + '" hreflang="de"' + (en ? "" : ' aria-current="true"') + '>Deutsch</a><a href="' + escH(langHref("en")) + '" hreflang="en"' + (en ? ' aria-current="true"' : "") + ">English</a></div></div>" +
       '<ul class="rows">' + ($("#adm-q") ? $("#adm-q").innerHTML : "") + '<li><a href="' + (en ? "/en" : "") + '/changelog" data-qopen>'  + icon16("changelog") + (en ? "What's new" : "Neuigkeiten") + "<em>›</em></a></li>" +
       '<li><button type="button" data-qabout>' + icon16("about") + (en ? "About NwebOS" : "Über NwebOS") + "<em>›</em></button></li>" +
       '<li><a href="https://github.com/NwebNotFound" rel="noopener" target="_blank">' + icon16("portfolio") + "GitHub<em>↗</em></a></li></ul>" +
       '<div class="bot">' + (useMe ? '<button type="button" class="xpbtn dz" data-qlogout>' + (en ? "Sign out" : "Abmelden") + "</button>" : '<button type="button" class="xpbtn ghost" data-x>' + (en ? "Close" : "Schließen") + "</button>") + '<button type="button" class="xpbtn ghost" data-qoff>' + (en ? "Shut down" : "Ausschalten") + "</button></div>" });
     s.addEventListener("click", function (e) {
+      var la = e.target.closest("a[hreflang]");
+      if (la) { la.setAttribute("href", langHref(la.getAttribute("hreflang"))); save(); return; }
       var b = e.target.closest("[data-qtheme],[data-qsound],[data-qabout],[data-qlogout],[data-qoff],[data-qopen],[data-qprofile]"); if (!b) return;
       if (b.hasAttribute("data-qtheme")) { thm.click(); var nn = night(); b.setAttribute("aria-pressed", String(nn)); b.firstChild.firstChild.textContent = nn ? (en ? "Night" : "Nacht") : (en ? "Day" : "Tag"); return; }
       if (b.hasAttribute("data-qsound")) { snd.click(); b.setAttribute("aria-pressed", String(!muted)); b.firstChild.firstChild.textContent = muted ? (en ? "Sound off" : "Ton aus") : (en ? "Sound on" : "Ton an"); return; }
@@ -503,15 +510,14 @@
     "about-os": function () { var ed = OSS && $("#boot small"); var ab = lang === "en" ? "<b>NwebOS · Summer Edition</b><br>An operating system that only pretends. Built by Nils with HTML, CSS and a little JavaScript." : "<b>NwebOS · Sommer Edition</b><br>Ein Betriebssystem, das nur so tut. Gebaut von Nils mit HTML, CSS und ein bisschen JavaScript."; if (ed) ab = ab.replace(/(Sommer|Summer) Edition/, ed.textContent); dialog(L.aboutOs, ab); }
   };
 
-  /* ---------- desktop icons: click selects, double click or Enter opens; links without a window navigate ---------- */
+  /* ---------- desktop icons: single click, touch or Enter opens; links without a window navigate ---------- */
   $$(".dicon").forEach(function (d) {
     d.addEventListener("click", function (e) {
-      if (!d.dataset.open) return;                  // links out (Minecraft server)
+      if (!d.dataset.open || e.ctrlKey || e.metaKey || e.shiftKey) return;   // links out (Minecraft server) or new-tab click
       e.preventDefault();
-      if (PHONE() || e.detail === 0) { if (APPS[d.dataset.open]) openWin(d.dataset.open); else openUrl(d.href); return; }
-      $$(".dicon.sel").forEach(function (x) { x.classList.remove("sel"); }); d.classList.add("sel");
+      $$(".dicon.sel").forEach(function (x) { x.classList.remove("sel"); });
+      if (APPS[d.dataset.open]) openWin(d.dataset.open); else openUrl(d.href);
     });
-    d.addEventListener("dblclick", function () { if (d.dataset.open) { if (APPS[d.dataset.open]) openWin(d.dataset.open); else openUrl(d.href); } else location.href = d.href; });
   });
   var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); quickSheet(); };
   $("[data-home]").onclick = function () { var t = topWindow(); if (t) minimize(t); };
@@ -553,14 +559,21 @@
     var av = $("#smav"); av.src = useMe ? avatarOf(me) : GUEST_AV;
     if (OSS && !useMe) { var gt = $('[data-user="gast"]'), gb = gt && $("b", gt), gi = gt && $("img", gt); if (gb) $("#smname").textContent = gb.textContent; if (gi) av.src = gi.src; }   /* edition: guest name and avatar come from the login markup */
     var qa = $("[data-qav]"); if (qa) qa.src = av.src;
-    /* profile v3 entry points: the first home icon and the start-menu tile say "Mein Profil" or "Anmelden" */
+    /* The desktop shortcut follows the Discord session, even if the shell was last opened as a guest. */
     var en = lang === "en", pi = $("[data-p3i]"), ps = $("[data-p3sub]");
     if (ps) ps.textContent = useMe ? (en ? "My profile ›" : "Mein Profil ›") : (en ? "Sign in ›" : "Anmelden ›");
     if (pi) {
-      pi.lastElementChild.textContent = useMe ? (en ? "My profile" : "Mein Profil") : (en ? "Sign in" : "Anmelden");
+      pi.lastElementChild.textContent = me ? (en ? "My profile" : "Mein Profil") : (en ? "Sign in" : "Anmelden");
       var dsc = $(".dsc", pi), img = $("img", pi);
-      if (useMe) { if (!img) { img = document.createElement("img"); img.alt = ""; img.width = img.height = 48; pi.insertBefore(img, pi.firstChild); } img.src = av.src; if (dsc) dsc.hidden = true; }
-      else { if (img) img.remove(); if (dsc) dsc.hidden = false; }
+      dsc.hidden = !!me;
+      if (me && !img) {
+        img = document.createElement("img");
+        img.alt = "";
+        img.width = img.height = 48;
+        img.addEventListener("error", function () { img.src = GUEST_AV; }, { once: true });
+        img.src = avatarOf(me);
+        pi.prepend(img);
+      } else if (!me && img) img.remove();
     }
   }
   var meP = fetch("/api/me", { credentials: "include" }).then(function (r) { return r.json(); }).then(function (d) {
@@ -623,9 +636,10 @@
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */
     var k = appOf(location.pathname);
-    if (k) { openWin(k, { noPush: true }); return; }
-    if (bare(location.pathname) !== "/") { openUrl(location.href, { noPush: true }); return; }
+    if (k) { openWin(k, { noPush: true }); syncLangLinks(); return; }
+    if (bare(location.pathname) !== "/") { openUrl(location.href, { noPush: true }); syncLangLinks(); return; }
     open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });   // back to the desktop address: show the desktop
+    syncLangLinks();
   });
 
   setUser();
@@ -644,6 +658,7 @@
   /* windows restored from their address arrive later: the deep-linked window stays on top */
   if (deep && restoring.length) Promise.all(restoring).then(function () { if (open.has(deep)) { focus(deep, false); open.get(deep).el.focus({ preventScroll: true }); } });
   else if (!deep) { var top = topWindow(); if (top) history.replaceState({ k: top }, "", pathOf(top)); }   /* a deep link keeps its address as typed */
+  syncLangLinks();
   /* edition: <html data-os-home="status"> opens that app on a fresh wide desktop visit; phones keep the home screen */
   var OSH = document.documentElement.dataset.osHome;
   if (OSH && APPS[OSH] && atDesk && !deep && !PHONE() && !saved().length) openWin(OSH, { noPush: true });
