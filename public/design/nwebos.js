@@ -316,11 +316,7 @@
         buttons[idx < 0 ? (step > 0 ? 0 : buttons.length - 1) : (idx + step + buttons.length) % buttons.length].focus();
       });
     }
-    var file = [];
-    var empty = $("[data-trash-empty]", el);
-    if (empty) file.push({ label: empty.textContent, run: function () { empty.click(); } });
-    file.push({ label: L.close, run: function () { close(k); } });
-    add(L.menu[0], file);
+    add(L.menu[0], [{ label: L.close, run: function () { close(k); } }]);
     if (edit) add(L.menu[1], [{ label: L.menu[1] + "…", run: function () { edit.click(); } }]);
     add(L.menu[2], [
       { label: L.minimize, run: function () { minimize(k); (PHONE() ? $("[data-home]") : open.get(k).btn).focus({ preventScroll: true }); } },

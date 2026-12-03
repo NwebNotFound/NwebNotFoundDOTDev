@@ -150,28 +150,33 @@ def phone(browser, width, night):
     file = command(win, "Datei")
     file.tap()
     expect(file).to_have_attribute("aria-expanded", "true")
-    empty = command(win, "Papierkorb leeren")
-    for button in (file, empty, command(win, "Schließen"), command(win, "Ansicht")):
+    empty = win.get_by_role("button", name="Papierkorb leeren", exact=True)
+    expect(empty).to_have_count(1)
+    expect(command(win, "Papierkorb leeren")).to_have_count(0)
+    expect(win.get_by_role("button", name="Alle wiederherstellen")).to_have_count(0)
+    for button in (file, command(win, "Schließen"), command(win, "Ansicht")):
         layout(button, win, touch=True)
     shot(page, str(width) + "-" + ("night" if night else "day"))
     # Keep the existing confirmation and consume one tap once.
-    win.locator("[data-trash-empty]").evaluate("""e => {
+    empty.evaluate("""e => {
         e.dataset.activations = 0;
         e.addEventListener("click", () => { e.dataset.activations++; });
     }""")
     empty.tap()
     confirm = page.get_by_role("dialog", name="Papierkorb leeren?")
     expect(confirm).to_have_count(1)
-    expect(win.locator("[data-trash-empty]")).to_have_attribute("data-activations", "1")
+    expect(empty).to_have_attribute("data-activations", "1")
+    expect(file).to_have_attribute("aria-expanded", "false")
     expect(win.locator(".trt")).to_be_visible()
     confirm.get_by_role("button", name="Abbrechen").tap()
     expect(confirm).to_have_count(0)
-    expect(file).to_be_focused()
+    expect(empty).to_be_focused()
     expect(win.locator(".trt")).to_be_visible()
-    file.tap()
     empty.tap()
     confirm.get_by_role("button", name="Leeren").tap()
     expect(win.locator(".tempty")).to_be_visible()
+    expect(win.locator(".tempty")).to_be_focused()
+    expect(empty).to_have_count(0)
     command(win, "Ansicht").tap()
     expect(command(win, "Maximieren")).to_have_count(0)
     command(win, "Minimieren").tap()
