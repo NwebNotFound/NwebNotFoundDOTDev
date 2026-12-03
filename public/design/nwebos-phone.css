@@ -5,6 +5,28 @@
 :root{--hl:rgba(255,210,63,.55);--on-t:#e8e1ff;--sheet-bd:rgba(14,18,38,.42);--ease:cubic-bezier(.2,.8,.2,1)}
 [data-theme=summer-night]{--hl:rgba(255,210,63,.35);--on-t:#2a3260;--sheet-bd:rgba(3,5,14,.6)}
 
+/* Shell controls activate on a tap while allowing panning and continuous zoom. */
+html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[data-open]),.hsearch :is(button,input),.wt .wb,.qs :is(a,button)){touch-action:manipulation}
+@media (any-pointer:coarse){
+ html:not(.mc) .wt{touch-action:auto}
+}
+@media (min-width:701px) and (max-width:950px) and (max-height:500px) and (pointer:coarse){
+ html:not(.mc) .task{height:45px}
+ html:not(.mc) #wins{bottom:45px}
+ html:not(.mc) #tbtns{padding-block:0}
+ html:not(.mc) #startm{bottom:45px;max-height:calc(100% - 45px);overflow:auto}
+ html:not(.mc) #smq{min-height:44px;font-size:16px}
+ html:not(.mc) #startm :is(.smmid a,.smmid button,#smres button){min-height:44px}
+ html:not(.mc) .wt{height:48px;flex-shrink:0}
+ html:not(.mc) .wt .wb{width:44px;height:44px;flex:none}
+ html:not(.mc) .tray :is(#thm,#snd){min-width:44px;min-height:44px}
+ html:not(.mc) #thm i{top:calc(50% - 8px)}
+ html:not(.mc) .tray .lang{width:90px;height:44px}
+ html:not(.mc) .tray .lang a{margin-block:-1px}
+ html:not(.mc) .tray .lang::before{width:43px;height:40px}
+ html:not(.mc) .tray .lang[data-lang=en]::before{transform:translateX(44px)}
+}
+
 /* ---------- A1 home search: a themed field, never the native iOS pill ---------- */
 @media (max-width:700px){
  .hsearch{display:flex;align-items:center;gap:8px;margin:14px 12px 0;position:relative;z-index:6}
