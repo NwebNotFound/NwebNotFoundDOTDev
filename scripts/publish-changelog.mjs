@@ -13,6 +13,17 @@ import { rowFromEvent } from "../src/changelog-ingest.js";
 const DEFAULT_REPO = "NwebNotFound/NwebNotFoundDOTDev";
 const isFullSha = (value) => typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
 
+export function fetchClosedPrs(repo, run = execFileSync) {
+  const endpoint = `repos/${repo}/pulls?state=closed&base=main&sort=created&direction=asc&per_page=100`;
+  // Follow every Link before writing so a later-page API error cannot publish a partial batch.
+  const pages = JSON.parse(run("gh", ["api", "--paginate", "--slurp", endpoint], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  }));
+  if (!Array.isArray(pages) || pages.some((page) => !Array.isArray(page))) throw new Error("Expected pages of closed pull requests");
+  return pages.flat();
+}
+
 export const sqlVal = (v) => (v == null ? "NULL" : `'${String(v).replace(/'/g, "''")}'`);
 
 /** Filter merged PRs to those actually in the deployed HEAD and parse their "## Changelog" blocks. Pure. */
@@ -72,7 +83,7 @@ function gitIsAncestor(sha, deployedHead) {
 }
 
 function parseArgs(argv) {
-  const o = { repo: DEFAULT_REPO, limit: 30, remote: false, local: false, persistTo: "", dryRun: false, eventsFile: "", deployedHead: "" };
+  const o = { repo: DEFAULT_REPO, remote: false, local: false, persistTo: "", dryRun: false, eventsFile: "", deployedHead: "" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--remote") o.remote = true;
@@ -85,7 +96,6 @@ function parseArgs(argv) {
     else if (a === "--persist-to") o.persistTo = argv[++i] || "";
     else if (a === "--events-file") o.eventsFile = argv[++i] || "";
     else if (a === "--repo") o.repo = argv[++i] || DEFAULT_REPO;
-    else if (a === "--limit") o.limit = Math.max(1, Math.min(100, Number(argv[++i]) || 30));
     else throw new Error(`Unknown option: ${a}`);
   }
   return o;
@@ -97,7 +107,7 @@ function main() {
   const deployedHead = opts.deployedHead || execFileSync("git", ["rev-parse", "--verify", "HEAD"], { encoding: "utf8" }).trim();
   const prs = opts.eventsFile
     ? JSON.parse(fs.readFileSync(opts.eventsFile, "utf8"))
-    : JSON.parse(execFileSync("gh", ["api", `repos/${opts.repo}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=${opts.limit}`], { encoding: "utf8" }));
+    : fetchClosedPrs(opts.repo);
 
   const { rows, skipped } = collectRows(prs, {
     repo: opts.repo,

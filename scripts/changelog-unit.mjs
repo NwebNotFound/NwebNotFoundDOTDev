@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseChangelog, rowFromEvent, makeChangelogIngest, berlinDay } from "../src/changelog-ingest.js";
-import { collectRows, upsertSql } from "./publish-changelog.mjs";
+import { collectRows, fetchClosedPrs, upsertSql } from "./publish-changelog.mjs";
 import { rowsToMd, latestEntries, playerSections, entryKey } from "../src/mc-changelog.js";
 import { changelog, changelogFeed } from "../src/nwebos-apps.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -154,8 +154,13 @@ if (sqlite) {
     { number: 145, merged_at: "2026-11-08T11:43:05Z", merge_commit_sha: "60d35720fc628b756bb2cf72e95ffa8f34bde08d", base: { ref: "main" }, html_url: "https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/145", body: "## Changelog\nnone" },
     { number: 147, merged_at: "2026-12-03T18:00:00Z", merge_commit_sha: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", base: { ref: "main" }, html_url: "https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/147", body: "## Changelog\narea: site\nde: Noch nicht deployed – darf nicht erscheinen" },
   ];
-  const collected = collectRows(samplePrs, { isAncestor: (sha) => sha !== "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" });
-  assert.equal(collected.rows.length, 1, "only deployed user-facing PRs are collected");
+  const firstPage = Array.from({ length: 100 }, (_, i) => ({ number: 300 - i, base: { ref: "main" } }));
+  const fetched = fetchClosedPrs("NwebNotFound/NwebNotFoundDOTDev", (_cmd, args) =>
+    JSON.stringify(args.includes("--paginate") && args.includes("--slurp") ? [firstPage, samplePrs] : firstPage));
+  assert.throws(() => fetchClosedPrs("NwebNotFound/NwebNotFoundDOTDev", () => JSON.stringify([firstPage, { message: "page failed" }])),
+    /Expected pages of closed pull requests/, "an incomplete page response must not be used");
+  const collected = collectRows(fetched, { isAncestor: (sha) => sha !== "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" });
+  assert.equal(collected.rows.length, 1, "an older shipped note beyond the first 100 closed PRs is collected");
   assert.equal(collected.rows[0].source, "NwebNotFound/NwebNotFoundDOTDev#144");
   assert.equal(collected.rows[0].area, "server");
   assert.equal(collected.rows[0].day, "2026-12-03");
