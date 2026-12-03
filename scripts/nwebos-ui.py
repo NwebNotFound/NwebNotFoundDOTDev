@@ -7,10 +7,10 @@ import json
 import os
 import sys
 from urllib.parse import unquote, urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 BASE, COOKIE = sys.argv[1], sys.argv[2]
-SHOTS = sys.argv[3] if len(sys.argv) > 3 else ""
+SHOTS = sys.argv[3] if len(sys.argv) > 3 else os.environ.get("E2E_SCREENS_DIR", "")
 H = "nwebnotfound.dev"
 GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000000000100010000020144003b")
 TS = "window.turnstile={render(h){const i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';i.value='mock-token';h.append(i);return 'w'},reset(){}};"
@@ -60,6 +60,31 @@ def shot(pg, name):
 
 def path(pg):
     return urlsplit(pg.url).path
+
+
+def check_desktop_icons(pg):
+    if pg.viewport_size["width"] < 700:
+        columns = pg.locator(".dicons").evaluate("grid => getComputedStyle(grid).gridTemplateColumns.split(' ').map(parseFloat)")
+        assert len(columns) == 4 and max(columns) - min(columns) < 0.1, ("equal mobile icon columns", columns)
+    icons = pg.locator(".dicons .dicon").evaluate_all("""links => links.map(link => {
+        const art = link.firstElementChild.getBoundingClientRect();
+        const label = link.lastElementChild.getBoundingClientRect();
+        return { width: art.width, height: art.height, labelOffset: label.top - link.getBoundingClientRect().top };
+    })""")
+    assert all(icon == icons[0] for icon in icons), ("desktop icon sizes and label alignment", icons)
+    logo = pg.locator("[data-p3i] .dsc")
+    if logo.is_visible():
+        logo.evaluate("""tile => {
+            const box = tile.getBoundingClientRect();
+            const mark = tile.querySelector("svg").getBoundingClientRect();
+            const inset = parseFloat(getComputedStyle(tile).borderLeftWidth);
+            if (mark.left < box.left + inset || mark.right > box.right - inset ||
+                mark.top < box.top + inset || mark.bottom > box.bottom - inset ||
+                Math.abs(mark.left + mark.right - box.left - box.right) > 1 ||
+                Math.abs(mark.top + mark.bottom - box.top - box.bottom) > 1) {
+                throw new Error("Discord logo must be centered inside its tile border");
+            }
+        }""")
 
 
 with sync_playwright() as p:
@@ -157,11 +182,63 @@ with sync_playwright() as p:
     # gone and NwebOS shows its login screen again (a GET would only show the "Abmelden?" confirmation page).
     LO = os.environ.get("NWEBOS_LOGOUT_COOKIE", "")
     if LO:
-        c = ctx_for(br, 1280, cookie=LO)
+        c = ctx_for(br, 1280)
         pg = c.new_page()
-        pg.goto(f"https://{H}/guestbook", wait_until="load")   # deep link: window directly, no login (#115)
-        pg.locator("#desk").wait_for(state="visible")
-        pg.wait_for_function("() => (document.querySelector('#smav').getAttribute('src') || '').startsWith('https://cdn.discordapp.com/')", timeout=10000)   # /api/me answered
+        shortcut = pg.locator("[data-p3i]")
+        logo = shortcut.locator(".dsc")
+        avatar = shortcut.locator("img")
+        pg.goto(f"https://{H}/de/about")
+        pg.evaluate("localStorage.setItem('nwebos.user', 'gast')")
+        expect(shortcut).to_have_accessible_name("Anmelden")
+        expect(logo).to_be_visible()
+        pg.locator(".win.focus .wb.x").click()
+        expect(pg.locator(".win")).to_have_count(0)
+        check_desktop_icons(pg)
+        shot(pg, "discord-icon-1280.png")
+        pg.set_viewport_size({"width": 375, "height": 812})
+        check_desktop_icons(pg)
+        shot(pg, "discord-icon-375.png")
+        pg.set_viewport_size({"width": 1280, "height": 800})
+
+        # Model the callback landing with its session cookie, in the same browser that used guest mode.
+        n, v = LO.split("=", 1)
+        session_cookie = {"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True}
+        c.add_cookies([session_cookie])
+        pg.goto(f"https://{H}/de/guestbook")
+        pg.wait_for_function("() => window.__me?.user?.name === 'Logout'")
+        pg.locator(".win.focus .wb.x").click()
+        expect(pg.locator(".win")).to_have_count(0)
+        check_desktop_icons(pg)
+        shot(pg, "profile-shortcut-1280.png")
+        pg.set_viewport_size({"width": 375, "height": 812})
+        check_desktop_icons(pg)
+        shot(pg, "profile-shortcut-375.png")
+        pg.set_viewport_size({"width": 1280, "height": 800})
+        expect(shortcut).to_have_accessible_name("Mein Profil")
+        expect(logo).to_be_hidden()
+        avatar_url = pg.evaluate("window.__me.user.avatar")
+        expect(avatar).to_have_attribute("src", avatar_url)
+        pg.wait_for_function("() => document.querySelector('[data-p3i] img')?.naturalWidth > 0")
+        shortcut.click()
+        profile = pg.get_by_role("dialog", name="Mein Profil", exact=True)
+        expect(profile.locator("[data-p3]")).to_be_visible()
+        assert path(pg) == "/profile", path(pg)
+        profile.locator(".wb.x").click()
+        expect(pg.locator(".win")).to_have_count(0)
+
+        pg.route(avatar_url, lambda route: route.abort())
+        pg.reload()
+        expect(shortcut).to_have_accessible_name("Mein Profil")
+        pg.wait_for_function("() => { const img = document.querySelector('[data-p3i] img'); return img?.src.startsWith('data:image/svg+xml,') && img.naturalWidth > 0; }")
+        expect(logo).to_be_hidden()
+        pg.unroute(avatar_url)
+        pg.locator(".lang [hreflang=en]").click()
+        expect(pg.locator("html")).to_have_attribute("lang", "en")
+        expect(shortcut).to_have_accessible_name("My profile")
+        expect(shortcut).to_have_attribute("href", "/en/profile")
+        expect(avatar).to_have_attribute("src", avatar_url)
+        print("PASS profile shortcut after sign-in from guest mode, profile target, reload, failed image and language switch")
+
         posts = []
         nexts = []
         pg.on("request", lambda r: (posts.append(r.method), nexts.append(r.url)) if "/auth/discord/logout" in r.url else None)
@@ -171,12 +248,18 @@ with sync_playwright() as p:
         assert posts and posts[0] == "POST", posts
         diag = lambda: (pg.url, pg.title(), pg.evaluate("[!!document.querySelector('#login:not([hidden])'), !!document.querySelector('[data-login-me]:not([hidden])'), document.documentElement.className]"))
         # back to the desktop address (restored windows may then show their own address again)
-        assert unquote(nexts[0]).endswith("next=https://nwebnotfound.dev/") and urlsplit(pg.url).netloc == H, ("logout goes to /", nexts, diag())
+        assert unquote(nexts[0]).endswith(f"next=https://{H}/en") and urlsplit(pg.url).netloc == H, ("logout goes to /en", nexts, diag())
         try: pg.locator("#login").wait_for(state="visible", timeout=10000)
         except Exception: raise AssertionError(("login screen after Abmelden", diag()))
         me = pg.evaluate("fetch('/api/me', {credentials: 'include'}).then(r => r.json())")
         assert not me.get("user"), ("session ended", me)
         pg.wait_for_function("() => document.querySelector('[data-login-me]').hidden", timeout=10000)
+        pg.locator('[data-user="gast"]').click()
+        expect(shortcut).to_have_accessible_name("Sign in")
+        expect(logo).to_be_visible()
+        expect(avatar).to_have_count(0)
+        c.add_cookies([session_cookie])
+        assert pg.evaluate("fetch('/api/me').then(r => r.json()).then(d => d.user === null)"), "the old cookie cannot restore the session"
         c.unroute_all(behavior="ignoreErrors"); c.close()
         print("PASS 1280 Abmelden with a real session: one POST, logged out, login screen")
     else:

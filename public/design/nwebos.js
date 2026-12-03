@@ -559,14 +559,21 @@
     var av = $("#smav"); av.src = useMe ? avatarOf(me) : GUEST_AV;
     if (OSS && !useMe) { var gt = $('[data-user="gast"]'), gb = gt && $("b", gt), gi = gt && $("img", gt); if (gb) $("#smname").textContent = gb.textContent; if (gi) av.src = gi.src; }   /* edition: guest name and avatar come from the login markup */
     var qa = $("[data-qav]"); if (qa) qa.src = av.src;
-    /* profile v3 entry points: the first home icon and the start-menu tile say "Mein Profil" or "Anmelden" */
+    /* The desktop shortcut follows the Discord session, even if the shell was last opened as a guest. */
     var en = lang === "en", pi = $("[data-p3i]"), ps = $("[data-p3sub]");
     if (ps) ps.textContent = useMe ? (en ? "My profile ›" : "Mein Profil ›") : (en ? "Sign in ›" : "Anmelden ›");
     if (pi) {
-      pi.lastElementChild.textContent = useMe ? (en ? "My profile" : "Mein Profil") : (en ? "Sign in" : "Anmelden");
+      pi.lastElementChild.textContent = me ? (en ? "My profile" : "Mein Profil") : (en ? "Sign in" : "Anmelden");
       var dsc = $(".dsc", pi), img = $("img", pi);
-      if (useMe) { if (!img) { img = document.createElement("img"); img.alt = ""; img.width = img.height = 48; pi.insertBefore(img, pi.firstChild); } img.src = av.src; if (dsc) dsc.hidden = true; }
-      else { if (img) img.remove(); if (dsc) dsc.hidden = false; }
+      dsc.hidden = !!me;
+      if (me && !img) {
+        img = document.createElement("img");
+        img.alt = "";
+        img.width = img.height = 48;
+        img.addEventListener("error", function () { img.src = GUEST_AV; }, { once: true });
+        img.src = avatarOf(me);
+        pi.prepend(img);
+      } else if (!me && img) img.remove();
     }
   }
   var meP = fetch("/api/me", { credentials: "include" }).then(function (r) { return r.json(); }).then(function (d) {
