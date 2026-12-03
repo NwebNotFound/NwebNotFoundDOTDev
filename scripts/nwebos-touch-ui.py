@@ -151,23 +151,14 @@ with sync_playwright() as pw:
             assert box["y"] >= 0 and field_box["y"] >= 0
             assert field_box["y"] + field_box["height"] <= height
             assert field.evaluate("e => getComputedStyle(e).fontSize") == "16px"
-            if ENGINE == "chromium":
-                cdp = ctx.new_cdp_session(pg)
-                cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 130, "y": 260}]})
-                for y in (242, 217, 180, 130):
-                    cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 130, "y": y}]})
-                cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-                pg.wait_for_function("() => document.getElementById('startm').scrollTop > 0", timeout=2500)
-            else:
-                assert menu.evaluate("e => { e.scrollTop = e.scrollHeight; return e.scrollTop > 0; }")
-            menu.evaluate("e => { e.scrollTop = 0; }")
         expect(field).to_be_focused()
         viewport_scale = pg.evaluate("visualViewport.scale")
-        hit = field.bounding_box()
         for _ in range(2):
-            pg.touchscreen.tap(hit["x"] + hit["width"] / 2, hit["y"] + hit["height"] / 2)
+            field.tap()
         pg.wait_for_timeout(350)
         assert pg.evaluate("visualViewport.scale") == viewport_scale, "rapid taps on Search must preserve zoom"
+        expect(field).to_be_visible()
+        expect(field).to_be_focused()
         field.fill("Projects")
         tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
         win = projects(pg, width if portrait else 640, not portrait)
@@ -184,6 +175,21 @@ with sync_playwright() as pw:
         else:
             lang = pg.locator(".tray .lang [hreflang=en]").bounding_box()
             assert min(lang["width"], lang["height"]) >= 44
+            # Test swiping last. Compositor scrolling can continue after touchEnd, so later
+            # Search taps must not share a menu that is still moving or being reset.
+            pg.locator("#startb").click()
+            expect(menu).to_be_visible()
+            if ENGINE == "chromium":
+                cdp = ctx.new_cdp_session(pg)
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 130, "y": 260}]})
+                for y in (242, 217, 180, 130):
+                    cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 130, "y": y}]})
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                pg.wait_for_function("() => document.getElementById('startm').scrollTop > 0", timeout=2500)
+            else:
+                assert menu.evaluate("e => { e.scrollTop = e.scrollHeight; return e.scrollTop > 0; }")
+            expect(menu).to_be_visible()
+            expect(pg.locator(".win")).to_have_count(0)
 
         meta = pg.locator('meta[name="viewport"]').get_attribute("content").lower()
         assert "user-scalable" not in meta and "maximum-scale" not in meta
