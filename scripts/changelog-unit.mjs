@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parseChangelog, rowFromEvent, makeChangelogIngest, berlinDay } from "../src/changelog-ingest.js";
+import { collectRows, upsertSql } from "./publish-changelog.mjs";
 import { rowsToMd, latestEntries, playerSections, entryKey } from "../src/mc-changelog.js";
 import { changelog, changelogFeed } from "../src/nwebos-apps.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -83,8 +84,44 @@ if (sqlite) {
   db.exec("UPDATE changelog SET title_de = 'Von Nils', edited = 1");
   await post(ev({ body: "## Changelog\narea: site\nde: Überschrieben?" }));
   assert.equal(row().title_de, "Von Nils", "an edited row is never overwritten");
+  db.exec("UPDATE changelog SET edited = 0, status = 'off'");
+  await post(ev({ body: "## Changelog\narea: site\nde: Wiederbelebt?" }));
+  assert.equal(row().title_de, "Von Nils", "a withdrawn row is never overwritten or revived");
+  assert.equal(row().status, "off");
   assert.equal((await post(ev({ body: "## Changelog\nnone" }))).s, 202);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM changelog").get().n, 1, "one row per PR");
+
+  // ---- deploy-time publisher (scripts/publish-changelog.mjs): ancestor check, idempotency, edited/withdrawn preservation, #144 mc->server routing ----
+  const pubDb = new sqlite.DatabaseSync(":memory:");
+  pubDb.exec(fs.readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const samplePrs = [
+    { number: 144, merged_at: "2026-12-03T17:16:53Z", merge_commit_sha: "c88b777a14e7b2281b61c41dad70a05519f9cab2", base: { ref: "main" }, html_url: "https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/144", body: "## Changelog\narea: mc\nde: Server-Seite als NwebOS Block Edition – jede Seite ist ein Fenster auf dem Block-Desktop\nen: Server site as NwebOS Block Edition – every page is a window on the block desktop" },
+    { number: 145, merged_at: "2026-11-08T11:43:05Z", merge_commit_sha: "60d35720fc628b756bb2cf72e95ffa8f34bde08d", base: { ref: "main" }, html_url: "https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/145", body: "## Changelog\nnone" },
+    { number: 147, merged_at: "2026-12-03T18:00:00Z", merge_commit_sha: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", base: { ref: "main" }, html_url: "https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/147", body: "## Changelog\narea: site\nde: Noch nicht deployed – darf nicht erscheinen" },
+  ];
+  const collected = collectRows(samplePrs, { isAncestor: (sha) => sha !== "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" });
+  assert.equal(collected.rows.length, 1, "only deployed user-facing PRs are collected");
+  assert.equal(collected.rows[0].source, "NwebNotFound/NwebNotFoundDOTDev#144");
+  assert.equal(collected.rows[0].area, "server");
+  assert.equal(collected.rows[0].day, "2026-12-03");
+  const sql1 = upsertSql(collected.rows, 2000);
+  const runChanges = (sql) => Number(pubDb.prepare(sql).run().changes);
+  assert.equal(runChanges(sql1), 1, "first deploy publish inserts 1 row");
+  assert.equal(runChanges(upsertSql(collected.rows, 3000)), 0, "second deploy publish is idempotent (0 changes, 0 duplicates)");
+  assert.equal(pubDb.prepare("SELECT COUNT(*) AS n FROM changelog").get().n, 1);
+  // Check main site DE/EN + RSS and Block Edition /changelog all show #144
+  const liveRows = pubDb.prepare("SELECT day, area, title_de, title_en, text_de, text_en FROM changelog WHERE status = 'live' ORDER BY day DESC, sort, id").all();
+  assert.ok(changelog("de", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server-Seite als NwebOS Block Edition"), "main DE /changelog shows #144");
+  assert.ok(changelog("en", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server site as NwebOS Block Edition"), "main EN /changelog shows #144");
+  assert.ok(changelogFeed("en", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server site as NwebOS Block Edition"), "main EN RSS shows #144");
+  assert.ok(rowsToMd(liveRows.filter((x) => x.area === "server")).includes("Server-Seite als NwebOS Block Edition"), "Block Edition /changelog shows #144");
+  // Manually edited or withdrawn rows are preserved across re-runs
+  pubDb.exec("UPDATE changelog SET title_de = 'Manuell angepasst', edited = 1");
+  assert.equal(runChanges(upsertSql(collected.rows, 4000)), 0, "edited row preserved on deploy publish");
+  assert.equal(pubDb.prepare("SELECT title_de FROM changelog").get().title_de, "Manuell angepasst");
+  pubDb.exec("UPDATE changelog SET edited = 0, status = 'off'");
+  assert.equal(runChanges(upsertSql(collected.rows, 5000)), 0, "withdrawn row preserved on deploy publish");
+  assert.equal(pubDb.prepare("SELECT status FROM changelog").get().status, "off");
   // before migration 0022: 503 migration_missing (the workflow retries), not a 500
   const D1old2 = { prepare() { const o = { bind() { return o; }, run: async () => { throw new Error("D1_ERROR: no such column: source"); } }; return o; } };
   const pre = await post(ev(), "Bearer t0k", { DB: D1old2, CHANGELOG_TOKEN: "t0k" });

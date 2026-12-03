@@ -16,4 +16,5 @@ echo "Asset-Version $AV"
 # Bestellung am fehlenden ip_hash). Bewusst nur Prüfen statt `d1 migrations apply`: Begründung in
 # scripts/schema-check.sh. Notfalls überspringen mit SKIP_SCHEMA_CHECK=1.
 if [ "${SKIP_SCHEMA_CHECK:-0}" != "1" ]; then scripts/schema-check.sh --remote; else echo "WARN: Schema-Check übersprungen (SKIP_SCHEMA_CHECK=1)"; fi
+if [ "${SKIP_CHANGELOG_PUBLISH:-0}" != "1" ]; then node scripts/publish-changelog.mjs --remote; else echo "WARN: Changelog-Publish übersprungen (SKIP_CHANGELOG_PUBLISH=1)"; fi
 npx wrangler deploy "$@"
