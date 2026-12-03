@@ -102,6 +102,7 @@ a{color:#0b4fd1}
 .props{display:grid;grid-template-columns:110px 1fr;margin:0 16px 16px;border:1px solid #c9c5b0}
 .props dt,.props dd{margin:0;padding:6px 8px;border-bottom:1px solid #ece9d8}.props dt{font-weight:700;background:#f6f5ee}
 .explorer{display:grid;grid-template-columns:170px 1fr;min-height:100%}
+.wc:has(>.explorer){container:projects / inline-size}
 .tasks{padding:10px;background:linear-gradient(#7ba2e7,#6375d6)}
 .tp{margin-bottom:10px;border-radius:5px 5px 0 0;background:#d6dff7;overflow:hidden}
 .tp b{display:block;padding:5px 8px;background:linear-gradient(90deg,#fff,#c6d3f7);color:#215dc6}
@@ -205,6 +206,13 @@ a{color:#0b4fd1}
  #login{grid-template-rows:48px 1fr 48px}.lgmid{grid-template-columns:1fr;align-content:center;gap:24px}.lgl{justify-self:center;text-align:center;padding:0;border:0}.lgl b{font-size:34px}
  .users{padding:0;justify-items:center}.users button{width:280px}.lgbot{padding:0 14px;font-size:10px}.lgbot span:last-child{display:none}
  .blogo{font-size:38px}
+}
+/* Projects follows the window width, including a narrow desktop window restored from storage. */
+@container projects (max-width:520px){
+ .explorer{grid-template-columns:minmax(0,1fr)}
+ .tasks{grid-row:2}
+ .files a{grid-template-columns:32px minmax(0,1fr)}
+ .files .sbar,.files .st{grid-column:2}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .player{min-height:100%}

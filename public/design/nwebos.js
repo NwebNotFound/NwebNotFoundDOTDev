@@ -521,8 +521,12 @@
   });
   var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); quickSheet(); };
   $("[data-home]").onclick = function () { var t = topWindow(); if (t) minimize(t); };
-  /* phone bottom bar: search goes to the home screen and focuses its search field (phone polish 5) */
-  var ms = $("[data-msearch]"); if (ms) ms.onclick = function () { open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); }); setTimeout(function () { var q = $("#hq"); if (q) q.focus(); }, 60); };
+  /* Keep focus in the initiating tap on the main site so iOS can open its keyboard. */
+  var ms = $("[data-msearch]"); if (ms) ms.onclick = function () {
+    open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });
+    var focusSearch = function () { var q = $("#hq"); if (q) q.focus(); };
+    if (OSNAV) setTimeout(focusSearch, 60); else focusSearch();
+  };
   /* Phone: an open app covers the home screen, so its icons leave the Tab order (inert) until the app is minimized or closed. Home stays reachable. */
   function syncInert() { var ic = $(".dicons"); if (ic) ic.inert = !!(PHONE() && topWindow()); }
   new MutationObserver(syncInert).observe(wins, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
