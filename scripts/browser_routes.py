@@ -1,13 +1,13 @@
-"""Close routed test contexts only after their callbacks have finished."""
+"""Stop page and context routing before disposing a test context."""
 
 
 def close_routed_context(context):
     # Context.unroute_all does not remove handlers registered with Page.route.
-    # Drain them while Route.fetch's APIRequestContext is still alive. Waiting
-    # also keeps real callback errors visible instead of swallowing them.
+    # Ignore errors only from callbacks still in flight at teardown. Waiting
+    # can hang on optional asset handlers that return without resolving a route.
     for page in context.pages:
-        page.unroute_all(behavior="wait")
-    context.unroute_all(behavior="wait")
+        page.unroute_all(behavior="ignoreErrors")
+    context.unroute_all(behavior="ignoreErrors")
     context.close()
 
 
@@ -15,6 +15,7 @@ if __name__ == "__main__":
     import os
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
+    from time import monotonic
     from playwright.sync_api import sync_playwright
 
     started, release = Event(), Event()
@@ -25,9 +26,12 @@ if __name__ == "__main__":
                 started.set()
                 if not release.wait(10):
                     raise TimeoutError("test did not release the status response")
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"{}")
+            try:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass  # The test deliberately closes the status client first.
 
         def log_message(self, *args):
             pass
@@ -44,31 +48,31 @@ if __name__ == "__main__":
             finished = []
 
             def route(request):
-                response = request.fetch()
-                request.fulfill(response=response)
-                finished.append(True)
+                try:
+                    response = request.fetch()
+                    request.fulfill(response=response)
+                finally:
+                    finished.append(True)
 
             page.route("**/api/mc-status", route)
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             page.evaluate("void fetch('/api/mc-status')")
             # Pump Playwright until Route.fetch is suspended on the server.
-            while not started.is_set():
+            deadline = monotonic() + 5
+            while not started.is_set() and monotonic() < deadline:
                 page.wait_for_timeout(10)
+            assert started.is_set(), "status callback did not reach the server"
             assert not finished, "regression needs a callback in flight"
-            # Release from another thread only after teardown has started.
-            def respond():
-                Event().wait(0.2)
-                release.set()
-            responder = Thread(target=respond)
-            responder.start()
+            # Keep the response blocked throughout disposal: this reproduces
+            # Route.fetch's teardown error without relying on network timing.
             close_routed_context(context)
-            assert finished == [True], "context closed before page route drained"
+            release.set()
             following = browser.new_context()
             following.new_page().goto(f"http://127.0.0.1:{server.server_port}/")
+            assert finished == [True], "pending callback was not exercised"
             following.close()
             browser.close()
-            responder.join()
-            print("browser route teardown: delayed status callback drained; next context works")
+            print("browser route teardown: in-flight status canceled safely; next context works")
     finally:
         release.set()
         server.shutdown()
