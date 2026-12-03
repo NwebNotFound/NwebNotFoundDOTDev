@@ -248,8 +248,98 @@
   }
 
   /* ---------- windows ---------- */
+  var windowMenu = null;
+  function dismissWindowMenu(returnFocus) {
+    if (!windowMenu) return;
+    var trigger = windowMenu;
+    windowMenu = null;
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.nextElementSibling.hidden = true;
+    if (returnFocus) trigger.focus({ preventScroll: true });
+  }
+  function bindWindowMenus(bar, k, el, edit, toggleMax) {
+    var en = lang === "en";
+    var help = {
+      mines: en ? "Reveal safe cells and flag suspected mines. To flag, use the on-screen flag button, right-click a cell, or press F. Arrow keys move between cells." :
+        "Decke sichere Felder auf und markiere vermutete Minen. Nutze die Flaggentaste am Touchscreen, einen Rechtsklick oder F. Die Pfeiltasten wechseln das Feld.",
+      five: en ? "Guess the five-letter word in six tries. Use the on-screen keys or type, then press Enter. The colors show which letters are in the word and in the right place." :
+        "Errate das Wort mit fünf Buchstaben in sechs Versuchen. Tippe auf die Bildschirmtasten oder nutze die Tastatur und bestätige mit Enter. Die Farben zeigen passende Buchstaben und Positionen."
+    }[k];
+    bar.setAttribute("aria-label", en ? "Window commands" : "Fensterbefehle");
+    function add(label, actions) {
+      var group = document.createElement("div"), trigger = document.createElement("button"), panel = document.createElement("div");
+      trigger.type = "button";
+      trigger.className = "wm-trigger";
+      trigger.textContent = label;
+      trigger.setAttribute("aria-expanded", "false");
+      panel.id = "wm-" + seq + "-" + bar.childElementCount;
+      panel.className = "wm-panel";
+      panel.hidden = true;
+      trigger.setAttribute("aria-controls", panel.id);
+      group.append(trigger, panel);
+      bar.appendChild(group);
+      actions.forEach(function (action) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = action.label;
+        if (action.className) b.className = action.className;
+        b.onclick = function () { dismissWindowMenu(true); action.run(); };
+        panel.appendChild(b);
+      });
+      function show() {
+        dismissWindowMenu();
+        if (!el.classList.contains("focus")) focus(k, !!APPS[k]);
+        closeStart();
+        var size = $(".wm-size", panel);
+        if (size) size.textContent = el.classList.contains("max") ? L.restoreWin : L.maximize;
+        windowMenu = trigger;
+        panel.hidden = false;
+        panel.style.setProperty("--wm-anchor", trigger.offsetLeft + "px");
+        trigger.setAttribute("aria-expanded", "true");
+      }
+      trigger.onclick = function () {
+        if (windowMenu === trigger) dismissWindowMenu(true);
+        else { show(); trigger.focus({ preventScroll: true }); }
+      };
+      // WebKit can focus the window instead of the pressed button and dismiss the panel before click.
+      // Button clicks already manage focus; leave keyboard focus and touch scrolling native.
+      group.addEventListener("mousedown", function (e) {
+        if (e.button === 0 && e.target.closest("button")) e.preventDefault();
+      });
+      group.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        if (windowMenu !== trigger) show();
+        var buttons = $$("button", panel).filter(function (b) { return b.offsetParent; });
+        var idx = buttons.indexOf(document.activeElement);
+        var step = e.key === "ArrowDown" ? 1 : -1;
+        buttons[idx < 0 ? (step > 0 ? 0 : buttons.length - 1) : (idx + step + buttons.length) % buttons.length].focus();
+      });
+    }
+    var file = [];
+    var empty = $("[data-trash-empty]", el);
+    if (empty) file.push({ label: empty.textContent, run: function () { empty.click(); } });
+    file.push({ label: L.close, run: function () { close(k); } });
+    add(L.menu[0], file);
+    if (edit) add(L.menu[1], [{ label: L.menu[1] + "…", run: function () { edit.click(); } }]);
+    add(L.menu[2], [
+      { label: L.minimize, run: function () { minimize(k); (PHONE() ? $("[data-home]") : open.get(k).btn).focus({ preventScroll: true }); } },
+      { label: L.maximize, className: "wm-size", run: toggleMax }
+    ]);
+    if (help) add(L.menu[3], [{ label: en ? "How to play" : "Spielanleitung", run: function () {
+      sheet({ cls: "dlg", label: title(k), html: '<div class="hero"><h2>' + esc(title(k)) + '</h2><p>' + esc(help) +
+        '</p></div><div class="acts"><button type="button" class="xpbtn go" data-x>OK</button></div>' });
+    } }]);
+  }
+  function dismissOutsideWindowMenu(e) {
+    if (windowMenu && !windowMenu.parentElement.contains(e.target)) dismissWindowMenu();
+  }
+  document.addEventListener("pointerdown", dismissOutsideWindowMenu, true);
+  document.addEventListener("focusin", dismissOutsideWindowMenu);
+
   function focus(k, doPush) {
     var w = open.get(k); if (!w) return;
+    if (windowMenu && !w.el.contains(windowMenu)) dismissWindowMenu();
     open.forEach(function (o) { o.el.classList.remove("focus"); o.btn.classList.remove("on"); o.btn.setAttribute("aria-selected", "false"); });
     w.el.style.zIndex = ++z; w.el.classList.add("focus"); w.btn.classList.add("on"); w.btn.setAttribute("aria-selected", "true");
     $("#mtitle").textContent = title(k) || w.title;
@@ -272,7 +362,7 @@
     var ico = opt.icon || icon16(k), tt = esc(opt.title || title(k));
     el.innerHTML = '<header class="wt"><button type="button" class="wb back" aria-label="' + esc(L.back) + '"><span class="wbt">‹</span>' + ic2("back") + '</button>' + ico + '<span class="tt">' + tt + '</span>' +
       (src && src.dataset.edit ? '<button type="button" class="wb ed" data-editgo="' + esc(src.dataset.edit) + '" aria-label="' + (lang === "en" ? "Edit" : "Bearbeiten") + '">' + '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-pen"/></svg>' + '<span>' + (lang === "en" ? "Edit" : "Bearbeiten") + "</span></button>" : "") +
-      '<button type="button" class="wb mn" aria-label="' + esc(L.minimize) + '">–</button><button type="button" class="wb mx" aria-label="' + esc(L.maximize) + '">' + ic2("max") + '</button><button type="button" class="wb x" aria-label="' + esc(L.close) + '"><span class="wbt">×</span>' + ic2("close") + '</button></header>' + (opt.menu === false ? '' : '<nav class="wm" aria-hidden="true">' + (L.menu || []).map(function (m) { return '<span>' + esc(m) + '</span>'; }).join('') + '</nav>') + '<div class="wc"></div><span class="wr" aria-hidden="true"></span>';
+      '<button type="button" class="wb mn" aria-label="' + esc(L.minimize) + '">–</button><button type="button" class="wb mx" aria-label="' + esc(L.maximize) + '">' + ic2("max") + '</button><button type="button" class="wb x" aria-label="' + esc(L.close) + '"><span class="wbt">×</span>' + ic2("close") + '</button></header>' + (opt.menu !== false && L.menu && L.menu.length ? '<nav class="wm"></nav>' : '') + '<div class="wc"></div><span class="wr" aria-hidden="true"></span>';
     var wc = $(".wc", el);
     if (src && src.hasAttribute("data-live")) { el.classList.add("live"); while (src.firstChild) wc.appendChild(src.firstChild); }   /* edition: moved, not cloned — the page scripts' handlers and ids stay */
     else if (src) [].slice.call(src.cloneNode(true).childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains("nojs-h"))) wc.appendChild(n); });
@@ -289,9 +379,12 @@
     $(".back", el).onclick = function () { close(k); };
     $(".mn", el).onclick = function () { minimize(k); };
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
-    mxb.onclick = function () { el.classList.toggle("max"); mxSet(); save(); };
+    function toggleMax() { el.classList.toggle("max"); mxSet(); save(); }
+    mxb.onclick = toggleMax;
+    var menuBar = $(".wm", el);
+    if (menuBar) bindWindowMenus(menuBar, k, el, edb, toggleMax);
     var bar = $(".wt", el);
-    bar.addEventListener("dblclick", function (e) { if (!e.target.closest(".wb")) { el.classList.toggle("max"); mxSet(); save(); } });
+    bar.addEventListener("dblclick", function (e) { if (!e.target.closest(".wb")) toggleMax(); });
     drag(bar, el, false); drag($(".wr", el), el, true);
     if (opt.min) el.classList.add("min");
     if (opt.max) { el.classList.add("max"); mxSet(); }
@@ -322,6 +415,7 @@
   function toBtn(k) { var o = open.get(k), r = o.btn.getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
   function minimize(k) {
     var o = open.get(k); if (!o) return; toBtn(k);
+    if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
     var done = function () { o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on"); var t = topWindow(); if (t) focus(t, false); history.replaceState({ k: t || "" }, "", pathOf(t)); syncLangLinks(); save(); };
     if (RM || PHONE()) return done();
     o.el.classList.add("mining"); after(o.el, done);
@@ -329,6 +423,7 @@
   function restore(k) { var o = open.get(k); if (!o || !o.el.classList.contains("min")) return; toBtn(k); o.el.classList.remove("min"); if (!RM) o.el.classList.add("restoring"); save(); }
   function close(k, fromHistory) {
     var o = open.get(k); if (!o) return; open.delete(k); o.btn.remove(); sound.close();
+    if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
     if (MODS[k] && MODS[k].unmount) { try { MODS[k].unmount($(".wc", o.el)); } catch (e) {} }
     var done = function () { var s0 = APPS[k]; if (s0 && s0.hasAttribute("data-live")) { var wc0 = $(".wc", o.el); while (wc0 && wc0.firstChild) s0.appendChild(wc0.firstChild); } o.el.remove(); };
     if (RM) done(); else { o.el.classList.add("closing"); after(o.el, done); }
@@ -535,7 +630,7 @@
   /* ---------- keyboard ---------- */
   document.addEventListener("keydown", function (e) {
     if (!$("#boot").hidden) { skipBoot(); return; }
-    if (e.key === "Escape") { if (!sm.hidden) { closeStart(); sb.focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
+    if (e.key === "Escape") { if (windowMenu) { e.preventDefault(); dismissWindowMenu(true); return; } if (!sm.hidden) { closeStart(); sb.focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
     if (e.altKey && (e.key === "w" || e.key === "W")) { e.preventDefault(); var ks = []; open.forEach(function (_, k) { ks.push(k); }); if (!ks.length) return; var n = ks[(ks.indexOf(topWindow()) + 1) % ks.length]; restore(n); focus(n); open.get(n).el.focus(); }
   });
 

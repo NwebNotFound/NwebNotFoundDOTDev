@@ -226,7 +226,7 @@
       row++; col = 0; if (row === 6) end(false);
     }
     function onkey(e) {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea")) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea,.wm")) return;
       var k = e.key.toUpperCase(), onBtn = e.target.closest && e.target.closest("button");
       if ((k === "ENTER" || e.key === " ") && onBtn) return;   // a focused button keeps its own Enter/Space
       if (/^[A-ZÄÖÜ]$/.test(k) || k === "ENTER" || k === "BACKSPACE") { e.preventDefault(); key(k); }
