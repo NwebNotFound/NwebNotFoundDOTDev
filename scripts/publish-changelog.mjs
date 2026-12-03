@@ -11,16 +11,21 @@ import { pathToFileURL } from "node:url";
 import { rowFromEvent } from "../src/changelog-ingest.js";
 
 const DEFAULT_REPO = "NwebNotFound/NwebNotFoundDOTDev";
+const isFullSha = (value) => typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
 
 export const sqlVal = (v) => (v == null ? "NULL" : `'${String(v).replace(/'/g, "''")}'`);
 
 /** Filter merged PRs to those actually in the deployed HEAD and parse their "## Changelog" blocks. Pure. */
-export function collectRows(prs, { repo = DEFAULT_REPO, isAncestor = () => true } = {}) {
+export function collectRows(prs, { repo = DEFAULT_REPO, isAncestor = () => false } = {}) {
   const rows = [];
   const skipped = [];
   for (const pr of Array.isArray(prs) ? prs : []) {
     if (!pr || !pr.merged_at) { skipped.push({ number: pr?.number, reason: "not_merged" }); continue; }
-    if (pr.merge_commit_sha && !isAncestor(pr.merge_commit_sha)) {
+    if (!isFullSha(pr.merge_commit_sha)) {
+      skipped.push({ number: pr.number, reason: "invalid_merge_sha" });
+      continue;
+    }
+    if (isAncestor(pr.merge_commit_sha) !== true) {
       skipped.push({ number: pr.number, reason: "not_in_head" });
       continue;
     }
@@ -57,10 +62,9 @@ WHERE changelog.edited = 0 AND changelog.status = 'live'
     OR changelog.text_en IS NOT excluded.text_en);`).join("\n");
 }
 
-function gitIsAncestor(sha) {
-  if (!/^[0-9a-f]{7,40}$/i.test(String(sha || ""))) return false;
+function gitIsAncestor(sha, deployedHead) {
   try {
-    execFileSync("git", ["merge-base", "--is-ancestor", sha, "HEAD"], { stdio: "ignore" });
+    execFileSync("git", ["merge-base", "--is-ancestor", sha, deployedHead], { stdio: "ignore" });
     return true;
   } catch {
     return false;
@@ -68,30 +72,36 @@ function gitIsAncestor(sha) {
 }
 
 function parseArgs(argv) {
-  const o = { repo: DEFAULT_REPO, limit: 30, remote: false, local: false, persistTo: "", dryRun: false, eventsFile: "", skipAncestorCheck: false };
+  const o = { repo: DEFAULT_REPO, limit: 30, remote: false, local: false, persistTo: "", dryRun: false, eventsFile: "", deployedHead: "" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--remote") o.remote = true;
     else if (a === "--local") o.local = true;
     else if (a === "--dry-run") o.dryRun = true;
-    else if (a === "--skip-ancestor-check") o.skipAncestorCheck = true;
+    else if (a === "--deployed-head") {
+      o.deployedHead = argv[++i];
+      if (!isFullSha(o.deployedHead)) throw new Error("--deployed-head requires a full commit SHA");
+    }
     else if (a === "--persist-to") o.persistTo = argv[++i] || "";
     else if (a === "--events-file") o.eventsFile = argv[++i] || "";
     else if (a === "--repo") o.repo = argv[++i] || DEFAULT_REPO;
     else if (a === "--limit") o.limit = Math.max(1, Math.min(100, Number(argv[++i]) || 30));
+    else throw new Error(`Unknown option: ${a}`);
   }
   return o;
 }
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.remote && (opts.local || !opts.deployedHead)) throw new Error("--remote requires --deployed-head and cannot be combined with --local");
+  const deployedHead = opts.deployedHead || execFileSync("git", ["rev-parse", "--verify", "HEAD"], { encoding: "utf8" }).trim();
   const prs = opts.eventsFile
     ? JSON.parse(fs.readFileSync(opts.eventsFile, "utf8"))
     : JSON.parse(execFileSync("gh", ["api", `repos/${opts.repo}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=${opts.limit}`], { encoding: "utf8" }));
 
   const { rows, skipped } = collectRows(prs, {
     repo: opts.repo,
-    isAncestor: opts.skipAncestorCheck ? () => true : gitIsAncestor,
+    isAncestor: (sha) => gitIsAncestor(sha, deployedHead),
   });
 
   if (!rows.length) {

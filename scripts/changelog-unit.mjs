@@ -3,7 +3,11 @@
 // body, the row for a merged PR event, and the ingest endpoint against a real SQLite (one row per PR, an identical
 // re-send writes nothing, an edited row is never overwritten). Imported by scripts/e2e.mjs.
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseChangelog, rowFromEvent, makeChangelogIngest, berlinDay } from "../src/changelog-ingest.js";
 import { collectRows, upsertSql } from "./publish-changelog.mjs";
 import { rowsToMd, latestEntries, playerSections, entryKey } from "../src/mc-changelog.js";
@@ -60,6 +64,57 @@ assert.equal(ctl.de.title, "Titel mit Steuerzeichen"); assert.equal(ctl.de.sub, 
 const feed = changelogFeed("de", new Date("2026-11-08T12:00:00Z"), [{ day: "2026-11-08", area: "website", title_de: ctl.de.title, text_de: ctl.de.sub }]);
 assert.ok(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(feed), "feed: no control characters");
 
+// Exercise the real deploy script and publisher with a disposable checkout and no network commands.
+const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "nnf-changelog-test-"));
+try {
+  const sub = (p) => path.join(fixture, p);
+  const git = (...args) => execFileSync("git", args, { cwd: fixture, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  for (const dir of ["bin", "scripts", "src", "public/mc", "public/design", "public/vendor"]) fs.mkdirSync(sub(dir), { recursive: true });
+  fs.writeFileSync(sub("public/design/test.css"), "");
+  fs.copyFileSync(new URL("./deploy.sh", import.meta.url), sub("scripts/deploy.sh"));
+  fs.writeFileSync(sub("bin/node"), '#!/usr/bin/env bash\nif [[ "$1" == scripts/publish-changelog.mjs ]]; then echo "publish $2 $3 $4" >> trace; fi\n', { mode: 0o755 });
+  fs.writeFileSync(sub("bin/npx"), '#!/usr/bin/env bash\nif [[ "$1 $2" != "wrangler deploy" ]]; then exit 99; fi\necho deploy >> trace\nexit "$FIXTURE_DEPLOY_STATUS"\n', { mode: 0o755 });
+  git("init");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "deployed");
+  const deployed = git("rev-parse", "HEAD");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "future");
+  const future = git("rev-parse", "HEAD");
+  const deploy = (exitStatus, ...args) => {
+    fs.writeFileSync(sub("trace"), "");
+    const r = spawnSync("bash", ["-c", 'export PATH="./bin:$PATH"; exec bash scripts/deploy.sh "$@"', "fixture", ...args], {
+      cwd: fixture, encoding: "utf8",
+      env: { ...process.env, SKIP_SCHEMA_CHECK: "1", SKIP_CHANGELOG_PUBLISH: "0", FIXTURE_DEPLOY_STATUS: String(exitStatus) },
+    });
+    if (r.error) throw r.error;
+    return { status: r.status, trace: fs.readFileSync(sub("trace"), "utf8").trim().split(/\r?\n/), stderr: r.stderr };
+  };
+  const failed = deploy(7);
+  assert.equal(failed.status, 7, failed.stderr);
+  assert.deepEqual(failed.trace, ["deploy"], "a failed deploy never calls the publisher");
+  assert.deepEqual(deploy(0, "--dry-run").trace, ["deploy"], "a successful dry run never publishes");
+  assert.deepEqual(deploy(0, "--env", "preview").trace, ["deploy"], "an alternate deploy never publishes to the default D1");
+  assert.deepEqual(deploy(0).trace, ["deploy", `publish --remote --deployed-head ${future}`], "successful default deploy publishes against the captured commit");
+
+  const pr = (number, sha) => ({ number, merge_commit_sha: sha, merged_at: "2026-12-03T17:16:53Z", base: { ref: "main" }, body: "## Changelog\narea: site\nde: Fixture\nen: Fixture" });
+  const prs = [pr(901, deployed), pr(902, future), pr(903), pr(904, deployed.slice(0, 7)), pr(905, "z".repeat(40)), pr(906, "0".repeat(40))];
+  assert.equal(collectRows(prs).rows.length, 0, "ancestry confirmation must be supplied");
+  const checked = collectRows(prs, { isAncestor: (sha) => sha === deployed });
+  assert.deepEqual(checked.skipped.map((p) => p.reason), ["not_in_head", "invalid_merge_sha", "invalid_merge_sha", "invalid_merge_sha", "not_in_head"]);
+  fs.writeFileSync(sub("prs.json"), JSON.stringify(prs));
+  const publisher = fileURLToPath(new URL("./publish-changelog.mjs", import.meta.url));
+  const dryRunArgs = [publisher, "--dry-run", "--events-file", "prs.json", "--deployed-head", deployed];
+  const published = execFileSync(process.execPath, dryRunArgs, { cwd: fixture, encoding: "utf8" });
+  assert.match(published, /1 entries \(5 skipped\)/);
+  assert.match(published, /#901\b/, "a real Git ancestor of the pinned deploy can publish");
+  assert.doesNotMatch(published, /#90[2-6]\b/, "later, unknown, and malformed commits cannot publish");
+  assert.notEqual(spawnSync(process.execPath, [...dryRunArgs, "--skip-ancestor-check"], { cwd: fixture }).status, 0);
+  const missingHead = spawnSync(process.execPath, [publisher, "--remote", "--dry-run", "--events-file", "prs.json"], { cwd: fixture, encoding: "utf8" });
+  assert.notEqual(missingHead.status, 0);
+  assert.match(missingHead.stderr, /--remote requires --deployed-head/);
+} finally {
+  fs.rmSync(fixture, { recursive: true, force: true });
+}
+
 // ---- the endpoint on SQLite ----
 let sqlite = null;
 try { sqlite = await import("node:sqlite"); } catch { console.log("changelog-unit: node:sqlite unavailable, endpoint part skipped"); }
@@ -113,6 +168,7 @@ if (sqlite) {
   const liveRows = pubDb.prepare("SELECT day, area, title_de, title_en, text_de, text_en FROM changelog WHERE status = 'live' ORDER BY day DESC, sort, id").all();
   assert.ok(changelog("de", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server-Seite als NwebOS Block Edition"), "main DE /changelog shows #144");
   assert.ok(changelog("en", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server site as NwebOS Block Edition"), "main EN /changelog shows #144");
+  assert.ok(changelogFeed("de", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server-Seite als NwebOS Block Edition"), "main DE RSS shows #144");
   assert.ok(changelogFeed("en", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server site as NwebOS Block Edition"), "main EN RSS shows #144");
   assert.ok(rowsToMd(liveRows.filter((x) => x.area === "server")).includes("Server-Seite als NwebOS Block Edition"), "Block Edition /changelog shows #144");
   // Manually edited or withdrawn rows are preserved across re-runs
