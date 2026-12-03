@@ -5,6 +5,7 @@ import json
 import sys, re, time
 from urllib.parse import unquote
 from playwright.sync_api import sync_playwright
+from browser_routes import close_routed_context
 BASE, COOKIE = sys.argv[1], sys.argv[2]
 H = "mc.nwebnotfound.dev"; U1x = "11111111222233334444555555555555"; fails = 0; SH = os.environ.get("E2E_SCREENS_DIR", "/workspace/screens/qa")
 os.makedirs(SH, exist_ok=True)
@@ -445,7 +446,7 @@ with sync_playwright() as p:
         pg.unroute("**/api/mc-pvp**"); pg.unroute("**/api/mc-parkour"); pg.unroute("**/api/mc-market/flint"); pg.unroute("**/api/mc-market/nether_star")
         errs = [e for e in errs if e.strip() != "Event"]
         ok(not errs, f"{w}px keine Konsolen-/JS-Fehler", errs[:3])
-        ctx.unroute_all(behavior="ignoreErrors"); ctx.close()   # pending route fetches must not hit the next context
+        close_routed_context(ctx)
         ctx = br.new_context(viewport={"width": w, "height": 900}); pg = ctx.new_page(); pg.route("**/*", route)
         pg.goto("https://" + H + "/vip", wait_until="domcontentloaded", timeout=45000); pg.locator("#vip .vip-ranks").wait_for(timeout=10000); vt = pg.inner_text("#vip")
         ok("Mit Discord anmelden" in vt and "Vorteile" in vt and "VIP" in vt and "MVP" in vt and "900" not in vt and pg.locator("#vip a.btn.discord").count() == 1, f"{w}px VIP anonym: Ränge und Login, kein Panel", vt[:240])
@@ -454,7 +455,7 @@ with sync_playwright() as p:
         pg.goto("https://" + H + "/spieler/Nils", wait_until="domcontentloaded", timeout=45000); pg.wait_for_timeout(400); t = pg.inner_text("body")
         pg.locator(".pf-kpi").wait_for(timeout=10000); t = pg.inner_text("body"); ok(pg.locator(".pf-kpi .pf-tile").count() >= 1 and "nur für Mitspieler" in t, f"{w}px Spielerseite anonym: Details gesperrt", t[:300])
         ok(pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 0, f"{w}px anonym: kein horizontales Scrollen")
-        pg.screenshot(path=f"{SH}/local-spieler-nils-anon-{w}.png", full_page=True); ctx.unroute_all(behavior="ignoreErrors"); ctx.close()
+        pg.screenshot(path=f"{SH}/local-spieler-nils-anon-{w}.png", full_page=True); close_routed_context(ctx)
     P = "nwebnotfound.dev"; FB = "/mc-head/MHF_Steve/64?v=5"; FBP = "https://cdn.discordapp.com/embed/avatars/0.png"  # Hauptdomain: nur Discord, nie MC-Kopf
     GIF = bytes.fromhex("47494638396101000100800000ffffff00000021f90401000000002c000000000100010000020144003b")
     def chip(avatar, mc_name=None):
@@ -480,7 +481,7 @@ with sync_playwright() as p:
         pg.wait_for_function("() => (document.querySelector('#smav').getAttribute('src') || 'data:,') !== 'data:,'", timeout=10000); pg.wait_for_timeout(200)
         info = pg.evaluate("""() => { const img = document.querySelector('#smav'), tile = document.querySelector('[data-me-av]'), nm = document.querySelector('[data-me-name]');
           return { src: img.getAttribute('src'), tile: tile ? tile.getAttribute('src') : '', xss: window.__xss || 0, handlers: document.querySelectorAll('img[onerror]').length, name: nm ? nm.textContent : '' }; }""")
-        ctx.unroute_all(behavior="ignoreErrors"); ctx.close(); return info
+        close_routed_context(ctx); return info
     CAT = "data:image/svg+xml"
     bad = chip('"><img src=x onerror=window.__xss=1>')
     ok(bad["xss"] == 0 and bad["handlers"] == 0 and bad["src"].startswith(CAT) and not bad["tile"].startswith("\"") and bad["name"] == "Nils<img>", "NwebOS-Konto: Avatar-Breakout bleibt wirkungslos, Name als Text, Gast-Katze", bad)
@@ -527,7 +528,6 @@ with sync_playwright() as p:
     ok(kg["src"].endswith(FB) and kg["xss"] == 0, "MC-Konto: ohne MC-Verkn?pfung Steve", kg)
     kn = konto("javascript:alert(1)", "Nils")
     ok(kn["xss"] == 0 and "/mc-head/Nils/" in kn["src"], "MC-Konto: gültiger MC-Name schlägt den Avatar", kn)
-    kpg.unroute_all(behavior="ignoreErrors")  # requests still in flight must not fail Browser.close()
-    kctx.close()
+    close_routed_context(kctx)
     br.close()
 sys.exit(1 if fails else 0)

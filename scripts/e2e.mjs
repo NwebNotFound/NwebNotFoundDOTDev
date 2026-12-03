@@ -1553,6 +1553,7 @@ try {
   py("NwebOS Block Edition (Fenster, Shell-Look, kein Überlauf, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-mc-ui.py", BASE);
   py("3D-Viewer: Pause/Fortsetzen fehlgeschlagen", "scripts/player3d-ui.py", BASE);
   py("Turnstile-Challenge-Ablauf fehlgeschlagen", "scripts/turnstile-ui.py", BASE);
+  py("Route-Teardown-Prüfung fehlgeschlagen", "scripts/browser_routes.py");
   py("UI-Prüfung fehlgeschlagen", "scripts/e2e_ui.py", BASE, c1);
 
 } catch (e) { fail++; console.log("Fehler:", e.stack, e.cause ? " | Ursache: " + (e.cause.stack || e.cause) : "", " | wrangler:", wd.exitCode == null ? "läuft" : "beendet " + wd.exitCode + " " + (wd.signalCode || "")); console.log(wdTail()); }
