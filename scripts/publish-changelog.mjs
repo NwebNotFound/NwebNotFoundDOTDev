@@ -116,8 +116,12 @@ function main() {
     const args = ["wrangler", "d1", "execute", "DB", opts.remote ? "--remote" : "--local"];
     if (opts.persistTo) args.push("--persist-to", opts.persistTo);
     args.push("--file", tmpFile);
-    const npx = process.platform === "win32" ? "npx.cmd" : "npx";
-    execFileSync(npx, args, { stdio: "inherit" });
+    const cli = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js");
+    if (process.platform === "win32" && fs.existsSync(cli)) {
+      execFileSync(process.execPath, [cli, ...args], { stdio: "inherit" });
+    } else {
+      execFileSync("npx", args, { stdio: "inherit", shell: process.platform === "win32" });
+    }
     console.log(`Changelog publish: synced ${rows.length} entries (${skipped.length} skipped)`);
   } finally {
     try { fs.rmSync(tmpFile, { force: true }); } catch {}
