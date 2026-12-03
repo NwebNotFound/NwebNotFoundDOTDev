@@ -23,6 +23,26 @@ def shot(page, name):
         page.screenshot(path=os.path.join(SHOTS, STAGE + "-" + name + ".png"))
 
 
+CONTRAST = """els => {
+ const rgb = s => (s.match(/[\\d.]+/g) || []).map(Number);
+ const lum = c => {
+  const v = c.slice(0, 3).map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
+  return v[0] * .2126 + v[1] * .7152 + v[2] * .0722;
+ };
+ const bg = e => {
+  for (; e; e = e.parentElement) {
+   const c = rgb(getComputedStyle(e).backgroundColor);
+   if (c.length === 3 || (c.length === 4 && c[3] === 1)) return c;
+  }
+  return [255, 255, 255];
+ };
+ return els.filter(e => e.getBoundingClientRect().width > 0).map(e => {
+  const s = getComputedStyle(e), fg = rgb(s.color), b = bg(e), a = lum(fg), l = lum(b);
+  return { text: e.textContent.trim().slice(0, 40), fg: s.color, bg: b, ratio: (Math.max(a, l) + .05) / (Math.min(a, l) + .05) };
+ });
+}"""
+
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
     browser = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
@@ -115,13 +135,36 @@ with sync_playwright() as p:
                 {"source": page.url, "target": target.geturl(), "lang": page.locator("html").get_attribute("lang")},
             )
 
-            # 3, 4, 5) Text selection, empty music player, edit pencil in About/Blog (DE/EN, Day/Night)
+            # 3, 4, 5, 6) Text selection, empty music player, edit pencil in About/Blog, Projects Writing row contrast (DE/EN, Day/Night)
             for language in ("de", "en"):
-                for app in ("music", "about", "blog"):
+                for app in ("music", "about", "blog", "portfolio"):
                     go(f"/{language}/{app}")
                     name = f"{tag}-{language}-{app}"
                     shot(page, name)
                     check(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name + " fits viewport")
+                    if app == "portfolio":
+                        row = page.locator(".win.focus .files a[href$='/writing']")
+                        check(row.count() == 1, name + " Writing row exists")
+                        if row.count():
+                            for state in ("normal", "hover", "focus", "selected"):
+                                row.evaluate("e => { e.classList.remove('sel'); e.removeAttribute('aria-current'); e.blur(); }")
+                                page.mouse.move(0, 0)
+                                if state == "hover":
+                                    row.hover()
+                                elif state == "focus":
+                                    page.keyboard.press("Tab")
+                                    row.focus()
+                                elif state == "selected":
+                                    row.evaluate("e => { e.classList.add('sel'); e.setAttribute('aria-current', 'true'); }")
+                                data = row.locator("b, small, .st").evaluate_all(CONTRAST)
+                                check(
+                                    bool(data) and all(x["ratio"] >= 4.5 for x in data),
+                                    name + " Writing row contrast " + state,
+                                    data,
+                                )
+                                if state in ("normal", "hover"):
+                                    shot(page, name + "-writing-" + state)
+                            row.evaluate("e => { e.classList.remove('sel'); e.removeAttribute('aria-current'); e.blur(); }")
                     if app == "music":
                         play = page.locator(".win.focus [data-play]")
                         play_style = play.evaluate("e => { const s = getComputedStyle(e); return { disabled: e.disabled, aria: e.getAttribute('aria-disabled'), cursor: s.cursor, opacity: parseFloat(s.opacity), bg: s.backgroundColor }; }")

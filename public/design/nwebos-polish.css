@@ -86,6 +86,7 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 [data-theme=summer-night] .msg>div{background:var(--pn2)}
 [data-theme=summer-night] .hint,[data-theme=summer-night] .meta,[data-theme=summer-night] small,[data-theme=summer-night] .files small{color:var(--mut2)}
 [data-theme=summer-night] .files b,[data-theme=summer-night] .tl ul li p,[data-theme=summer-night] .props dd,[data-theme=summer-night] .props dt{color:var(--txt)}
+[data-theme=summer-night] .files a:hover,[data-theme=summer-night] .files a:focus-visible,[data-theme=summer-night] .files a.sel,[data-theme=summer-night] .files a[aria-current="true"]{background:#242e5c;border-color:var(--edge);color:var(--txt)}
 [data-theme=summer-night] .xtbl th{background:var(--pn2);color:var(--txt);border-color:var(--line)}[data-theme=summer-night] .xtbl td{border-color:var(--line)}[data-theme=summer-night] .xtbl tr:hover td{background:var(--pn2)}
 [data-theme=summer-night] .tl{border-color:var(--line)}[data-theme=summer-night] .tl ul li{border-color:var(--line)}
 [data-theme=summer-night] .mp{background:var(--pn)}[data-theme=summer-night] .mlcd{background:linear-gradient(#1f3a2a,#14281c);color:#8fe36a;border-color:#0b1020}[data-theme=summer-night] .viz i{background:#8fe36a}
