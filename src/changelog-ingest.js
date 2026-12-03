@@ -88,7 +88,7 @@ export function makeChangelogIngest({ json, safeEq, onWrite = () => {}, logWrite
       VALUES (?, ?, ?, ?, ?, ?, 'live', 0, 1, ?, ?, ?)
       ON CONFLICT(source) WHERE source IS NOT NULL DO UPDATE SET area = excluded.area, title_de = excluded.title_de, title_en = excluded.title_en,
         text_de = excluded.text_de, text_en = excluded.text_en, pr_url = excluded.pr_url, version = version + 1, updated_at = excluded.updated_at
-      WHERE changelog.edited = 0 AND (changelog.area IS NOT excluded.area OR changelog.title_de IS NOT excluded.title_de OR changelog.title_en IS NOT excluded.title_en
+      WHERE changelog.edited = 0 AND changelog.status = 'live' AND (changelog.area IS NOT excluded.area OR changelog.title_de IS NOT excluded.title_de OR changelog.title_en IS NOT excluded.title_en
         OR changelog.text_de IS NOT excluded.text_de OR changelog.text_en IS NOT excluded.text_en)`)
       .bind(x.day, x.area, x.title_de, x.title_en, x.text_de, x.text_en, now, x.source, x.pr_url).run());
     } catch (e) {   // before migration 0022 (no source column): a clear 503 the workflow retries, not a 500 with a stack
