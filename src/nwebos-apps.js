@@ -140,23 +140,36 @@ export const ic2 = (k) => `<svg class="ic2" viewBox="0 0 16 16" aria-hidden="tru
 function loopLibrary(lang, loops) {
   const de = lang !== "en";
   const any = de ? "Alle" : "All";
-  const options = (values) => [...new Set(values.filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, lang))
-    .map((value) => `<option value="${esc(value)}">${esc(value)}</option>`).join("");
+  const chips = (name, label, entries) => `<div class="studio-chips" role="group" aria-label="${label}" data-filter="${name}">
+  ${[["", any], ...entries].map(([value, text]) => `<button type="button" class="studio-chip" data-value="${esc(value)}" aria-pressed="${!value}">${esc(text)}</button>`).join("")}</div>`;
+  const options = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)).map((value) => [value, value]);
+  const facet = (name, label, values) => `<details class="studio-facet"><summary>${label}</summary>${chips(name, label, options(values))}</details>`;
+  const preview = (cls, label) => `<button type="button" class="xpbtn studio-preview ${cls}" aria-label="${esc(label)}" aria-pressed="false" hidden>${ic2("play")}${ic2("pause")}</button>`;
   return `<section class="studio-library">
-<h3>${de ? "Loop-Bibliothek" : "Loop library"}</h3>
+<div class="studio-main">
 <div class="studio-filters" hidden>
-  <label>BPM<select name="bpm"><option value="">${any}</option><option value="1">‹ 90</option><option value="2">90–119</option><option value="3">120–139</option><option value="4">140+</option></select></label>
-  <label>${de ? "Tonart" : "Key"}<select name="key"><option value="">${any}</option>${options(loops.map((loop) => loop.key))}</select></label>
-  <label>Tags<select name="tag"><option value="">${any}</option>${options(loops.flatMap((loop) => loop.tags))}</select></label>
+  <input type="search" aria-label="${de ? "Loops suchen" : "Search loops"}" placeholder="${de ? "Titel, Tag, Tonart …" : "Title, tag, key …"}">
+  <div class="studio-tempo"><strong>BPM</strong>${chips("bpm", "BPM", [["1", "< 90"], ["2", "90–119"], ["3", "120–139"], ["4", "140+"]])}</div>
+  ${facet("key", de ? "Tonart" : "Key", loops.map((loop) => loop.key))}
+  ${facet("tag", "Tags", loops.flatMap((loop) => loop.tags))}
 </div>
 <div class="studio-results">
+  <h3>${de ? "Loop-Bibliothek" : "Loop library"}</h3>
   <p class="studio-no-results" role="status" hidden>${de ? "Keine Loops für diese Filter." : "No loops match these filters."}</p>
   <ul>${loops.map(({ id, title, bpm, key, tags }) => `<li data-loop="${id}" data-bpm="${bpm}" data-key="${esc(key)}">
-  <button type="button" class="xpbtn studio-preview" aria-label="${de ? "Vorschau" : "Preview"}: ${esc(title)}" aria-pressed="false" hidden>${ic2("play")}${ic2("pause")}</button>
-  <div><strong>${esc(title)}</strong><span class="studio-meta">${[bpm ? bpm + " BPM" : "", key].filter(Boolean).map(esc).join(" · ")}${tags.map((tag) => `<span data-tag="${esc(tag)}">#${esc(tag)}</span>`).join("")}</span></div>
+  ${preview("studio-card-play", (de ? "Vorschau: " : "Preview: ") + title)}
+  <div class="studio-details"><strong>${esc(title)}</strong><span class="studio-meta">${bpm ? `<span class="studio-bpm">${bpm} BPM</span>` : ""}${key ? `<span class="studio-key">${esc(key)}</span>` : ""}<span class="studio-bars" hidden></span>${tags.map((tag) => `<span data-tag="${esc(tag)}">#${esc(tag)}</span>`).join("")}</span></div>
+  <div class="studio-wave" aria-hidden="true" hidden></div>
 </li>`).join("")}</ul>
   <p class="studio-status" role="status"></p>
+</div>
+</div>
+<div class="studio-transport" role="group" aria-label="${de ? "Wiedergabe" : "Playback"}" hidden>
+  <button type="button" class="xpbtn studio-restart" aria-label="${de ? "Zum Anfang" : "Restart preview"}">${ic2("prev")}</button>
+  ${preview("studio-transport-play", de ? "Vorschau abspielen oder pausieren" : "Play or pause preview")}
+  <div class="studio-now"><strong></strong><span class="studio-clock"></span>
+    <progress max="1" value="0" aria-label="${de ? "Position der Vorschau" : "Preview position"}"></progress>
+  </div>
 </div>
 </section>`;
 }
