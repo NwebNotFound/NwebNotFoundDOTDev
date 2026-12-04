@@ -112,7 +112,16 @@
     }
     if ((b = t.closest("[data-p3-merge-no]"))) { GUEST.forEach(function (g) { try { localStorage.removeItem(g[1]); } catch (e) {} }); var mc = b.closest("[data-p3-merge]"); if (mc) mc.hidden = true; return; }
     if ((b = t.closest(".clf [data-clf]"))) { filterChangelog(b); return; }
-    if ((b = t.closest(".cats [data-cat]"))) { var bl = b.closest(".bl"); $$(".cats button", bl).forEach(function (x) { x.classList.toggle("on", x === b); }); filter(bl); return; }
+    if ((b = t.closest(".cats [data-cat]"))) {
+      var bl = b.closest(".bl");
+      $$(".cats button", bl).forEach(function (category) {
+        var selected = category === b;
+        category.classList.toggle("on", selected);
+        category.setAttribute("aria-pressed", String(selected));
+      });
+      filter(bl);
+      return;
+    }
     if ((b = t.closest(".tagc [data-tag]"))) { var bl2 = b.closest(".bl"), on = !b.classList.contains("on"); $$(".tagc button", bl2).forEach(function (x) { x.classList.remove("on"); }); b.classList.toggle("on", on); filter(bl2); return; }
     if ((b = t.closest(".arch [data-month]"))) { var bl4 = b.closest(".bl"), on4 = !b.classList.contains("on"); $$(".arch button", bl4).forEach(function (x) { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); }); b.classList.toggle("on", on4); b.setAttribute("aria-pressed", String(on4)); filter(bl4); return; }
     if ((b = t.closest("[data-clear]"))) { var bl3 = b.closest(".bl"); $("[data-bq]", bl3).value = ""; $$(".tagc .on, .arch .on", bl3).forEach(function (x) { x.classList.remove("on"); x.removeAttribute("aria-pressed"); }); $(".cats [data-cat='']", bl3).click(); return; }
