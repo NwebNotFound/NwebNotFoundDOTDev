@@ -165,7 +165,14 @@
   function mount(k, el, keyboardLaunch) {
     var src = APPS[k], url = src && src.dataset.module; if (!url) return;
     var wc = $(".wc", el);
-    var go = function () { if (!open.has(k) || open.get(k).el !== el) return; try { wc.replaceChildren(); MODS[k].mount(wc, ctxFor(k, el, keyboardLaunch)); } catch (e) { if (window.console) console.error("NwebOS module " + k, e); } };
+    var go = function () {
+      if (!open.has(k) || open.get(k).el !== el) return;
+      var mod = MODS[k], ctx = ctxFor(k, el, keyboardLaunch);
+      try {
+        if (mod.enhance) mod.enhance(wc, ctx);
+        else { wc.replaceChildren(); mod.mount(wc, ctx); }
+      } catch (e) { if (window.console) console.error("NwebOS module " + k, e); }
+    };
     if (MODS[k]) return go();
     (waiting[k] = waiting[k] || []).push(go);
     if (!loading[url]) { loading[url] = true; var s = document.createElement("script"); s.src = url; s.async = true; document.head.appendChild(s); }

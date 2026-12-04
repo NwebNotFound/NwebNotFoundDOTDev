@@ -215,6 +215,81 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 .ctag{display:inline-block;min-width:58px;margin-right:6px;padding:0 6px;border:1px solid #1b2238;font:400 9px/15px var(--px);text-align:center;background:#fff}.t-website{background:#dfe7fb}.t-server{background:#dff3d8}.t-blog{background:#fff3c2}
 /* ---------- music ---------- */
 .mp{padding:12px;background:linear-gradient(#d9dcec,#b9bfd8);min-height:100%}
+
+/* Music loop library. Filters move above the list in narrow windows. */
+.studio-library{
+  --studio-active:#e9e2ff;--studio-mark:#5035a6;--studio-quiet:#7d76a3;
+  --studio-error-bg:#fff0ee;--studio-error-ink:#95291b;
+  container-type:inline-size;display:flex;flex-direction:column;min-height:100%;background:var(--pn);color:var(--txt)
+}
+[data-theme=summer-night] .studio-library{
+  --studio-active:#303762;--studio-mark:#dacbff;--studio-quiet:#858fb7;
+  --studio-error-bg:#3b2536;--studio-error-ink:#ffb6a8
+}
+.studio-main{flex:1;display:grid;grid-template-columns:210px minmax(0,1fr)}
+.studio-filters{display:grid;align-content:start;gap:10px;padding:12px;background:var(--pn2);border-right:2px solid var(--edge)}
+.studio-filters input{width:100%;min-height:44px;padding:6px 10px;border:2px solid var(--edge);border-radius:8px;background:var(--pn);color:var(--txt);font:16px var(--f)}
+.studio-filters input::placeholder{color:var(--mut2);opacity:1}
+.studio-tempo>strong{display:block;margin-bottom:4px;font-size:13px}
+.studio-chips{display:flex;flex-wrap:wrap;gap:5px}
+.studio-chip,.studio-facet summary{
+  min-width:44px;min-height:44px;padding:5px 9px;border:2px solid var(--edge);border-radius:10px;
+  background:var(--pn);color:var(--txt);font:700 13px var(--f);cursor:pointer;overflow-wrap:anywhere
+}
+.studio-chip[aria-pressed=true]{background:var(--studio-active);color:var(--studio-mark);border-color:var(--studio-mark)}
+.studio-facet summary{align-content:center}
+.studio-facet[open] .studio-chips{margin-top:5px}
+.studio-library :is(input,summary,button):focus-visible{outline:2px solid var(--studio-mark);outline-offset:2px}
+.studio-results{grid-column:1/-1;min-width:0;padding:12px}
+.studio-filters:not([hidden])+.studio-results{grid-column:2}
+.studio-results h3{margin:0 0 12px;font:700 20px var(--px)}
+.studio-results ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:0;padding:0;list-style:none}
+.studio-results li{
+  display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px 10px;
+  padding:10px;border:2px solid var(--edge);border-radius:12px;background:var(--pn);box-shadow:var(--c-sh);overflow-wrap:anywhere
+}
+.studio-results li[data-preview-state]{background:var(--studio-active);border-color:var(--studio-mark)}
+.studio-details strong{font-size:15px}
+.studio-meta{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;font-size:12px}
+.studio-meta span{padding:1px 5px;border:1px solid var(--edge);border-radius:5px;background:var(--pn)}
+.studio-meta :is(.studio-bpm,.studio-key){color:var(--studio-mark);border-color:currentColor;font-weight:700}
+.studio-preview.xpbtn{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0}
+.studio-preview .ic2{width:16px;height:16px}
+.studio-preview[aria-pressed=false] .ic2:last-child,.studio-preview[aria-pressed=true] .ic2:first-child{display:none}
+.studio-library .studio-preview[aria-pressed=true]{background:var(--studio-mark);color:var(--pn);border-color:var(--studio-mark)}
+.studio-wave{position:relative;grid-column:1/-1;height:24px;color:var(--studio-quiet)}
+.studio-wave span{position:absolute;inset:0;display:flex;align-items:center;gap:2px}
+.studio-wave span+span{color:var(--studio-mark);clip-path:inset(0 calc(100% - var(--played,0%)) 0 0)}
+.studio-wave i{flex:1;min-width:0;height:var(--h);border-radius:2px;background:currentColor}
+.studio-error{
+  grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  padding:6px;border:2px solid currentColor;border-radius:8px;
+  background:var(--studio-error-bg);color:var(--studio-error-ink)
+}
+.studio-error p{margin:0;flex:1 1 11em;font-size:13px;font-weight:700}
+.studio-retry.xpbtn{min-width:44px;min-height:44px;flex:none}
+.studio-no-results,.studio-status{margin:8px 0}
+.studio-status:empty{margin:0}
+.studio-transport{
+  position:sticky;bottom:0;z-index:1;display:grid;grid-template-columns:44px 52px minmax(0,1fr);
+  gap:10px;align-items:center;min-height:70px;padding:8px 12px;border-top:2px solid var(--edge);background:var(--pn2)
+}
+.studio-transport .studio-preview.xpbtn{width:52px;height:52px}
+.studio-transport .studio-restart{width:44px;height:44px;padding:0}
+.studio-now{display:grid;gap:3px;overflow-wrap:anywhere}
+.studio-clock{color:var(--mut2);font:700 12px var(--f);font-variant-numeric:tabular-nums}
+.studio-now progress{appearance:none;width:100%;height:8px;border:1px solid var(--edge);border-radius:4px;background:var(--pn);overflow:hidden}
+.studio-now progress::-webkit-progress-bar{background:var(--pn)}
+.studio-now progress::-webkit-progress-value{background:var(--studio-mark)}
+.studio-now progress::-moz-progress-bar{background:var(--studio-mark)}
+.studio-library [hidden]{display:none}
+@container (max-width:520px){
+  .studio-main{grid-template-columns:minmax(0,1fr);align-content:start}
+  .studio-filters,.studio-filters:not([hidden])+.studio-results{grid-column:1}
+  .studio-filters{grid-template-columns:repeat(2,minmax(0,1fr));border-right:0;border-bottom:2px solid var(--edge)}
+  .studio-filters input,.studio-tempo{grid-column:1/-1}
+  .studio-results ul{grid-template-columns:minmax(0,1fr)}
+}
 .mlcd{position:relative;overflow:hidden;padding:8px 12px 6px;border:2px solid #4d5869;border-radius:8px;background:linear-gradient(#b7e28a,#8cc95c);color:#20321a;font:400 10px var(--px);box-shadow:inset 0 2px 5px rgba(0,0,0,.3)}
 .mlcd .row{display:flex;justify-content:space-between}.msc{display:flex;width:max-content;margin:6px 0 4px;font-size:15px;animation:mtk 9s linear infinite;animation-play-state:paused}
 .mp.on .msc{animation-play-state:running}@keyframes mtk{to{transform:translateX(-50%)}}
