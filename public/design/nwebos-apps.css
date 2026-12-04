@@ -219,9 +219,13 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 /* Music loop library. Filters move above the list in narrow windows. */
 .studio-library{
   --studio-active:#e9e2ff;--studio-mark:#5035a6;--studio-quiet:#7d76a3;
+  --studio-error-bg:#fff0ee;--studio-error-ink:#95291b;
   container-type:inline-size;display:flex;flex-direction:column;min-height:100%;background:var(--pn);color:var(--txt)
 }
-[data-theme=summer-night] .studio-library{--studio-active:#303762;--studio-mark:#dacbff;--studio-quiet:#858fb7}
+[data-theme=summer-night] .studio-library{
+  --studio-active:#303762;--studio-mark:#dacbff;--studio-quiet:#858fb7;
+  --studio-error-bg:#3b2536;--studio-error-ink:#ffb6a8
+}
 .studio-main{flex:1;display:grid;grid-template-columns:210px minmax(0,1fr)}
 .studio-filters{display:grid;align-content:start;gap:10px;padding:12px;background:var(--pn2);border-right:2px solid var(--edge)}
 .studio-filters input{width:100%;min-height:44px;padding:6px 10px;border:2px solid var(--edge);border-radius:8px;background:var(--pn);color:var(--txt);font:16px var(--f)}
@@ -257,6 +261,13 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 .studio-wave span{position:absolute;inset:0;display:flex;align-items:center;gap:2px}
 .studio-wave span+span{color:var(--studio-mark);clip-path:inset(0 calc(100% - var(--played,0%)) 0 0)}
 .studio-wave i{flex:1;min-width:0;height:var(--h);border-radius:2px;background:currentColor}
+.studio-error{
+  grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  padding:6px;border:2px solid currentColor;border-radius:8px;
+  background:var(--studio-error-bg);color:var(--studio-error-ink)
+}
+.studio-error p{margin:0;flex:1 1 11em;font-size:13px;font-weight:700}
+.studio-retry.xpbtn{min-width:44px;min-height:44px;flex:none}
 .studio-no-results,.studio-status{margin:8px 0}
 .studio-status:empty{margin:0}
 .studio-transport{

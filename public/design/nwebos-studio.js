@@ -1,7 +1,23 @@
 // Enhance the server-rendered library and use Web Audio loop points in seconds.
 (() => {
   const sessions = new WeakMap();
+  const PREVIEW_TIMEOUT_MS = 20000;
   const tempoBand = (bpm) => bpm <= 0 ? "" : bpm < 90 ? "1" : bpm < 120 ? "2" : bpm < 140 ? "3" : "4";
+  const timeoutError = () => new DOMException("Studio preview timed out", "TimeoutError");
+
+  async function untilAborted(result, signal) {
+    let onAbort;
+    const aborted = new Promise((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+      return await Promise.race([result, aborted]);
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
 
   async function fetchAsset(id, name, signal) {
     const response = await fetch("/studio/" + id + "/" + name, { signal, redirect: "error" });
@@ -60,20 +76,26 @@
     const now = transport.querySelector("strong");
     const time = transport.querySelector(".studio-clock");
     const progress = transport.querySelector("progress");
-    const assets = new AbortController();
     const rows = [...library.querySelectorAll("[data-loop]")].map((el) => ({
-      el, button: el.querySelector("button"), title: el.querySelector("strong").textContent,
+      el, button: el.querySelector(".studio-card-play"), title: el.querySelector("strong").textContent,
       wave: el.querySelector(".studio-wave"), bars: el.querySelector(".studio-bars"),
+      error: el.querySelector(".studio-error"), retry: el.querySelector(".studio-retry"),
       band: tempoBand(Number(el.dataset.bpm)), tags: [...el.querySelectorAll("[data-tag]")].map((tag) => tag.dataset.tag),
     }));
     const rowsByElement = new Map(rows.map((row) => [row.el, row]));
     const selection = { bpm: "", key: "", tag: "" };
-    let active, audio, cached, frame;
+    let active, failedRow, audio, cached, frame;
 
     function manifestFor(row) {
+      if (row.manifest) return row.manifest;
       const id = row.el.dataset.loop;
-      row.manifest ??= fetchAsset(id, "manifest.json", assets.signal)
-        .then((response) => response.json())
+      // The visible card and the player share this request. A playback switch
+      // cancels its own wait, while a stalled manifest expires for both callers.
+      const request = new AbortController();
+      row.manifestRequest = request;
+      const timeout = setTimeout(() => request.abort(timeoutError()), PREVIEW_TIMEOUT_MS);
+      const json = fetchAsset(id, "manifest.json", request.signal).then((response) => response.json());
+      row.manifest = untilAborted(json, request.signal)
         .then((manifest) => {
           if (manifest?.v !== 1 || manifest.id !== id || manifest.type !== "loop") {
             throw new Error("Invalid Studio manifest");
@@ -85,7 +107,13 @@
             row.bars.hidden = false;
           }
           return manifest;
-        }).catch((error) => { row.manifest = null; throw error; });
+        }).catch((error) => {
+          row.manifest = null;
+          throw error;
+        }).finally(() => {
+          clearTimeout(timeout);
+          row.manifestRequest = null;
+        });
       return row.manifest;
     }
 
@@ -119,6 +147,15 @@
       transport.hidden = true;
       status.textContent = "";
       if (hadFocus && returnFocus) (row.el.hidden ? search : row.button).focus({ preventScroll: true });
+    }
+
+    function clearFailure() {
+      if (!failedRow) return;
+      const { el, button, error, retry } = failedRow;
+      if (document.activeElement === retry) (el.hidden ? search : button).focus({ preventScroll: true });
+      error.hidden = true;
+      error.querySelector("p").textContent = "";
+      failedRow = null;
     }
 
     function elapsed(job) {
@@ -174,22 +211,24 @@
 
     async function play(row) {
       stop(false);
+      clearFailure();
       const id = row.el.dataset.loop;
       const job = { row, offset: 0, abort: new AbortController() };
       active = job;
       row.button.setAttribute("aria-pressed", "true");
       row.el.dataset.previewState = "loading";
       status.textContent = de ? "Vorschau wird geladen …" : "Loading preview …";
-      const timeout = setTimeout(() => job.abort.abort(), 20000);
+      let timeout;
       try {
         audio ??= new AudioContext();
-        await audio.resume();
+        const signal = job.abort.signal;
+        const preparation = Promise.all([audio.resume(), manifestFor(row)]).then(([, manifest]) => {
+          if (signal.aborted) throw signal.reason;
+          return cached?.id === id ? cached.preview : loadPreview(id, manifest, audio, signal);
+        });
+        timeout = setTimeout(() => job.abort.abort(timeoutError()), PREVIEW_TIMEOUT_MS);
+        const preview = await untilAborted(preparation, signal);
         if (active !== job) return;
-        const manifest = await manifestFor(row);
-        if (active !== job) return;
-        const preview = cached?.id === id ? cached.preview : await loadPreview(id, manifest, audio, job.abort.signal);
-        if (active !== job) return;
-        if (job.abort.signal.aborted) throw new Error("Studio preview timed out");
         cached = { id, preview };
         job.preview = preview;
         job.duration = preview.end - preview.start;
@@ -200,11 +239,14 @@
           waveform(row, last - first, (i) => samples[first + i]);
         }
         startSource(job);
-      } catch {
+      } catch (error) {
         if (active !== job) return;
         stop();
-        status.textContent = de ? "Vorschau konnte nicht abgespielt werden. Versuche es erneut."
-          : "Could not play the preview. Try again.";
+        failedRow = row;
+        row.error.hidden = false;
+        row.error.querySelector("p").textContent = error?.name === "TimeoutError"
+          ? (de ? "Die Vorschau wurde nicht geladen. Die Wartezeit ist abgelaufen." : "The preview timed out.")
+          : (de ? "Vorschau konnte nicht abgespielt werden." : "Could not play the preview.");
       } finally {
         clearTimeout(timeout);
       }
@@ -220,6 +262,7 @@
         if (row.el.hidden && active?.row === row) stop();
         any ||= !row.el.hidden;
       }
+      if (failedRow?.el.hidden) clearFailure();
       noResults.hidden = any;
     }
     search.addEventListener("input", applyFilters);
@@ -243,12 +286,13 @@
     if (library.clientWidth > 520) for (const facet of filters.querySelectorAll("details")) facet.open = true;
     for (const row of rows) {
       row.button.addEventListener("click", () => togglePlayback(row));
+      row.retry.addEventListener("click", () => play(row));
       row.button.hidden = false;
       visible.observe(row.el);
     }
     sessions.set(root, () => {
       visible.disconnect();
-      assets.abort();
+      for (const row of rows) row.manifestRequest?.abort();
       stop(false);
       if (audio) audio.close().catch(() => {});
     });

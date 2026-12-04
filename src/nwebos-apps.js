@@ -160,6 +160,7 @@ function loopLibrary(lang, loops) {
   ${preview("studio-card-play", (de ? "Vorschau: " : "Preview: ") + title)}
   <div class="studio-details"><strong>${esc(title)}</strong><span class="studio-meta">${bpm ? `<span class="studio-bpm">${bpm} BPM</span>` : ""}${key ? `<span class="studio-key">${esc(key)}</span>` : ""}<span class="studio-bars" hidden></span>${tags.map((tag) => `<span data-tag="${esc(tag)}">#${esc(tag)}</span>`).join("")}</span></div>
   <div class="studio-wave" aria-hidden="true" hidden></div>
+  <div class="studio-error" hidden><p role="status"></p><button type="button" class="xpbtn studio-retry">${de ? "Nochmal" : "Retry"}</button></div>
 </li>`).join("")}</ul>
   <p class="studio-status" role="status"></p>
 </div>
