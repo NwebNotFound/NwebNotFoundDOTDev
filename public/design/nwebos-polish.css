@@ -49,13 +49,9 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
  .task{height:calc(56px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}#wins{inset:0 0 calc(56px + env(safe-area-inset-bottom)) 0}
  .mbar{height:56px;padding:0 10px;gap:8px}.mbar button,.mbar .msrch{display:grid;place-items:center;width:48px;height:40px;border:2px solid var(--edge);border-radius:12px;background:var(--start1);box-shadow:var(--c-sh);color:#fff}
  .mbar .msrch{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5);box-shadow:none}.mbar #mtitle{font-size:0}.mbar time{font:700 13px var(--f)}
- /* (6) Explorer task panes become a plain toolbar on phones (blog filter, trash) */
- .bl{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.bl>*{min-width:0}.bl .bl-side,.trw .tasks{background:var(--pn2);border-bottom:2px solid var(--edge);padding:10px 12px}
- .bl-side .tp,.trw .tp{margin:0;background:none;border-radius:0}.bl-side .tp>b,.trw .tp>b{display:none}
- .bsearch{padding:0 0 8px}.bsearch input{height:44px;padding:0 40px 0 12px;border:2px solid var(--edge);border-radius:var(--c-r);font-size:15px;background:var(--pn);color:var(--txt)}.bsearch kbd{display:none}
- .bsearch::after{content:"";position:absolute;right:12px;top:12px;width:20px;height:20px;background:var(--ink);-webkit-mask:var(--srch) center/contain no-repeat;mask:var(--srch) center/contain no-repeat}
- .cats{padding:0;gap:6px}.cats button{flex:none;align-items:center;min-height:36px;padding:0 14px;border:2px solid var(--edge);border-radius:18px;background:var(--pn);color:var(--txt);font:700 13px var(--f)}
- .cats button.on{background:var(--ink);color:#fff}.cats em.zero{display:none}
+ /* (6) Explorer task panes become a plain toolbar in Trash on phones */
+ .trw .tasks{background:var(--pn2);border-bottom:2px solid var(--edge);padding:10px 12px}
+ .trw .tp{margin:0;background:none;border-radius:0}.trw .tp>b{display:none}
  .trw{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
  .trw .tp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.trw .tp .lnk{min-height:36px;padding:0 12px;border:2px solid var(--edge);border-radius:var(--c-r);background:var(--pn);color:var(--txt);font:700 13px var(--f);text-decoration:none;box-shadow:var(--c-sh)}
  .trw .tp span{padding:0;font-size:12px;color:var(--mut2)}
@@ -78,25 +74,23 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 .mp>.empty{margin:4px 0 0;padding:4px 2px;border:0;border-radius:0;background:none;color:var(--mut2);text-align:center;font-size:13px}
 /* (12) night: content panes go dark too, not only the chrome */
 [data-theme=summer-night] .wc{background:var(--pn);color:var(--txt);border-color:#0b1020}
-[data-theme=summer-night] .nf,[data-theme=summer-night] .chat,[data-theme=summer-night] .msgs,[data-theme=summer-night] .lib,[data-theme=summer-night] .cl2,[data-theme=summer-night] .pad{background:var(--pn);color:var(--txt)}
+[data-theme=summer-night] .nf,[data-theme=summer-night] .chat,[data-theme=summer-night] .msgs,[data-theme=summer-night] .lib,[data-theme=summer-night] .pad{background:var(--pn);color:var(--txt)}
 [data-theme=summer-night] .buddy,[data-theme=summer-night] .gb-form{background:var(--pn2);color:var(--txt)}
 [data-theme=summer-night] .msg>div{background:var(--pn2)}
 [data-theme=summer-night] .hint,[data-theme=summer-night] .meta,[data-theme=summer-night] small,[data-theme=summer-night] .files small{color:var(--mut2)}
-[data-theme=summer-night] .files b,[data-theme=summer-night] .tl ul li p,[data-theme=summer-night] .props dd,[data-theme=summer-night] .props dt{color:var(--txt)}
+[data-theme=summer-night] .files b,[data-theme=summer-night] .props dd,[data-theme=summer-night] .props dt{color:var(--txt)}
 [data-theme=summer-night] .xtbl th{background:var(--pn2);color:var(--txt);border-color:var(--line)}[data-theme=summer-night] .xtbl td{border-color:var(--line)}[data-theme=summer-night] .xtbl tr:hover td{background:var(--pn2)}
-[data-theme=summer-night] .tl{border-color:var(--line)}[data-theme=summer-night] .tl ul li{border-color:var(--line)}
 [data-theme=summer-night] .mp{background:var(--pn)}[data-theme=summer-night] .mlcd{background:linear-gradient(#1f3a2a,#14281c);color:#8fe36a;border-color:#0b1020}[data-theme=summer-night] .viz i{background:#8fe36a}
-[data-theme=summer-night] .seg button{background:var(--pn2);color:var(--txt)}[data-theme=summer-night] .seg button.on{background:var(--c-on);color:#fff}
+[data-theme=summer-night] .seg:not(.clf) button{background:var(--pn2);color:var(--txt)}[data-theme=summer-night] .seg:not(.clf) button.on{background:var(--c-on);color:#fff}
 [data-theme=summer-night] .nf>svg,[data-theme=summer-night] .buddy svg{filter:drop-shadow(0 0 0 #fff)}
-[data-theme=summer-night] .bl-main,[data-theme=summer-night] .trm{background:var(--pn);color:var(--txt)}
+[data-theme=summer-night] .trm{background:var(--pn);color:var(--txt)}
 [data-theme=summer-night] .bkc{box-shadow:4px 4px 0 rgba(0,0,0,.4)}
 [data-theme=summer-night] a{color:#9ec1ff}[data-theme=summer-night] .xpbtn{color:var(--c-fg)}[data-theme=summer-night] .xpbtn.go{color:#fff}
 [data-theme=summer-night] #startm .progs a{color:#1b1f2a}[data-theme=summer-night] #startm .side a{color:#0a246a}
 [data-theme=summer-night] #startm .progs a:hover,[data-theme=summer-night] #startm .progs a:focus-visible,[data-theme=summer-night] #startm .side a:hover,[data-theme=summer-night] #startm .side a:focus-visible{color:#fff}
-[data-theme=summer-night] :not(.projects) > .tasks .tp a,[data-theme=summer-night] .bl-side .tp a{color:#1747a6}
+[data-theme=summer-night] :not(.projects) > .tasks:not(.bl-side) .tp a{color:#1747a6}
 @media (prefers-reduced-motion:reduce){.xpbtn,.mctl button,.tbtn{transition:none}}
 [data-theme=summer-night] .ctag{color:#1b2238;border-color:#05070f}
-[data-theme=summer-night] .cats button.on{background:var(--c-on);border-color:var(--c-on)}
 /* (13) Discord sign-in is always the same blurple button */
 a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 /* (14) night: pixel icons with dark outlines sit on a light tile so they stay readable */
@@ -107,9 +101,8 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
  .results button{min-height:56px;padding:8px 14px;color:var(--txt);font-size:15px}.results button+button{border-top:1px dashed var(--line)}
  .results button.on,.results button:hover{background:#e8e1ff;color:var(--ink)}[data-theme=summer-night] .results button.on{background:#2a3260;color:#fff}.results small{color:var(--mut2)}}
 /* (12) night, the parts live had no content for yet (posts, chapters, signed-in profile): cards, date blocks, reader */
-[data-theme=summer-night] .feat,[data-theme=summer-night] .react,[data-theme=summer-night] .toc,[data-theme=summer-night] .bmk button,[data-theme=summer-night] .bmk a,[data-theme=summer-night] .pn2>*{background:var(--pn2);border-color:var(--line);color:var(--txt)}
-[data-theme=summer-night] .dblk{background:var(--pn2);border-color:var(--edge);color:var(--txt)}
-[data-theme=summer-night] .rd,[data-theme=summer-night] .rscroll,[data-theme=summer-night] .bposts a:hover{background:var(--pn);color:var(--txt)}
+[data-theme=summer-night] .react,[data-theme=summer-night] .toc,[data-theme=summer-night] .bmk button,[data-theme=summer-night] .bmk a,[data-theme=summer-night] .pn2>*{background:var(--pn2);border-color:var(--line);color:var(--txt)}
+[data-theme=summer-night] .rd,[data-theme=summer-night] .rscroll{background:var(--pn);color:var(--txt)}
 [data-theme=summer-night] .rbar{background:var(--pn2);border-color:var(--line);color:var(--txt)}[data-theme=summer-night] .rtitle{color:var(--txt)}
 [data-theme=summer-night] .rx button{background:var(--pn);color:var(--txt);border-color:var(--edge)}
 [data-theme=summer-night] .rx button[aria-pressed=true]{background:#3a3270}
@@ -123,10 +116,11 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 [data-theme=summer-night] .post blockquote{background:#2a3260;border-color:var(--edge);box-shadow:3px 3px 0 #05070f;color:var(--txt)}
 [data-theme=summer-night] .lead{color:var(--mut2)}
 /* (10/15) search fields without the browser's own look (iOS drew the home search as its grey pill: Nils 07.11.) */
-.smsearch input,.bsearch input{-webkit-appearance:none;appearance:none;background:#fff;color:#1b2238;background-clip:padding-box}   /* the home search is styled in nwebos-phone.css (A1) */
-.hsearch input::placeholder,.smsearch input::placeholder,.bsearch input::placeholder{color:#6b7184;opacity:1}
+.smsearch input{-webkit-appearance:none;appearance:none;background:#fff;color:#1b2238;background-clip:padding-box}   /* the home search is styled in nwebos-phone.css (A1) */
+.hsearch input::placeholder,.smsearch input::placeholder{color:#6b7184;opacity:1}
 .hsearch input::-webkit-search-decoration,.smsearch input::-webkit-search-decoration,.bsearch input::-webkit-search-decoration{-webkit-appearance:none}
 .hsearch input::-webkit-search-cancel-button,.smsearch input::-webkit-search-cancel-button,.bsearch input::-webkit-search-cancel-button{-webkit-appearance:none;width:16px;height:16px;background:var(--ink);-webkit-mask:linear-gradient(45deg,transparent 43%,#000 43%,#000 57%,transparent 57%),linear-gradient(-45deg,transparent 43%,#000 43%,#000 57%,transparent 57%);cursor:pointer}
+.bsearch input::-webkit-search-cancel-button{background:var(--txt)}
 [data-theme=summer-night] .hsearch .results,[data-theme=summer-night] .smsearch+.results{background:#2a3260;border-color:var(--edge)}
 [data-theme=summer-night] .results button{color:#eef0ff}[data-theme=summer-night] .results small{color:var(--mut2)}
 /* (14) night: dark pixel icons on the desktop and the home screen get a thin light outline (Pixelminen was dark on dark) */
@@ -143,9 +137,8 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 [data-theme=summer-night] .msg b{color:#9ec1ff}[data-theme=summer-night] .msg time{color:var(--mut2)}
 [data-theme=summer-night] .gb-form textarea,[data-theme=summer-night] .gb-form input:not([type=hidden]){background:var(--pn2);color:var(--txt);border:2px solid var(--edge);border-radius:10px}
 .gb-form textarea{border-radius:10px}
-/* touch targets on phones: 40px hit areas for the small links and filters (Design QA #120) */
+/* touch targets on phones: 40px hit areas for small links (Design QA #120) */
 @media (max-width:700px){
- .clf button{min-height:40px;padding:0 14px}
  .clh .rss,.cl2 a.rss{display:inline-flex;align-items:center;min-height:40px;padding:0 6px}
  .props dd a{display:inline-flex;align-items:center;min-height:40px;min-width:40px;justify-content:center;padding:0 6px}
  .toc summary{display:flex;align-items:center;min-height:40px}
