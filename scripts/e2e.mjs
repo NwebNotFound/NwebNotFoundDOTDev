@@ -136,13 +136,15 @@ try {
   execSync("node scripts/pixelwand-d1.mjs", { cwd: ROOT, stdio: "inherit" });
   ok(true, "Pixelwand: lokaler D1-Schreibtest");
   {
-    const [de, en, snapshot, write] = await Promise.all([
+    const [de, en, snapshot, diff, pixel, write] = await Promise.all([
       req("/pixelwand", { testHost: "nwebnotfound.dev" }), req("/en/pixelwand", { testHost: "nwebnotfound.dev" }),
-      req("/api/pixelwand", { testHost: "nwebnotfound.dev" }),
+      req("/api/pixelwand", { testHost: "nwebnotfound.dev" }), req("/api/pixelwand/diff?since=0", { testHost: "nwebnotfound.dev" }),
+      req("/api/pixelwand/pixel?x=0&y=0", { testHost: "nwebnotfound.dev" }),
       req("/api/pixelwand/place", { method: "POST", testHost: "nwebnotfound.dev", body: { x: 0, y: 0, c: 0 } }),
     ]);
     ok(de.s === 200 && en.s === 200 && de.t.includes('class="nf soonw"') && en.t.includes('class="nf soonw"') &&
-      snapshot.s === 404 && write.s === 404, "Pixelwand: DE/EN-Platzhalter bleibt, keine Lese- oder Schreibrouten", `${de.s} ${en.s} ${snapshot.s} ${write.s}`);
+      [snapshot, diff, pixel, write].every((r) => r.s === 404), "Pixelwand: DE/EN-Platzhalter bleibt, keine Lese- oder Schreibrouten",
+      `${de.s} ${en.s} ${snapshot.s} ${diff.s} ${pixel.s} ${write.s}`);
   }
   { const g = fs.readFileSync(ROOT + "src/generated/changelog.js", "utf8"); ok(g.includes("Für Spieler") && !/## Admin|creepy_ro|PR #\d|v_economy_daily|--profile/.test(g), "Gebündelter Changelog enthält nur den Spieler-Teil"); }
   { const r = await req("/changelog"); ok(r.s === 200 && r.t.includes("Changelog.") && r.t.includes("Stack für Stack") && r.t.includes("/mc/changelog.css"), "GET /changelog → 200 mit Spieler-Einträgen", r.t.slice(0, 200));
