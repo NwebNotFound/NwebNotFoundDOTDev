@@ -77,6 +77,10 @@ def search_eggs(browser, width, reduced, lang):
     ctx, page = new_page(browser, width, 812, touch=phone,
                          motion="reduce" if reduced else "no-preference")
     page.goto(f"https://{HOST}/" + ("en" if lang == "en" else ""))
+    if phone:
+        search_box = page.locator(".hsearch").bounding_box()
+        first_icon = page.locator(".dicon").first.bounding_box()
+        assert first_icon["y"] >= search_box["y"] + search_box["height"], (first_icon, search_box)
     desktop = page.locator('.dicon[data-open="terminal"]')
     desktop.press("Enter")
     terminal = page.locator('.win[aria-label="Terminal"]')

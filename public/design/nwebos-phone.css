@@ -26,9 +26,11 @@ html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[
 
 /* ---------- A1 home search: a themed field, never the native iOS pill ---------- */
 @media (max-width:700px){
- .hsearch{display:flex;align-items:center;gap:8px;margin:14px 12px 0;position:relative;z-index:6}
+ #desk{--home-search-top:14px;--home-search-height:48px}
+ .desktop-scene{padding-top:calc(var(--home-search-top) + var(--home-search-height))}
+ .hsearch{display:flex;align-items:center;gap:8px;margin:var(--home-search-top) 12px 0;position:relative;z-index:6}
  .hsearch .fld{position:relative;flex:1;min-width:0}
- .hsearch input{-webkit-appearance:none;appearance:none;width:100%;height:48px;margin:0;padding:0 44px 0 46px;border:2px solid var(--edge);border-radius:14px;background:var(--pn);color:var(--txt);
+ .hsearch input{-webkit-appearance:none;appearance:none;width:100%;height:var(--home-search-height);margin:0;padding:0 44px 0 46px;border:2px solid var(--edge);border-radius:14px;background:var(--pn);color:var(--txt);
   font:600 16px var(--f);box-shadow:var(--c-sh);outline:0;transition:border-color .15s,box-shadow .15s,transform .15s}
  .hsearch input::placeholder{color:var(--mut2);opacity:1}
  .hsearch input::-webkit-search-cancel-button,.hsearch input::-webkit-search-decoration{-webkit-appearance:none;display:none}
