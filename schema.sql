@@ -156,7 +156,7 @@ CREATE TABLE IF NOT EXISTS site_blocks (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (key, lang)
 );
--- The Projekte window, in `sort` order. status: live | neu | bald | idee; progress 0..10.
+-- The Projekte window, in `sort` order. status: live | neu | bald | idee; progress 0..10. Visibility is separate.
 CREATE TABLE IF NOT EXISTS projects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   sort INTEGER NOT NULL DEFAULT 0,
@@ -169,7 +169,8 @@ CREATE TABLE IF NOT EXISTS projects (
   text_de TEXT NOT NULL DEFAULT '',
   text_en TEXT,
   version INTEGER NOT NULL DEFAULT 1,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  published INTEGER NOT NULL DEFAULT 1 CHECK (published IN (0, 1))
 );
 -- Site news (Neuigkeiten). area: website | server | blog; status: draft | live. Server entries also keep coming
 -- from mc-changelog.js.

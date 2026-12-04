@@ -61,7 +61,8 @@
       if (k === "writing" && c.writing) return c.writing.series + T(c.writing.series === 1 ? " Serie · " : " Serien · ", " series · ") + c.writing.live + T(" live", " live") + (c.writing.drafts ? " · " + c.writing.drafts + T(" Entwurf", " draft") : "");
       return "";
     }
-    function pill(k) { return '<span class="ad-pill ' + k + '">' + ({ live: "Live", draft: T("Entwurf", "Draft"), off: T("Zurückgezogen", "Withdrawn"), rep: T("Gemeldet", "Reported"), hid: T("Ausgeblendet", "Hidden") })[k] + "</span>"; }
+    function pill(k, label) { return '<span class="ad-pill ' + k + '">' + (label || ({ live: "Live", draft: T("Entwurf", "Draft"), off: T("Zurückgezogen", "Withdrawn"), rep: T("Gemeldet", "Reported"), hid: T("Ausgeblendet", "Hidden") })[k]) + "</span>"; }
+    function projectVisibility(published) { return published ? pill("live", T("Öffentlich", "Public")) : pill("draft"); }
     function langs(de, enOk) { return '<span class="ad-lang"><i class="' + (de ? "ok" : "") + '">DE</i><i class="' + (enOk ? "ok" : "") + '">EN</i></span>'; }
     function row(ico, t, s, end, attrs) { return '<li class="ad-row' + (attrs ? " go" : "") + '"' + (attrs || "") + '><span class="ico">' + ico + "</span><span><b>" + esc(t) + "</b><small>" + esc(s) + '</small></span><span class="end">' + (end || "") + "</span></li>"; }
     function head(t, n, add) { return '<button type="button" class="ad-back" data-go="">' + spr("c-back", 18) + T("Übersicht", "Overview") + '</button><div class="ad-h"><h2>' + esc(t) + "</h2><small>" + esc(n) + "</small>" + (add ? '<button type="button" class="xpbtn go" data-new>' + spr("c-plus", 16) + " " + esc(add) + "</button>" : "") + "</div>"; }
@@ -127,7 +128,8 @@
           (recent && recent.length ? '<p class="ad-sec">' + T("Zuletzt bearbeitet", "Recently edited") + '</p><ul class="ad-list">' + recent.map(function (r) {
             var s = SEC[r.section] || SEC.home, t = r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me") }[r.title] || r.title) : r.title;
             var target = r.section === "blog" ? ' data-url="' + esc((en ? "/en" : "") + "/blog/admin/" + r.id) + '"' : ' data-open-item="' + (r.section === "home" ? "home" : r.section + "/" + r.id) + '"';
-            return row(ic(s.icon, 28), t, s.t + " · " + when(r.updated_at), pill(r.status === "published" || r.status === "live" ? "live" : r.status === "withdrawn" ? "off" : "draft"), target);
+            var visibility = r.section === "projects" ? projectVisibility(r.status === "live") : pill(r.status === "published" || r.status === "live" ? "live" : r.status === "withdrawn" ? "off" : "draft");
+            return row(ic(s.icon, 28), t, s.t + " · " + when(r.updated_at), visibility, target);
           }).join("") + "</ul>" : "") + "</div>");
       };
       var me0 = {}; cur = me0;   // the overview is "current" until something else opens
@@ -143,7 +145,7 @@
         var sc = $(".ad-scroll"), keep = sc ? sc.scrollTop : 0;
         var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
-          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), r.title_de, r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + (filter || q ? "" : '<span class="ad-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>") + ib("pen", T("Bearbeiten", "Edit"), ' data-open-item="projects/' + r.id + '"'), ' data-open-item="projects/' + r.id + '"');
+          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), r.title_de, r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="ad-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>") + ib("pen", T("Bearbeiten", "Edit"), ' data-open-item="projects/' + r.id + '"'), ' data-open-item="projects/' + r.id + '"');
           return row(ic("changelog", 28), r.title_de, dmy(r.day) + " · " + ({ website: "Website", server: "Server", blog: "Blog" }[r.area] || r.area), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft") + ib("pen", T("Bearbeiten", "Edit"), ' data-open-item="changelog/' + r.id + '"'), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
         var chips = k === "changelog" ? '<div class="ad-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="ad-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
@@ -196,11 +198,11 @@
     /* ---------- the one edit pattern ---------- */
     function bar(o) {
       return '<div class="ad-bar"><button type="button" class="ad-back" style="margin:0" data-back>' + spr("c-back", 18) + esc(o.back) + '</button><span data-pill>' + (o.pill ? pill(o.pill) : "") + '</span><span class="sp"></span><span class="save ing" data-save aria-live="polite"><i></i>' + T("Lädt …", "Loading …") + '</span>' +
-        (o.pv ? '<button type="button" class="xpbtn pv" data-pv>' + spr("c-eye", 16) + " " + T("Ansehen", "View") + "</button>" : "") + (o.extra || "") + '<button type="button" class="xpbtn go" data-primary>' + esc(o.primary) + "</button></div>";
+        (o.pv ? '<button type="button" class="xpbtn pv" data-pv' + (o.pvHidden ? ' hidden' : '') + '>' + spr("c-eye", 16) + " " + T("Ansehen", "View") + "</button>" : "") + (o.extra || "") + '<button type="button" class="xpbtn go" data-primary>' + esc(o.primary) + "</button></div>";
     }
     function tabs() { return '<div class="ad-tabs" role="group" aria-label="' + T("Sprache", "Language") + '"><button type="button" data-lt="de" aria-pressed="true">Deutsch</button><button type="button" data-lt="en" aria-pressed="false">English<i data-enmiss title="' + T("fehlt noch", "missing") + '" hidden></i></button></div>'; }
     function fl(label, inner, hint, attrs) { return '<label class="ad-fl"' + (attrs || "") + "><span>" + esc(label) + (hint != null ? " <em>" + (hint ? "· " + esc(hint) : "") + "</em>" : "") + "</span>" + inner + "</label>"; }
-    function seg(name, opts, val) { return '<span class="ad-seg" role="group" data-seg="' + name + '">' + opts.map(function (o) { return '<button type="button" data-v="' + esc(o[0]) + '" aria-pressed="' + (o[0] === val) + '">' + esc(o[1]) + "</button>"; }).join("") + "</span>"; }
+    function seg(name, opts, val, label) { return '<span class="ad-seg" role="group" data-seg="' + name + '"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + opts.map(function (o) { return '<button type="button" data-v="' + esc(o[0]) + '" aria-pressed="' + (o[0] === val) + '">' + esc(o[1]) + "</button>"; }).join("") + "</span>"; }
     var MKC = ["#ffd23f", "#7ad3ff", "#b9a8ff", "#ff9ec7"];
     function md(name, label, marks) {
       var tb = [["**", "**", "B"], ["*", "*", "I"], ["\n## ", "\n", "H2"], ["\n### ", "\n", "H3"], ["[", "](https://)", "Link"], ["\n> ", "\n", T("Hinweis", "Note")], ["`", "`", "Code"], ["\n- ", "\n", T("Liste", "List")]];
@@ -486,14 +488,14 @@
       }
       var isNew = idv === "new", news = k === "changelog", item = null, work = null, L = "de", store = local(k + "." + idv), t = null;
       var today = new Date(Date.now() + 3600e3).toISOString().slice(0, 10);
-      var FIELDS = news ? ["day", "area", "title_de", "title_en", "text_de", "text_en", "status", "sort"] : ["sort", "status", "progress", "href", "icon", "title_de", "title_en", "text_de", "text_en"];
-      var blank = news ? { day: today, area: "website", title_de: "", title_en: null, text_de: "", text_en: null, status: "draft", sort: 0, version: 0 } : { sort: null, status: "idee", progress: 0, href: "", icon: "about", title_de: "", title_en: null, text_de: "", text_en: null, version: 0 };
+      var FIELDS = news ? ["day", "area", "title_de", "title_en", "text_de", "text_en", "status", "sort"] : ["sort", "status", "progress", "href", "icon", "title_de", "title_en", "text_de", "text_en", "published"];
+      var blank = news ? { day: today, area: "website", title_de: "", title_en: null, text_de: "", text_en: null, status: "draft", sort: 0, version: 0 } : { sort: null, status: "idee", progress: 0, href: "", icon: "about", title_de: "", title_en: null, text_de: "", text_en: null, published: 0, version: 0 };
       var pick = function (o) { var p = {}; FIELDS.forEach(function (f) { p[f] = o[f] == null || o[f] === "" && /_en$/.test(f) ? null : o[f]; }); return p; };
       var same = function (a, b) { var x = pick(a), y = pick(b); return FIELDS.every(function (f) { return x[f] === y[f]; }); };
-      frame(k, bar({ back: news ? T("Neuigkeiten", "What's new") : T("Projekte", "Projects"), primary: "…", pv: !isNew, extra: news ? '<button type="button" class="xpbtn" data-withdraw hidden>' + T("Zurückziehen", "Withdraw") + "</button>" : "" }) + '<div class="ad-scroll">' + tabs() + '<div class="ad-f">' +
+      frame(k, bar({ back: news ? T("Neuigkeiten", "What's new") : T("Projekte", "Projects"), primary: "…", pv: !news || !isNew, pvHidden: !news, extra: news ? '<button type="button" class="xpbtn" data-withdraw hidden>' + T("Zurückziehen", "Withdraw") + "</button>" : "" }) + '<div class="ad-scroll">' + tabs() + '<div class="ad-f">' +
         (news ? '<div class="ad-2">' + fl(T("Datum", "Date"), '<input class="ad-in" type="date" name="day">') + fl(T("Bereich", "Area"), seg("area", [["website", "Website"], ["server", "Server"], ["blog", "Blog"]], "website")) + "</div>"
           + fl(T("Titel", "Title"), '<input class="ad-in big" name="title" maxlength="80">') + fl(T("Text", "Text"), '<input class="ad-in" name="text" maxlength="300">', T("ein Satz", "one sentence"))
-          : fl("Name", '<input class="ad-in big" name="title" maxlength="60">') + fl("Status", seg("status", [["live", "live"], ["neu", T("neu", "new")], ["bald", T("bald", "soon")], ["idee", T("Idee", "idea")]], "idee")) +
+          : fl("Name", '<input class="ad-in big" name="title" maxlength="60">') + fl(T("Sichtbarkeit", "Visibility"), seg("published", [["0", T("Entwurf", "Draft")], ["1", T("Öffentlich", "Public")]], "0", T("Sichtbarkeit", "Visibility"))) + fl("Status", seg("status", [["live", "Live"], ["neu", T("In Arbeit", "WIP")], ["bald", T("Bald", "Soon")], ["idee", T("Idee", "Idea")]], "idee")) +
             fl(T("Fortschritt", "Progress"), '<input class="ad-rng" type="range" min="0" max="10" name="progress">', "", " data-pgl") + fl(T("Beschreibung", "Description"), '<input class="ad-in" name="text" maxlength="300">') +
             '<div class="ad-2">' + fl("Link", '<input class="ad-in" name="href" maxlength="200" placeholder="/blog">', T("Pfad oder https-Adresse", "path or https URL")) + fl("Icon", seg("icon", [["about", "Website"], ["minecraft", "MC"], ["blog", "Blog"], ["music", T("Musik", "Music")], ["writing", T("Texte", "Writing")], ["portfolio", T("Ordner", "Folder")]], "about")) + "</div>") +
         (isNew ? "" : danger(news ? T("Nur dieser Eintrag.", "Only this entry.") : T("Nur die Karte; verlinkte Inhalte bleiben.", "Only the card; linked content stays."))) + "</div></div>");
@@ -501,14 +503,14 @@
         var tt = $('[name="title"]').value, tx = $('[name="text"]').value;
         work["title_" + L] = tt; work["text_" + L] = tx;
         if (news) { work.day = $('[name="day"]').value; work.area = segVal($('[data-seg="area"]')); }
-        else { work.status = segVal($('[data-seg="status"]')); work.progress = +$('[name="progress"]').value; work.href = $('[name="href"]').value.trim(); work.icon = segVal($('[data-seg="icon"]')); }
+        else { work.status = segVal($('[data-seg="status"]')); work.progress = +$('[name="progress"]').value; work.href = $('[name="href"]').value.trim(); work.icon = segVal($('[data-seg="icon"]')); work.published = Number(segVal($('[data-seg="published"]'))); }
       };
       var show = function () {   // work -> form (language L) + bar
         $('[name="title"]').value = work["title_" + L] || ""; $('[name="text"]').value = work["text_" + L] || "";
         if (news) { $('[name="day"]').value = work.day; setSeg($('[data-seg="area"]'), work.area); }
-        else { setSeg($('[data-seg="status"]'), work.status); var p = $('[name="progress"]'); p.value = work.progress; p.style.setProperty("--v", work.progress * 10); $("[data-pgl] em").textContent = "· " + work.progress + " / 10"; $('[name="href"]').value = work.href || ""; setSeg($('[data-seg="icon"]'), work.icon); }
+        else { setSeg($('[data-seg="status"]'), work.status); setSeg($('[data-seg="published"]'), String(work.published)); var p = $('[name="progress"]'); p.value = work.progress; p.style.setProperty("--v", work.progress * 10); $("[data-pgl] em").textContent = "· " + work.progress + " / 10"; $('[name="href"]').value = work.href || ""; setSeg($('[data-seg="icon"]'), work.icon); $("[data-pv]").hidden = !item.published; }
         $("[data-enmiss]").hidden = !!work.title_en;
-        $("[data-pill]").innerHTML = news ? pill(item.status === "live" ? "live" : "draft") : pill(isNew ? "draft" : "live");
+        $("[data-pill]").innerHTML = news ? pill(item.status === "live" ? "live" : "draft") : projectVisibility(item.published);
         $("[data-primary]").textContent = news ? (item.status === "live" ? T("Aktualisieren", "Update") : T("Veröffentlichen", "Publish")) : isNew ? T("Anlegen", "Create") : T("Aktualisieren", "Update");
         var wd = $("[data-withdraw]"); if (wd) wd.hidden = item.status !== "live";
       };
@@ -552,7 +554,7 @@
       };
       var publish = function () {
         if (busy) return busy;   // a second click / Ctrl+Enter while saving does nothing
-        if (!news) { var created = isNew; return save(true).then(function (ok) { if (ok) toast("ok", created ? T("Angelegt", "Created") : T("Aktualisiert", "Updated"), T("Die Projekte-Liste zeigt es jetzt.", "The projects list shows it now.")); }); }
+        if (!news) { var created = isNew; return save(true).then(function (ok) { if (ok) toast("ok", created ? T("Angelegt", "Created") : T("Aktualisiert", "Updated"), item.published ? T("Das Projekt ist öffentlich.", "The project is public.") : T("Das Projekt ist als Entwurf gespeichert.", "The project is saved as a draft.")); }); }
         var wasLive = item.status === "live";
         return save(true, "live").then(function (ok) { if (ok) toast("ok", wasLive ? T("Aktualisiert", "Updated") : T("Veröffentlicht", "Published"), T("Der Eintrag ist jetzt in den Neuigkeiten und im RSS-Feed.", "The entry is now in What's new and the RSS feed.")); });
       };

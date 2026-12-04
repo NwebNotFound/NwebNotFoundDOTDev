@@ -4,7 +4,7 @@
 // Runs alone (`node scripts/admin-unit.mjs`) and is imported by scripts/e2e.mjs so CI runs it.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cleanBlock, cleanProject, cleanNews, makeAdmin, siteData, purgeSite, ADMIN_RATE } from "../src/admin.js";
+import { cleanBlock, cleanProject, cleanNews, makeAdmin, siteData, publicProjects, purgeSite, ADMIN_RATE } from "../src/admin.js";
 import { nwebosPage, DEFAULT_BLOCKS } from "../src/nwebos.js";
 import { changelog, changelogFeed } from "../src/nwebos-apps.js";
 
@@ -17,7 +17,7 @@ assert.deepEqual(cleanBlock("home.xp", "*", { value: 0.643 }), { value: 0.64 });
 assert.equal(cleanBlock("home.facts", "de", { rows: Array(9).fill({ k: "a", v: "b" }) }), null, "max 8 rows");
 assert.deepEqual(cleanBlock("home.facts", "en", { rows: [{ icon: "<x>", k: "Likes", v: "summer" }] }), { rows: [{ icon: "heart", k: "Likes", v: "summer" }] });
 assert.equal(cleanBlock("nope", "de", {}), null);
-assert.ok(cleanProject({ title_de: "A", status: "live", progress: 10, href: "/about" }).val);
+assert.equal(cleanProject({ title_de: "A", status: "live", progress: 10, href: "/about" }).val.published, 0);
 assert.deepEqual(cleanProject({ title_de: "A", status: "x", progress: 11, href: "javascript:alert(1)" }).err.sort(), ["href", "progress", "status"]);
 assert.ok(cleanProject({ title_de: "A", status: "neu", progress: 0, href: "https://mc.nwebnotfound.dev/" }).val);
 assert.deepEqual(cleanNews({ day: "2026-02-30", area: "website", title_de: "x" }).err, ["day"]);
@@ -26,14 +26,18 @@ assert.equal(cleanNews({ day: "2026-11-08", area: "blog", title_de: "x" }).val.s
 // ---- render: fallback = today's texts; D1 rows win ----
 const pageOf = (site, lang = "de") => nwebosPage({ lang, app: "about", path: "/about", site });
 const fb = pageOf(null);
-assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes("<em class=\"st live\">live</em>"), "fallback about + projects");
+assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes("<em class=\"st live\">Live</em>"), "fallback about + projects");
 const site = { blocks: { "home.hero": { de: { name: "Nils <b>", lead: "Ich [[baue|1]] Dinge." } }, "home.facts": { de: { rows: [{ icon: "site", k: "Baut", v: "Neues" }] } }, "about.text": { de: { md: "**fett** <script>x</script>" } } },
   projects: [{ icon: "blog", title_de: "Neu-Projekt", title_en: null, status: "idee", progress: 2, text_de: "t", text_en: null, href: "javascript:x" }], changelog: null };
 const d1 = pageOf(site), d1en = pageOf(site, "en");
 assert.ok(d1.includes("Hi, ich bin Nils &lt;b&gt;.") && d1.includes("<p>Ich baue Dinge.</p>") && d1.includes("<dt>Baut</dt><dd>Neues</dd>") && !d1.includes("<dt>Mag</dt>"), "D1 blocks render, escaped, markers plain");
 assert.ok(d1.includes("<strong>fett</strong>") && !d1.includes("<script>x"), "about.text Markdown sanitised");
-assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee">Idee</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
-assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee">idea</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
+assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee">Geplant</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
+assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee">Planned</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
+const withoutLink = pageOf({ projects: [{ ...site.projects[0], title_de: "CardBound", href: "" }] });
+assert.match(withoutLink, /<li><div class="project-note">.*?<b>CardBound<\/b>/);
+assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));
+assert.ok(!pageOf({ projects: [] }).includes("Diese Website"), "an empty published catalog is not the seed");
 const day = new Date("2026-11-08T10:00:00Z");
 const rows = [{ day: "2026-11-08", area: "blog", title_de: "D1-Neuigkeit", title_en: "D1 news", text_de: "Satz.", text_en: null, status: "live" }];
 assert.ok(changelog("de", day, rows).includes("D1-Neuigkeit") && !changelog("de", day, rows).includes("Blog mit Editor"), "news from D1 replace SITE_LOG");
@@ -45,7 +49,8 @@ assert.deepEqual(DEFAULT_BLOCKS["home.xp"]["*"], { value: 0.64 });
 // before migration 0019 (no tables): the windows get nulls and keep today's texts, nothing throws
 purgeSite();
 const noTables = { DB: { prepare: () => ({}), batch: async () => { throw new Error("D1_ERROR: no such table: site_blocks"); } } };
-assert.deepEqual(await siteData(noTables, 1), { blocks: {}, projects: null, changelog: null });
+assert.deepEqual(await siteData(noTables, 1), { blocks: {}, changelog: null });
+assert.deepEqual(await publicProjects(noTables), [], "storage failure cannot resurrect withdrawn seed cards");
 purgeSite();
 
 // ---- router against a real SQLite behind a small D1 shim ----
@@ -82,8 +87,9 @@ if (sqlite) {
   const c1 = await call("POST", "/api/admin/projects", { body: { title_de: "Eins", status: "live", progress: 10, href: "/about", icon: "about" } });
   const c2 = await call("POST", "/api/admin/projects", { body: { title_de: "Zwei", status: "bald", progress: 3 } });
   assert.equal(c1.s, 201); assert.equal(c2.j.item.sort, c1.j.item.sort + 1);
+  assert.deepEqual(await publicProjects(env), [], "existing drafts are private and suppress the seed");
   assert.equal((await call("POST", "/api/admin/projects", { body: { title_de: "", status: "live", progress: 1 } })).s, 400);
-  const sv = await call("PATCH", `/api/admin/projects/${c1.j.item.id}`, { body: { text_de: "Neu", version: 1 } });
+  const sv = await call("PATCH", `/api/admin/projects/${c1.j.item.id}`, { body: { published: 1, text_de: "Neu", version: 1 } });
   assert.equal(sv.s, 200); assert.equal(sv.j.item.version, 2); assert.equal(sv.j.item.title_de, "Eins", "PATCH merges into the row");
   const stale = await call("PATCH", `/api/admin/projects/${c1.j.item.id}`, { body: { text_de: "Alt", version: 1 } });
   assert.equal(stale.s, 409); assert.equal(stale.j.item.text_de, "Neu", "409 carries the current row");
@@ -105,7 +111,7 @@ if (sqlite) {
   assert.equal(sd.changelog[0].title_de, "Verwaltung", "publish purges the cache");
   assert.equal((await call("POST", `/api/admin/changelog/${n1.j.item.id}/withdraw`, { body: { version: 1 } })).s, 409, "withdraw with the old version");
   sd = await siteData(env, clock + 1000);
-  assert.equal(sd.projects[0].title_de, "Eins");
+  assert.deepEqual((await publicProjects(env)).map((r) => r.title_de), ["Eins"]);
   // going live is logged however it is sent: PATCH status, or created straight as live; withdraw via PATCH too
   const pubs = () => db.prepare("SELECT action FROM admin_log WHERE section = 'changelog' ORDER BY id").all().map((r) => r.action).join(",");
   const n2 = await call("POST", "/api/admin/changelog", { body: { day: "2026-11-07", area: "blog", title_de: "Zwei", status: "draft" } });

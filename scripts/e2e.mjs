@@ -1329,9 +1329,22 @@ try {
     ok(nonAdmin.s === 404 && anonA.s === 404, "Verwaltung-API: ohne Admin-Rang und ohne Login 404", `${nonAdmin.s} ${anonA.s}`);
     const before = await req("/portfolio", { testHost: "nwebnotfound.dev", os: true });
     const pr = await AP("POST", "/api/admin/projects", { title_de: "E2E-Projekt", title_en: "E2E project", status: "neu", progress: 4, href: "/blog", icon: "blog", text_de: "aus D1" });
-    const after = await req("/portfolio", { testHost: "nwebnotfound.dev", os: true }), afterEn = await req("/en/portfolio", { testHost: "nwebnotfound.dev", os: true });
-    ok(before.t.includes("Diese Website") && pr.s === 201 && after.t.includes("E2E-Projekt") && after.t.includes("aus D1") && !after.t.includes("Diese Website") && afterEn.t.includes("E2E project"), "Verwaltung: Projekt aus D1 ersetzt die Code-Liste sofort (DE/EN)", `${pr.s}`);
-    const stale = await AP("PATCH", `/api/admin/projects/${pr.j?.item?.id}`, { text_de: "x", version: 0 }), noOrig = await AP("POST", "/api/admin/projects", { title_de: "x", status: "live", progress: 1 }, { origin: null });
+    const projectPath = `/api/admin/projects/${pr.j?.item?.id}`;
+    const projectPages = () => Promise.all(["/portfolio", "/", "/en/portfolio", "/en"].map((p) => req(p, { testHost: "nwebnotfound.dev", os: true })));
+    const hasCard = (pages, titles) => pages.every((page, i) => page.s === 200 && page.t.split(`<b>${titles[i < 2 ? 0 : 1]}</b>`).length === 2);
+    const hasNoProject = (pages) => pages.every((page) => page.s === 200 && !page.t.includes("E2E-Projekt") && !page.t.includes("E2E project") && !page.t.includes("Diese Website") && !page.t.includes("This website"));
+    const isDraft = await projectPages();
+    const publicProject = await AP("PATCH", projectPath, { published: 1, version: 1 });
+    const after = await projectPages();
+    const renamed = await AP("PATCH", projectPath, { title_de: "Neues E2E-Projekt", title_en: "Updated E2E project", version: 2 });
+    const edited = await projectPages();
+    const withdraw = await AP("PATCH", projectPath, { published: 0, version: 3 });
+    const offline = await projectPages();
+    ok(before.t.includes("Diese Website") && pr.s === 201 && pr.j?.item?.published === 0 && hasNoProject(isDraft) &&
+      publicProject.s === 200 && hasCard(after, ["E2E-Projekt", "E2E project"]) && after[2].t.includes('href="/en/blog" data-open="blog"') &&
+      renamed.s === 200 && hasCard(edited, ["Neues E2E-Projekt", "Updated E2E project"]) && edited.every((page) => !page.t.includes("<b>E2E-Projekt</b>") && !page.t.includes("<b>E2E project</b>")) &&
+      withdraw.s === 200 && hasNoProject(offline), "Verwaltung: Projektentwurf, Veröffentlichung, Änderung und Rücknahme im Fenster und Desktop-Katalog (DE/EN)", `${pr.s} ${publicProject.s} ${renamed.s} ${withdraw.s}`);
+    const stale = await AP("PATCH", projectPath, { text_de: "x", version: 0 }), noOrig = await AP("POST", "/api/admin/projects", { title_de: "x", status: "live", progress: 1 }, { origin: null });
     ok(stale.s === 409 && noOrig.s === 403, "Verwaltung: alte Version 409, ohne Origin 403", `${stale.s} ${noOrig.s}`);
     const nw = await AP("POST", "/api/admin/changelog", { day: "2026-11-08", area: "website", title_de: "E2E-Neuigkeit", text_de: "Ein Satz." });
     const draftWin = await req("/changelog", { testHost: "nwebnotfound.dev", os: true });
