@@ -34,7 +34,7 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
       <div class="pw-palette" role="group" aria-label="${T("Palette", "Palette")}"></div>
       <div class="pw-action">
         <button type="button" class="xpbtn go" data-pw="place" aria-disabled="true">${T("Pixel setzen", "Place pixel")}</button>
-        <div class="pw-cooldown" aria-hidden="true" hidden><span></span><i></i></div>
+        <div class="pw-cooldown" aria-hidden="true" hidden><span class="pw-track"><i></i></span><span class="pw-time"></span></div>
         <small class="pw-feedback" role="status"></small>
         ${preview ? `<small class="pw-preview">${T("Lokale Vorschau", "Local preview")}</small>` : ""}
       </div>
@@ -52,7 +52,7 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   const placeButton = select('[data-pw="place"]');
   const feedback = select(".pw-feedback");
   const cooldown = select(".pw-cooldown");
-  const counter = cooldown.querySelector("span");
+  const counter = cooldown.querySelector(".pw-time");
   const progress = cooldown.querySelector("i");
   let zoom = 1, left = 0, top = 0, fitted = true, picked = null, color = 6;
   let loaded = false, saving = false, deadline = 0, timer = null, wasCooling = false;

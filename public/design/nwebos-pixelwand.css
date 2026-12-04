@@ -99,17 +99,24 @@
 .pw-preview, .pw-feedback { color: var(--mut2); }
 .pw-feedback:empty { display: none; }
 .pw-cooldown {
-  position: relative;
-  padding: 2px 6px;
-  border: 2px solid var(--edge);
+  display: grid;
+  grid-template-columns: minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
   font-variant-numeric: tabular-nums;
-  background: var(--pn);
 }
-.pw-cooldown span { position: relative; z-index: 1; background: var(--pn); }
-.pw-cooldown i {
+.pw-track {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  border: 2px solid var(--edge);
+  border-radius: 3px;
+  background: var(--pn2);
+}
+.pw-track i {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(90deg, var(--c-on) 0 6px, transparent 6px 9px);
+  background: repeating-linear-gradient(90deg, #7a5fd6 0 6px, #bba8fa 6px 8px);
   transform: scaleX(var(--pw-progress, 0));
   transform-origin: left center;
 }
@@ -121,9 +128,24 @@
   .pw-tools .xpbtn, .pw-tools input { min-width: 44px; min-height: 44px; }
   .pw-tools input { flex: 1; width: 44px; margin-inline: 0; }
   .pw-zoom { min-width: 36px; }
-  .pw-dock { display: grid; }
-  .pw-palette { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
-  .pw-palette button { min-height: 44px; }
+  .pw-dock { display: grid; padding-inline: 4px; }
+  .pw-palette { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 0; }
+  .pw-palette button, .pw-palette button[aria-pressed=true] {
+    position: relative;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .pw-palette button::before {
+    position: absolute;
+    inset: 4px;
+    content: "";
+    border: 2px solid var(--edge);
+    border-radius: 4px;
+    background: var(--pw-swatch);
+  }
+  .pw-palette button[aria-pressed=true]::before { outline: 2px solid #ffd23f; }
   .pw-action { margin: 0; }
   .pw-action .xpbtn { min-height: 48px; }
 }

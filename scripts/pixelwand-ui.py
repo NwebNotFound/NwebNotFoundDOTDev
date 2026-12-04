@@ -316,6 +316,12 @@ def touch(browser):
     no_overflow(stage)
     contrast(page)
     assert page.locator(".pw button").evaluate_all("bs => bs.every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44)")
+    rows = page.locator(".pw-palette button").evaluate_all("""buttons => Object.values(buttons.reduce((rows, button) => {
+        rows[button.offsetTop] = (rows[button.offsetTop] || 0) + 1;
+        return rows;
+    }, {}))""")
+    # offsetTop is relative to each positioned button's parent, not the swatch inset.
+    assert rows == [8, 8], rows
     assert page.locator('meta[name=viewport]').get_attribute("content").find("user-scalable") == -1
     canvas = stage.locator("canvas")
     slider = page.get_by_role("slider")
@@ -344,7 +350,19 @@ def touch(browser):
     shot(page, "pixelwand-375-night-de-ready")
     page.get_by_role("button", name="Pixel setzen").tap()
     wait_for_pixel(page, *await_pixel, [127, 224, 211, 255])
-    expect(page.locator(".pw-cooldown span")).to_contain_text("Nächster Pixel in")
+    expect(page.locator(".pw-time")).to_contain_text("Nächster Pixel in")
+    board.elapsed = 20_000
+    page.reload()
+    wait_for_pixel(page, *await_pixel, [127, 224, 211, 255])
+    expect(page.locator(".pw-time")).to_contain_text("Nächster Pixel in")
+    assert page.locator(".pw-track i").evaluate("""el => {
+        const track = el.parentElement.getBoundingClientRect();
+        const fill = el.getBoundingClientRect();
+        const text = el.closest('.pw-cooldown').querySelector('.pw-time').getBoundingClientRect();
+        return track.width >= 40 && track.height >= 14 && track.right < text.left &&
+            fill.width > track.width * .30 && fill.width < track.width * .45 &&
+            getComputedStyle(el).backgroundImage.startsWith('repeating-linear-gradient');
+    }"""), "striped fill visibly occupies the elapsed part of its own track beside the countdown"
     shot(page, "pixelwand-375-night-de-cooldown")
     close(ctx)
 
@@ -352,7 +370,7 @@ def touch(browser):
     page = ctx.new_page()
     page.goto(f"https://{HOST}/en/pixelwand")
     wait_for_pixel(page, *await_pixel, [127, 224, 211, 255])
-    expect(page.locator(".pw-cooldown span")).to_contain_text("Next pixel in")
+    expect(page.locator(".pw-time")).to_contain_text("Next pixel in")
     shot(page, "pixelwand-375-day-en-cooldown")
     page.set_viewport_size(dict(width=812, height=375))
     no_overflow(page.locator(".pw-stage"))
