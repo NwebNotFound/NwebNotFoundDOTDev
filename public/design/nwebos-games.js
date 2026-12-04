@@ -53,9 +53,33 @@
   /* profile v3: a finished game goes to the account when signed in; signed out it is also counted in "stats.guest"
      (same shape), which the profile offers to merge after the next sign-in */
   function signedIn() { try { return !!(window.__me && window.__me.user) && localStorage.getItem("nwebos.user") !== "gast"; } catch (e) { return false; } }
+  function showWordsmith(ctx) {
+    var en = ctx.lang === "en";
+    NwebOS.toast("ok", en ? "Achievement unlocked" : "Abzeichen freigeschaltet", en ? "Wordsmith" : "Wortschmied");
+  }
+  function guestWordsmith(ctx) {
+    var notify = function () {
+      if (ctx.store.get("wordsmith")) return;
+      ctx.store.set("wordsmith", "1");
+      if (ctx.store.get("wordsmith")) showWordsmith(ctx);
+    };
+    // Both language variants share this key. Serialize the first win across
+    // browser tabs where Web Locks are available.
+    if (navigator.locks) navigator.locks.request("nwebos.five.wordsmith", notify).catch(function () {});
+    else notify();
+  }
   function record(ctx, run, guestAdd) {
-    if (signedIn()) { fetch("/api/profile/games/run", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(run) }).catch(function () {}); return; }
+    var wordsmith = run.game === "five" && run.won;
+    if (signedIn()) {
+      var posted = fetch("/api/profile/games/run", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(run) });
+      if (wordsmith) posted = posted.then(function (response) { return response.ok ? response.json() : null; }).then(function (result) {
+        if (result && result.unlocked && result.unlocked.includes("wordsmith")) showWordsmith(ctx);
+      });
+      posted.catch(function () {});
+      return;
+    }
     var g = load(ctx, "stats.guest", {}); guestAdd(g); ctx.store.set("stats.guest", JSON.stringify(g));
+    if (wordsmith) guestWordsmith(ctx);
   }
   function load(ctx, name, fb) { try { return JSON.parse(ctx.store.get(name)) || fb; } catch (e) { return fb; } }
   function pad3(n) { return String(Math.max(0, Math.min(999, n))).padStart(3, "0"); }

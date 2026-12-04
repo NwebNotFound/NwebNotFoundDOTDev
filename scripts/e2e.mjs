@@ -332,7 +332,11 @@ try {
       const bd = sqlRows(`SELECT badge FROM user_badges WHERE discord_id='${DD}' ORDER BY badge`).map((r) => r.badge);
       ok(five.every((r) => r.s === 200) && lost.s === 200 && mine.s === 200 && st.length === 2 && st[0].game === "five" && st[0].played === 6 && st[0].won === 5 && st[0].streak === 0 && st[0].best_streak === 5 && st[0].dist === "[1,1,1,1,1,0]"
         && st[1].best === 95 && st[1].played === 2 && mine2.j?.stats?.best === 95, "Profil v3: Spielrunden zählen (Fünf-Serie, Verteilung, Pixelminen-Bestzeit)", JSON.stringify(st));
-      ok(bd.join(",") === "fuenf5,gruss,minen" || bd.join(",") === "fuenf5,minen", "Profil v3: Abzeichen Fünf am Stück + Minenräumer serverseitig vergeben", bd.join(","));
+      ok(bd.filter((b) => b !== "gruss").join(",") === "fuenf5,minen,wordsmith" &&
+        JSON.stringify(five[4].j?.badges) === '["fuenf5"]' && [mine, mine2].every((r) => JSON.stringify(r.j?.badges) === '["minen"]'),
+      "Profil v3: Wortschmied sowie bestehende Fünf- und Pixelminen-Abzeichen", bd.join(","));
+      ok(JSON.stringify(five[0].j?.unlocked) === '["wordsmith"]' && five.slice(1).every((r) => !r.j?.unlocked) && !lost.j?.unlocked && !mine.j?.unlocked,
+        "Wortschmied: Nur der erste gelöste Fünf-Durchgang meldet ein neues Abzeichen");
       ok(bad.s === 400 && noOrigin.s === 403 && anon.s === 401, "Profil v3: falsche Runde 400, ohne Origin 403, ohne Login 401", `${bad.s} ${noOrigin.s} ${anon.s}`);
       const pr = await P("/api/profile/prefs", { theme: "night", sound: false, lang: "xx" }), pr2 = await P("/api/profile/prefs", { reduced_motion: true });
       ok(pr.s === 200 && pr2.j?.prefs?.theme === "night" && pr2.j?.prefs?.sound === 0 && pr2.j?.prefs?.reduced_motion === 1 && pr2.j?.prefs?.lang === null, "Profil v3: Einstellungen gespeichert, ungültige Werte ignoriert, Teil-Updates behalten den Rest", JSON.stringify(pr2.j));
@@ -355,6 +359,35 @@ try {
     const after = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }); const me2 = await req("/api/profile", { cookie: cd, testHost: "nwebnotfound.dev" });
     ok(del.s === 200 && !JSON.stringify(after.j).includes("zum-loeschen-e2e") && me2.j?.user === null, "Profil löschen: Einträge und Sitzung entfernt");
     ok(["user_prefs", "game_stats", "user_badges"].every((t) => sqlRows(`SELECT COUNT(*) AS n FROM ${t} WHERE discord_id='${DD}'`)[0].n === 0), "Profil löschen: auch Einstellungen, Spiele und Abzeichen entfernt"); }
+  {
+    const DID = "999000111222335001", importedID = "999000111222335002";
+    sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES
+      ('sword','${DID}','wordsmith','Wordsmith',datetime('now','+1 day')),
+      ('swordimport','${importedID}','wordimport','Word Import',datetime('now','+1 day'))`);
+    const cookie = await cookieFor("sword"), importedCookie = await cookieFor("swordimport");
+    const P = (path, body, session = cookie) => req(path, { method: "POST", cookie: session, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body });
+    const five = (variant, won, guesses) => P("/api/profile/games/run", { game: "five", variant, won, guesses });
+    const loss = await five("de", false, null);
+    const malformed = await five("en", true, null);
+    const stored = (id) => sqlRows(`SELECT earned_at FROM user_badges WHERE discord_id='${id}' AND badge='wordsmith'`);
+    const ineligible = stored(DID).length === 0;
+    const simultaneous = await Promise.all([five("de", true, 3), five("en", true, 2)]);
+    const first = stored(DID);
+    const again = await five("en", true, 2);
+    ok(loss.s === 200 && malformed.s === 200 && ineligible &&
+      simultaneous.every((r) => r.s === 200) && simultaneous.flatMap((r) => r.j?.unlocked || []).join(",") === "wordsmith" &&
+      first.length === 1 && again.s === 200 && !again.j?.unlocked && JSON.stringify(stored(DID)) === JSON.stringify(first),
+    "Wortschmied: parallele DE/EN-Siege und Wiederholung vergeben das Abzeichen nur einmal");
+
+    const imported = await P("/api/profile/games/merge", { variant: "en", stats: { five: { played: 2, won: 1 } } }, importedCookie);
+    const earned = stored(importedID);
+    const reimported = await P("/api/profile/games/merge", { variant: "de", stats: { five: { played: 3, won: 3 } } }, importedCookie);
+    const de = await req("/de/profile", { cookie: importedCookie, testHost: "nwebnotfound.dev" });
+    const en = await req("/en/profile", { cookie: importedCookie, testHost: "nwebnotfound.dev" });
+    ok(imported.s === 200 && !imported.j?.unlocked && earned.length === 1 && reimported.s === 409 &&
+      JSON.stringify(stored(importedID)) === JSON.stringify(earned) && de.t.includes("Wortschmied") && en.t.includes("Wordsmith"),
+    "Wortschmied: freiwilliger Gast-Import übernimmt einen Sieg ohne neue Benachrichtigung, DE/EN-Profil");
+  }
   // Isolation: A can neither delete nor view B's data, even when B's id is supplied in body or query.
   { const DA = "999000111222333555", DB_ = "999000111222333666"; const TOK_B = "b-privat-e2e", TOK_A = "a-privat-e2e";
     sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES ('siA','${DA}','usera','User A',datetime('now','+1 day')),('siB','${DB_}','userb','User B',datetime('now','+1 day'))`);
