@@ -55,7 +55,8 @@
   function signedIn() { try { return !!(window.__me && window.__me.user) && localStorage.getItem("nwebos.user") !== "gast"; } catch (e) { return false; } }
   function showWordsmith(ctx) {
     var en = ctx.lang === "en";
-    NwebOS.toast("ok", en ? "Achievement unlocked" : "Abzeichen freigeschaltet", en ? "Wordsmith" : "Wortschmied");
+    NwebOS.toast("ok", en ? "Achievement unlocked" : "Abzeichen freigeschaltet", en ? "Wordsmith" : "Wortschmied")
+      .classList.add("wordsmith-notice");
   }
   function guestWordsmith(ctx) {
     var notify = function () {
