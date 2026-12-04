@@ -108,7 +108,6 @@ def search_eggs(browser, width, reduced, lang):
         };
     }""")
     window_state = terminal.evaluate("e => [e.classList.contains('min'),e.style.cssText]")
-    position = field.bounding_box()
     initial_url = page.url
 
     for other in ("barrel", "barrelroll ", "Barrelroll", "067", "67x"):
@@ -130,7 +129,8 @@ def search_eggs(browser, width, reduced, lang):
         native_submit = phone and query == "67"
         if native_submit:
             field.tap()
-        field.evaluate("""e => Promise.allSettled((e.form || e)
+        # Desktop Search inherits the Start menu's opening transform.
+        field.evaluate("""e => Promise.allSettled(e.closest('#startm, .hsearch')
             .getAnimations({subtree: true}).map(animation => animation.finished))""")
         position = field.bounding_box()
         if native_submit:
