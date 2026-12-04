@@ -291,6 +291,7 @@ const DISCORD_W = '<svg viewBox="0 0 71 55" width="40" height="40" fill="#fff" a
 const BADGE_SET = [
   ["gruss", "heart", "#ff9ec7", ["Erster Gruß", "First hello"], ["ins Gästebuch geschrieben", "signed the guestbook"]],
   ["leseratte", "book", "#b9a8ff", ["Leseratte", "Bookworm"], ["einen Beitrag bis zum Ende gelesen", "read a post to the end"]],
+  ["wordsmith", "five", "#ffd08d", ["Wortschmied", "Wordsmith"], ["eine Runde Fünf gelöst", "solved a round of Five"]],
   ["fuenf5", "five", "#7fe0d3", ["Fünf am Stück", "Five in a row"], ["Fünf-Serie von 5", "a Fünf streak of 5"]],
   ["minen", "mine", "#ffd23f", ["Minenräumer", "Minesweeper"], ["Pixelminen gewonnen", "won Pixel Mines"]],
   ["pixel", "pixel", "#7ad3ff", ["Pixelkünstler", "Pixel artist"], ["10 Pixel auf der Pixelwand", "10 pixels on the pixel wall"], ["kommt mit der Pixelwand", "comes with the pixel wall"]],

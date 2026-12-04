@@ -3,7 +3,7 @@
 // same-origin POSTs from nwebnotfound.dev. Each write touches at most a couple of rows (D1 free tier, #126).
 
 /** Badge set 1 (ids are stored; labels and art live in src/nwebos-apps.js). */
-export const BADGES = ["gruss", "leseratte", "fuenf5", "minen", "pixel", "ohrwurm", "nacht"];
+export const BADGES = ["gruss", "leseratte", "wordsmith", "fuenf5", "minen", "pixel", "ohrwurm", "nacht"];
 const GAMES = { mines: ["9x9"], five: ["de", "en"] };
 const THEMES = ["day", "night", "auto"];
 
@@ -121,8 +121,14 @@ export function makeProfile({ json, getUser, MAIN }) {
       if (!run) return json({ error: "invalid run" }, 400);
       const cur = await env.DB.prepare("SELECT played, won, best, streak, best_streak, dist FROM game_stats WHERE discord_id = ? AND game = ? AND variant = ?").bind(o.id, run.game, run.variant).first();
       const { row, award } = applyRun(rowOf(cur), run), now = Date.now();
-      await env.DB.batch([put(env, o.id, run.game, run.variant, row, now), ...award.map((b) => awardSt(env, o.id, b, now))]);
-      return json({ ok: true, stats: row, badges: award });
+      const wordsmith = run.game === "five" && run.won && run.guesses != null;
+      const statements = [put(env, o.id, run.game, run.variant, row, now), ...award.map((b) => awardSt(env, o.id, b, now))];
+      if (wordsmith) statements.push(awardSt(env, o.id, "wordsmith", now));
+      const results = await env.DB.batch(statements);
+      // Only the request that inserted the badge can announce it. The legacy
+      // badges list still describes the streak and Mines awards as before.
+      const unlocked = wordsmith && results.at(-1)?.meta?.changes ? { unlocked: ["wordsmith"] } : {};
+      return json({ ok: true, stats: row, badges: award, ...unlocked });
     },
 
     async merge(req, env) {
@@ -136,9 +142,11 @@ export function makeProfile({ json, getUser, MAIN }) {
       for (const [game, variant] of [["mines", "9x9"], ["five", GAMES.five.includes(b.variant) ? b.variant : "de"]]) {
         const local = b.stats[game]; if (!local || typeof local !== "object" || !(Number(local.played) > 0)) continue;
         const cur = await env.DB.prepare("SELECT played, won, best, streak, best_streak, dist FROM game_stats WHERE discord_id = ? AND game = ? AND variant = ?").bind(o.id, game, variant).first();
-        const row = mergeLocal(rowOf(cur), local, game); out[game + ":" + variant] = row;
+        const previous = rowOf(cur);
+        const row = mergeLocal(previous, local, game); out[game + ":" + variant] = row;
         st.push(put(env, o.id, game, variant, row, now));
         if (game === "mines" && row.won > 0) st.push(awardSt(env, o.id, "minen", now));
+        if (game === "five" && row.won > (previous?.won ?? 0)) st.push(awardSt(env, o.id, "wordsmith", now));
         if (game === "five" && row.best_streak >= 5) st.push(awardSt(env, o.id, "fuenf5", now));
       }
       if (st.length) await env.DB.batch(st);

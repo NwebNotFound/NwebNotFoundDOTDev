@@ -51,3 +51,6 @@
  #wins .kb div button::after{content:"";position:absolute;inset:-4px}#wins .kb div button:first-child::after{left:0}#wins .kb div button:last-child::after{right:0}   /* from inside the border: covers the 3px gaps; the row ends stay inside the row */
 }
 @media (prefers-reduced-motion:reduce){.g-mines *,.g-five *{animation:none!important;transition:none!important}}
+.toast.wordsmith-notice{pointer-events:none}
+@media (max-width:700px){.toast.wordsmith-notice{left:56px;right:56px}}
+@media (min-width:701px){.toast.wordsmith-notice{top:auto;bottom:calc(var(--shell-bar, 36px) + 12px)}}
