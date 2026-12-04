@@ -116,7 +116,31 @@
   }
 
   NwebOS.register("music", {
-    enhance,
+    async enhance(root, ctx) {
+      const loading = root.querySelector("[data-studio-load]");
+      if (!loading) return enhance(root, ctx);
+
+      // Other pages restore an inline Music window immediately. Fetch only
+      // its contents so restoring it never takes focus from a deep link.
+      const abort = new AbortController();
+      sessions.set(root, () => abort.abort());
+      try {
+        const path = ctx.lang === "en" ? "/en/music" : "/de/music";
+        const response = await fetch(path, { signal: abort.signal });
+        if (!response.ok) throw new Error("Missing Music page");
+        const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+        const section = doc.querySelector("#app-music");
+        if (!section) throw new Error("Missing Music window");
+        if (abort.signal.aborted) return;
+        section.querySelector(".nojs-h")?.remove();
+        root.replaceChildren(...section.childNodes);
+        enhance(root, ctx);
+      } catch {
+        if (abort.signal.aborted) return;
+        loading.textContent = ctx.lang === "en" ? "The loop library could not be loaded. Reopen Music to try again."
+          : "Die Loop-Bibliothek konnte nicht geladen werden. Öffne Musik erneut.";
+      }
+    },
     unmount(root) {
       sessions.get(root)?.();
       sessions.delete(root);
