@@ -206,6 +206,58 @@ def permissions(browser):
         close(ctx)
 
 
+def guestbook_edit(browser):
+    for width, en in ((1280, True), (375, False)):
+        prefix = "/en" if en else ""
+        label = "Edit" if en else "Bearbeiten"
+        title = "Guestbook" if en else "Gästebuch"
+        destination = prefix + "/admin/guestbook"
+        activate = "tap" if width == 375 else "click"
+        for cookie in (None, VISITOR, ADMIN):
+            ctx, page = new_page(browser, width, cookie=cookie)
+            win = go(page, prefix + "/guestbook")
+            expect(win.locator("[data-gb-list]")).to_be_visible()
+            expect(win.locator(".wb.ed")).to_have_count(0)
+            menu = command(win, label)
+            if cookie is None:
+                expect(menu).to_have_count(0)
+                expect(win.locator('[data-gb-compose] a[href^="/auth/discord/login"]')).to_be_visible()
+            elif cookie == VISITOR:
+                expect(menu).to_have_count(0)
+                expect(win.locator('[data-gb-compose] textarea[name="message"]')).to_be_visible()
+                expect(win.locator('[data-gb-compose] button[type="submit"]')).to_be_enabled()
+            else:
+                expect(page.locator("#app-guestbook")).to_have_attribute("data-edit", destination)
+                action = command(win, label + "…")
+                if width == 375:
+                    layout(menu, win, touch=True)
+                    menu.tap()
+                    layout(action, win, touch=True)
+                else:
+                    menu.press("ArrowDown")
+                    expect(action).to_be_focused()
+                expect(action).to_have_count(1)
+                shot(page, f"guestbook-edit-{width}")
+                page.keyboard.press("Escape")
+                expect(menu).to_have_attribute("aria-expanded", "false")
+                expect(menu).to_be_focused()
+                getattr(menu, activate)()
+                getattr(action, activate)()
+                expect(page).to_have_url("https://" + HOST + destination)
+                editor = page.locator(".win.focus:has([data-gf])")
+                expect(editor.locator('[data-gf="all"]')).to_be_visible()
+                expect(editor).to_be_focused()
+                if width == 1280:
+                    page.locator("#tbtns").get_by_role("tab", name=title, exact=True).click()
+                    menu.press("ArrowDown")
+                    page.keyboard.press("Enter")
+                    expect(editor).to_be_focused()
+                    expect(page.locator(".win:has([data-gf])")).to_have_count(1)
+                getattr(editor.locator(".wb.x"), activate)()
+                expect(page.get_by_role("dialog", name=title, exact=True)).to_be_focused()
+            close(ctx)
+
+
 def games(browser):
     ctx, page = new_page(browser, 1280)
     page.goto("https://" + HOST + "/en")
@@ -246,7 +298,8 @@ with sync_playwright() as playwright:
             for width in (375, 390):
                 phone(browser, width, night)
         permissions(browser)
+        guestbook_edit(browser)
         games(browser)
         browser.close()
         print(f"PASS {engine}: Window menus at 1280 with mouse/keyboard and 375/390 with touch, "
-              "day/night, permissions, Trash and games")
+              "day/night, permissions, Guestbook Edit, Trash and games")
