@@ -131,7 +131,7 @@
   /* RSS links (a[data-sub]) open one subscribe sheet.
      iOS has no RSS handler, so copying the URL is the first and biggest action. */
   var RSSI = '<svg viewBox="0 0 16 16" width="48" height="48" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
-  function subscribe(k, path) {
+  function subscribe(k, path, showClose) {
     var en = lang === "en", T = function (d, e) { return en ? e : d; };
     var F = { blog: [T("Blog", "Blog"), T("neue Beiträge", "new posts")], changelog: [T("Neuigkeiten", "What's new"), T("neue Änderungen an Website und Server", "new changes to the site and server")],
       writing: [T("Texte", "Writing"), T("neue Kapitel und Kurztexte", "new chapters and short texts")] }[k] || [k, ""];
@@ -142,7 +142,8 @@
       '<ul class="rows2"><li><a href="feed:' + escH(url) + '"><span class="ap" style="background:#f2a33a" aria-hidden="true">↗</span><span>' + T("In Feed-App öffnen", "Open in a feed app") + "<small>NetNewsWire, Reeder, Feeeed …</small></span><em>›</em></a></li>" +
       '<li><a href="https://feedly.com/i/subscription/feed/' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#2bb24c" aria-hidden="true">f</span><span>Feedly<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗</em></a></li>" +
       '<li><a href="https://www.inoreader.com/?add_feed=' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#1875f3" aria-hidden="true">i</span><span>Inoreader<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗</em></a></li></ul>" +
-      '<p class="ios"><span><b>' + T("Auf dem iPhone:", "On iPhone:") + "</b> " + T("Link kopieren, dann in deiner Feed-App „Feed hinzufügen“ und einfügen. Safari öffnet RSS nicht selbst.", "copy the link, then “Add feed” in your feed app and paste it. Safari doesn’t open RSS by itself.") + "</span></p>" });
+      '<p class="ios"><span><b>' + T("Auf dem iPhone:", "On iPhone:") + "</b> " + T("Link kopieren, dann in deiner Feed-App „Feed hinzufügen“ und einfügen. Safari öffnet RSS nicht selbst.", "copy the link, then “Add feed” in your feed app and paste it. Safari doesn’t open RSS by itself.") + "</span></p>" +
+      (showClose ? '<div class="acts"><button type="button" class="xpbtn" data-x>' + L.close + '</button></div>' : "") });
     var c = $("[data-copyfeed]", s), inp = $(".feedu input", s);
     c.focus({ preventScroll: true });
     c.addEventListener("click", function () {
@@ -237,6 +238,7 @@
         var wc = $(".wc", o.el);
         if (sec.dataset.module) { if (MODS[k] && MODS[k].unmount) { try { MODS[k].unmount(wc); } catch (e) {} } mount(k, o.el); }   /* module: unmount (it keeps unsent text), mount again on the new section */
         else { wc.replaceChildren(); [].slice.call(sec.cloneNode(true).childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains("nojs-h"))) wc.appendChild(n); }); }
+        if (o.refreshMenus) o.refreshMenus();
         $(".tt", o.el).textContent = title(k); $("span", o.btn).textContent = title(k); o.el.setAttribute("aria-label", title(k));
         document.dispatchEvent(new CustomEvent("nwebos:content", { detail: o.el }));
         restore(k); focus(k, !opt.noPush);
@@ -259,7 +261,31 @@
   }
   function bindWindowMenus(bar, k, el, edit, toggleMax) {
     var en = lang === "en";
+    var publication = k === "blog" || k === "changelog";
+    var file = [{ label: L.close, run: function () { close(k); } }];
+    var view = [
+      { label: L.minimize, run: function () { minimize(k); (PHONE() ? $("[data-home]") : open.get(k).btn).focus({ preventScroll: true }); } },
+      { label: L.maximize, className: "wm-size", run: toggleMax }
+    ];
+    if (publication) {
+      // The server-rendered link remains in the source for direct visits without JavaScript.
+      var link = $(".wc a.subb[data-sub]", el);
+      if (link) {
+        var feed = link.getAttribute("href");
+        file.unshift({ label: link.textContent, icon: $("svg", link), className: "wm-rss",
+          run: function () { subscribe(k, feed, true); } });
+        link.remove();
+      }
+    }
+    if (k === "blog" && $(".bl-main [data-cat]", el)) {
+      $$(".cats button", el).filter(function (category) { return !$(".zero", category); }).forEach(function (category) {
+        view.push({ label: category.firstChild.textContent.trim(), pressed: function () { return category.classList.contains("on"); },
+          run: function () { category.click(); } });
+      });
+    }
     var help = {
+      blog: en ? "Search by title or tag and open a post by selecting its title. File → Subscribe opens the Blog feed so you can follow new posts in a feed reader." :
+        "Suche nach Titel oder Tag und öffne einen Beitrag über seinen Titel. Datei → Abonnieren öffnet den Blog-Feed für deine Feed-App.",
       mines: en ? "Reveal safe cells and flag suspected mines. To flag, use the on-screen flag button, right-click a cell, or press F. Arrow keys move between cells." :
         "Decke sichere Felder auf und markiere vermutete Minen. Nutze die Flaggentaste am Touchscreen, einen Rechtsklick oder F. Die Pfeiltasten wechseln das Feld.",
       five: en ? "Guess the five-letter word in six tries. Use the on-screen keys or type, then press Enter. The colors show which letters are in the word and in the right place." :
@@ -282,6 +308,7 @@
         var b = document.createElement("button");
         b.type = "button";
         b.textContent = action.label;
+        if (action.icon) b.prepend(action.icon);
         if (action.className) b.className = action.className;
         b.onclick = function () { dismissWindowMenu(true); action.run(); };
         panel.appendChild(b);
@@ -292,6 +319,9 @@
         closeStart();
         var size = $(".wm-size", panel);
         if (size) size.textContent = el.classList.contains("max") ? L.restoreWin : L.maximize;
+        actions.forEach(function (action, i) {
+          if (action.pressed) panel.children[i].setAttribute("aria-pressed", String(action.pressed()));
+        });
         windowMenu = trigger;
         panel.hidden = false;
         panel.style.setProperty("--wm-anchor", trigger.offsetLeft + "px");
@@ -316,13 +346,10 @@
         buttons[idx < 0 ? (step > 0 ? 0 : buttons.length - 1) : (idx + step + buttons.length) % buttons.length].focus();
       });
     }
-    add(L.menu[0], [{ label: L.close, run: function () { close(k); } }]);
-    if (edit) add(L.menu[1], [{ label: L.menu[1] + "…", run: function () { edit.click(); } }]);
-    add(L.menu[2], [
-      { label: L.minimize, run: function () { minimize(k); (PHONE() ? $("[data-home]") : open.get(k).btn).focus({ preventScroll: true }); } },
-      { label: L.maximize, className: "wm-size", run: toggleMax }
-    ]);
-    if (help) add(L.menu[3], [{ label: en ? "How to play" : "Spielanleitung", run: function () {
+    add(L.menu[0], file);
+    if (edit && !publication) add(L.menu[1], [{ label: L.menu[1] + "…", run: function () { edit.click(); } }]);
+    add(L.menu[2], view);
+    if (help) add(L.menu[3], [{ label: k === "blog" ? (en ? "Using the blog" : "Blog verwenden") : (en ? "How to play" : "Spielanleitung"), run: function () {
       sheet({ cls: "dlg", label: title(k), html: '<div class="hero"><h2>' + esc(title(k)) + '</h2><p>' + esc(help) +
         '</p></div><div class="acts"><button type="button" class="xpbtn go" data-x>OK</button></div>' });
     } }]);
@@ -378,7 +405,21 @@
     function toggleMax() { el.classList.toggle("max"); mxSet(); save(); }
     mxb.onclick = toggleMax;
     var menuBar = $(".wm", el);
-    if (menuBar) bindWindowMenus(menuBar, k, el, edb, toggleMax);
+    if (menuBar) {
+      bindWindowMenus(menuBar, k, el, edb, toggleMax);
+      if (k === "blog" || k === "changelog") rec.refreshMenus = function () {
+        var triggers = $$(".wm-trigger", menuBar);
+        var opened = menuBar.contains(windowMenu) ? windowMenu : null;
+        var focusIndex = triggers.indexOf(opened || document.activeElement);
+        var sheetIndex = triggers.indexOf(sheetOpener);
+        if (opened) dismissWindowMenu();
+        menuBar.replaceChildren();
+        bindWindowMenus(menuBar, k, el, edb, toggleMax);
+        var updated = $$(".wm-trigger", menuBar);
+        if (focusIndex >= 0) updated[focusIndex].focus({ preventScroll: true });
+        if (sheetIndex >= 0) sheetOpener = updated[sheetIndex];
+      };
+    }
     var bar = $(".wt", el);
     bar.addEventListener("dblclick", function (e) { if (!e.target.closest(".wb")) toggleMax(); });
     drag(bar, el, false); drag($(".wr", el), el, true);

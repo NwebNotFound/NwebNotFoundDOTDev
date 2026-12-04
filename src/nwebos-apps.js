@@ -105,7 +105,7 @@ export function changelog(lang, today = new Date(), rows = null) {
   const days = [...groups.keys()].sort().reverse().slice(0, 8);
   const fmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
   return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Sommer Edition · Stand" : "Summer Edition · as of"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
-${subb("changelog", lang)}
+<div>${subb("changelog", lang)}</div>
 <nav class="seg clf" aria-label="Filter"><button type="button" class="on" data-clf="">${de ? "Alle" : "All"}</button><button type="button" data-clf="website">Website</button><button type="button" data-clf="server">Server</button><button type="button" data-clf="blog">Blog</button></nav>
 <ol class="tl">${days.map((iso) => `<li><h3><time datetime="${iso}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map((x) => `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`).join("")}</ul></li>`).join("")}</ol>
 <p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
