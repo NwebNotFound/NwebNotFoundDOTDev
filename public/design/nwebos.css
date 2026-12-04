@@ -99,6 +99,18 @@ a{color:#0b4fd1}
 @media (hover:hover){.wm button:hover{background:var(--sel);color:#fff}}
 @media (any-pointer:coarse){.wm button{min-height:44px}}
 .wc{flex:1;overflow:auto;margin:0 2px 2px;border:1px solid #9b9786;background:var(--panel)}
+/* XP colors on window scrollports. Yield to native controls for contrast preferences. */
+@media (forced-colors:none) and (prefers-contrast:no-preference){
+ .nwebos #wins .win{--scroll-thumb:#316ac5;--scroll-track:#ece9d8}
+ .nwebos:is([data-theme=summer-night],[data-night]) #wins .win{--scroll-thumb:#8298e5;--scroll-track:#202848}
+ .nwebos #wins .win :is(.wc,.rscroll){scrollbar-color:var(--scroll-thumb) var(--scroll-track)}
+ @supports not (scrollbar-color:auto){
+  .nwebos #wins .win :is(.wc,.rscroll)::-webkit-scrollbar{width:14px;height:14px}
+  .nwebos #wins .win :is(.wc,.rscroll)::-webkit-scrollbar-track,
+  .nwebos #wins .win :is(.wc,.rscroll)::-webkit-scrollbar-corner{background:var(--scroll-track)}
+  .nwebos #wins .win :is(.wc,.rscroll)::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border:1px solid var(--scroll-track);border-radius:3px}
+ }
+}
 .wr{position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#9b9786 50% 58%,transparent 58% 66%,#9b9786 66% 74%,transparent 74%)}
 .win.max .wr{display:none}
 .wstat{display:flex;gap:8px;padding:2px 8px;font-size:11px;color:var(--mut)}
