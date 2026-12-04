@@ -117,7 +117,7 @@ class Board:
             return 200, dict(**data, placed=True)
 
 
-def context(browser, width, height, *, board=None, night=False, touch=False):
+def context(browser, width, height, *, board=None, night=False, touch=False, fixture=None):
     ctx = browser.new_context(viewport=dict(width=width, height=height), has_touch=touch,
                               is_mobile=touch, reduced_motion="reduce")
     ctx.add_init_script(f"""
@@ -131,6 +131,8 @@ def context(browser, width, height, *, board=None, night=False, touch=False):
             return r.abort()
         if url.path == "/mc-icon/v2/grass_block":
             return r.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg"/>')
+        if fixture and url.path.startswith(FIXTURE):
+            return fixture(r, url)
         if board and url.path == FIXTURE + "boot.js":
             return r.fulfill(content_type="application/javascript", body=BOOT)
         if board and url.path == FIXTURE + "board":
@@ -142,7 +144,7 @@ def context(browser, width, height, *, board=None, night=False, touch=False):
         if 300 <= response.status < 400:
             # A fulfilled redirect can bypass Playwright's local-only routing.
             return r.abort()
-        if board and r.request.is_navigation_request() and url.path.endswith("/pixelwand"):
+        if (board or fixture) and r.request.is_navigation_request() and url.path.endswith("/pixelwand"):
             html, count = re.subn(r'(id="app-soon"[^>]+?) data-w="460" data-h="250" data-x="460" data-y="200"',
                                   rf'\1 data-module="{FIXTURE}boot.js" data-w="1000" data-h="640" data-x="140" data-y="40"',
                                   response.text())
@@ -394,9 +396,10 @@ def placeholder(browser):
     print("PASS unmodified Worker: public DE/EN placeholder remains and no Pixelwand API or fixture handler is reachable")
 
 
-with sync_playwright() as pw:
-    browser = getattr(pw, ENGINE).launch()
-    placeholder(browser)
-    desktop(browser)
-    touch(browser)
-    browser.close()
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = getattr(pw, ENGINE).launch()
+        placeholder(browser)
+        desktop(browser)
+        touch(browser)
+        browser.close()

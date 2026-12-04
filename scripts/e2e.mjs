@@ -1606,6 +1606,10 @@ try {
   py("NwebOS im Browser fehlgeschlagen", "scripts/nwebos-ui.py", BASE, c1);
   py("NwebOS: Projects-Fenster und Touch-Bedienung fehlgeschlagen", "scripts/nwebos-touch-ui.py", BASE);
   py("NwebOS: isolierte Pixelwand-Vorschau fehlgeschlagen", "scripts/pixelwand-ui.py", BASE);
+  if (BROWSER) {
+    const integrated = spawnSync(process.execPath, ["scripts/pixelwand-integration.mjs", BASE], { cwd: ROOT, stdio: "inherit" });
+    ok(integrated.status === 0, "Pixelwand: lokale Browser-/Worker-Integration");
+  }
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
   py("NwebOS-Apps im Browser fehlgeschlagen", "scripts/nwebos-apps-ui.py", BASE, c1);
   py("NwebOS-Handy-Feinschliff im Browser fehlgeschlagen", "scripts/nwebos-phone-ui.py", BASE, c1);
