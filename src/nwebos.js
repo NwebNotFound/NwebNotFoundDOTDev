@@ -43,6 +43,7 @@ export const APPS = [
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 340, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
   { k: "five", path: "", de: "Fünf", en: "Five", w: 340, h: 642, x: 880, y: 30, win: true, inline: true, module: "/design/nwebos-games.js" },
+  { k: "terminal", path: "", de: "Terminal", en: "Terminal", w: 700, h: 560, x: 290, y: 64, win: true, inline: true, menu: "no", module: "/design/nwebos-terminal.js", keywords: "terminal konsole console shell" },
 ];
 /** Windows without a desktop icon: opened from links, the start menu or their address. `re` matches the bare path. */
 export const EXTRA = [
@@ -177,7 +178,7 @@ const langHref = (lang, path) => `/${lang === "en" ? "en" : "de"}${path === "/" 
 /** Search index without the blog (the shell loads /api/blog on the first search): windows, mc wiki, links. */
 function searchIndex(lang, admin = false) {
   const t = T[lang], mc = `https://${MC_HOST}`;
-  const apps = ALL.filter((a) => (a.path || a.module) && a.k !== "soon" && (admin || !ADMIN_ONLY.has(a.k)))   /* admin-only windows leave no trace for guests */.map((a) => ({ t: a[lang], d: "App", p: a.path ? href(lang, a.path) : "", ic: a.icon || a.k, kw: a.k, ...(a.path ? {} : { k: a.k }) }));
+  const apps = ALL.filter((a) => (a.path || a.module) && a.k !== "soon" && (admin || !ADMIN_ONLY.has(a.k)))   /* admin-only windows leave no trace for guests */.map((a) => ({ t: a[lang], d: "App", p: a.path ? href(lang, a.path) : "", ic: a.icon || a.k, kw: a.keywords || a.k, ...(a.path ? {} : { k: a.k }) }));
   return [...apps,
     { t: "Minecraft-Server", d: `${MC_HOST} · ${t.newTab}`, url: `${mc}/`, ic: "minecraft", kw: "minecraft server mc" },
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
@@ -195,7 +196,8 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const game = (de, en) => `<p class="nojs-g">${lang === "en" ? en : de}</p>`;
   const content = { about: about(lang, site), portfolio: portfolio(lang, site), guestbook: guestbook(lang, entries), music: music(lang), trash: trash(lang), soon: soon(lang),
     mines: game("Pixelminen: ein kleines Minensuch-Spiel. Es braucht JavaScript.", "Pixel Mines: a small minesweeper game. It needs JavaScript."),
-    five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."), ...extra };
+    five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."),
+    terminal: game("Terminal: eine Browser-Simulation mit erfundenen Dateien. Sie braucht JavaScript.", "Terminal: a browser simulation with fictional files. It needs JavaScript."), ...extra };
   const inl = ALL.filter((a) => a.inline && content[a.k] !== undefined);
   const ordered = cur ? [cur, ...inl.filter((a) => a !== cur)] : inl;
   const sec = (a) => { const isCur = a === cur; const p = isCur ? path : a.path || ""; const tt = isCur ? curTitle : a[lang];
@@ -209,11 +211,14 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const opens = (a) => (a.win ? ` data-open="${a.k}"` : a.k === "minecraft" ? ' data-os-switch="mc"' : "");
   /* profile v3 (row 56): the first home icon is the profile — Discord tile "Anmelden" until the client knows the user */
   const p3i = `<li><a class="dicon p3i" href="${esc(href(lang, "/profile"))}" data-open="profile" data-p3i><span class="dsc">${'<svg viewBox="0 0 71 55" width="30" height="30" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>'}</span><span>${lang === "en" ? "Sign in" : "Anmelden"}</span></a></li>`;
-  const dicons = p3i + APPS.map((a) => `<li><a class="dicon" href="${esc(iconHref(a))}"${opens(a)} data-de="${esc(a.de)}" data-en="${esc(a.en)}">${icon(a.k, 40)}<span>${esc(a[lang])}</span></a></li>`).join("")
+  const terminalButton = (a, size, attrs = "") => `<li><button type="button"${attrs}${opens(a)}>${icon(a.k, size)}<span>${esc(a[lang])}</span></button></li>`;
+  const dicons = p3i + APPS.map((a) => a.k === "terminal" ? terminalButton(a, 40, ' class="dicon" data-de="Terminal" data-en="Terminal"') :
+    `<li><a class="dicon" href="${esc(iconHref(a))}"${opens(a)} data-de="${esc(a.de)}" data-en="${esc(a.en)}">${icon(a.k, 40)}<span>${esc(a[lang])}</span></a></li>`).join("")
     + (admin ? `<li><a class="dicon adm" href="${esc(href(lang, "/admin"))}" data-open="admin" data-de="Verwaltung" data-en="Admin">${icon("admin", 40)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : "");
   // the phone quick sheet (built by the shell) takes this row first when it exists: admins only
   const admQ = admin ? `<template id="adm-q"><li class="adm-q"><a href="${esc(href(lang, "/admin"))}" data-qopen>${ic("admin", 16)}<b>${lang === "en" ? "Admin" : "Verwaltung"}</b><span class="ad-tag-adm">ADMIN</span><em>›</em></a></li></template>` : "";
-  const progs = APPS.map((a) => `<li><a href="${esc(iconHref(a))}"${opens(a)}>${icon(a.k, 24)}<span>${esc(a[lang])}</span></a></li>`).join("");
+  const progs = APPS.map((a) => a.k === "terminal" ? terminalButton(a, 24) :
+    `<li><a href="${esc(iconHref(a))}"${opens(a)}>${icon(a.k, 24)}<span>${esc(a[lang])}</span></a></li>`).join("");
   const tpl = [...APPS.map((a) => [a.k, a.k]), ...EXTRA.map((a) => [a.k, a.icon])].filter(([k]) => admin || !ADMIN_ONLY.has(k)).map(([k, i]) => `<template id="ic-${k}">${icon(i, 16)}</template>`).join("");
   const other = lang === "en" ? "de" : "en";
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;

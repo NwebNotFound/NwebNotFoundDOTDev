@@ -64,6 +64,10 @@ assert.ok(home.includes("Pixelminen") && home.includes("nojs-g") && nwebosPage({
 assert.ok(["Pixelminen", "Fünf"].every((n) => idx.some((r) => r.t === n && r.k)) && JSON.parse(/<script type="application\/json" id="os-l">(.*?)<\/script>/.exec(nwebosPage({ lang: "en" }))[1]).idx.some((r) => r.t === "Pixel Mines" && r.k === "mines"), "games are in the search index");
 const gjs = fs.readFileSync(new URL("../public/design/nwebos-games.js", import.meta.url), "utf8");
 assert.ok(!/<canvas|getContext\(|requestAnimationFrame|addEventListener\("(scroll|resize)"/.test(gjs) && /NwebOS\.register\("mines"/.test(gjs) && /NwebOS\.register\("five"/.test(gjs), "games: registered, no canvas/rAF");
+assert.match(home, /id="app-terminal"[^>]*data-path=""[^>]*data-module="\/design\/nwebos-terminal\.js\?v=/);
+assert.equal((home.match(/data-open="terminal"/g) || []).length, 2, "Terminal is on the desktop and Start");
+assert.ok(idx.some((r) => r.k === "terminal" && r.kw.includes("konsole")), "Terminal is searchable without a route");
+assert.equal(nwebosRoute("/terminal"), null, "Terminal has no HTTP route");
 // The committed sprite matches its source.
 const sprite = buildSprite(JSON.parse(fs.readFileSync(new URL("./nwebos-icons.json", import.meta.url), "utf8")));
 assert.equal(fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import.meta.url), "utf8").replace(/\r\n/g, "\n"), sprite,   // a Windows checkout may have CRLF

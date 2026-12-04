@@ -160,12 +160,12 @@
   }, true);
   window.NwebOS.subscribe = subscribe;
   window.NwebOS.open = function (url) { return openUrl(url); };   /* modules open other windows by address (the Verwaltung) */
-  function ctxFor(k, el) { return { key: k, lang: lang, window: el, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
+  function ctxFor(k, el, keyboardLaunch) { return { key: k, lang: lang, window: el, keyboardLaunch: keyboardLaunch, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
     store: { get: function (x) { return store.get(k + "." + x); }, set: function (x, v) { store.set(k + "." + x, v); } }, close: function () { close(k); } }; }
-  function mount(k, el) {
+  function mount(k, el, keyboardLaunch) {
     var src = APPS[k], url = src && src.dataset.module; if (!url) return;
     var wc = $(".wc", el);
-    var go = function () { if (!open.has(k) || open.get(k).el !== el) return; try { wc.replaceChildren(); MODS[k].mount(wc, ctxFor(k, el)); } catch (e) { if (window.console) console.error("NwebOS module " + k, e); } };
+    var go = function () { if (!open.has(k) || open.get(k).el !== el) return; try { wc.replaceChildren(); MODS[k].mount(wc, ctxFor(k, el, keyboardLaunch)); } catch (e) { if (window.console) console.error("NwebOS module " + k, e); } };
     if (MODS[k]) return go();
     (waiting[k] = waiting[k] || []).push(go);
     if (!loading[url]) { loading[url] = true; var s = document.createElement("script"); s.src = url; s.async = true; document.head.appendChild(s); }
@@ -249,10 +249,10 @@
       return k;
     }).catch(function () { delete pending[key]; if (!opt.restore) location.href = u.href; return null; }));
   }
-  function activateApp(k, url) {
+  function activateApp(k, url, launch) {
     // The folder opens the same fresh catalog as the direct Projects address.
     if (k === "portfolio") return openUrl(url || pathOf(k));
-    if (APPS[k]) return openWin(k);
+    if (APPS[k]) return openWin(k, k === "terminal" ? launch : undefined);
     if (url || ROUTES[k]) return openUrl(url || ROUTES[k]);
   }
 
@@ -384,7 +384,15 @@
   function openWin(k, opt) {
     opt = opt || {};
     closeStart();
-    if (open.has(k)) { restore(k); focus(k, !opt.noPush); return open.get(k); }
+    if (open.has(k)) {
+      var existing = open.get(k);
+      restore(k); focus(k, !opt.noPush);
+      if (opt.opener) {
+        existing.opener = opt.opener;
+        existing.el.focus({ preventScroll: true });
+      }
+      return existing;
+    }
     var src = APPS[k];
     var el = document.createElement("section"); el.className = "win" + (opt.quiet || RM ? "" : " opening"); el.setAttribute("role", "dialog"); el.setAttribute("aria-label", opt.title || title(k)); el.tabIndex = -1;
     var w = opt.w || +(src && src.dataset.w || 360), h = opt.h || +(src && src.dataset.h || 220);
@@ -417,14 +425,17 @@
     wins.appendChild(el);
     var btn = document.createElement("button"); btn.type = "button"; btn.className = "tbb"; btn.setAttribute("role", "tab");
     btn.innerHTML = ico + "<span>" + tt + "</span>"; tb.appendChild(btn);
-    var rec = { el: el, btn: btn, title: opt.title || title(k) }; open.set(k, rec);
+    var rec = { el: el, btn: btn, title: opt.title || title(k), opener: opt.opener }; open.set(k, rec);
     el.addEventListener("animationend", function () { el.classList.remove("opening", "restoring"); });
     el.addEventListener("pointerdown", function () { focus(k, !el.classList.contains("focus") && !!APPS[k]); }, true);
     btn.onclick = function () {
       sound.click();
       if (el.classList.contains("focus")) minimize(k);
       else if (k === "portfolio") openUrl(pathOf(k));
-      else { restore(k); focus(k); }
+      else {
+        restore(k); focus(k);
+        if (k === "terminal") el.focus({ preventScroll: true });
+      }
     };
     $(".x", el).onclick = function () { close(k); };
     var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
@@ -458,7 +469,7 @@
     if (!opt.min) focus(k, !opt.noPush);
     if (!opt.quiet && !opt.min) el.focus({ preventScroll: true });
     if (k === "guestbook") guestbook(el);
-    mount(k, el);
+    mount(k, el, opt.keyboardLaunch);
     save();
     return rec;
   }
@@ -482,7 +493,14 @@
   function minimize(k) {
     var o = open.get(k); if (!o) return; toBtn(k);
     if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
-    var done = function () { o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on"); var t = topWindow(); if (t) focus(t, false); history.replaceState({ k: t || "" }, "", pathOf(t)); syncLangLinks(); save(); };
+    var done = function () {
+      o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on");
+      var t = topWindow(); if (t) focus(t, false);
+      if (k === "terminal" && (o.el.contains(document.activeElement) || document.activeElement === document.body)) {
+        (PHONE() ? $("[data-home]") : o.btn).focus({ preventScroll: true });
+      }
+      history.replaceState({ k: t || "" }, "", pathOf(t)); syncLangLinks(); save();
+    };
     if (RM || PHONE()) return done();
     o.el.classList.add("mining"); after(o.el, done);
   }
@@ -494,7 +512,11 @@
     var done = function () { var s0 = APPS[k]; if (s0 && s0.hasAttribute("data-live")) { var wc0 = $(".wc", o.el); while (wc0 && wc0.firstChild) s0.appendChild(wc0.firstChild); } o.el.remove(); };
     if (RM) done(); else { o.el.classList.add("closing"); after(o.el, done); }
     syncInert();   /* before focus moves: an inert icon list cannot take it */
-    var t = topWindow(); if (t) { focus(t, false); open.get(t).el.focus({ preventScroll: true }); } else { $("#mtitle").textContent = "NwebOS"; var di = $(".dicon"); if (di) di.focus({ preventScroll: true }); }
+    var t = topWindow();
+    if (t) focus(t, false); else $("#mtitle").textContent = "NwebOS";
+    var opener = o.opener;
+    var target = opener && opener.getClientRects().length && !opener.closest("[inert]") ? opener : t ? open.get(t).el : $(".dicon");
+    if (target) target.focus({ preventScroll: true });
     if (!fromHistory) history.replaceState({ k: t && APPS[t] ? t : "" }, "", pathOf(t && APPS[t] ? t : ""));
     document.title = (t && APPS[t] ? title(t) + " · " : "") + "NwebOS";
     syncLangLinks();
@@ -598,23 +620,33 @@
       else if (OSNAV && r.sw && window.NwebOSSwitch) window.NwebOSSwitch(u.href, r.sw);
       else window.open(r.url, "_blank", "noopener");
     };
-    var go = function (r) { if (!r) return; if (r.url) openRow(r); else if (r.k) activateApp(r.k); else openUrl(r.p); if (form) leave(); else { inp.value = ""; draw(); } if (after) after(); };
+    var searchTrigger = form ? $("[data-msearch]") : sb;
+    var go = function (r, keyboardLaunch) {
+      if (!r) return;
+      if (r.url) openRow(r); else if (r.k) activateApp(r.k, null, { opener: searchTrigger, keyboardLaunch: keyboardLaunch }); else openUrl(r.p);
+      if (form) leave(); else { inp.value = ""; draw(); }
+      if (after) after();
+    };
     inp.addEventListener("focus", function () { loadBlog().then(function () { if (inp.value.trim()) draw(); }); });
     inp.addEventListener("input", function () { sel = 0; draw(); });
     inp.addEventListener("keydown", function (e) {
       if (e.key === "ArrowDown") { sel = Math.min(res.length - 1, sel + 1); draw(); e.preventDefault(); }
       else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
-      else if (e.key === "Enter") { e.preventDefault(); go(res[sel]); }
-      else if (e.key === "Escape" && (inp.value || form)) { if (form) leave(); else { inp.value = ""; draw(); } e.stopPropagation(); }
+      else if (e.key === "Enter") { e.preventDefault(); go(res[sel], true); }
+      else if (e.key === "Escape" && (!OSNAV || inp.value || form)) {
+        if (form) leave(); else { inp.value = ""; draw(); if (!OSNAV) closeStart(); }
+        if (!OSNAV && searchTrigger) searchTrigger.focus({ preventScroll: true });
+        e.stopPropagation();
+      }
     });
-    list.addEventListener("click", function (e) { var b = e.target.closest("[data-i]"); if (b) { e.stopPropagation(); go(res[+b.dataset.i]); } });
+    list.addEventListener("click", function (e) { var b = e.target.closest("[data-i]"); if (b) { e.stopPropagation(); go(res[+b.dataset.i], e.detail === 0); } });
   }
   bindSearch($("#smq"), $("#smres"), closeStart); bindSearch($("#hq"), $("#hres"));
   var hf = $(".hsearch"); if (hf) hf.addEventListener("submit", function (e) { e.preventDefault(); });
   document.addEventListener("click", function (e) {
     if (!sm.hidden && !e.target.closest("#startm,#startb")) closeStart();
     var op = e.target.closest("[data-open]");
-    if (op && !op.classList.contains("dicon") && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); activateApp(op.dataset.open, op.href); return; }
+    if (op && !op.classList.contains("dicon") && (op.tagName === "BUTTON" || (!e.ctrlKey && !e.metaKey && !e.shiftKey))) { e.preventDefault(); activateApp(op.dataset.open, op.href, { opener: sb, keyboardLaunch: e.detail === 0 }); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */
     var a = e.target.closest("#desk a[href]");
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
@@ -675,10 +707,10 @@
   /* ---------- desktop icons: single click, touch or Enter opens; links without a window navigate ---------- */
   $$(".dicon").forEach(function (d) {
     d.addEventListener("click", function (e) {
-      if (!d.dataset.open || e.ctrlKey || e.metaKey || e.shiftKey) return;   // links out (Minecraft server) or new-tab click
+      if (!d.dataset.open || (d.tagName === "A" && (e.ctrlKey || e.metaKey || e.shiftKey))) return;   // links out (Minecraft server) or new-tab click
       e.preventDefault();
       $$(".dicon.sel").forEach(function (x) { x.classList.remove("sel"); });
-      activateApp(d.dataset.open, d.href);
+      activateApp(d.dataset.open, d.href, { opener: d, keyboardLaunch: e.detail === 0 });
     });
   });
   var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); quickSheet(); };

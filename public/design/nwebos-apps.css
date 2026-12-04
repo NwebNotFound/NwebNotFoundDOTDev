@@ -386,3 +386,51 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 @media print{.rexpb{display:none!important}}
 /* Texte: the short texts are a list of real tap targets (44px rows) */
 .lib .dash a{display:flex;align-items:center;min-height:44px;text-decoration:none}
+
+/* Terminal uses the shell palette around an independently scrolling transcript. */
+.terminal{
+ --term-mono:var(--ds-font-mono,ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace);
+ --term-link:#174798;--term-error:#94291f;--term-bevel:#fff;
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;
+ background:var(--pn);color:var(--txt)
+}
+[data-theme=summer-night] .terminal{
+ --term-link:#c6dbff;--term-error:#ffb6a9;--term-bevel:#68759b
+}
+.term-tools,.term-head,.term-prompt,.term-status{background:var(--menu-fill);border-color:var(--menu-line)}
+.term-tools{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px;border-bottom:1px solid var(--menu-line)}
+.term-console{
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;
+ margin:8px;border:1px solid var(--menu-line)
+}
+.term-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--menu-line);font-size:13px}
+.term-path,.term-echo,.term-field>span{color:var(--term-link);font-weight:700}
+.term-path,.term-output,.term-field{font:14px/1.5 var(--term-mono)}
+.term-output{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:8px;overflow-wrap:anywhere}
+.term-output p,.term-output pre{margin:0;font:inherit;white-space:pre-wrap}
+.term-entries>div+div{margin-top:8px}
+.term-output .term-echo{color:var(--term-link);font-weight:700}
+.term-output .term-error{color:var(--term-error)}
+.term-prompt{display:flex;align-items:stretch;gap:5px;padding:5px;border-top:1px solid var(--menu-line)}
+.term-field{
+ display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:0 6px;
+ border:1px solid var(--menu-line);background:var(--pn);box-shadow:inset 1px 1px var(--line);cursor:text
+}
+.term-field input{
+ appearance:none;flex:1;min-width:0;width:100%;min-height:44px;padding:2px 0;
+ border:0;background:var(--pn);color:var(--txt);font:16px/1.25 var(--term-mono)
+}
+.term-field input::placeholder{color:var(--mut2);opacity:1}
+.term-field input:focus{outline:none}
+.term-field:focus-within{outline:2px solid var(--term-link);outline-offset:-2px}
+.terminal button{
+ min-width:44px;min-height:44px;padding:3px 8px;border:1px solid var(--menu-line);border-radius:0;
+ background:var(--menu-fill);color:var(--txt);font:13px var(--f);cursor:pointer;touch-action:manipulation;
+ box-shadow:inset 1px 1px var(--term-bevel),inset -1px -1px var(--menu-line)
+}
+.term-prompt button{font-weight:700}
+.terminal button:hover{background:var(--menu-hover)}
+.terminal button:active{box-shadow:inset 1px 1px var(--menu-line),inset -1px -1px var(--term-bevel)}
+.terminal :is(button,.term-output):focus-visible{outline:2px solid var(--term-link);outline-offset:-3px}
+.term-status{border-top:1px solid var(--menu-line);padding:4px 8px;font-size:12px}
+.term-announcement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
