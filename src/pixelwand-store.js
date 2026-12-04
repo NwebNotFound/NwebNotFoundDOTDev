@@ -8,23 +8,38 @@ const MAX_DIFF_LIMIT = 512;
 const DB_NOW = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const isIntInRange = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+const VERIFIED_SESSION = `EXISTS (SELECT 1 FROM pixelwand_verified_sessions v JOIN sessions s ON s.id = v.session_id
+  WHERE s.id = ? AND s.discord_id = ? AND s.expires_at > datetime('now'))`;
+
+export function validPixelIntent({ requestId, x, y, color } = {}) {
+  return typeof requestId === "string" && UUID.test(requestId) &&
+    isIntInRange(x, PIXELWAND_SIZE - 1) && isIntInRange(y, PIXELWAND_SIZE - 1) && isIntInRange(color, MAX_COLOR);
+}
+
+export async function hasVerifiedPixelSession(db, sessionId, userId) {
+  const { allowed } = await db.prepare(`SELECT ${VERIFIED_SESSION} AS allowed`).bind(sessionId, userId).first();
+  return allowed === 1;
+}
 
 /**
  * Internal persistence only. An eventual caller must authenticate and admit an eligible
  * Discord session (including Turnstile and moderation), and derive networkKey on the server
  * using a keyed digest of the trusted client IP. Never accept these two IDs from the request body.
- * Retries reuse their requestId. Times in this contract are Unix milliseconds.
+ * A public placement caller must use the eligibility boundary, including the session guard below.
+ * Omitting sessionId is reserved for the isolated persistence fixture. Retries reuse the requestId.
  */
 export async function placePixel(db, actor, pixel) {
-  const { userId, networkKey } = actor ?? {};
+  const { userId, networkKey, sessionId } = actor ?? {};
   const { requestId, x, y, color } = pixel ?? {};
   if (typeof userId !== "string" || !/^\d{17,20}$/.test(userId) ||
       typeof networkKey !== "string" || !/^[a-f0-9]{64}$/.test(networkKey) ||
-      typeof requestId !== "string" || !UUID.test(requestId) ||
-      !isIntInRange(x, PIXELWAND_SIZE - 1) || !isIntInRange(y, PIXELWAND_SIZE - 1) || !isIntInRange(color, MAX_COLOR)) {
+      !validPixelIntent(pixel ?? {}) || (sessionId !== undefined && (typeof sessionId !== "string" || !sessionId))) {
     return { status: "invalid" };
   }
 
+  // Check again in the write transaction in case logout or expiry followed Siteverify.
+  const sessionGuard = sessionId === undefined ? "1" : VERIFIED_SESSION;
+  const sessionParams = sessionId === undefined ? [] : [sessionId, userId];
   const key = requestId.toLowerCase();
   const attempt = crypto.randomUUID();
   const results = await db.batch([
@@ -33,10 +48,10 @@ export async function placePixel(db, actor, pixel) {
     // A row exists for this attempt only if both limits allow a new placement.
     db.prepare(`INSERT INTO pixelwand_admission (attempt_id, network_key, placed_at)
       SELECT ?, ?, now FROM (SELECT ${DB_NOW} AS now)
-      WHERE NOT EXISTS (SELECT 1 FROM pixel_log WHERE user_id = ? AND request_id = ?)
+      WHERE ${sessionGuard} AND NOT EXISTS (SELECT 1 FROM pixel_log WHERE user_id = ? AND request_id = ?)
         AND NOT EXISTS (SELECT 1 FROM pixel_log WHERE user_id = ? AND placed_at > now - ?)
         AND (SELECT COUNT(*) FROM pixelwand_admission WHERE network_key = ? AND placed_at > now - ?) < ?`)
-      .bind(attempt, networkKey, userId, key, userId, COOLDOWN_MS, networkKey, COOLDOWN_MS, NETWORK_LIMIT),
+      .bind(attempt, networkKey, ...sessionParams, userId, key, userId, COOLDOWN_MS, networkKey, COOLDOWN_MS, NETWORK_LIMIT),
 
     db.prepare(`INSERT INTO pixel_log (user_id, request_id, x, y, color, prev_color, placed_at)
       SELECT ?, ?, ?, ?, ?, (SELECT color FROM pixels WHERE x = ? AND y = ?), placed_at
@@ -53,16 +68,17 @@ export async function placePixel(db, actor, pixel) {
       .bind(userId, key, attempt),
 
     db.prepare(`WITH clock(now) AS (SELECT ${DB_NOW})
-      SELECT clock.now, l.id, l.x, l.y, l.color,
+      SELECT clock.now, l.id, l.x, l.y, l.color, ${sessionGuard} AS allowed,
         EXISTS (SELECT 1 FROM pixelwand_admission WHERE attempt_id = ?) AS admitted,
         (SELECT placed_at + ? FROM pixel_log WHERE user_id = ? ORDER BY placed_at DESC LIMIT 1) AS account_next,
         (SELECT placed_at + ? FROM pixelwand_admission WHERE network_key = ? AND placed_at > clock.now - ?
           ORDER BY placed_at DESC LIMIT 1 OFFSET ?) AS network_next
       FROM clock LEFT JOIN pixel_log l ON l.user_id = ? AND l.request_id = ?`)
-      .bind(attempt, COOLDOWN_MS, userId, COOLDOWN_MS, networkKey, COOLDOWN_MS, NETWORK_LIMIT - 1, userId, key),
+      .bind(...sessionParams, attempt, COOLDOWN_MS, userId, COOLDOWN_MS, networkKey, COOLDOWN_MS, NETWORK_LIMIT - 1, userId, key),
   ]);
 
   const row = results.at(-1).results[0];
+  if (!row.allowed) return { status: "unauthorized" };
   const timing = { now: row.now, next_at: Math.max(row.now, row.account_next ?? 0, row.network_next ?? 0) };
   if (row.id === null) return { status: "cooldown", ...timing };
   if (row.x !== x || row.y !== y || row.color !== color) return { status: "conflict" };
