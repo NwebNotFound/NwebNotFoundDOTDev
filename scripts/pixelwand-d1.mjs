@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EMPTY_PIXEL, PIXELWAND_SIZE, placePixel, readPixelAttribution, readPixelDiff, readPixelSnapshot } from "../src/pixelwand-store.js";
 import { checkPlacementEligibility } from "./pixelwand-eligibility-fixtures.mjs";
+import { checkModeration, checkRecoveredBoard } from "./pixelwand-moderation-fixtures.mjs";
 
 const require = createRequire(import.meta.url);
 let wrangler;
@@ -34,7 +35,7 @@ const rows = async (db, sql) => (await db.prepare(sql).all()).results;
 const at = (snapshot, x, y) => snapshot.pixels[y * PIXELWAND_SIZE + x];
 
 async function checkReadPaging(db) {
-  const { cursor: start } = await readPixelSnapshot(db);
+  const { cursor: start, generation } = await readPixelSnapshot(db);
   const first = start + 5, second = start + 9;
   const time = 1_767_234_567_890;
   const { userId } = member(40);
@@ -49,19 +50,19 @@ async function checkReadPaging(db) {
       VALUES ('private-fixture', ?, 'private-user', 'private-name', 'private-avatar', datetime('now', '+1 day'))`).bind(userId),
   ]);
   const snapshot = await readPixelSnapshot(db);
-  assert.deepEqual(Object.keys(snapshot), ["cursor", "pixels"]);
+  assert.deepEqual(Object.keys(snapshot), ["generation", "cursor", "pixels"]);
   assert.equal(snapshot.cursor, second);
   assert.equal(at(snapshot, 40, 40), 4);
   assert.deepEqual(await readPixelAttribution(db, 40, 40), {
     x: 40, y: 40, c: 4, placed_at: 1_767_234_540_000, attribution: "anonymous",
   });
   assert.equal(await readPixelAttribution(db, 42, 40), null);
-  assert.deepEqual(await readPixelDiff(db, { after: start, through: start + 2 }), {
-    status: "ok", cursor: start + 2, through: start + 2, hasMore: false, changes: [],
+  assert.deepEqual(await readPixelDiff(db, { generation, after: start, through: start + 2 }), {
+    status: "ok", generation, cursor: start + 2, through: start + 2, hasMore: false, changes: [],
   });
-  const page = await readPixelDiff(db, { after: start, limit: 1 });
+  const page = await readPixelDiff(db, { generation, after: start, limit: 1 });
   assert.deepEqual(page, {
-    status: "ok", cursor: first, through: second, hasMore: true, changes: [{ x: 40, y: 40, c: 3 }],
+    status: "ok", generation, cursor: first, through: second, hasMore: true, changes: [{ x: 40, y: 40, c: 3 }],
   });
 
   const [racingSnapshot, late] = await Promise.all([
@@ -73,15 +74,15 @@ async function checkReadPaging(db) {
     assert.equal(racingSnapshot.cursor, late.placementId);
     assert.equal(at(racingSnapshot, 41, 40), 8);
   }
-  const last = await readPixelDiff(db, { after: page.cursor, through: page.through, limit: 1 });
+  const last = await readPixelDiff(db, { generation, after: page.cursor, through: page.through, limit: 1 });
   assert.deepEqual(last, {
-    status: "ok", cursor: second, through: second, hasMore: false, changes: [{ x: 40, y: 40, c: 4 }],
+    status: "ok", generation, cursor: second, through: second, hasMore: false, changes: [{ x: 40, y: 40, c: 4 }],
   });
-  assert.deepEqual(await readPixelDiff(db, { after: last.cursor }), {
-    status: "ok", cursor: late.placementId, through: late.placementId, hasMore: false, changes: [{ x: 41, y: 40, c: 8 }],
+  assert.deepEqual(await readPixelDiff(db, { generation, after: last.cursor }), {
+    status: "ok", generation, cursor: late.placementId, through: late.placementId, hasMore: false, changes: [{ x: 41, y: 40, c: 8 }],
   });
-  assert.deepEqual(await readPixelDiff(db, { after: late.placementId + 1 }), { status: "resync" });
-  assert.deepEqual(await readPixelDiff(db, { after: second, through: late.placementId + 1 }), { status: "resync" });
+  assert.deepEqual(await readPixelDiff(db, { generation, after: late.placementId + 1 }), { status: "resync" });
+  assert.deepEqual(await readPixelDiff(db, { generation, after: second, through: late.placementId + 1 }), { status: "resync" });
   return { page, last, snapshot: await readPixelSnapshot(db) };
 }
 
@@ -100,7 +101,7 @@ async function checkDenseSnapshot(db) {
   assert.equal(at(snapshot, 40, 40), 4);
   assert.equal(at(snapshot, 42, 40), 15);
   assert(snapshot.cursor > 16_384);
-  const page = await readPixelDiff(db, { limit: 512 });
+  const page = await readPixelDiff(db, { generation: snapshot.generation, limit: 512 });
   assert.equal(page.changes.length, 512);
   assert.equal(page.hasMore, true);
   assert.equal(page.through, snapshot.cursor);
@@ -121,7 +122,9 @@ try {
   assert.equal(empty.cursor, 0);
   assert.equal(empty.pixels.length, 16_384);
   assert(empty.pixels.every((c) => c === EMPTY_PIXEL));
-  assert.deepEqual(await readPixelDiff(db), { status: "ok", cursor: 0, through: 0, hasMore: false, changes: [] });
+  assert.deepEqual(await readPixelDiff(db, { generation: empty.generation }),
+    { status: "ok", generation: empty.generation, cursor: 0, through: 0, hasMore: false, changes: [] });
+  assert.deepEqual(await readPixelDiff(db), { status: "resync" });
   assert.equal(await readPixelAttribution(db, 0, 0), null);
   for (const range of [{ after: -1 }, { after: "0" }, { after: 2, through: 1 }, { through: 1.5 },
     { after: Number.MAX_SAFE_INTEGER + 1 }, { limit: 0 }, { limit: 513 }]) {
@@ -219,10 +222,17 @@ try {
   assert.equal((await placePixel(db, member(9), failedIntent)).status, "replayed");
   console.log("PASS Pixelwand local D1: concurrent account/network limits, retries, history chain, rollback, expiry, reopen and unrelated data");
   assert.deepEqual(await readPixelSnapshot(db), readEvidence.snapshot);
-  assert.deepEqual(await readPixelDiff(db, { after: readEvidence.page.cursor, through: readEvidence.page.through }), readEvidence.last);
+  assert.deepEqual(await readPixelDiff(db, {
+    generation: readEvidence.page.generation, after: readEvidence.page.cursor, through: readEvidence.page.through,
+  }), readEvidence.last);
   await checkPlacementEligibility(db);
   await checkDenseSnapshot(db);
   console.log("PASS Pixelwand local D1 reads: empty/full snapshot, concurrent watermark, gaps and tied times, bounded pages, anonymous attribution and reopen");
+  const recovery = await checkModeration(db);
+  await platform.dispose();
+  platform = null;
+  platform = await start();
+  await checkRecoveredBoard(platform.env.DB, recovery);
 } finally {
   try {
     await platform?.dispose();
