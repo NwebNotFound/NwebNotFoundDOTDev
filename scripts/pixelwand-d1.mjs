@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EMPTY_PIXEL, PIXELWAND_SIZE, placePixel, readPixelAttribution, readPixelDiff, readPixelSnapshot } from "../src/pixelwand-store.js";
+import { checkPlacementEligibility } from "./pixelwand-eligibility-fixtures.mjs";
 
 const require = createRequire(import.meta.url);
 let wrangler;
@@ -44,8 +45,8 @@ async function checkReadPaging(db) {
       .bind(first, userId, time, second, userId, time),
     db.prepare(`INSERT INTO pixels (x, y, color, user_id, placed_at, placement_id) VALUES (40, 40, 4, ?, ?, ?)`)
       .bind(userId, time, second),
-    db.prepare("CREATE TABLE sessions (discord_id TEXT, username TEXT, global_name TEXT, avatar TEXT)"),
-    db.prepare("INSERT INTO sessions VALUES (?, 'private-user', 'private-name', 'private-avatar')").bind(userId),
+    db.prepare(`INSERT INTO sessions (id, discord_id, username, global_name, avatar, expires_at)
+      VALUES ('private-fixture', ?, 'private-user', 'private-name', 'private-avatar', datetime('now', '+1 day'))`).bind(userId),
   ]);
   const snapshot = await readPixelSnapshot(db);
   assert.deepEqual(Object.keys(snapshot), ["cursor", "pixels"]);
@@ -111,6 +112,9 @@ try {
   let db = platform.env.DB;
   await db.prepare("CREATE TABLE unrelated_fixture (message TEXT NOT NULL)").run();
   await db.prepare("INSERT INTO unrelated_fixture VALUES ('untouched')").run();
+  const sessionSchema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8")
+    .match(/CREATE TABLE IF NOT EXISTS sessions \([^;]+;/)[0];
+  await db.prepare(sessionSchema).run();
   await db.batch(schema.split(";").filter((sql) => sql.trim()).map((sql) => db.prepare(sql)));
 
   const empty = await readPixelSnapshot(db);
@@ -216,6 +220,7 @@ try {
   console.log("PASS Pixelwand local D1: concurrent account/network limits, retries, history chain, rollback, expiry, reopen and unrelated data");
   assert.deepEqual(await readPixelSnapshot(db), readEvidence.snapshot);
   assert.deepEqual(await readPixelDiff(db, { after: readEvidence.page.cursor, through: readEvidence.page.through }), readEvidence.last);
+  await checkPlacementEligibility(db);
   await checkDenseSnapshot(db);
   console.log("PASS Pixelwand local D1 reads: empty/full snapshot, concurrent watermark, gaps and tied times, bounded pages, anonymous attribution and reopen");
 } finally {

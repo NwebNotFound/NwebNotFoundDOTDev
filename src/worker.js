@@ -34,14 +34,14 @@ import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
+import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, safeEq, sign, unsign } from "./discord-session.js";
 import { verifyTurnstile } from "./turnstile.js";
 import { purge } from "./purge.js";
 // nwebnotfound.dev – Portfolio (nwebnotfound.dev) + Minecraft-Bereich (mc.nwebnotfound.dev) + Discord-Login
 const SITEKEY = "0x4AAAAAAFplEJyvitu_qwlx";
 const MAIN = "nwebnotfound.dev", MCD = "mc.nwebnotfound.dev", MC_HOST = "mc.nwebnotfound.dev";
-const COOKIE = "nnf_session", SESSION_DAYS = 30;
+const SESSION_DAYS = 30;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const authReady = (env) => !!(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.SESSION_SECRET);
 
 /* ---------- gemeinsames CSS ---------- */
 const BASE_CSS = `@view-transition{navigation:auto}
@@ -507,15 +507,7 @@ const withCors = (r) => { r = new Response(r.body, r); r.headers.set("access-con
 
 /* ---------- Auth (Discord OAuth2) ---------- */
 const enc = new TextEncoder();
-const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const rand = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
-async function hmac(secret, data) { const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return b64u(await crypto.subtle.sign("HMAC", k, enc.encode(data))); }
-function safeEq(a, b) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
-async function sign(env, v) { return `${v}.${await hmac(env.SESSION_SECRET, v)}`; }
-async function unsign(env, s) { if (!s || !env.SESSION_SECRET) return null; const i = s.lastIndexOf("."); if (i < 1) return null; const v = s.slice(0, i); return safeEq(s.slice(i + 1), await hmac(env.SESSION_SECRET, v)) ? v : null; }
-// Kaputte Cookies (ohne "=" oder mit ungültiger %-Folge, z. B. von einer Nachbar-Subdomain gesetzt) werden
-// übersprungen statt die ganze Anfrage mit einem URIError abzubrechen.
-const cookies = (req) => { const o = {}; for (const c of (req.headers.get("cookie") || "").split(/;\s*/)) { const i = c.indexOf("="); if (i < 1) continue; const k = c.slice(0, i), v = safeDecode(c.slice(i + 1)); if (v != null && !(k in o)) o[k] = v; } return o; };
 const sessCookie = (v, maxAge) => `${COOKIE}=${encodeURIComponent(v)}; Domain=.${MAIN}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 const hostOk = (h) => { const host = String(h || "").toLowerCase(); if (host === MAIN || host === MCD) return true; if (!host.endsWith("." + MAIN)) return false; const rest = host.slice(0, -(MAIN.length + 1)); return rest.length > 0 && /^[a-z0-9.-]+$/.test(rest) && !rest.startsWith(".") && !rest.endsWith(".") && !rest.includes(".."); };
 // next: relativer Pfad oder https auf nwebnotfound.dev / *.nwebnotfound.dev. Sonst Startseite. /vip bleibt auf der MC-Subdomain.
@@ -531,16 +523,7 @@ const safeNext = (n) => {
   }
   try { const u = new URL(s); if (u.protocol !== "https:" || u.username || u.password || !hostOk(u.hostname)) return fallback; return u.toString(); } catch { return fallback; }
 };
-const avatarUrl = (id, av) => av ? `https://cdn.discordapp.com/avatars/${id}/${av}.png?size=128` : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(id) >> 22n) % 6n)}.png`;
 const redirect = (loc, headers = {}) => new Response(null, { status: 302, headers: { location: loc, "cache-control": "no-store", ...headers } });
-
-async function getUser(req, env) {
-  if (!authReady(env)) return null;
-  const sid = await unsign(env, cookies(req)[COOKIE]); if (!sid) return null;
-  const row = await env.DB.prepare("SELECT discord_id, username, global_name, avatar FROM sessions WHERE id = ? AND expires_at > datetime('now')").bind(sid).first();
-  if (!row) return null;
-  return { id: row.discord_id, name: row.global_name || row.username, username: row.username, avatar: avatarUrl(row.discord_id, row.avatar), sid };
-}
 
 async function auth(p, req, env, url) {
   const next = safeNext(url.searchParams.get("next") || `https://${MAIN}/`);
