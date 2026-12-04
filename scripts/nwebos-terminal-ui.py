@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Exercise the browser-only Terminal through the real NwebOS shell. Args: BASE."""
+import os
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+HOST = "nwebnotfound.dev"
+BASE = sys.argv[1]
+SHOTS = os.environ.get("E2E_SCREENS_DIR")
+
+
+def context(browser, width, height, night, restored=False):
+    phone = width <= 700
+    ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=phone,
+                              is_mobile=phone, reduced_motion="reduce")
+    theme = "summer-night" if night else "summer-day"
+    ctx.add_init_script(f"""localStorage.setItem('nwebos.booted','1');
+        localStorage.setItem('nwebos.user','gast'); localStorage.setItem('summer-theme','{theme}');""")
+    if restored:
+        ctx.add_init_script("""localStorage.setItem('nwebos.wins', JSON.stringify([
+            {k:'terminal',p:'',x:170,y:32,w:408,h:560,z:1}
+        ]))""")
+
+    def proxy(route):
+        url = urlsplit(route.request.url)
+        if url.hostname != HOST:
+            return route.abort()
+        if url.path == "/mc-icon/v2/grass_block":
+            return route.fulfill(content_type="image/svg+xml",
+                                 body='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>')
+        headers = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
+        headers.update({"host": "mc.nwebnotfound.dev", "x-nnf-test-host": HOST})
+        path = url.path + ("?" + url.query if url.query else "")
+        route.fulfill(response=route.fetch(url=BASE + path, headers=headers, max_redirects=0))
+
+    ctx.route("**/*", proxy)
+    return ctx
+
+
+def shot(page, name):
+    if SHOTS:
+        path = Path(SHOTS) / f"terminal-{name}.png"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        page.evaluate("document.fonts.ready")
+        page.wait_for_timeout(500)
+        page.screenshot(path=path, animations="disabled")
+
+
+def open_home(page, lang):
+    page.goto(f"https://{HOST}/" + ("en" if lang == "en" else ""))
+    expect(page.locator("html")).to_have_attribute("lang", lang)
+
+
+def shell(page):
+    win = page.get_by_role("dialog", name="Terminal", exact=True)
+    expect(win.locator(".terminal")).to_be_visible()
+    return win
+
+
+def dimensions(page, win):
+    for control in win.locator(".terminal :is(button,input)").all():
+        bounds = control.bounding_box()
+        assert bounds["width"] >= 44 and bounds["height"] >= 44, bounds
+    output = win.locator(".term-output")
+    assert output.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+    assert win.locator(".wc").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+    bar = page.locator(".task").bounding_box()
+    prompt = win.locator(".term-prompt").bounding_box()
+    assert prompt["y"] + prompt["height"] <= bar["y"] + 1, (prompt, bar)
+    assert output.bounding_box()["height"] >= 32
+
+
+def exercise(browser, width, height, lang, night, restored=False):
+    phone = width == 375
+    ctx = context(browser, width, height, night, restored)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    open_home(page, lang)
+    desktop = page.locator('.dicon[data-open="terminal"]')
+    if not restored:
+        expect(page.locator('script[src*="nwebos-terminal.js"]')).to_have_count(0)
+        if phone:
+            desktop.tap()
+        else:
+            desktop.press("Enter")
+    win = shell(page)
+    command = win.locator(".term-prompt input")
+    output = win.locator(".term-output")
+    replies = win.locator(".term-entries pre")
+    assert page.url.endswith("/en" if lang == "en" else "/")
+    if restored:
+        assert abs(win.bounding_box()["width"] - 408) <= 1
+        expect(command).not_to_be_focused()
+    elif phone:
+        expect(win).to_be_focused()
+        expect(command).not_to_be_focused()
+    else:
+        expect(command).to_be_focused()
+    dimensions(page, win)
+
+    def send(raw, reply, pointer=False):
+        command.fill(raw)
+        if pointer:
+            win.locator('.term-prompt button').tap()
+        else:
+            command.press("Enter")
+            expect(command).to_be_focused()
+        expect(replies.last).to_contain_text(reply)
+
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    expect(win.locator(".term-welcome")).to_be_visible()
+    help_button = win.locator('[data-term-run="help"]')
+    help_button.press("Space")
+    expect(help_button).to_be_focused()
+    expect(replies.last).to_contain_text("cd <ordner>" if lang == "de" else "cd <folder>")
+    size = "408" if restored else str(width)
+    theme = "night" if night else "day"
+    shot(page, f"{size}-{height}-{theme}-{lang}-help")
+
+    send("", "Gib einen Befehl" if lang == "de" else "Enter a command")
+    send("pwd", "~/", pointer=phone)
+    send("ls", "readme.txt  notes/")
+    send("cat readme.txt", "Beispieldateien" if lang == "de" else "sample files")
+    send("cd notes", "~/notes/")
+    expect(win.locator(".term-path")).to_have_text("~/notes/")
+    send("ls", "lighthouse.txt")
+    send("cat lighthouse.txt", "Leuchtturm" if lang == "de" else "lighthouse")
+    send("cat /etc/passwd", "nicht gefunden" if lang == "de" else "not found")
+    send("cd nowhere", "nicht gefunden" if lang == "de" else "not found")
+    send("cat", "Beispiel:" if lang == "de" else "Use:")
+    send("help extra", "Beispiel: help" if lang == "de" else "Use: help")
+    literal = '<img src="/terminal-literal-probe">' + "x" * 100
+    send(literal, "Unbekannter Befehl" if lang == "de" else "Unknown command")
+    expect(win.locator(".term-echo").last).to_contain_text(literal)
+    expect(output.locator("img")).to_have_count(0)
+    dimensions(page, win)
+    assert output.evaluate("e => e.scrollHeight > e.clientHeight && e.scrollTop > 0")
+    shot(page, f"{size}-{height}-{theme}-{lang}-literal")
+
+    command.fill("draft")
+    command.press("ArrowUp")
+    expect(command).to_have_value(literal)
+    command.press("ArrowUp")
+    expect(command).to_have_value("help extra")
+    command.press("ArrowDown")
+    command.press("ArrowDown")
+    expect(command).to_have_value("draft")
+    list_button = win.locator('[data-term-run="ls"]')
+    (list_button.tap if phone else list_button.click)()
+    expect(list_button).to_be_focused()
+    expect(replies.last).to_have_text("lighthouse.txt")
+    expect(command).to_have_value("draft")
+    clear = win.locator('[data-term-run="clear"]')
+    (clear.tap if phone else clear.click)()
+    expect(clear).to_be_focused()
+    expect(win.locator(".term-empty")).to_be_visible()
+    expect(replies).to_have_count(0)
+    expect(win.locator(".term-path")).to_have_text("~/notes/")
+    send("cd ..", "~/")
+    send("cat notes/lighthouse.txt", "Leuchtturm" if lang == "de" else "lighthouse")
+    command.fill("clear")
+    command.press("Enter")
+    expect(win.locator(".term-empty")).to_be_visible()
+    expect(command).to_be_focused()
+    assert not requests, requests
+
+    if not restored:
+        if phone:
+            page.locator("[data-home]").tap()
+            expect(page.locator("[data-home]")).to_be_focused()
+            expect(win).to_be_hidden()
+            desktop.tap()
+        else:
+            win.locator(".mn").press("Enter")
+            tab = page.get_by_role("tab", name="Terminal", exact=True)
+            expect(tab).to_be_focused()
+            expect(win).to_be_hidden()
+            tab.press("Enter")
+        expect(win.locator(".term-empty")).to_be_visible()
+    win.locator(".wb.x").press("Enter")
+    expect(win).to_have_count(0)
+    if not restored:
+        expect(desktop).to_be_focused()
+    desktop.press("Enter")
+    expect(shell(page).locator(".term-welcome")).to_be_visible()
+    expect(command).to_be_focused()
+    command.press("ArrowUp")
+    expect(command).to_have_value("")
+    assert not errors, errors
+    ctx.close()
+    print(f"PASS Terminal {size}x{height} {lang} {theme}: commands, history, focus, wrapping and session isolation")
+
+
+def launchers(browser):
+    for width in (375, 1280):
+        phone = width == 375
+        ctx = context(browser, width, 812, False)
+        page = ctx.new_page()
+        open_home(page, "en")
+        trigger = page.locator("[data-msearch]" if phone else "#startb")
+        query = page.locator("#hq" if phone else "#smq")
+        results = page.locator("#hres" if phone else "#smres")
+        if not phone:
+            trigger.click()
+            start = page.locator('#startm .progs [data-open="terminal"]')
+            expect(start).to_be_visible()
+            shot(page, "1280-day-en-start")
+            start.press("Enter")
+            win = shell(page)
+            expect(win.locator("input")).to_be_focused()
+            win.locator(".wb.x").press("Enter")
+            expect(trigger).to_be_focused()
+        (trigger.tap if phone else trigger.click)()
+        expect(query).to_be_focused()
+        query.fill("no-terminal-app-matches-this")
+        expect(results.locator(".none")).to_contain_text("Nothing found")
+        query.press("Escape")
+        expect(results).to_be_hidden()
+        expect(trigger).to_be_focused()
+        (trigger.tap if phone else trigger.click)()
+        query.fill("konsole")
+        hit = results.get_by_role("button", name="Terminal opens as a window App")
+        expect(hit).to_be_visible()
+        shot(page, f"{width}-day-en-search")
+        hit.tap() if phone else query.press("Enter")
+        win = shell(page)
+        if phone:
+            expect(win.locator("input")).not_to_be_focused()
+        else:
+            expect(win.locator("input")).to_be_focused()
+        win.locator(".wb.x").press("Enter")
+        expect(trigger).to_be_focused()
+        ctx.close()
+    print("PASS Terminal launchers: Desktop, Start, Search alias, no hits and focus return")
+
+
+with sync_playwright() as playwright:
+    browser = getattr(playwright, os.environ.get("TERMINAL_BROWSER", "chromium")).launch()
+    for lang in ("de", "en"):
+        for night in (False, True):
+            for width, height, restored in ((375, 812, False), (1280, 800, False), (820, 800, True)):
+                exercise(browser, width, height, lang, night, restored)
+    exercise(browser, 375, 410, "de", True)
+    exercise(browser, 1280, 400, "en", False)
+    launchers(browser)
+    browser.close()
