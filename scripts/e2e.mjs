@@ -134,6 +134,7 @@ try {
 
   console.log("0) Parkour leer");
   execSync("node scripts/pixelwand-d1.mjs", { cwd: ROOT, stdio: "inherit" });
+  execSync("node scripts/pixelwand-source-unit.mjs", { cwd: ROOT, stdio: "inherit" });
   ok(true, "Pixelwand: lokaler D1-Schreibtest");
   {
     const [de, en, snapshot, diff, pixel, write] = await Promise.all([
