@@ -347,7 +347,7 @@
       });
     }
     add(L.menu[0], file);
-    if (edit && !publication) add(L.menu[1], [{ label: L.menu[1] + "…", run: function () { edit.click(); } }]);
+    if (edit && !publication) add(L.menu[1], [{ label: L.menu[1] + "…", run: edit }]);
     add(L.menu[2], view);
     if (help) add(L.menu[3], [{ label: k === "blog" ? (en ? "Using the blog" : "Blog verwenden") : (en ? "How to play" : "Spielanleitung"), run: function () {
       sheet({ cls: "dlg", label: title(k), html: '<div class="hero"><h2>' + esc(title(k)) + '</h2><p>' + esc(help) +
@@ -380,12 +380,24 @@
     var dxy = src && src.dataset.x ? [+src.dataset.x, +src.dataset.y] : null;
     var d = opt.pos || (OSS && dxy) || DEF[k] || dxy || [120 + 30 * (seq % 8), 60 + 24 * (seq % 8)]; seq++;
     if (src && src.dataset.menu === "no") opt.menu = false;
+    var hasMenu = opt.menu !== false && L.menu && L.menu.length;
+    var editPath = src && src.dataset.edit;
+    var showEditButton = editPath && (k !== "guestbook" || !hasMenu);
+    var edit = editPath ? function () {
+      sound.click();
+      var opening = openUrl(editPath);
+      if (k === "guestbook") opening.then(function (key) {
+        var editor = open.get(key);
+        // A reused editor is raised by openUrl without moving keyboard focus.
+        if (editor && editor.el.classList.contains("focus")) editor.el.focus({ preventScroll: true });
+      });
+    } : null;
     var p = clampPos(d[0], d[1], w, h);
     el.style.setProperty("--x", p[0] + "px"); el.style.setProperty("--y", p[1] + "px"); el.style.width = w + "px"; el.style.height = Math.min(h, innerHeight - 46) + "px";   /* short laptop screens: the window fits above the taskbar, its content scrolls */
     var ico = opt.icon || icon16(k), tt = esc(opt.title || title(k));
     el.innerHTML = '<header class="wt"><button type="button" class="wb back" aria-label="' + esc(L.back) + '"><span class="wbt">‹</span>' + ic2("back") + '</button>' + ico + '<span class="tt">' + tt + '</span>' +
-      (src && src.dataset.edit ? '<button type="button" class="wb ed" data-editgo="' + esc(src.dataset.edit) + '" aria-label="' + (lang === "en" ? "Edit" : "Bearbeiten") + '">' + '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-pen"/></svg>' + '<span>' + (lang === "en" ? "Edit" : "Bearbeiten") + "</span></button>" : "") +
-      '<button type="button" class="wb mn" aria-label="' + esc(L.minimize) + '">–</button><button type="button" class="wb mx" aria-label="' + esc(L.maximize) + '">' + ic2("max") + '</button><button type="button" class="wb x" aria-label="' + esc(L.close) + '"><span class="wbt">×</span>' + ic2("close") + '</button></header>' + (opt.menu !== false && L.menu && L.menu.length ? '<nav class="wm"></nav>' : '') + '<div class="wc"></div><span class="wr" aria-hidden="true"></span>';
+      (showEditButton ? '<button type="button" class="wb ed" data-editgo="' + esc(editPath) + '" aria-label="' + (lang === "en" ? "Edit" : "Bearbeiten") + '">' + '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-pen"/></svg>' + '<span>' + (lang === "en" ? "Edit" : "Bearbeiten") + "</span></button>" : "") +
+      '<button type="button" class="wb mn" aria-label="' + esc(L.minimize) + '">–</button><button type="button" class="wb mx" aria-label="' + esc(L.maximize) + '">' + ic2("max") + '</button><button type="button" class="wb x" aria-label="' + esc(L.close) + '"><span class="wbt">×</span>' + ic2("close") + '</button></header>' + (hasMenu ? '<nav class="wm"></nav>' : '') + '<div class="wc"></div><span class="wr" aria-hidden="true"></span>';
     var wc = $(".wc", el);
     if (src && src.hasAttribute("data-live")) { el.classList.add("live"); while (src.firstChild) wc.appendChild(src.firstChild); }   /* edition: moved, not cloned — the page scripts' handlers and ids stay */
     else if (src) [].slice.call(src.cloneNode(true).childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains("nojs-h"))) wc.appendChild(n); });
@@ -398,7 +410,7 @@
     el.addEventListener("pointerdown", function () { focus(k, !el.classList.contains("focus") && !!APPS[k]); }, true);
     btn.onclick = function () { sound.click(); if (el.classList.contains("min")) { restore(k); focus(k); } else if (el.classList.contains("focus")) minimize(k); else focus(k); };
     $(".x", el).onclick = function () { close(k); };
-    var edb = $(".wb.ed", el); if (edb) edb.onclick = function () { sound.click(); openUrl(edb.getAttribute("data-editgo")); };   /* opens the Verwaltung at this content */
+    var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
     $(".back", el).onclick = function () { close(k); };
     $(".mn", el).onclick = function () { minimize(k); };
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
@@ -406,7 +418,7 @@
     mxb.onclick = toggleMax;
     var menuBar = $(".wm", el);
     if (menuBar) {
-      bindWindowMenus(menuBar, k, el, edb, toggleMax);
+      bindWindowMenus(menuBar, k, el, edit, toggleMax);
       if (k === "blog" || k === "changelog") rec.refreshMenus = function () {
         var triggers = $$(".wm-trigger", menuBar);
         var opened = menuBar.contains(windowMenu) ? windowMenu : null;
@@ -414,7 +426,7 @@
         var sheetIndex = triggers.indexOf(sheetOpener);
         if (opened) dismissWindowMenu();
         menuBar.replaceChildren();
-        bindWindowMenus(menuBar, k, el, edb, toggleMax);
+        bindWindowMenus(menuBar, k, el, edit, toggleMax);
         var updated = $$(".wm-trigger", menuBar);
         if (focusIndex >= 0) updated[focusIndex].focus({ preventScroll: true });
         if (sheetIndex >= 0) sheetOpener = updated[sheetIndex];
