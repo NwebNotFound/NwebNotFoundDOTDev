@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NwebOS phone sweep (mockups/nwebos/phone-audit/notes.md) in a real browser at 375 (and 1280 for the card):
 A1 home search states, A2 quick sheet, A3 confirms as sheets (trash, profile delete; cancel only), A4 ?login=failed
-toast, A7 guestbook counter, A14 Abonnieren (pills, sheet, copy, feed links, changelog feed, autodiscovery).
+toast, A7 guestbook counter, A14 Abonnieren (links, sheet, copy, changelog feed, autodiscovery).
 Args: BASE [COOKIE] [SHOTS_DIR]."""
 import os
 import sys
@@ -111,11 +111,12 @@ with sync_playwright() as p:
     shot(pg, "sweep-login-failed-375.png")
     print("PASS 375 A4 login failed toast")
 
-    # A14 Abonnieren: blog pill -> sheet with the URL, Feedly/Inoreader/feed:, copy -> "Kopiert" + toast
+    # A14 Abonnieren: one Blog link -> sheet with the URL, feed apps, and copy confirmation.
     open_win(pg, "/blog")
-    pill = pg.locator('.win.focus .bl-h .subb[data-sub="blog"]')
-    assert pill.is_visible() and pill.get_attribute("href") == "/blog/feed.xml", "A14: blog pill (a feed link without JS)"
-    pill.click()
+    blog_feed = pg.locator('.win.focus a[data-sub="blog"]')
+    assert blog_feed.count() == 1 and blog_feed.get_attribute("href") == "/blog/feed.xml", "A14: one Blog feed link"
+    assert blog_feed.bounding_box()["height"] >= 44, "A14: Blog feed touch target"
+    blog_feed.tap()
     s = pg.locator(".shx.sub"); s.wait_for()
     url = s.locator(".feedu input").input_value()
     assert url == f"https://{H}/blog/feed.xml", url
@@ -130,26 +131,29 @@ with sync_playwright() as p:
     shot(pg, "sweep-sub-blog-copied-375.png")
     pg.keyboard.press("Escape")
     open_win(pg, "/changelog")
-    cl = pg.locator('.win.focus .clh .subb[data-sub="changelog"]')
-    assert cl.get_attribute("href") == "/changelog/feed.xml", "A14 row 52: the changelog pill is its own feed"
+    cl = pg.locator('.win.focus .cl2 a[data-sub="changelog"]')
+    assert cl.get_attribute("href") == "/changelog/feed.xml", "A14 row 52: the changelog link is its own feed"
     open_win(pg, "/writing")
-    assert pg.locator('.win.focus .lib .subb[data-sub="writing"]').get_attribute("href") == "/writing/feed.xml", "A14 row 53: Texte pill"
+    assert pg.locator('.win.focus .lib a[data-sub="writing"]').get_attribute("href") == "/writing/feed.xml", "A14 row 53: Writing link"
     alts = pg.evaluate("[...document.querySelectorAll('link[rel=alternate][type=\"application/rss+xml\"]')].map(l => l.getAttribute('href'))")
     assert alts == ["/blog/feed.xml", "/changelog/feed.xml", "/writing/feed.xml"], ("A14 autodiscovery", alts)
     feed = pg.evaluate("fetch('/en/changelog/feed.xml').then(async r => [r.status, r.headers.get('content-type'), await r.text()])")   # through the route, not pg.request
     assert feed[0] == 200 and feed[1].startswith("application/rss+xml") and "<item>" in feed[2] and "<language>en</language>" in feed[2], ("A14: /en/changelog/feed.xml", feed[:2])
-    print("PASS 375 A14 subscribe: pills, sheet, copy + toast + clipboard, feed links, changelog feed, autodiscovery")
+    print("PASS 375 A14 subscribe: one Blog link, tap, copy + toast + clipboard, feed links, changelog feed, autodiscovery")
     c.unroute_all(behavior="ignoreErrors"); c.close()
 
     # desktop: the subscribe sheet is a centred card
     c = ctx_for(br, 1280); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
     open_win(pg, "/changelog")
-    pg.locator('.win.focus .clh .subb').click()
+    cl = pg.locator('.win.focus').get_by_role("link", name="Abonnieren", exact=True)
+    cl.press("Enter")
     s = pg.locator(".shx.sub"); s.wait_for(); pg.wait_for_timeout(300)
     r = s.bounding_box()
     assert abs(r["x"] + r["width"] / 2 - 640) < 4 and r["width"] == 440 and r["y"] > 20, ("A14 desktop card", r)
     assert not s.locator(".ios").is_visible(), "no iPhone hint with a mouse"
     shot(pg, "sweep-sub-changelog-1280.png")
+    pg.keyboard.press("Escape")
+    assert cl.evaluate("e => e === document.activeElement && e.matches(':focus-visible')"), "A14: keyboard focus returns to the feed link"
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS 1280 A14 subscribe sheet is a centred 440px card")
 

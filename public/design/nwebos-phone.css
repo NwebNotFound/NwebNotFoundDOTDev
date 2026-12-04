@@ -226,10 +226,12 @@ html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[
  .toc a{display:flex;align-items:center;min-height:44px;padding-top:0;padding-bottom:0}.toc a::before{margin-right:.3em}
  input[type=range].seek{height:44px;margin:-11px 0}   /* the track stays 10px, centred; the box is the tap area */
 }
-/* ---------- A14 Abonnieren (RSS): one pill per feed window, one sheet (Designer audit.css) ---------- */
-.subb{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px 0 8px;border:2px solid var(--edge);border-radius:18px;background:var(--pn);color:var(--txt);font:700 13px var(--f);box-shadow:0 2px 0 var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap}
-.subb:active{transform:translateY(2px);box-shadow:none}
-.subb svg{width:18px;height:18px}
+/* RSS links share the subscription sheet. */
+.subb{display:inline-flex;align-items:center;gap:6px;min-height:28px;font:600 13px/1.3 var(--f);text-decoration:none}
+.subb svg{flex:none;width:16px;height:16px}
+.subb span{text-decoration:underline;text-underline-offset:2px}
+.subb:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media (pointer:coarse),(max-width:700px){.subb{min-height:44px}}
 .shx .feedu{display:flex;gap:8px;margin:4px 0 12px}
 .shx .feedu input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:48px;padding:0 12px;border:2px solid var(--edge);border-radius:12px;background:var(--pn2);color:var(--txt);font:600 14px ui-monospace,Menlo,Consolas,monospace}
 .shx .feedu .xpbtn{width:auto;min-width:112px}
@@ -246,12 +248,9 @@ html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[
 /* desktop: sheets become a centred card (A3 too) */
 @media (min-width:701px){.shx{left:50%;right:auto;bottom:auto;top:50%;width:440px;max-height:80vh;border-bottom:2px solid var(--edge);border-radius:18px;transform:translate(-50%,-50%);box-shadow:var(--c-sh),0 24px 60px rgba(14,18,38,.3);animation:dlin .22s var(--ease)}.shx .grab{display:none}}
 @keyframes dlin{from{opacity:0;transform:translate(-50%,-46%) scale(.98)}}
-.bl-h{flex-wrap:wrap;align-items:center}.bl-h .subw{margin-left:auto}
-.lib>.subw{display:flex;justify-content:flex-end;padding:10px 12px 0}
-.clh .subb{margin-left:auto}
-.tp .subb{margin:0 0 8px}
+.bl-h{flex-wrap:wrap;align-items:center;margin-bottom:0}
+.bl-main>.subb{margin-bottom:8px}
 @media (pointer:fine){.shx .ios{display:none}}
-@media (max-width:700px){.subb{position:relative}.subb::after{content:"";position:absolute;inset:-4px 0}}
 /* row 56: the quick-sheet account card is one link (profile v3 mockup) */
 .qs a.acct{display:flex;align-items:center;gap:12px;min-height:56px;color:var(--txt);text-decoration:none}.qs a.acct em{margin-left:auto;font-style:normal;font-size:22px;color:var(--mut2)}
 /* ---------- #123 Design QA r1b ---------- */
@@ -270,14 +269,13 @@ html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[
  .hsearch .clr{width:44px;height:44px;top:2px;right:2px}
  .tp .lnk{display:inline-flex;align-items:center;min-height:44px}.tp .lnk::after{content:none}
  .qs .seg3 a{min-height:44px}
- .subb::after{inset:-6px -2px}
  .soonw .lnk{display:inline-block;padding:15px 4px;margin:-15px -4px}
 }
 /* r1b-5 follow-up: overlays inside overflow containers were clipped (guard now checks with elementFromPoint).
    Chip rows keep their 36px look and get padding room for the 4px overlay; single controls are simply 44px tall. */
 @media (max-width:700px){
  .tp .cats,.clf{padding-block:5px;row-gap:10px}.tp .cats button,.clf button{position:relative}
- .rbar .tbtn,.sug a,.subb,.trw .tp .lnk{min-height:44px}.rbar .tbtn::after,.sug a::after,.subb::after,.trw .tp .lnk::after{content:none}
+ .rbar .tbtn,.sug a,.trw .tp .lnk{min-height:44px}.rbar .tbtn::after,.sug a::after,.trw .tp .lnk::after{content:none}
  .trw .tp .lnk{display:flex;align-items:center}
  .utabs button{min-width:44px}
  .ppl .lnk{display:inline-block;padding:14px 0;margin:-14px 0}.ppl .lnk::after{content:none}

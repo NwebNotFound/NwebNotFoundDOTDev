@@ -128,7 +128,7 @@
   }
   window.NwebOS.prefs = prefsNow; window.NwebOS.setPref = function (pr) { applyPrefs(pr, true); };
 
-  /* phone audit A14: "Abonnieren" pills (a.subb[data-sub], the feed link without JS) open one subscribe sheet.
+  /* RSS links (a[data-sub]) open one subscribe sheet.
      iOS has no RSS handler, so copying the URL is the first and biggest action. */
   var RSSI = '<svg viewBox="0 0 16 16" width="48" height="48" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
   function subscribe(k, path) {
