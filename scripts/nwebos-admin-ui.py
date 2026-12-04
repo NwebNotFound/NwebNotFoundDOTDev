@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NwebOS Verwaltung (mockups/nwebos/apps/admin) in a real browser, as the admin and as a non-admin:
 overview tiles, projects (create, list, order, delete), news (draft autosave, publish, withdraw, 409 banner, delete),
-Startseite form, guestbook moderation, the entry points (✎ Bearbeiten, desktop icon, start menu, quick sheet) and
+Startseite form, guestbook moderation, the entry points (Edit menu, desktop icon, start menu, quick sheet) and
 that none of them exist for anyone else. Everything it creates is deleted again. Args: BASE ADMIN_COOKIE OTHER_COOKIE [SHOTS_DIR]."""
 import os
 import sys
@@ -207,14 +207,16 @@ with sync_playwright() as p:
     assert sdel.get("error") == "not_empty", "a series with chapters stays"
     API("DELETE", f"/api/admin/writing/{wid}"); API("DELETE", f"/api/admin/series/{ser_id}")
     print("PASS 1280 Texte: series (address from title), chapter draft autosave (not public), publish -> chapter window, withdraw, delete")
-    # ✎ Bearbeiten on About -> the Verwaltung at the texts; desktop icon + start menu entry
-    pg.goto(f"https://{H}/about", wait_until="load"); pg.locator(".win.focus .wb.ed").wait_for(timeout=10000)
+    # Edit on About opens the Verwaltung at the texts; desktop icon and Start are separate entry points.
+    pg.goto(f"https://{H}/about", wait_until="load")
+    pg.locator(".win.focus .wm").get_by_role("button", name="Bearbeiten", exact=True).click()
     assert pg.locator(".dicon.adm").count() == 1 and pg.locator("#startm .adm-sm").count() == 1
-    shot(pg, "admin-1280-pencil.png")
-    pg.locator(".win.focus .wb.ed").click(); pg.locator('.win.focus [name="name"]').wait_for(timeout=10000)
+    shot(pg, "admin-1280-edit-menu.png")
+    pg.locator(".win.focus .wm").get_by_role("button", name="Bearbeiten…", exact=True).click()
+    pg.locator('.win.focus [name="name"]').wait_for(timeout=10000)
     assert "/admin/home" in pg.url
     c.unroute_all(behavior="ignoreErrors"); c.close()
-    print(f"PASS 1280 Startseite form (DE/EN), guestbook hide/unhide ({n} entries), ✎ About -> Verwaltung, icon + start menu")
+    print(f"PASS 1280 Startseite form (DE/EN), guestbook hide/unhide ({n} entries), About Edit menu, icon + start menu")
 
     # ---- phones, admin: no horizontal scroll, quick sheet row, the main views ----
     WIDE = """() => { const W = innerWidth, out = []; for (const e of document.querySelectorAll('.win.focus .ad-main *')) { const r = e.getBoundingClientRect(); if (!r.width || r.right <= W + 0.5) continue;
@@ -240,7 +242,7 @@ with sync_playwright() as p:
             shot(pg, f"admin-{tag}-{name}.png")
         if not night:
             pg.goto(f"https://{H}/about", wait_until="load"); pg.wait_for_timeout(500)
-            assert pg.locator(".win.focus .wb.ed").count() == 1
+            assert pg.locator(".win.focus .wm").get_by_role("button", name="Bearbeiten", exact=True).is_visible()
             pg.locator("[data-quick]").click(); pg.locator(".shx.qs").wait_for(); pg.wait_for_timeout(300)
             assert pg.locator(".shx.qs .rows li").first.get_attribute("class") == "adm-q", "quick sheet: Verwaltung first"
             shot(pg, f"admin-{tag}-quick-sheet.png")
@@ -249,7 +251,7 @@ with sync_playwright() as p:
     pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .ad-tiles").wait_for(timeout=10000)
     API("DELETE", f"/api/admin/projects/{seedP}"); API("DELETE", f"/api/admin/changelog/{seedN}")
     c.unroute_all(behavior="ignoreErrors"); c.close()
-    print("PASS 375/390/430 admin: every view incl. project + news edit inside the window (no element wider), day pills >= 4.5:1; ✎ and quick-sheet row")
+    print("PASS 375/390/430 admin: every view incl. project + news edit inside the window (no element wider), day pills >= 4.5:1; Edit menu and quick-sheet row")
 
     # ---- anyone else: no window, no entry points, no admin CSS ----
     c = ctx_for(br, 1280, OTHER); pg = c.new_page(); pg.on("pageerror", on_err)
