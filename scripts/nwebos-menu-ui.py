@@ -157,6 +157,9 @@ def phone(browser, width, night):
     for button in (file, command(win, "Schließen"), command(win, "Ansicht")):
         layout(button, win, touch=True)
     shot(page, str(width) + "-" + ("night" if night else "day"))
+    # The menu overlays the content. Dismiss it before tapping the control underneath.
+    file.tap()
+    expect(file).to_have_attribute("aria-expanded", "false")
     # Keep the existing confirmation and consume one tap once.
     empty.evaluate("""e => {
         e.dataset.activations = 0;

@@ -34,15 +34,15 @@ const icon = (k, size) => (k === "minecraft" ? mcIcon(size) : ic(k, size));
  */
 export const APPS = [
   { k: "about", path: "/about", de: "Über mich", en: "About me", w: 420, h: 380, win: true, inline: true },
-  { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 430, win: true, inline: true },
+  { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 570, win: true, inline: true },
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 400, h: 410, x: 760, y: 60, win: true, inline: true, menu: "no" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
   { k: "guestbook", path: "/guestbook", de: "Gästebuch", en: "Guestbook", w: 460, h: 420, win: true, inline: true },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", href: `https://${MC_HOST}/` },
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 340, x: 520, y: 220, win: true, inline: true },
-  { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 528, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
-  { k: "five", path: "", de: "Fünf", en: "Five", w: 340, h: 600, x: 880, y: 30, win: true, inline: true, module: "/design/nwebos-games.js" },
+  { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
+  { k: "five", path: "", de: "Fünf", en: "Five", w: 340, h: 642, x: 880, y: 30, win: true, inline: true, module: "/design/nwebos-games.js" },
 ];
 /** Windows without a desktop icon: opened from links, the start menu or their address. `re` matches the bare path. */
 export const EXTRA = [
@@ -91,7 +91,6 @@ const T = {
   },
 };
 
-const bar = (n) => `<span class="sbar" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span>`;
 const PROJ = {
   de: [["about", "Diese Website", "live", 10, "Mein Zuhause im Netz. Gästebuch, Blog, zweisprachig, selbst gebaut auf Cloudflare Workers.", "/about"],
     ["minecraft", "Minecraft-Server", "live", 10, "Kleiner Vanilla+-Server für Freunde mit eigener Economy, Markt und Wiki.", `https://${MC_HOST}/`],
@@ -139,13 +138,18 @@ const projectRows = (rows, lang) => rows.map((r) => { const de = lang !== "en"; 
 function portfolio(lang, site) {
   const de = lang !== "en", list = site?.projects ? projectRows(site.projects, lang) : PROJ[de ? "de" : "en"];
   const live = list.filter((p) => p[2] === "live").length;
-  return `<div class="explorer"><aside class="tasks"><div class="tp"><b>${de ? "Projekt-Aufgaben" : "Project tasks"}</b><a href="/blog">${de ? "Blog öffnen" : "Open the blog"}</a><a href="/guestbook" data-open="guestbook">${de ? "Ins Gästebuch schreiben" : "Sign the guestbook"}</a></div><div class="tp"><b>Details</b><span>${de ? `${list.length} Projekte<br>${live} laufen, ${list.length - live} wachsen noch` : `${list.length} projects<br>${live} running, ${list.length - live} still growing`}</span></div></aside>
+  const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"} · ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"} · ${live} live`;
+  return `<div class="explorer projects">
+<header class="project-intro"><h1>${de ? "Projekte" : "Projects"}</h1><p>${de ? "Websites, Spiele und laufende Arbeiten." : "Sites, games and work in progress."}</p></header>
+<aside class="tasks"><div class="tp"><b>${de ? "Projektlinks" : "Project links"}</b><a href="${href(lang, "/blog")}">${ic("blog", 16)}${de ? "Blog öffnen" : "Open the blog"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div></aside>
+<div class="project-catalog"><div class="project-columns" aria-hidden="true"><span>Name</span><span>Status</span></div>
 <ul class="files">${list.map(([k, t, s, n, d, target]) => {
-    const body = `${icon(k, 32)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span>${bar(n)}<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
+    const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}" title="${Number(n) * 10}%">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
     if (!isProjectHref(target)) return `<li><div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
     return `<li><a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
-  }).join("")}</ul>${list.length ? "" : `<p class="pad empty">${de ? "Noch keine öffentlichen Projekte." : "No public projects yet."}</p>`}</div>`;
+  }).join("")}</ul>${list.length ? "" : `<p class="pad empty">${de ? "Noch keine öffentlichen Projekte." : "No public projects yet."}</p>`}</div>
+<p class="project-summary">${count}</p></div>`;
 }
 
 const fmtDate = (t, lang) => { try { return new Date(String(t).replace(" ", "T") + "Z").toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }); } catch { return String(t); } };
