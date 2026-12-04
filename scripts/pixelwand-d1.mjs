@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { placePixel } from "../src/pixelwand-store.js";
+import { EMPTY_PIXEL, PIXELWAND_SIZE, placePixel, readPixelAttribution, readPixelDiff, readPixelSnapshot } from "../src/pixelwand-store.js";
 
 const require = createRequire(import.meta.url);
 let wrangler;
@@ -30,6 +30,80 @@ const member = (n, digest = n) => ({
 });
 const intent = (x, y, color) => ({ requestId: crypto.randomUUID(), x, y, color });
 const rows = async (db, sql) => (await db.prepare(sql).all()).results;
+const at = (snapshot, x, y) => snapshot.pixels[y * PIXELWAND_SIZE + x];
+
+async function checkReadPaging(db) {
+  const { cursor: start } = await readPixelSnapshot(db);
+  const first = start + 5, second = start + 9;
+  const time = 1_767_234_567_890;
+  const { userId } = member(40);
+  // Two committed writes to the same cell share a timestamp and have gaps in their IDs.
+  await db.batch([
+    db.prepare(`INSERT INTO pixel_log (id, user_id, request_id, x, y, color, prev_color, placed_at)
+      VALUES (?, ?, 'first', 40, 40, 3, NULL, ?), (?, ?, 'second', 40, 40, 4, 3, ?)`)
+      .bind(first, userId, time, second, userId, time),
+    db.prepare(`INSERT INTO pixels (x, y, color, user_id, placed_at, placement_id) VALUES (40, 40, 4, ?, ?, ?)`)
+      .bind(userId, time, second),
+    db.prepare("CREATE TABLE sessions (discord_id TEXT, username TEXT, global_name TEXT, avatar TEXT)"),
+    db.prepare("INSERT INTO sessions VALUES (?, 'private-user', 'private-name', 'private-avatar')").bind(userId),
+  ]);
+  const snapshot = await readPixelSnapshot(db);
+  assert.deepEqual(Object.keys(snapshot), ["cursor", "pixels"]);
+  assert.equal(snapshot.cursor, second);
+  assert.equal(at(snapshot, 40, 40), 4);
+  assert.deepEqual(await readPixelAttribution(db, 40, 40), {
+    x: 40, y: 40, c: 4, placed_at: 1_767_234_540_000, attribution: "anonymous",
+  });
+  assert.equal(await readPixelAttribution(db, 42, 40), null);
+  assert.deepEqual(await readPixelDiff(db, { after: start, through: start + 2 }), {
+    status: "ok", cursor: start + 2, through: start + 2, hasMore: false, changes: [],
+  });
+  const page = await readPixelDiff(db, { after: start, limit: 1 });
+  assert.deepEqual(page, {
+    status: "ok", cursor: first, through: second, hasMore: true, changes: [{ x: 40, y: 40, c: 3 }],
+  });
+
+  const [racingSnapshot, late] = await Promise.all([
+    readPixelSnapshot(db), placePixel(db, member(41), intent(41, 40, 8)),
+  ]);
+  assert.equal(late.status, "placed");
+  if (racingSnapshot.cursor === second) assert.equal(at(racingSnapshot, 41, 40), EMPTY_PIXEL);
+  else {
+    assert.equal(racingSnapshot.cursor, late.placementId);
+    assert.equal(at(racingSnapshot, 41, 40), 8);
+  }
+  const last = await readPixelDiff(db, { after: page.cursor, through: page.through, limit: 1 });
+  assert.deepEqual(last, {
+    status: "ok", cursor: second, through: second, hasMore: false, changes: [{ x: 40, y: 40, c: 4 }],
+  });
+  assert.deepEqual(await readPixelDiff(db, { after: last.cursor }), {
+    status: "ok", cursor: late.placementId, through: late.placementId, hasMore: false, changes: [{ x: 41, y: 40, c: 8 }],
+  });
+  assert.deepEqual(await readPixelDiff(db, { after: late.placementId + 1 }), { status: "resync" });
+  assert.deepEqual(await readPixelDiff(db, { after: second, through: late.placementId + 1 }), { status: "resync" });
+  return { page, last, snapshot: await readPixelSnapshot(db) };
+}
+
+async function checkDenseSnapshot(db) {
+  await db.batch([
+    db.prepare(`WITH RECURSIVE axis(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM axis WHERE i < 127)
+      INSERT INTO pixel_log (user_id, request_id, x, y, color, placed_at)
+      SELECT ?, 'fill-' || a.i || '-' || b.i, a.i, b.i, 15, 1767234567890 FROM axis a CROSS JOIN axis b
+      WHERE NOT EXISTS (SELECT 1 FROM pixels WHERE x=a.i AND y=b.i)`).bind(member(50).userId),
+    db.prepare(`INSERT INTO pixels (x,y,color,user_id,placed_at,placement_id)
+      SELECT x,y,color,user_id,placed_at,id FROM pixel_log WHERE user_id = ?`).bind(member(50).userId),
+  ]);
+  const snapshot = await readPixelSnapshot(db);
+  assert.equal(snapshot.pixels.length, 16_384);
+  assert(snapshot.pixels.every((c) => c < 16));
+  assert.equal(at(snapshot, 40, 40), 4);
+  assert.equal(at(snapshot, 42, 40), 15);
+  assert(snapshot.cursor > 16_384);
+  const page = await readPixelDiff(db, { limit: 512 });
+  assert.equal(page.changes.length, 512);
+  assert.equal(page.hasMore, true);
+  assert.equal(page.through, snapshot.cursor);
+}
 
 let platform;
 try {
@@ -38,6 +112,18 @@ try {
   await db.prepare("CREATE TABLE unrelated_fixture (message TEXT NOT NULL)").run();
   await db.prepare("INSERT INTO unrelated_fixture VALUES ('untouched')").run();
   await db.batch(schema.split(";").filter((sql) => sql.trim()).map((sql) => db.prepare(sql)));
+
+  const empty = await readPixelSnapshot(db);
+  assert.equal(empty.cursor, 0);
+  assert.equal(empty.pixels.length, 16_384);
+  assert(empty.pixels.every((c) => c === EMPTY_PIXEL));
+  assert.deepEqual(await readPixelDiff(db), { status: "ok", cursor: 0, through: 0, hasMore: false, changes: [] });
+  assert.equal(await readPixelAttribution(db, 0, 0), null);
+  for (const range of [{ after: -1 }, { after: "0" }, { after: 2, through: 1 }, { through: 1.5 },
+    { after: Number.MAX_SAFE_INTEGER + 1 }, { limit: 0 }, { limit: 513 }]) {
+    await assert.rejects(readPixelDiff(db, range), RangeError);
+  }
+  await assert.rejects(readPixelAttribution(db, 128, 0), RangeError);
 
   const firstUser = member(1);
   const a = intent(0, 0, 0);
@@ -116,6 +202,8 @@ try {
   assert.equal(await count("pixelwand_admission"), 2);
   assert.equal((await rows(db, "SELECT message FROM unrelated_fixture"))[0].message, "untouched");
 
+  const readEvidence = await checkReadPaging(db);
+
   await platform.dispose();
   platform = null;
   platform = await start();
@@ -126,6 +214,10 @@ try {
     [{ color: 8, prev_color: null }]);
   assert.equal((await placePixel(db, member(9), failedIntent)).status, "replayed");
   console.log("PASS Pixelwand local D1: concurrent account/network limits, retries, history chain, rollback, expiry, reopen and unrelated data");
+  assert.deepEqual(await readPixelSnapshot(db), readEvidence.snapshot);
+  assert.deepEqual(await readPixelDiff(db, { after: readEvidence.page.cursor, through: readEvidence.page.through }), readEvidence.last);
+  await checkDenseSnapshot(db);
+  console.log("PASS Pixelwand local D1 reads: empty/full snapshot, concurrent watermark, gaps and tied times, bounded pages, anonymous attribution and reopen");
 } finally {
   try {
     await platform?.dispose();
