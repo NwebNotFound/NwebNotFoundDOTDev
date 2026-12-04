@@ -118,7 +118,7 @@ def search_eggs(browser, width, reduced, lang):
 
     expected_frames = {
         "barrelroll": ["rotate(0turn)", "rotate(1turn)"],
-        "67": ["translateY(0)", "translateY(-8px)", "translateY(6px)", "translateY(-4px)", "translateY(0)"]
+        "67": ["translateY(0)", "translateY(-6px)", "translateY(0)"]
     }
     for i, query in enumerate(("barrelroll", "67"), 1):
         field.fill(query)
@@ -154,6 +154,7 @@ def search_eggs(browser, width, reduced, lang):
             calls = page.evaluate("window.searchMotionCalls")
             assert len(calls) == i and calls[-1][0] == expected_frames[query], calls
             assert calls[-1][1]["iterations"] == 1
+            assert calls[-1][1]["duration"] == (700 if query == "barrelroll" else 240)
             expect(wink).to_be_empty()
             page.wait_for_function("() => !document.querySelector('.desktop-scene').getAnimations().length")
             assert scene.evaluate("e => getComputedStyle(e).transform") == "none"
@@ -228,6 +229,12 @@ with sync_playwright() as pw:
                 r.top >= 0 && r.bottom <= document.querySelector('.task').getBoundingClientRect().top;
         })""")
         assert targets and all(targets), "launcher icons must fit above the taskbar"
+        if portrait:
+            assert pg.locator(".dicons .dicon").evaluate_all("""icons => icons.every(el => {
+                const tile = el.parentElement.getBoundingClientRect();
+                const icon = el.querySelector(':scope > :is(svg,img,.dsc):not([hidden])').getBoundingClientRect();
+                return Math.abs(icon.left + icon.width / 2 - tile.left - tile.width / 2) <= 1;
+            })"""), "phone launcher icons stay centered in their tiles"
         shortcut = pg.locator('.dicon[data-open="portfolio"]')
         tap_once(pg, shortcut)
         win = projects(pg, width if portrait else 640, not portrait)

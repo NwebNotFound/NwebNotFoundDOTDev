@@ -558,10 +558,13 @@
       clearTimeout(searchWinkTimer);
       searchWinkTimer = setTimeout(function () { searchWink.textContent = ""; }, 3000);
     } else {
-      var frames = roll ? ["rotate(0turn)", "rotate(1turn)"] :
-        ["translateY(0)", "translateY(-8px)", "translateY(6px)", "translateY(-4px)", "translateY(0)"];
-      searchMotion = desktopScene.animate(frames.map(function (transform) { return { transform: transform }; }),
-        { duration: roll ? 700 : 360, easing: "ease-in-out", iterations: 1 });
+      var frames = roll ? [{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }] : [
+        { transform: "translateY(0)", easing: "ease-out" },
+        { transform: "translateY(-6px)", easing: "ease-in" },
+        { transform: "translateY(0)" }
+      ];
+      searchMotion = desktopScene.animate(frames,
+        { duration: roll ? 700 : 240, easing: roll ? "ease-in-out" : "linear", iterations: 1 });
       searchMotion.onfinish = function () { searchMotion = null; };
     }
     return true;
