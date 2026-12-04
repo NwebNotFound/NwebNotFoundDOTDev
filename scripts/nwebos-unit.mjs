@@ -91,6 +91,7 @@ console.log("nwebos-unit ok");
   assert.deepEqual(populated, { loops: [{ id: "fixture", title: "<Fixture>", bpm: 120, key: "Am", tags: ["dry"] }], unavailable: false });
   assert.match(music("en", populated), /&lt;Fixture&gt;/);
   assert.doesNotMatch(music("en", populated), /<Fixture>|Duplicate|unsafe|data-loop="beat"/);
+  assert.match(nwebosPage({ lang: "en" }), /data-studio-load><a href="\/en\/music">/);
   for (const response of [new Response(null, { status: 404 }), Response.json({ v: 1, items: [] })]) {
     assert.deepEqual(await studioCatalog(assets(response), origin), { loops: [], unavailable: false });
   }

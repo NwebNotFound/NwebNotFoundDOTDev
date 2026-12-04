@@ -27,7 +27,7 @@ const icon = (k, size) => (k === "minecraft" ? mcIcon(size) : ic(k, size));
 /**
  * App modules (docs/nwebos-modules.md): an app with `module: "/design/<file>.js"` gets an empty window whose
  * content a client module fills in; its section holds the no-JS fallback. The shell loads the module on the first
- * open and calls the `mount` it registered with `NwebOS.register(key, { mount, unmount })`. Used by the games.
+ * open and calls its registered `mount`, or `enhance` when the module uses server-rendered contents.
  *
  * Apps of the desktop. `path` = its own address; `win` = it opens as a window in this PR. The others
  * still lead to their current page (blog, music, writing) or the MC site until the apps PR.
@@ -195,7 +195,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   // fetches the others from their address when opened). The current window's section comes first.
   const game = (de, en) => `<p class="nojs-g">${lang === "en" ? en : de}</p>`;
   const musicContent = app === "music" ? music(lang) :
-    `<p class="pad" role="status" data-studio-load>${lang === "en" ? "Loading the loop library …" : "Loop-Bibliothek wird geladen …"}</p>`;
+    `<p class="pad" data-studio-load><a href="${langHref(lang, "/music")}">${lang === "en" ? "Open the loop library" : "Loop-Bibliothek öffnen"}</a></p>`;
   const content = { about: about(lang, site), portfolio: portfolio(lang, site), guestbook: guestbook(lang, entries), music: musicContent, trash: trash(lang), soon: soon(lang),
     mines: game("Pixelminen: ein kleines Minensuch-Spiel. Es braucht JavaScript.", "Pixel Mines: a small minesweeper game. It needs JavaScript."),
     five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."),

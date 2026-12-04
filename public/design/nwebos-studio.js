@@ -124,6 +124,8 @@
       // its contents so restoring it never takes focus from a deep link.
       const abort = new AbortController();
       sessions.set(root, () => abort.abort());
+      loading.setAttribute("role", "status");
+      loading.textContent = ctx.lang === "en" ? "Loading the loop library …" : "Loop-Bibliothek wird geladen …";
       try {
         const path = ctx.lang === "en" ? "/en/music" : "/de/music";
         const response = await fetch(path, { signal: abort.signal });
