@@ -46,7 +46,8 @@ export function cleanBlock(key, lang, data) {
 
 export const PROJECT_STATUS = ["live", "neu", "bald", "idee"];
 export const NEWS_AREAS = ["website", "server", "blog"];
-const HREF = /^(?:\/[a-z0-9/_-]*|https:\/\/[a-z0-9.-]+(?:\/[\w./%?=&#-]*)?)$/i;
+const HREF = /^(?:\/(?!\/)[a-z0-9/_-]*|https:\/\/[a-z0-9.-]+(?:\/[\w./%?=&#-]*)?)$/i;
+export const isProjectHref = (value) => typeof value === "string" && value.length <= 200 && HREF.test(value);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const okDay = (s) => DAY.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z")) && new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
 
@@ -55,11 +56,12 @@ export function cleanProject(b) {
   const o = {
     status: PROJECT_STATUS.includes(b.status) ? b.status : undefined,
     progress: int(b.progress, 0, 10),
-    href: typeof b.href === "string" && (b.href === "" || (b.href.length <= 200 && HREF.test(b.href))) ? b.href : b.href == null ? "" : undefined,
+    href: b.href == null || b.href === "" ? "" : isProjectHref(b.href) ? b.href : undefined,
     icon: typeof b.icon === "string" && /^[a-z0-9-]{1,24}$/.test(b.icon) ? b.icon : b.icon == null ? "about" : undefined,
     title_de: str(b.title_de, 60, { req: true }), title_en: str(b.title_en, 60, { nul: true }),
     text_de: str(b.text_de, 300), text_en: str(b.text_en, 300, { nul: true }),
     sort: b.sort == null ? 0 : int(b.sort, 0, 9999),
+    published: b.published === undefined ? 0 : int(b.published, 0, 1),
   };
   const bad = Object.keys(o).filter((k) => o[k] === undefined);
   return bad.length ? { err: bad } : { val: o };
@@ -108,27 +110,39 @@ export function cleanWriting(b) {
 let SITE = null;
 export const SITE_TTL_MS = 60000;
 export function purgeSite() { SITE = null; purgeWriting(); }
-/** { blocks: { key: { lang: data } }, projects: rows | null, changelog: live rows | null }. null = no (live) rows or table
- *  missing (before migration 0019 / the seed): the windows use their code fallback. */
+/** { blocks: { key: { lang: data } }, changelog: live rows | null }. Missing data uses the code fallback. */
 export function siteData(env, now = Date.now()) {
   if (SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
-    env.DB.prepare("SELECT id, sort, status, progress, href, icon, title_de, title_en, text_de, text_en FROM projects ORDER BY sort, id LIMIT 100"),
     env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status FROM changelog ORDER BY day DESC, sort, id LIMIT 200"),
-  ]).then(([b, pr, cl]) => {
+  ]).then(([b, cl]) => {
     const blocks = {};
     for (const r of b.results || []) { try { (blocks[r.key] ||= {})[r.lang] = JSON.parse(r.json); } catch { /* skip a broken row */ } }
     const news = cl.results || [];
-    return { blocks, projects: (pr.results || []).length ? pr.results : null, changelog: news.some((r) => r.status === "live") ? news.filter((r) => r.status === "live") : null };
-  }).catch(() => ({ blocks: {}, projects: null, changelog: null }));
+    return { blocks, changelog: news.some((r) => r.status === "live") ? news.filter((r) => r.status === "live") : null };
+  }).catch(() => ({ blocks: {}, changelog: null }));
   SITE = { at: now, p };
   return p;
 }
 
+// Do not cache visibility in a Worker isolate. Read presence and public rows in the same D1 batch
+// so the initial seed fallback never turns an existing draft-only catalog into a public list.
+export async function publicProjects(env) {
+  try {
+    const [rows, presence] = await env.DB.batch([
+      env.DB.prepare("SELECT id, sort, status, progress, href, icon, title_de, title_en, text_de, text_en FROM projects WHERE published = 1 ORDER BY sort, id LIMIT 100"),
+      env.DB.prepare("SELECT EXISTS(SELECT 1 FROM projects) AS configured"),
+    ]);
+    return presence.results[0].configured ? rows.results : null;
+  } catch {
+    return [];   // A storage error must not bring back withdrawn cards from the seed.
+  }
+}
+
 // ---------------- the router ----------------
 const SECTIONS = {
-  projects: { table: "projects", cols: ["sort", "status", "progress", "href", "icon", "title_de", "title_en", "text_de", "text_en"], clean: cleanProject, order: "sort, id" },
+  projects: { table: "projects", cols: ["sort", "status", "progress", "href", "icon", "title_de", "title_en", "text_de", "text_en", "published"], clean: cleanProject, order: "sort, id" },
   series: { table: "writing_series", cols: ["slug", "title_de", "title_en", "status", "sort"], clean: cleanSeries, order: "sort, id" },
   // a text goes live with a first-publication date (the feeds and the "date" of the item)
   writing: { publish: true, table: "writing_items", cols: ["series_id", "kind", "chapter", "slug", "title_de", "title_en", "body_de", "body_en", "tags", "status", "published_at"], clean: cleanWriting,
@@ -284,7 +298,7 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
       q("SELECT SUM(hidden = 0 AND created_at >= datetime('now', '-7 days')) AS new, SUM(reported = 1) AS reported FROM entries"),
       q("SELECT SUM(status = 'draft') AS drafts, SUM(status = 'published') AS live FROM blog_posts"),
       q(`SELECT * FROM (SELECT 'home' AS section, key || ':' || lang AS id, key AS title, 'live' AS status, updated_at FROM site_blocks
-          UNION ALL SELECT 'projects', id, title_de, 'live', updated_at FROM projects
+          UNION ALL SELECT 'projects', id, title_de, CASE WHEN published = 1 THEN 'live' ELSE 'draft' END, updated_at FROM projects
           UNION ALL SELECT 'changelog', id, title_de, status, updated_at FROM changelog
           UNION ALL SELECT 'blog', id, title_de, status, updated_at FROM blog_posts) ORDER BY updated_at DESC LIMIT 3`),
     ]);

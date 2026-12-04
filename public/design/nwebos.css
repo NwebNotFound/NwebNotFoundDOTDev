@@ -128,7 +128,8 @@ a{color:#0b4fd1}
 .tp b{display:block;padding:5px 8px;background:linear-gradient(90deg,#fff,#c6d3f7);color:#215dc6}
 .tp a,.tp span{display:block;padding:4px 8px;font-size:11.5px;color:#215dc6}.tp span{color:var(--ink)}
 .files{list-style:none;margin:0;padding:8px}
-.files a{color:var(--ink);text-decoration:none;display:grid;grid-template-columns:32px minmax(0,1fr) 100px 46px;gap:10px;align-items:center;width:100%;padding:6px;border:1px solid transparent;border-radius:2px;background:none;text-align:left;cursor:pointer}
+.files :is(a,.project-note){color:var(--ink);text-decoration:none;display:grid;grid-template-columns:32px minmax(0,1fr) 100px 46px;gap:10px;align-items:center;width:100%;padding:6px;border:1px solid transparent;border-radius:2px;background:none;text-align:left}
+.files a{cursor:pointer}
 .files a:hover,.files a:focus-visible,.files a.sel,.files a[aria-current="true"]{background:#dde7fb;border-color:#9db7ef;outline:0;color:var(--ink)}
 .files svg,.files img{width:32px;height:32px;image-rendering:pixelated}
 .files b{display:block;font-size:12.5px}.files small{display:block;color:var(--mut);font-size:11px}
@@ -223,7 +224,7 @@ a{color:#0b4fd1}
  .mbar button{display:grid;place-items:center;width:40px;height:36px;border:0;border-radius:18px;background:linear-gradient(var(--start1),var(--start2));cursor:pointer}
  .mbar #mtitle{flex:1}.mbar time{font-size:12px}
  #startm{display:none!important}
- .explorer{grid-template-columns:1fr}.tasks{display:none}.files a{grid-template-columns:32px 1fr;}.files .sbar{grid-column:2}.files .st{grid-column:2}
+ .explorer{grid-template-columns:1fr}.tasks{display:none}.files :is(a,.project-note){grid-template-columns:32px 1fr}.files .sbar{grid-column:2}.files .st{grid-column:2}
  #login{grid-template-rows:48px 1fr 48px}.lgmid{grid-template-columns:1fr;align-content:center;gap:24px}.lgl{justify-self:center;text-align:center;padding:0;border:0}.lgl b{font-size:34px}
  .users{padding:0;justify-items:center}.users button{width:280px}.lgbot{padding:0 14px;font-size:10px}.lgbot span:last-child{display:none}
  .blogo{font-size:38px}
@@ -232,7 +233,7 @@ a{color:#0b4fd1}
 @container projects (max-width:520px){
  .explorer{grid-template-columns:minmax(0,1fr)}
  .tasks{grid-row:2}
- .files a{grid-template-columns:32px minmax(0,1fr)}
+ .files :is(a,.project-note){grid-template-columns:32px minmax(0,1fr)}
  .files .sbar,.files .st{grid-column:2}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

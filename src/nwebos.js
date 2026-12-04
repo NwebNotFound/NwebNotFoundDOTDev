@@ -11,6 +11,7 @@ import { AV } from "./asset-version.js";
 import { renderMarkdown } from "./markdown.js";
 import { WIKI } from "./mc-hub.js";
 import { music, trash, soon, ic2 } from "./nwebos-apps.js";
+import { isProjectHref } from "./admin.js";
 
 export const MAIN_HOST = "nwebnotfound.dev";
 export const MC_HOST = "mc.nwebnotfound.dev";
@@ -97,17 +98,17 @@ const PROJ = {
     ["blog", "Blog", "neu", 8, "Was ich baue, was schiefging und was ich dabei gelernt habe.", "/blog"],
     ["music", "Musik", "bald", 3, "Loops, Beats und Stems aus FL Studio.", "/music"],
     ["writing", "Texte & Roman", "bald", 3, "Eine Geschichte in Kapiteln.", "/writing"],
-    ["portfolio", "Pixelwand", "Idee", 1, "Eine gemeinsame Leinwand, auf der jeder ein paar Pixel setzt.", "/pixelwand"]],
+    ["portfolio", "Pixelwand", "idee", 1, "Eine gemeinsame Leinwand, auf der jeder ein paar Pixel setzt.", "/pixelwand"]],
   en: [["about", "This website", "live", 10, "My home on the web. Guestbook, blog, two languages, built by me on Cloudflare Workers.", "/about"],
     ["minecraft", "Minecraft server", "live", 10, "A small Vanilla+ server for friends with its own economy, market and wiki.", `https://${MC_HOST}/`],
-    ["blog", "Blog", "new", 8, "What I build, what went wrong and what I learned.", "/blog"],
-    ["music", "Music", "soon", 3, "Loops, beats and stems from FL Studio.", "/music"],
-    ["writing", "Writing & novel", "soon", 3, "A story in chapters.", "/writing"],
-    ["portfolio", "Pixel wall", "idea", 1, "A shared canvas where everyone sets a few pixels.", "/pixelwand"]],
+    ["blog", "Blog", "neu", 8, "What I build, what went wrong and what I learned.", "/blog"],
+    ["music", "Music", "bald", 3, "Loops, beats and stems from FL Studio.", "/music"],
+    ["writing", "Writing & novel", "bald", 3, "A story in chapters.", "/writing"],
+    ["portfolio", "Pixel wall", "idee", 1, "A shared canvas where everyone sets a few pixels.", "/pixelwand"]],
 };
 /* Edit opens the Verwaltung at the window's content (admins only). */
 const EDIT_AT = { about: "/admin/home", portfolio: "/admin/projects", changelog: "/admin/changelog", guestbook: "/admin/guestbook", blog: "/blog/admin" };
-const STATE_CLASS = { live: "live", neu: "neu", new: "neu", bald: "bald", soon: "bald", Idee: "Idee", idea: "Idee" };
+const STATE_CLASS = { live: "live", neu: "neu", bald: "bald", idee: "Idee" };
 
 /* The Über-mich texts, Steckbrief and XP: D1 site_blocks (Verwaltung) when a row exists, else these (today's texts). */
 export const DEFAULT_BLOCKS = {
@@ -132,17 +133,21 @@ function about(lang, site) {
 <dl class="props">${facts.rows.map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join("")}<dt>${de ? "Findest mich" : "Find me"}</dt><dd><a href="${GITHUB}" rel="noopener">GitHub</a> · <a href="${X}" rel="noopener">X</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}`;
 }
 
-/* D1 projects (Verwaltung) when the table has rows, else PROJ. status live|neu|bald|idee -> the label in each language. */
-const STATUS_LABEL = { live: ["live", "live"], neu: ["neu", "new"], bald: ["bald", "soon"], idee: ["Idee", "idea"] };
-export const projectRows = (rows, lang) => rows.map((r) => { const de = lang !== "en"; return [r.icon, de ? r.title_de : r.title_en || r.title_de, (STATUS_LABEL[r.status] || STATUS_LABEL.idee)[de ? 0 : 1], r.progress, de ? r.text_de : r.text_en || r.text_de, r.href]; });
+/* The public rows come from D1. PROJ is used on a fresh, unseeded database. */
+const STATUS_LABEL = { live: ["Live", "Live"], neu: ["In Arbeit", "WIP"], bald: ["Geplant", "Planned"], idee: ["Geplant", "Planned"] };
+const projectRows = (rows, lang) => rows.map((r) => { const de = lang !== "en"; return [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href]; });
 function portfolio(lang, site) {
   const de = lang !== "en", list = site?.projects ? projectRows(site.projects, lang) : PROJ[de ? "de" : "en"];
   const live = list.filter((p) => p[2] === "live").length;
   return `<div class="explorer"><aside class="tasks"><div class="tp"><b>${de ? "Projekt-Aufgaben" : "Project tasks"}</b><a href="/blog">${de ? "Blog öffnen" : "Open the blog"}</a><a href="/guestbook" data-open="guestbook">${de ? "Ins Gästebuch schreiben" : "Sign the guestbook"}</a></div><div class="tp"><b>Details</b><span>${de ? `${list.length} Projekte<br>${live} laufen, ${list.length - live} wachsen noch` : `${list.length} projects<br>${live} running, ${list.length - live} still growing`}</span></div></aside>
-<ul class="files">${list.map(([k, t, s, n, d, href]) => `<li><a href="${esc(href)}"${winKey(href)}>${icon(k, 32)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span>${bar(n)}<em class="st ${STATE_CLASS[s]}">${esc(s)}</em></a></li>`).join("")}</ul></div>`;
+<ul class="files">${list.map(([k, t, s, n, d, target]) => {
+    const body = `${icon(k, 32)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span>${bar(n)}<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
+    if (!isProjectHref(target)) return `<li><div class="project-note">${body}</div></li>`;
+    const app = ALL.find((a) => a.path === target);
+    return `<li><a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
+  }).join("")}</ul>${list.length ? "" : `<p class="pad empty">${de ? "Noch keine öffentlichen Projekte." : "No public projects yet."}</p>`}</div>`;
 }
 
-function winKey(href) { const a = APPS.find((x) => x.win && x.path === href); return a ? ` data-open="${a.k}"` : ""; }
 const fmtDate = (t, lang) => { try { return new Date(String(t).replace(" ", "T") + "Z").toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }); } catch { return String(t); } };
 const initial = (n) => esc((String(n || "?")[0] || "?").toUpperCase());
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """NwebOS Verwaltung (mockups/nwebos/apps/admin) in a real browser, as the admin and as a non-admin:
-overview tiles, projects (create, list, order, delete), news (draft autosave, publish, withdraw, 409 banner, delete),
+overview tiles, projects (draft, publish, edit, withdraw, delete), news (draft autosave, publish, withdraw, 409 banner, delete),
 Startseite form, guestbook moderation, the entry points (Edit menu, desktop icon, start menu, quick sheet) and
 that none of them exist for anyone else. Everything it creates is deleted again. Args: BASE ADMIN_COOKIE OTHER_COOKIE [SHOTS_DIR]."""
 import os
 import sys
 from urllib.parse import unquote, urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 BASE, ADMIN, OTHER = sys.argv[1], sys.argv[2], sys.argv[3]
 SHOTS = (sys.argv[4] if len(sys.argv) > 4 else "") or os.environ.get("E2E_SCREENS_DIR", "")
@@ -61,7 +61,21 @@ with sync_playwright() as p:
     assert pg.locator(".win.focus .ad-tile.soon").count() == 2, "Studio and Pixelwand say 'kommt' (Texte is live since PR C)"
     shot(pg, "admin-1280-overview.png")
 
-    # projects: create -> visible in the window -> delete -> fallback again
+    # Keep a visitor's desktop loaded throughout the lifecycle to exercise fresh folder openings.
+    viewer_ctx = ctx_for(br, 1280, OTHER)
+    viewer = viewer_ctx.new_page()
+    viewer.goto(f"https://{H}/", wait_until="load")
+
+    def folder_projects():
+        viewer.locator('.dicon[data-open="portfolio"]').click()
+        window = viewer.locator(".win.focus:has(.files)")
+        expect(window).to_be_visible()
+        return window
+
+    def close_folder(window):
+        window.locator(".wb.x").click()
+        expect(viewer.locator(".win:has(.files)")).to_have_count(0)
+
     pg.locator('.win.focus .ad-tile[data-go="projects"]').click(); pg.locator(".win.focus .ad-h").wait_for(); pg.wait_for_timeout(600)
     assert pg.url.endswith("/admin/projects")
     API = lambda m, path, body=None: pg.evaluate("([m, p, b]) => fetch(p, { method: m, credentials: 'include', headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }).then(r => r.json())", [m, path, body])
@@ -72,7 +86,7 @@ with sync_playwright() as p:
         shot(pg, "admin-1280-seed-missing.png")
         pg.goto(f"https://{H}/admin/projects/new", wait_until="load"); pg.locator(".win.focus [data-seed-missing]").wait_for(timeout=10000)
         assert pg.locator('.win.focus [name="title"]').count() == 0, "no form for a new row either"
-        seeded.append(("projects", API("POST", "/api/admin/projects", {"title_de": "Seed-Projekt", "status": "live", "progress": 10, "href": "/about", "icon": "about"})["item"]["id"]))
+        seeded.append(("projects", API("POST", "/api/admin/projects", {"title_de": "Seed-Projekt", "status": "live", "progress": 10, "href": "/about", "icon": "about", "published": 1})["item"]["id"]))
         pg.goto(f"https://{H}/admin/projects", wait_until="load"); pg.locator(".win.focus [data-new]").wait_for(timeout=10000)
         print("PASS empty table: 'Startdaten fehlen', no + Neu, no new form")
     if API("GET", "/api/admin/changelog")["items"] == []:
@@ -81,7 +95,7 @@ with sync_playwright() as p:
     pg.locator(".win.focus [data-new]").click(); pg.locator('.win.focus [name="title"]').wait_for()
     pg.locator('.win.focus [name="title"]').fill("UI-Projekt"); pg.locator('.win.focus [data-seg="status"] [data-v="neu"]').click()
     pg.locator('.win.focus [name="href"]').fill("/blog"); pg.locator('.win.focus [name="text"]').fill("aus dem Browser-Test")
-    assert "Nicht gespeichert" in save_text(pg), "typing a live item only keeps a local draft"
+    assert "Nicht gespeichert" in save_text(pg), "typing keeps unsaved changes local"
     shot(pg, "admin-1280-edit-project.png")
     posts = []; pg.on("request", lambda q: posts.append(q.url) if q.method == "POST" and q.url.endswith("/api/admin/projects") else None)
     with pg.expect_response(lambda r: "/api/admin/projects" in r.url and r.request.method == "POST") as rp:
@@ -92,14 +106,46 @@ with sync_playwright() as p:
     pid = pg.url.rsplit("/", 1)[1]
     pg.wait_for_timeout(500)
     assert len(posts) == 1 and len([x for x in API("GET", "/api/admin/projects")["items"] if x["title_de"] == "UI-Projekt"]) == 1, ("double-click Anlegen: one row", len(posts))
-    pg.goto(f"https://{H}/portfolio", wait_until="load"); pg.wait_for_timeout(300)
-    assert "UI-Projekt" in pg.locator(".win.focus").inner_text(), "the projects window shows it at once"
-    pg.goto(f"https://{H}/admin/projects/{pid}", wait_until="load"); pg.locator(".win.focus [data-del]").wait_for(timeout=10000); pg.wait_for_timeout(300)
+    editor = pg.locator(".win.focus")
+    expect(editor.locator('[data-seg="published"] [data-v="0"]')).to_have_attribute("aria-pressed", "true")
+    expect(editor.locator("[data-pv]")).to_be_hidden()
+    window = folder_projects()
+    expect(window.get_by_text("UI-Projekt", exact=True)).to_have_count(0)
+    close_folder(window)
+
+    def save_project():
+        with pg.expect_response(lambda r: r.url.endswith(f"/api/admin/projects/{pid}") and r.request.method == "PATCH") as response:
+            editor.locator("[data-primary]").click()
+        assert response.value.ok
+        expect(editor.locator("[data-save]")).to_contain_text("Gespeichert")
+
+    editor.locator('[data-seg="published"] [data-v="1"]').click()
+    save_project()
+    expect(editor.locator("[data-pv]")).to_be_visible()
+    window = folder_projects()
+    expect(window.get_by_text("UI-Projekt", exact=True)).to_have_count(1)
+    close_folder(window)
+    editor.locator('[name="title"]').fill("UI-Projekt bearbeitet")
+    save_project()
+    window = folder_projects()
+    expect(window.get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(1)
+    expect(window.get_by_text("UI-Projekt", exact=True)).to_have_count(0)
+    close_folder(window)
+    editor.locator('[data-seg="published"] [data-v="0"]').click()
+    save_project()
+    expect(editor.locator("[data-pv]")).to_be_hidden()
+    window = folder_projects()
+    expect(window.get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(0)
+    close_folder(window)
+    viewer_ctx.unroute_all(behavior="ignoreErrors"); viewer_ctx.close()
+
+    pg.goto(f"https://{H}/admin/projects/{pid}", wait_until="load")
+    expect(editor.locator('[name="title"]')).to_have_value("UI-Projekt bearbeitet")
     pg.locator(".win.focus [data-del]").click(); sh = pg.locator(".shx.ask"); sh.wait_for()
-    assert "UI-Projekt" in sh.inner_text(); shot(pg, "admin-1280-delete-sheet.png")
+    assert "UI-Projekt bearbeitet" in sh.inner_text(); shot(pg, "admin-1280-delete-sheet.png")
     sh.locator("[data-yes]").click(); pg.wait_for_timeout(600)
     assert pg.url.endswith("/admin/projects") and pg.locator(".win.focus .ad-row").count() == n0
-    print("PASS 1280 admin: overview fetched once (reused on Übersicht), double-click Anlegen = one project, window shows it, delete sheet, deleted")
+    print("PASS 1280 admin: overview fetched once, double-click creates one draft, publish/edit/withdraw update the already loaded visitor desktop folder, delete sheet")
 
     # news: draft autosaves after 1.5 s, publish -> window, a stale tab gets the banner, withdraw, delete
     pg.goto(f"https://{H}/admin/changelog/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000)
