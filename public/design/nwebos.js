@@ -545,6 +545,27 @@
     var all = function (h) { return parts.every(function (x) { return h.indexOf(x) >= 0; }); };
     return IDX.map(function (r, i) { var t = norm(r.t); return { r: r, i: i, s: all(t) ? 0 : all(t + " " + norm(r.kw + " " + r.d)) ? 2 : 9 }; }).filter(function (x) { return x.s < 9; })
       .sort(function (a, b) { return (a.s + (a.r.url ? 1 : 0)) - (b.s + (b.r.url ? 1 : 0)) || a.i - b.i; }).slice(0, 8).map(function (x) { return x.r; }); }
+  var desktopScene = $(".desktop-scene", desk), searchWink = $(".search-wink", desk);
+  var searchMotion = null, searchWinkTimer;
+  function playSearchEgg(query) {
+    if (!desktopScene || (query !== "barrelroll" && query !== "67")) return false;
+    var roll = query === "barrelroll";
+    if (searchMotion) { searchMotion.cancel(); searchMotion = null; }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !desktopScene.animate) {
+      searchWink.textContent = roll
+        ? (lang === "en" ? "One barrel roll, in spirit. ↻" : "Eine Fassrolle in Gedanken. ↻")
+        : (lang === "en" ? "6 went up. 7 came down." : "Die 6 ging hoch. Die 7 kam runter.");
+      clearTimeout(searchWinkTimer);
+      searchWinkTimer = setTimeout(function () { searchWink.textContent = ""; }, 3000);
+    } else {
+      var frames = roll ? ["rotate(0turn)", "rotate(1turn)"] :
+        ["translateY(0)", "translateY(-8px)", "translateY(6px)", "translateY(-4px)", "translateY(0)"];
+      searchMotion = desktopScene.animate(frames.map(function (transform) { return { transform: transform }; }),
+        { duration: roll ? 700 : 360, easing: "ease-in-out", iterations: 1 });
+      searchMotion.onfinish = function () { searchMotion = null; };
+    }
+    return true;
+  }
   function bindSearch(inp, list, after) {
     if (!inp || !list) return;
     var sel = 0, res = [];
@@ -627,12 +648,19 @@
       if (form) leave(); else { inp.value = ""; draw(); }
       if (after) after();
     };
+    function submitSearch() {
+      if (!playSearchEgg(inp.value)) go(res[sel], true);
+    }
+    if (form) form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!OSNAV) submitSearch();   // the phone keyboard can submit without a keydown
+    });
     inp.addEventListener("focus", function () { loadBlog().then(function () { if (inp.value.trim()) draw(); }); });
     inp.addEventListener("input", function () { sel = 0; draw(); });
     inp.addEventListener("keydown", function (e) {
       if (e.key === "ArrowDown") { sel = Math.min(res.length - 1, sel + 1); draw(); e.preventDefault(); }
       else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
-      else if (e.key === "Enter") { e.preventDefault(); go(res[sel], true); }
+      else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!e.repeat) submitSearch(); }
       else if (e.key === "Escape" && (!OSNAV || inp.value || form)) {
         if (form) leave(); else { inp.value = ""; draw(); if (!OSNAV) closeStart(); }
         if (!OSNAV && searchTrigger) searchTrigger.focus({ preventScroll: true });
@@ -642,7 +670,6 @@
     list.addEventListener("click", function (e) { var b = e.target.closest("[data-i]"); if (b) { e.stopPropagation(); go(res[+b.dataset.i], e.detail === 0); } });
   }
   bindSearch($("#smq"), $("#smres"), closeStart); bindSearch($("#hq"), $("#hres"));
-  var hf = $(".hsearch"); if (hf) hf.addEventListener("submit", function (e) { e.preventDefault(); });
   document.addEventListener("click", function (e) {
     if (!sm.hidden && !e.target.closest("#startm,#startb")) closeStart();
     var op = e.target.closest("[data-open]");

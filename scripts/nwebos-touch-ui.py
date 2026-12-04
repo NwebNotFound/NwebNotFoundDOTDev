@@ -14,9 +14,9 @@ WIDE = {"width": 1370, "height": 800}
 SAVED_NARROW = [{"k": "portfolio", "p": "/portfolio", "x": 330, "y": 70, "w": 360, "h": 430, "z": 1}]
 
 
-def new_page(browser, width, height, *, touch=False, stored=None):
+def new_page(browser, width, height, *, touch=False, stored=None, motion="reduce"):
     ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=touch,
-                              is_mobile=touch, reduced_motion="reduce")
+                              is_mobile=touch, reduced_motion=motion)
     state = json.dumps(stored or [])
     ctx.add_init_script(f"""if (!sessionStorage.seeded) {{
         sessionStorage.seeded = '1';
@@ -70,6 +70,108 @@ def tap_once(page, target):
     x = target.bounding_box()
     page.touchscreen.tap(x["x"] + x["width"] / 2, x["y"] + x["height"] / 2)
     page.wait_for_function("() => window.tapClicks === 1")
+
+
+def search_eggs(browser, width, reduced, lang):
+    phone = width == 375
+    ctx, page = new_page(browser, width, 812, touch=phone,
+                         motion="reduce" if reduced else "no-preference")
+    page.goto(f"https://{HOST}/" + ("en" if lang == "en" else ""))
+    desktop = page.locator('.dicon[data-open="terminal"]')
+    desktop.press("Enter")
+    terminal = page.locator('.win[aria-label="Terminal"]')
+    command = terminal.locator("input")
+    command.fill("pwd")
+    command.press("Enter")
+    expect(terminal.locator(".term-entries pre")).to_have_text("~/")
+    command.fill("unfinished command")
+
+    trigger = page.locator("[data-msearch]" if phone else "#startb")
+    (trigger.tap if phone else trigger.click)()
+    field = page.locator("#hq" if phone else "#smq")
+    results = page.locator("#hres" if phone else "#smres")
+    expect(field).to_be_focused()
+    if phone:
+        expect(terminal).to_be_hidden()
+    scene = page.locator(".desktop-scene")
+    wink = page.locator(".search-wink")
+    scene.evaluate("""el => {
+        const animate = el.animate.bind(el);
+        window.searchMotionCalls = [];
+        el.animate = (frames, options) => {
+            window.searchMotionCalls.push([frames.map(frame => frame.transform), options]);
+            return animate(frames, options);
+        };
+    }""")
+    window_state = terminal.evaluate("e => [e.classList.contains('min'),e.style.cssText]")
+    position = field.bounding_box()
+    initial_url = page.url
+
+    for other in ("barrel", "barrelroll ", "Barrelroll", "067", "67x"):
+        field.fill(other)
+        field.press("Enter")
+        expect(wink).to_be_empty()
+        assert page.evaluate("window.searchMotionCalls.length") == 0
+
+    expected_frames = {
+        "barrelroll": ["rotate(0turn)", "rotate(1turn)"],
+        "67": ["translateY(0)", "translateY(-8px)", "translateY(6px)", "translateY(-4px)", "translateY(0)"]
+    }
+    for i, query in enumerate(("barrelroll", "67"), 1):
+        field.fill(query)
+        expect(results).to_be_visible()
+        expect(wink).to_be_empty()
+        assert page.evaluate("window.searchMotionCalls.length") == (0 if reduced else i - 1)
+        search_results = results.inner_text()
+        native_submit = phone and query == "67"
+        if native_submit:
+            field.tap()
+        field.evaluate("""e => Promise.allSettled((e.form || e)
+            .getAnimations({subtree: true}).map(animation => animation.finished))""")
+        position = field.bounding_box()
+        if native_submit:
+            field.evaluate("e => e.form.requestSubmit()")  # submit-only soft keyboard path
+        else:
+            field.press("Enter")
+        expect(field).to_be_focused()
+        expect(field).to_have_value(query)
+        assert results.inner_text() == search_results
+        assert page.url == initial_url
+        assert terminal.evaluate("e => [e.classList.contains('min'),e.style.cssText]") == window_state
+        actual = field.bounding_box()
+        assert all(abs(actual[key] - position[key]) < 1 for key in position), (position, actual)
+        if reduced:
+            expect(wink).not_to_be_empty()
+            assert wink.evaluate("e => getComputedStyle(e).animationName") == "none"
+            assert page.evaluate("window.searchMotionCalls.length") == 0
+            if i == 1:
+                expect(wink).to_be_empty(timeout=4000)
+        else:
+            calls = page.evaluate("window.searchMotionCalls")
+            assert len(calls) == i and calls[-1][0] == expected_frames[query], calls
+            assert calls[-1][1]["iterations"] == 1
+            expect(wink).to_be_empty()
+            page.wait_for_function("() => !document.querySelector('.desktop-scene').getAnimations().length")
+            assert scene.evaluate("e => getComputedStyle(e).transform") == "none"
+
+    field.press("Escape")
+    expect(trigger).to_be_focused()
+    if phone:
+        desktop.tap()
+    else:
+        desktop.press("Enter")
+    expect(terminal.locator(".term-entries pre")).to_have_text("~/")
+    expect(command).to_have_value("unfinished command")
+    (trigger.tap if phone else trigger.click)()
+    field.fill("Projects" if lang == "en" else "Projekte")
+    if phone:
+        results.locator("button[data-i]").first.tap()
+    else:
+        field.press("Enter")
+    expect(page.get_by_role("dialog", name="Projects" if lang == "en" else "Projekte", exact=True)).to_be_visible()
+    assert page.evaluate("window.searchMotionCalls.length") == (0 if reduced else 2)
+    close(ctx)
+    print(f"PASS {ENGINE} Search eggs at {width}px {lang}, reduced motion={reduced}: exact submit, work, focus and normal results")
 
 
 with sync_playwright() as pw:
@@ -202,3 +304,7 @@ with sync_playwright() as pw:
         assert "user-scalable" not in meta and "maximum-scale" not in meta
         close(ctx)
         print(f"PASS {ENGINE} touch emulation {width}x{height}: launcher, Search, taskbar, one click per tap, window chrome")
+
+    for width, lang in ((375, "de"), (1280, "en")):
+        for reduced in (False, True):
+            search_eggs(browser, width, reduced, lang)
