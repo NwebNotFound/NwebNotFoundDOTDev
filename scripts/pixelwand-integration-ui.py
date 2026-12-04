@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import runpy
 import sys
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
@@ -48,13 +48,17 @@ def browser_context(browser, role=None):
 
 
 def request(page, action, body=None):
+    return request_path(page, FIXTURE + action, body)
+
+
+def request_path(page, path, body=None):
     return page.evaluate("""async ([url, body]) => {
         const options = body === null ? {} : {
             method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
         };
         const response = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
         return [response.status, await response.json()];
-    }""", [FIXTURE + action, body])
+    }""", [path, body])
 
 
 def open_board(ctx, path="/en/pixelwand"):
@@ -76,6 +80,103 @@ def press_place(page, status):
     return placements[-1]
 
 
+def guarded_routes(browser):
+    mode = "read-only"
+    host = "main"
+    posts = []
+    root = "/api/pixelwand"
+
+    def proxy(route):
+        url = urlsplit(route.request.url)
+        if url.path.startswith(FIXTURE):
+            return fixture(route, url)
+        if url.path == "/mc-icon/v2/grass_block":
+            return route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg"/>')
+        headers = {
+            key: value for key, value in route.request.all_headers().items()
+            if key in {"cookie", "content-type", "origin", "accept-language"}
+        }
+        headers.update({"X-Pixelwand-Fixture-Key": os.environ["PIXELWAND_FIXTURE_KEY"],
+                        "X-Pixelwand-Fixture-Mode": mode, "X-Pixelwand-Fixture-Host": host})
+        if route.request.method == "POST" and url.path.startswith(root):
+            posts.append(url.path)
+        response = route.fetch(url=FIXTURE_BASE + url.path + ("?" + url.query if url.query else ""),
+                               headers=headers, max_redirects=0, timeout=8000)
+        if 300 <= response.status < 400:
+            return route.abort()
+        route.fulfill(response=response)
+
+    ctx = context(browser, 1280, 800)
+    ctx.route(ORIGIN + "/**", proxy)
+    ctx.add_cookies([dict(name="nnf_session", value=os.environ["PIXELWAND_OWNER_COOKIE"], url=ORIGIN)])
+    page = ctx.new_page()
+    page.goto(ORIGIN + "/en/pixelwand")
+    stage = page.locator(".pw-stage")
+    expect(page.locator(".pw-feedback")).to_have_text("The pixel wall is read-only.")
+    assert stage.is_visible()
+    assert stage.evaluate("(stage) => stage.closest('.wc').scrollWidth <= stage.closest('.wc').clientWidth + 1")
+    stage.press("ArrowRight")
+    stage.press("Enter")
+    expect(stage).to_be_focused()
+    expect(page.get_by_role("button", name="Place pixel")).to_have_attribute("aria-disabled", "true")
+    assert posts == []
+    shared["shot"](page, "pixelwand-route-read-only-1280-en")
+
+    code, initial = request_path(page, root)
+    assert code == 200 and initial["mode"] == mode and initial["pixels"] == []
+    assert set(initial) == {"generation", "cursor", "pixels", "mode"}
+    assert request_path(page, root + "/diff?after=-1") == [400, {"status": "invalid"}]
+    assert request_path(page, root + "/pixel?x=128&y=0") == [400, {"status": "invalid"}]
+    pixel = dict(x=60, y=61, c=4, requestId=str(uuid4()), turnstile="fixture-pass-owner")
+    assert request_path(page, root + "/place", pixel) == [403, {"status": "read_only"}]
+    assert request_path(page, root + "/admin/correct", {}) == [403, {"status": "read_only"}]
+    assert page.evaluate("""async root => (await fetch(root, {method: "PUT"})).status""", root) == 405
+
+    # Only the existing local fixture writer can change this board. The actual website adapter
+    # must paint a new diff without replacing the mounted canvas or disturbing selection.
+    code, placed = request(page, "place", pixel)
+    assert code == 200 and placed["status"] == "placed"
+    wait_for_pixel(page, 60, 61, RED)
+    expect(stage.locator(".pw-coords")).to_contain_text("x 65 · y 64")
+    code, attribution = request_path(page, root + "/pixel?x=60&y=61")
+    assert code == 200 and attribution["attribution"] == "anonymous"
+    assert set(attribution) == {"x", "y", "c", "placed_at", "attribution"}
+
+    mode = "frozen"
+    expect(page.locator(".pw-feedback")).to_have_text("Pixel placement is paused.", timeout=15000)
+    assert request_path(page, root + "/place", pixel) == [423, {"status": "frozen"}]
+    correction = dict(x=60, y=61, requestId=str(uuid4()), generation=initial["generation"],
+                      expectedId=placed["placementId"], through=initial["cursor"])
+    assert request_path(page, root + "/admin/correct", correction) == [423, {"status": "frozen"}]
+    assert request_path(page, root)[1]["pixels"] == [{"x": 60, "y": 61, "c": 4}]
+
+    with page.expect_response(lambda r: "/api/pixelwand/diff?" in r.url and r.status == 409, timeout=15000):
+        assert request(page, "correct", correction)[0] == 200
+    wait_for_pixel(page, 60, 61, EMPTY)
+    expect(stage.locator(".pw-coords")).to_contain_text("x 65 · y 64")
+
+    # Prove direct mobile navigation has the same guard and carries translated state.
+    page.set_viewport_size(dict(width=375, height=812))
+    page.goto(ORIGIN + "/de/pixelwand")
+    expect(page.locator(".pw-feedback")).to_have_text("Die Pixelwand macht gerade Pause.")
+    expect(page.get_by_role("button", name="Pixel setzen")).to_have_attribute("aria-disabled", "true")
+    assert page.locator(".pw-stage").evaluate("(stage) => stage.closest('.wc').scrollWidth <= stage.closest('.wc').clientWidth + 1")
+    shared["shot"](page, "pixelwand-route-frozen-375-de")
+
+    host = "mc"
+    assert page.evaluate("async path => (await fetch(path)).status", root) == 404
+    host = "main"
+    mode = "write"  # Unknown values must fail closed, including on an already-open canvas.
+    expect(page.locator(".pw-feedback")).to_have_text("Die Pixelwand ist nicht verfügbar.", timeout=15000)
+    assert page.evaluate("async path => (await fetch(path)).status", root) == 404
+    assert page.evaluate("async path => (await fetch(path, {method: 'POST'})).status", root + "/place") == 404
+    page.reload()
+    expect(page.locator(".win.focus .soonw")).to_be_visible()
+    expect(page.locator(".pw")).to_have_count(0)
+    close(ctx)
+    print("PASS Pixelwand website routes: disabled, read-only and frozen, write denial, live diff, stale resync and localized desktop/phone canvas")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
 
@@ -85,6 +186,11 @@ with sync_playwright() as pw:
         public.goto(ORIGIN + path)
         expect(public.locator(".win.focus .soonw")).to_be_visible()
         expect(public.locator(".pw")).to_have_count(0)
+    shared["shot"](public, "pixelwand-route-disabled-1280-en")
+    public.set_viewport_size(dict(width=375, height=812))
+    public.goto(ORIGIN + "/de/pixelwand")
+    expect(public.locator(".win.focus .soonw")).to_be_visible()
+    shared["shot"](public, "pixelwand-route-disabled-375-de")
     for path in ("/api/pixelwand", "/api/pixelwand/diff", "/api/pixelwand/admin/correct", FIXTURE + "snapshot"):
         assert public.evaluate("async path => (await fetch(path)).status", path) == 404
     close(plain)
@@ -160,5 +266,6 @@ with sync_playwright() as pw:
     assert restored["cursor"] == result["correctionId"]
     for ctx in (owner, member, guest):
         close(ctx)
+    guarded_routes(browser)
     browser.close()
     print("PASS Pixelwand integration: real NwebOS canvas and local Worker/D1, signed fixture sessions, challenge, cooldown, privacy and owner correction resync")
