@@ -19,10 +19,10 @@ const berlin = (ms) => { const d = new Date(ms); const p = new Intl.DateTimeForm
 const dateLong = (ms) => { const b = berlin(ms); return `${b.d}.${String(b.m).padStart(2, "0")}.${b.y}`; };
 const minutes = (chars) => Math.max(1, Math.round((Number(chars) || 0) / 6 / 200));
 
-// A14: the "Abonnieren" pill; nwebos.js opens the subscribe sheet. Without JS it is the plain feed link.
+// nwebos.js opens the subscribe sheet. Without JS the link goes straight to the feed.
 const RSSI = '<svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
 export const FEED_URL = { blog: () => "/blog/feed.xml", writing: () => "/writing/feed.xml", changelog: (lang) => (lang === "en" ? "/en" : "") + "/changelog/feed.xml" };
-const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}" role="button">${RSSI}${lang === "en" ? "Subscribe" : "Abonnieren"}</a>`;
+const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
 // ---------------- Blog list ----------------
 /** posts: [{ slug, category, tags[], title, summary, published_at, body_len, hearts }] (published, newest first) */
 export function blogList(lang, posts = []) {
@@ -43,8 +43,9 @@ export function blogList(lang, posts = []) {
 <div class="tp"><b>${de ? "Kategorien" : "Categories"}</b><nav class="cats" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" data-cat="">${de ? "Alle" : "All"} <em>${posts.length}</em></button>${CATS.map(([k]) => `<button type="button" data-cat="${k}">${esc(catName(k, lang))} ${((n) => `<em${n === 0 ? ' class="zero"' : ""}>${n}</em>`)(posts.filter((p) => p.category === k).length)}</button>`).join("")}</nav></div>
 ${tags.length ? `<details class="tp more" open><summary><b>Tags</b></summary><span class="tagc">${tags.map((t) => `<button type="button" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}</span></details>` : ""}
 ${months.size ? `<details class="tp more" open><summary><b>${de ? "Archiv" : "Archive"}</b></summary><span class="arch">${[...months].map(([k, n]) => `<button type="button" data-month="${k}" aria-pressed="false">${MONTHS_LONG[de ? "de" : "en"][+k.slice(5) - 1]} ${k.slice(0, 4)} <em>${n}</em></button>`).join("")}</span></details>` : ""}
-<div class="tp">${subb("blog", lang)}<span>${de ? "Den Roman findest du unter" : "The novel lives in"} <a href="${href(lang, "/writing")}" data-open="writing">${de ? "Texte" : "Writing"}</a>.</span></div></aside>
-<div class="bl-main"><p class="bl-h"><b>${de ? "Notizen vom Bauen." : "Notes from building."}</b> <span>${posts.length} ${de ? (posts.length === 1 ? "Beitrag" : "Beiträge") : posts.length === 1 ? "post" : "posts"}</span><span class="subw">${subb("blog", lang)}</span></p>
+<div class="tp"><span>${de ? "Den Roman findest du unter" : "The novel lives in"} <a href="${href(lang, "/writing")}" data-open="writing">${de ? "Texte" : "Writing"}</a>.</span></div></aside>
+<div class="bl-main"><p class="bl-h"><b>${de ? "Notizen vom Bauen." : "Notes from building."}</b> <span>${posts.length} ${de ? (posts.length === 1 ? "Beitrag" : "Beiträge") : posts.length === 1 ? "post" : "posts"}</span></p>
+${subb("blog", lang)}
 ${posts.length ? featHtml + `<ul class="bposts">${rows}</ul><p class="empty nohit" hidden>${de ? "Keine passenden Beiträge." : "No matching posts."} <button type="button" class="lnk" data-clear>${de ? "Filter zurücksetzen" : "Reset filters"}</button></p>` : `<p class="empty">${empty}</p>`}</div></div>`;
 }
 
@@ -103,7 +104,8 @@ export function changelog(lang, today = new Date(), rows = null) {
   const todayIso = new Date(today.getTime() + 3600e3).toISOString().slice(0, 10);
   const days = [...groups.keys()].sort().reverse().slice(0, 8);
   const fmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
-  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Sommer Edition · Stand" : "Summer Edition · as of"} ${days[0] ? fmt(days[0]) : ""}</small></div>${subb("changelog", lang)}</header>
+  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Sommer Edition · Stand" : "Summer Edition · as of"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
+${subb("changelog", lang)}
 <nav class="seg clf" aria-label="Filter"><button type="button" class="on" data-clf="">${de ? "Alle" : "All"}</button><button type="button" data-clf="website">Website</button><button type="button" data-clf="server">Server</button><button type="button" data-clf="blog">Blog</button></nav>
 <ol class="tl">${days.map((iso) => `<li><h3><time datetime="${iso}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map((x) => `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`).join("")}</ul></li>`).join("")}</ol>
 <p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
@@ -175,7 +177,7 @@ export function writing(lang, allSeries = [], allShorts = [], f = {}) {
     : `<header class="libh"><div class="bkc">${ic("writing", 48)}<span>${de ? "ROMAN" : "NOVEL"}</span></div><div><small>${de ? "Roman · in Arbeit" : "Novel · in progress"}</small><b>${de ? "Der Roman entsteht gerade" : "The novel is being written"}</b><p>${de ? "Eine Geschichte in Kapiteln. Das erste Kapitel erscheint hier, sobald es fertig ist." : "A story in chapters. The first chapter appears here once it's done."}</p></div></header>`;
   const sh = shorts.length ? `<ul class="dash">${shorts.map((x) => `<li><a href="${href(lang, "/writing/" + x.slug)}"><b>${esc(x.title)}</b></a></li>`).join("")}</ul>` : `<p class="empty">${de ? "Noch keine Kurztexte." : "No short texts yet."}</p>`;
   const none = f.tag && !series.length && !shorts.length ? `<p class="empty">${de ? "Nichts mit diesem Stichwort." : "Nothing with this tag."}</p>` : "";
-  return `<div class="lib"><div class="subw">${subb("writing", lang)}</div>${chip}${none}${f.tag && !series.length ? "" : head}${f.series ? "" : `<h3>${de ? "Kurztexte" : "Short texts"}</h3>${sh}`}</div>`;
+  return `<div class="lib"><div>${subb("writing", lang)}</div>${chip}${none}${f.tag && !series.length ? "" : head}${f.series ? "" : `<h3>${de ? "Kurztexte" : "Short texts"}</h3>${sh}`}</div>`;
 }
 /* A text from Texte that is not a chapter (/writing/<slug>): the chapter reader without series navigation. item: the
    content index entry ({ title, date, lang, archived, readingMinutes, tags }). Written in another language than the
