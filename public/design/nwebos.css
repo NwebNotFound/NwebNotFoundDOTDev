@@ -360,6 +360,8 @@ button.dicon{font:inherit}
 .nwebos:not(.edb)[data-theme=summer-night] .smsearch{background:var(--pn2)}
 .nwebos:not(.edb)[data-theme=summer-night] .smsearch input{background:var(--pn);color:var(--txt);border-color:var(--menu-line)}
 .nwebos:not(.edb)[data-theme=summer-night] .smsearch input::placeholder{color:var(--mut2)}
+.nwebos:not(.edb)[data-theme=summer-night] #smres .none{color:var(--txt)}
+.nwebos:not(.edb)[data-theme=summer-night] #smq::-webkit-search-cancel-button{background-color:var(--txt)}
 @media (min-width:701px){
  .nwebos:not(.edb) .task{height:var(--shell-bar)}
  .nwebos:not(.edb) #wins{bottom:var(--shell-bar)}
