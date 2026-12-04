@@ -62,6 +62,62 @@ def path(pg):
     return urlsplit(pg.url).path
 
 
+def check_wordsmith_session(br, cookie):
+    c = ctx_for(br, 1280, cookie)
+    c.route("**/design/fuenf-words-en.txt*", lambda r: r.fulfill(
+        content_type="text/plain", body="[solutions]\nCLOUD\n"))
+    c.add_init_script("""(() => {
+        localStorage.setItem('nwebos.user', 'gast');
+        localStorage.setItem('nwebos.booted', '1');
+        localStorage.setItem('nwebos.five.stats.guest', '{"played":3,"won":2}');
+        localStorage.setItem('nwebos.wins', JSON.stringify([{k:'five',x:740,y:0,w:520,h:620,z:11}]));
+        const request = window.fetch.bind(window);
+        const sessionGate = new Promise(resolve => { window.releaseSession = resolve; });
+        window.fetch = async (url, options) => {
+            if (url === '/api/me') await sessionGate;
+            return request(url, options);
+        };
+    })()""")
+    pg = c.new_page()
+    try:
+        pg.goto(f"https://{H}/en")
+        win = pg.locator(".win.focus:has(.fvgrid)")
+        notice = pg.locator(".wordsmith-notice")
+
+        def solve():
+            win.focus()
+            pg.keyboard.type("cloud")
+            pg.keyboard.press("Enter")
+            expect(win.locator(".fvmsg")).to_have_text("Got it!")
+
+        solve()
+        assert pg.evaluate("!window.__me"), "session lookup still pending at the win"
+        assert pg.evaluate("localStorage.getItem('nwebos.five.stats.guest')") == '{"played":3,"won":2}'
+        assert pg.evaluate("!localStorage.getItem('nwebos.five.wordsmith')")
+        with pg.expect_response("**/api/profile/games/run") as first:
+            pg.evaluate("releaseSession()")
+        result = first.value.json()
+        assert result["unlocked"] == ["wordsmith"] and result["stats"]["won"] == 1, result
+        expect(notice).to_contain_text("Wordsmith")
+        expect(win).to_be_focused()
+        title, toast = win.locator(".wt").bounding_box(), notice.bounding_box()
+        assert toast["y"] >= title["y"] + title["height"], (title, toast)
+        shot(pg, "wordsmith-notice-1280.png")
+
+        notice.evaluate("el => el.remove()")
+        assert pg.evaluate("localStorage.getItem('nwebos.user')") == "gast"
+        win.locator(".fvnew").click()
+        with pg.expect_response("**/api/profile/games/run") as repeat:
+            solve()
+        result = repeat.value.json()
+        assert "unlocked" not in result and result["stats"]["won"] == 2, result
+        expect(notice).to_have_count(0)
+        assert pg.evaluate("localStorage.getItem('nwebos.five.stats.guest')") == '{"played":3,"won":2}'
+        assert pg.evaluate("!localStorage.getItem('nwebos.five.wordsmith')")
+    finally:
+        c.unroute_all(behavior="ignoreErrors"); c.close()
+
+
 def check_desktop_icons(pg):
     if pg.viewport_size["width"] < 700:
         columns = pg.locator(".dicons").evaluate("grid => getComputedStyle(grid).gridTemplateColumns.split(' ').map(parseFloat)")
@@ -182,6 +238,8 @@ with sync_playwright() as p:
     # gone and NwebOS shows its login screen again (a GET would only show the "Abmelden?" confirmation page).
     LO = os.environ.get("NWEBOS_LOGOUT_COOKIE", "")
     if LO:
+        check_wordsmith_session(br, LO)
+        print("PASS Wordsmith: delayed session and stale guest preference, one account notice, guest wins remain local")
         c = ctx_for(br, 1280)
         pg = c.new_page()
         shortcut = pg.locator("[data-p3i]")

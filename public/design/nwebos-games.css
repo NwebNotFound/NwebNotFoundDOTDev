@@ -53,3 +53,4 @@
 @media (prefers-reduced-motion:reduce){.g-mines *,.g-five *{animation:none!important;transition:none!important}}
 .toast.wordsmith-notice{pointer-events:none}
 @media (max-width:700px){.toast.wordsmith-notice{left:56px;right:56px}}
+@media (min-width:701px){.toast.wordsmith-notice{top:auto;bottom:calc(var(--shell-bar, 36px) + 12px)}}

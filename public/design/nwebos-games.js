@@ -52,7 +52,6 @@
   }
   /* profile v3: a finished game goes to the account when signed in; signed out it is also counted in "stats.guest"
      (same shape), which the profile offers to merge after the next sign-in */
-  function signedIn() { try { return !!(window.__me && window.__me.user) && localStorage.getItem("nwebos.user") !== "gast"; } catch (e) { return false; } }
   function showWordsmith(ctx) {
     var en = ctx.lang === "en";
     NwebOS.toast("ok", en ? "Achievement unlocked" : "Abzeichen freigeschaltet", en ? "Wordsmith" : "Wortschmied")
@@ -71,16 +70,19 @@
   }
   function record(ctx, run, guestAdd) {
     var wordsmith = run.game === "five" && run.won;
-    if (signedIn()) {
-      var posted = fetch("/api/profile/games/run", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(run) });
-      if (wordsmith) posted = posted.then(function (response) { return response.ok ? response.json() : null; }).then(function (result) {
+    // The saved desktop mode can still say "gast" after Discord sign-in.
+    ctx.session().then(function (user) {
+      if (!user) {
+        var g = load(ctx, "stats.guest", {}); guestAdd(g, run); ctx.store.set("stats.guest", JSON.stringify(g));
+        if (wordsmith) guestWordsmith(ctx);
+        return;
+      }
+      return fetch("/api/profile/games/run", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(run) }).then(function (response) {
+        return wordsmith && response.ok ? response.json() : null;
+      }).then(function (result) {
         if (result && result.unlocked && result.unlocked.includes("wordsmith")) showWordsmith(ctx);
       });
-      posted.catch(function () {});
-      return;
-    }
-    var g = load(ctx, "stats.guest", {}); guestAdd(g); ctx.store.set("stats.guest", JSON.stringify(g));
-    if (wordsmith) guestWordsmith(ctx);
+    }).catch(function () {});
   }
   function load(ctx, name, fb) { try { return JSON.parse(ctx.store.get(name)) || fb; } catch (e) { return fb; } }
   function pad3(n) { return String(Math.max(0, Math.min(999, n))).padStart(3, "0"); }
@@ -135,7 +137,10 @@
       var s = load(ctx, "stats", {}); s.played = (s.played || 0) + 1;
       if (good) { s.won = (s.won || 0) + 1; if (!s.best || secs < s.best) s.best = secs; }
       ctx.store.set("stats", JSON.stringify(s));
-      record(ctx, { game: "mines", variant: "9x9", won: good, time_s: good ? secs : null }, function (g) { g.played = (g.played || 0) + 1; if (good) { g.won = (g.won || 0) + 1; if (!g.best || secs < g.best) g.best = secs; } });
+      record(ctx, { game: "mines", variant: "9x9", won: good, time_s: good ? secs : null }, function (g, result) {
+        g.played = (g.played || 0) + 1;
+        if (result.won) { g.won = (g.won || 0) + 1; if (!g.best || result.time_s < g.best) g.best = result.time_s; }
+      });
       if (!good) { cells[j].boom = true; cells.forEach(function (c, k) { if (c.mine && !c.flag) { c.show = true; paint(k); } }); paint(j); }
       face.className = "face " + (good ? "cool" : "dead"); st.textContent = good ? t.won + " " + secs + " s" : t.lost; showStats();
       if (good) { ctx.sound.tone(660, 0, .12, "square", .08); ctx.sound.tone(880, .12, .12, "square", .08); ctx.sound.tone(1175, .24, .2, "square", .08); }
@@ -227,7 +232,16 @@
       if (good) { s.won = (s.won || 0) + 1; s.streak = (s.streak || 0) + 1; if (s.streak > (s.best || 0)) s.best = s.streak; } else s.streak = 0;
       if (good) { s.dist = (s.dist || [0, 0, 0, 0, 0, 0]).slice(0, 6); s.dist[row] = (s.dist[row] || 0) + 1; }   /* guesses to solve (profile v3) */
       ctx.store.set("stats", JSON.stringify(s)); showStats();
-      record(ctx, { game: "five", variant: L, won: good, guesses: good ? row + 1 : null }, function (g) { g.played = (g.played || 0) + 1; if (good) { g.won = (g.won || 0) + 1; g.streak = (g.streak || 0) + 1; if (g.streak > (g.best || 0)) g.best = g.streak; g.dist = (g.dist || [0, 0, 0, 0, 0, 0]).slice(0, 6); g.dist[row] = (g.dist[row] || 0) + 1; } else g.streak = 0; g.variant = L; });
+      record(ctx, { game: "five", variant: L, won: good, guesses: good ? row + 1 : null }, function (g, result) {
+        g.played = (g.played || 0) + 1;
+        if (result.won) {
+          g.won = (g.won || 0) + 1; g.streak = (g.streak || 0) + 1;
+          if (g.streak > (g.best || 0)) g.best = g.streak;
+          g.dist = (g.dist || [0, 0, 0, 0, 0, 0]).slice(0, 6);
+          var i = result.guesses - 1; g.dist[i] = (g.dist[i] || 0) + 1;
+        } else g.streak = 0;
+        g.variant = result.variant;
+      });
       say(good ? t.got : t.was + ans);
       if (good) { ctx.sound.tone(660, 0, .12, "square", .08); ctx.sound.tone(880, .12, .12, "square", .08); ctx.sound.tone(1175, .24, .2, "square", .08); }
     }
