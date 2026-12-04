@@ -34,7 +34,7 @@ const icon = (k, size) => (k === "minecraft" ? mcIcon(size) : ic(k, size));
 export const APPS = [
   { k: "about", path: "/about", de: "Über mich", en: "About me", w: 420, h: 380, win: true, inline: true },
   { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 430, win: true, inline: true },
-  { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true, menu: "no" },
+  { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 400, h: 410, x: 760, y: 60, win: true, inline: true, menu: "no" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
   { k: "guestbook", path: "/guestbook", de: "Gästebuch", en: "Guestbook", w: 460, h: 420, win: true, inline: true },
@@ -53,7 +53,7 @@ export const EXTRA = [
   { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 640, x: 150, y: 24, menu: "no", module: "/design/nwebos-admin.js" },
   { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 560, x: 240, y: 30, menu: "no" },
   { k: "profile", icon: "profile", path: "/profile", de: "Mein Profil", en: "My profile", w: 820, h: 620, x: 260, y: 30, menu: "no" },
-  { k: "changelog", icon: "changelog", path: "/changelog", de: "Neuigkeiten", en: "What's new", w: 560, h: 520, x: 420, y: 40, menu: "no" },
+  { k: "changelog", icon: "changelog", path: "/changelog", de: "Neuigkeiten", en: "What's new", w: 560, h: 520, x: 420, y: 40 },
   { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 580, x: 340, y: 20, menu: "no" },
   { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 580, x: 340, y: 20, menu: "no" },   // /writing/<slug> (not a chapter): routed by the worker
   { k: "soon", icon: "soon", path: "/pixelwand", de: "Pixelwand", en: "Pixel wall", w: 460, h: 250, x: 460, y: 200, menu: "no", inline: true },

@@ -6,7 +6,7 @@ Args: BASE [COOKIE] [SHOTS_DIR]."""
 import os
 import sys
 from urllib.parse import unquote, urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
 COOKIE = sys.argv[2] if len(sys.argv) > 2 and "=" in sys.argv[2] else ""
@@ -15,9 +15,9 @@ H = "nwebnotfound.dev"
 GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000000000100010000020144003b")
 
 
-def ctx_for(br, width, night=False, cookie=""):
+def ctx_for(br, width, night=False, cookie="", javascript=True):
     phone = width < 700
-    c = br.new_context(viewport={"width": width, "height": 812 if phone else 800}, device_scale_factor=2 if phone else 1, has_touch=phone, is_mobile=phone)
+    c = br.new_context(viewport={"width": width, "height": 812 if phone else 800}, device_scale_factor=2 if phone else 1, has_touch=phone, is_mobile=phone, java_script_enabled=javascript)
     c.grant_permissions(["clipboard-read", "clipboard-write"], origin=f"https://{H}")
     if cookie:
         n, v = cookie.split("=", 1)
@@ -111,13 +111,18 @@ with sync_playwright() as p:
     shot(pg, "sweep-login-failed-375.png")
     print("PASS 375 A4 login failed toast")
 
-    # A14 Abonnieren: one Blog link -> sheet with the URL, feed apps, and copy confirmation.
+    # A14 Abonnieren: one Blog File command -> sheet with the URL, feed apps, and copy confirmation.
     open_win(pg, "/blog")
-    blog_feed = pg.locator('.win.focus a[data-sub="blog"]')
-    assert blog_feed.count() == 1 and blog_feed.get_attribute("href") == "/blog/feed.xml", "A14: one Blog feed link"
-    assert blog_feed.bounding_box()["height"] >= 44, "A14: Blog feed touch target"
+    blog = pg.locator(".win.focus")
+    file_menu = blog.locator(".wm").get_by_role("button", name="Datei", exact=True)
+    expect(blog.locator("a[data-sub]")).to_have_count(0)
+    expect(blog.locator(".wm-rss")).to_have_count(1)
+    file_menu.tap()
+    blog_feed = blog.get_by_role("button", name="Abonnieren", exact=True)
+    assert min(file_menu.bounding_box()["height"], blog_feed.bounding_box()["height"]) >= 44, "A14: File and Subscribe touch targets"
     blog_feed.tap()
-    s = pg.locator(".shx.sub"); s.wait_for()
+    s = pg.locator(".shx.sub")
+    expect(s).to_have_count(1)
     url = s.locator(".feedu input").input_value()
     assert url == f"https://{H}/blog/feed.xml", url
     hrefs = s.locator(".rows2 a").evaluate_all("l => l.map(a => a.getAttribute('href'))")
@@ -129,33 +134,103 @@ with sync_playwright() as p:
     assert "Kopiert" in s.locator("[data-copyfeed]").inner_text(), "A14: the copy button says so"
     assert pg.evaluate("navigator.clipboard.readText()") == url, "A14: the URL is on the clipboard"
     shot(pg, "sweep-sub-blog-copied-375.png")
+    s.get_by_role("button", name="Schließen", exact=True).tap()
+    expect(s).to_have_count(0)
+    expect(file_menu).to_be_focused()
+
+    view = blog.locator(".wm").get_by_role("button", name="Ansicht", exact=True)
+    view.tap()
+    building = blog.locator(".wm").get_by_role("button", name="Bauen", exact=True)
+    building.tap()
+    building_posts = blog.locator('.bl-main [data-cat="bauen"]')
+    other_posts = blog.locator('.bl-main [data-cat]:not([data-cat="bauen"])')
+    expect(building_posts.first).to_be_visible()
+    expect(other_posts.first).to_be_hidden()
+    view.tap()
+    expect(building).to_have_attribute("aria-pressed", "true")
+    blog.locator(".wm").get_by_role("button", name="Alle", exact=True).tap()
+    expect(other_posts.first).to_be_visible()
+    help_menu = blog.locator(".wm").get_by_role("button", name="Hilfe", exact=True)
+    help_menu.tap()
+    blog.get_by_role("button", name="Blog verwenden", exact=True).tap()
+    help_sheet = pg.locator(".shx.dlg")
+    expect(help_sheet).to_contain_text("Datei → Abonnieren")
+    help_sheet.get_by_role("button", name="OK", exact=True).tap()
+    expect(help_menu).to_be_focused()
+
+    file_menu.tap()
+    blog_feed.tap()
+    expect(s).to_have_count(1)
+    assert pg.evaluate("NwebOS.open('/blog?menu-refresh=1')") == "blog"
+    expect(blog.locator("a[data-sub]")).to_have_count(0)
+    expect(blog.locator(".wm-rss")).to_have_count(1)
     pg.keyboard.press("Escape")
+    expect(file_menu).to_be_focused()
+    view.tap()
+    building.tap()
+    expect(other_posts.first).to_be_hidden()
+
     open_win(pg, "/changelog")
-    cl = pg.locator('.win.focus .cl2 a[data-sub="changelog"]')
-    assert cl.get_attribute("href") == "/changelog/feed.xml", "A14 row 52: the changelog link is its own feed"
+    cl = pg.locator(".win.focus")
+    expect(cl.locator("a[data-sub]")).to_have_count(0)
+    expect(cl.locator(".wm-rss")).to_have_count(1)
+    header = cl.locator(".clh").bounding_box()
+    tabs = cl.locator(".clf").bounding_box()
+    assert tabs["y"] >= header["y"] + header["height"], "A14: Changelog category tabs have their own row"
+    cl.locator(".wm").get_by_role("button", name="Datei", exact=True).tap()
+    cl.get_by_role("button", name="Abonnieren", exact=True).tap()
+    expect(s.locator(".feedu input")).to_have_value(f"https://{H}/changelog/feed.xml")
+    pg.keyboard.press("Escape")
     open_win(pg, "/writing")
     assert pg.locator('.win.focus .lib a[data-sub="writing"]').get_attribute("href") == "/writing/feed.xml", "A14 row 53: Writing link"
     alts = pg.evaluate("[...document.querySelectorAll('link[rel=alternate][type=\"application/rss+xml\"]')].map(l => l.getAttribute('href'))")
     assert alts == ["/blog/feed.xml", "/changelog/feed.xml", "/writing/feed.xml"], ("A14 autodiscovery", alts)
     feed = pg.evaluate("fetch('/en/changelog/feed.xml').then(async r => [r.status, r.headers.get('content-type'), await r.text()])")   # through the route, not pg.request
     assert feed[0] == 200 and feed[1].startswith("application/rss+xml") and "<item>" in feed[2] and "<language>en</language>" in feed[2], ("A14: /en/changelog/feed.xml", feed[:2])
-    print("PASS 375 A14 subscribe: one Blog link, tap, copy + toast + clipboard, feed links, changelog feed, autodiscovery")
+    print("PASS 375 A14: Blog and Changelog RSS commands, copy, focus return, Blog View and Help, feeds and autodiscovery")
     c.unroute_all(behavior="ignoreErrors"); c.close()
 
     # desktop: the subscribe sheet is a centred card
     c = ctx_for(br, 1280); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
-    open_win(pg, "/changelog")
-    cl = pg.locator('.win.focus').get_by_role("link", name="Abonnieren", exact=True)
-    cl.press("Enter")
+    open_win(pg, "/en")
+    pg.locator("#startb").click()
+    pg.locator('#startm [data-open="changelog"]').click()
+    cl = pg.locator(".win.focus:has(.cl2)")
+    file_menu = cl.locator(".wm").get_by_role("button", name="File", exact=True)
+    expect(file_menu).to_be_visible()
+    file_menu.press("ArrowDown")
+    action = cl.get_by_role("button", name="Subscribe", exact=True)
+    expect(action).to_be_focused()
+    pg.keyboard.press("Enter")
     s = pg.locator(".shx.sub"); s.wait_for(); pg.wait_for_timeout(300)
+    expect(s.locator(".feedu input")).to_have_value(f"https://{H}/en/changelog/feed.xml")
     r = s.bounding_box()
     assert abs(r["x"] + r["width"] / 2 - 640) < 4 and r["width"] == 440 and r["y"] > 20, ("A14 desktop card", r)
     assert not s.locator(".ios").is_visible(), "no iPhone hint with a mouse"
     shot(pg, "sweep-sub-changelog-1280.png")
     pg.keyboard.press("Escape")
-    assert cl.evaluate("e => e === document.activeElement && e.matches(':focus-visible')"), "A14: keyboard focus returns to the feed link"
+    assert file_menu.evaluate("e => e === document.activeElement && e.matches(':focus-visible')"), "A14: keyboard focus returns to File"
+    file_menu.click()
+    action.click()
+    expect(s).to_have_count(1)
+    s.get_by_role("button", name="Close", exact=True).click()
+    expect(s).to_have_count(0)
+    expect(file_menu).to_be_focused()
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS 1280 A14 subscribe sheet is a centred 440px card")
+
+    c = ctx_for(br, 375, javascript=False)
+    pg = c.new_page()
+    for path, app, feed_path in (("/blog", "blog", "/blog/feed.xml"), ("/en/changelog", "changelog", "/en/changelog/feed.xml")):
+        pg.goto(f"https://{H}{path}")
+        link = pg.locator(f'#app-{app} a[data-sub="{app}"]')
+        expect(link).to_be_visible()
+        expect(link).to_have_attribute("href", feed_path)
+        with pg.expect_navigation() as request:
+            link.click()
+        assert request.value.ok and request.value.headers["content-type"].startswith("application/rss+xml")
+    c.unroute_all(behavior="ignoreErrors"); c.close()
+    print("PASS A14: direct Blog and Changelog RSS links work without JavaScript")
 
     if COOKIE:
         c = ctx_for(br, 375, cookie=COOKIE); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))

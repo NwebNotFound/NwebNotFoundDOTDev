@@ -231,6 +231,7 @@ html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[
 .subb svg{flex:none;width:16px;height:16px}
 .subb span{text-decoration:underline;text-underline-offset:2px}
 .subb:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.wm-rss svg{width:16px;height:16px;vertical-align:middle;margin-inline-end:6px}
 @media (pointer:coarse),(max-width:700px){.subb{min-height:44px}}
 .shx .feedu{display:flex;gap:8px;margin:4px 0 12px}
 .shx .feedu input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:48px;padding:0 12px;border:2px solid var(--edge);border-radius:12px;background:var(--pn2);color:var(--txt);font:600 14px ui-monospace,Menlo,Consolas,monospace}
