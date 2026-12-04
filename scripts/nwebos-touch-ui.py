@@ -52,12 +52,14 @@ def projects(page, width, sidebar):
     assert abs(window.bounding_box()["width"] - width) < 1
     panel = window.locator(".wc")
     assert panel.evaluate("e => e.scrollWidth - e.clientWidth") <= 1, "Projects must not clip horizontally"
-    tasks = window.locator(".tasks")
-    if sidebar:
-        assert tasks.is_visible() and tasks.bounding_box()["x"] < window.locator(".files").bounding_box()["x"]
-    elif tasks.is_visible():
-        files = window.locator(".files").bounding_box()
-        assert tasks.bounding_box()["y"] >= files["y"] + files["height"], "narrow desktop keeps project tasks below the list"
+    expect(window.locator(".project-catalog")).to_be_visible()
+    assert window.evaluate("""(win, sidebar) => {
+        const tasks = win.querySelector(".tasks").getBoundingClientRect();
+        const catalog = win.querySelector(".project-catalog").getBoundingClientRect();
+        return tasks.width > 0 && (sidebar ? tasks.right <= catalog.left : tasks.bottom <= catalog.top);
+    }""", sidebar), "Project links sit beside the catalog when wide and above it when narrow"
+    assert window.evaluate("""win => [...win.querySelectorAll(".wt .wb, .wm-trigger, .projects a")]
+        .filter(el => el.offsetWidth).every(el => el.offsetWidth >= 44 && el.offsetHeight >= 44)"""), "Projects controls keep a 44px target"
     return window
 
 
@@ -72,12 +74,12 @@ def tap_once(page, target):
 
 with sync_playwright() as pw:
     browser = getattr(pw, ENGINE).launch()
-    for stored in (None, SAVED_NARROW):
+    for stored in (None, SAVED_NARROW, [{**SAVED_NARROW[0], "w": 408}]):
         ctx, pg = new_page(browser, 375, 812, stored=stored)
         pg.goto(f"https://{HOST}/en/portfolio")
         projects(pg, 375, False)
         pg.set_viewport_size(WIDE)
-        width = 360 if stored else 640
+        width = stored[0]["w"] if stored else 640
         win = projects(pg, width, not stored)
         pg.reload()
         win = projects(pg, width, not stored)
@@ -87,7 +89,7 @@ with sync_playwright() as pw:
             x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
             pg.mouse.move(x, y)
             pg.mouse.down()
-            pg.mouse.move(x + 280, y, steps=6)
+            pg.mouse.move(x + 640 - width, y, steps=6)
             pg.mouse.up()
             projects(pg, 640, True)
             pg.reload()
@@ -101,6 +103,11 @@ with sync_playwright() as pw:
     assert win.evaluate("el => el.classList.contains('max')"), "mouse double-click still maximises"
     win.locator(".wb.mx").click()
     projects(pg, 640, True)
+    pg.locator("#startb").press("Space")
+    expect(pg.locator("#startm")).to_be_visible()
+    assert pg.locator("#startm .smmid a").first.bounding_box()["height"] >= 44
+    pg.keyboard.press("Escape")
+    expect(pg.locator("#startm")).to_be_hidden()
     close(ctx)
     print(f"PASS {ENGINE}: fresh Projects, restored width on resize/reload, mouse drag/maximise, keyboard open")
 

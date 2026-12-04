@@ -26,14 +26,14 @@ assert.equal(cleanNews({ day: "2026-11-08", area: "blog", title_de: "x" }).val.s
 // ---- render: fallback = today's texts; D1 rows win ----
 const pageOf = (site, lang = "de") => nwebosPage({ lang, app: "about", path: "/about", site });
 const fb = pageOf(null);
-assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes("<em class=\"st live\">Live</em>"), "fallback about + projects");
+assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes('<em class="st live" title="100%">Live</em>'), "fallback about + projects");
 const site = { blocks: { "home.hero": { de: { name: "Nils <b>", lead: "Ich [[baue|1]] Dinge." } }, "home.facts": { de: { rows: [{ icon: "site", k: "Baut", v: "Neues" }] } }, "about.text": { de: { md: "**fett** <script>x</script>" } } },
   projects: [{ icon: "blog", title_de: "Neu-Projekt", title_en: null, status: "idee", progress: 2, text_de: "t", text_en: null, href: "javascript:x" }], changelog: null };
 const d1 = pageOf(site), d1en = pageOf(site, "en");
 assert.ok(d1.includes("Hi, ich bin Nils &lt;b&gt;.") && d1.includes("<p>Ich baue Dinge.</p>") && d1.includes("<dt>Baut</dt><dd>Neues</dd>") && !d1.includes("<dt>Mag</dt>"), "D1 blocks render, escaped, markers plain");
 assert.ok(d1.includes("<strong>fett</strong>") && !d1.includes("<script>x"), "about.text Markdown sanitised");
-assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee">Geplant</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
-assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee">Planned</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
+assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee" title="20%">Geplant</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
+assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee" title="20%">Planned</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
 const withoutLink = pageOf({ projects: [{ ...site.projects[0], title_de: "CardBound", href: "" }] });
 assert.match(withoutLink, /<li><div class="project-note">.*?<b>CardBound<\/b>/);
 assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));

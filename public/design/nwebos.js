@@ -376,7 +376,11 @@
     if (doPush !== false && APPS[k]) push(k);
   }
   function topWindow() { var best = null; open.forEach(function (o, k) { if (!o.el.classList.contains("min") && (!best || +o.el.style.zIndex > +open.get(best).el.style.zIndex)) best = k; }); return best; }
-  function clampPos(x, y, w, h) { return [Math.max(0, Math.min(x, innerWidth - Math.min(w, innerWidth) - 10)), Math.max(0, Math.min(y, innerHeight - 36 - Math.min(h, innerHeight - 46) - 10))]; }
+  function workspaceHeight() { return innerHeight - (parseFloat(getComputedStyle(wins).bottom) || 0); }
+  function clampPos(x, y, w, h) {
+    var maxY = workspaceHeight() - h - 10;
+    return [Math.max(0, Math.min(x, innerWidth - Math.min(w, innerWidth) - 10)), Math.max(0, Math.min(y, maxY))];
+  }
   function openWin(k, opt) {
     opt = opt || {};
     closeStart();
@@ -401,7 +405,7 @@
       });
     } : null;
     var p = clampPos(d[0], d[1], w, h);
-    el.style.setProperty("--x", p[0] + "px"); el.style.setProperty("--y", p[1] + "px"); el.style.width = w + "px"; el.style.height = Math.min(h, innerHeight - 46) + "px";   /* short laptop screens: the window fits above the taskbar, its content scrolls */
+    el.style.setProperty("--x", p[0] + "px"); el.style.setProperty("--y", p[1] + "px"); el.style.width = w + "px"; el.style.height = Math.min(h, workspaceHeight() - 10) + "px";   /* short laptop screens: the window fits above the taskbar, its content scrolls */
     var ico = opt.icon || icon16(k), tt = esc(opt.title || title(k));
     el.innerHTML = '<header class="wt"><button type="button" class="wb back" aria-label="' + esc(L.back) + '"><span class="wbt">‹</span>' + ic2("back") + '</button>' + ico + '<span class="tt">' + tt + '</span>' +
       (showEditButton ? '<button type="button" class="wb ed" data-editgo="' + esc(editPath) + '" aria-label="' + (lang === "en" ? "Edit" : "Bearbeiten") + '">' + '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-pen"/></svg>' + '<span>' + (lang === "en" ? "Edit" : "Bearbeiten") + "</span></button>" : "") +
@@ -466,7 +470,7 @@
       var mv = function (ev) {
         var dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (resize) { el.style.width = Math.max(260, w0 + dx) + "px"; el.style.height = Math.max(160, h0 + dy) + "px"; }
-        else { el.style.setProperty("--x", Math.min(innerWidth - 80, Math.max(-w0 + 80, x0 + dx)) + "px"); el.style.setProperty("--y", Math.min(innerHeight - 70, Math.max(0, y0 + dy)) + "px"); }
+        else { el.style.setProperty("--x", Math.min(innerWidth - 80, Math.max(-w0 + 80, x0 + dx)) + "px"); el.style.setProperty("--y", Math.min(workspaceHeight() - Math.max(34, el.firstElementChild.offsetHeight), Math.max(0, y0 + dy)) + "px"); }
       };
       var up = function () { handle.removeEventListener("pointermove", mv); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); save(); };
       handle.addEventListener("pointermove", mv); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);

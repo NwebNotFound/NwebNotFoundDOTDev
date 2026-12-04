@@ -146,9 +146,10 @@ with sync_playwright() as p:
                         sb_links = page.locator(".win.focus .bl-side .tp a").evaluate_all(CONTRAST)
                         check(bool(sb_links) and all(x["ratio"] >= 4.5 for x in sb_links), name + " Blog sidebar link contrast", sb_links)
                     if app == "portfolio":
-                        if width == 1280:
-                            pt_links = page.locator(".win.focus .tasks .tp a").evaluate_all(CONTRAST)
-                            check(bool(pt_links) and all(x["ratio"] >= 4.5 for x in pt_links), name + " Projects sidebar link contrast", pt_links)
+                        pt_links = page.locator(".win.focus .tasks .tp a").evaluate_all(CONTRAST)
+                        check(bool(pt_links) and all(x["ratio"] >= 4.5 for x in pt_links), name + " Projects link panel contrast", pt_links)
+                        stages = page.locator(".win.focus .files .st").evaluate_all(CONTRAST)
+                        check(bool(stages) and all(x["ratio"] >= 4.5 for x in stages), name + " Projects status contrast", stages)
                         row = page.locator(".win.focus .files a[href$='/writing']")
                         check(row.count() == 1, name + " Writing row exists")
                         if row.count():

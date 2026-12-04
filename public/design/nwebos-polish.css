@@ -67,9 +67,6 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
  .gb-form{padding:12px;border-top:2px solid var(--edge);background:var(--pn2)}
  .msgs{padding:14px 12px}.msg{gap:10px}.msg img{width:36px;height:36px;border:2px solid var(--edge);border-radius:50%}.msg>div{flex:1;padding:8px 12px;border:2px solid var(--edge);border-radius:4px 14px 14px 14px;background:var(--pn)}
  .buddy{padding:12px;border-bottom:2px solid var(--edge)}
- /* (9) Projekte: status as a readable chip, flat segment bar */
- .files .st{display:inline-block;width:max-content;align-self:flex-start;margin-top:4px;padding:1px 8px;border:2px solid currentColor;border-radius:9px;font:700 10px var(--px)}
- .sbar i{border-radius:2px;background:var(--pn);border:1.5px solid var(--ink)}.sbar i.on{background:#5fbf4f}
  /* (10) Home screen: search field in the same family; label contrast on clouds */
  .hsearch input{height:48px;border:2px solid var(--edge);border-radius:14px;box-shadow:var(--c-sh);font-size:16px}
  .dicon span{text-shadow:0 1px 0 #1b2238,1px 0 0 #1b2238,-1px 0 0 #1b2238,0 -1px 0 #1b2238;font-weight:700}
@@ -86,7 +83,6 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 [data-theme=summer-night] .msg>div{background:var(--pn2)}
 [data-theme=summer-night] .hint,[data-theme=summer-night] .meta,[data-theme=summer-night] small,[data-theme=summer-night] .files small{color:var(--mut2)}
 [data-theme=summer-night] .files b,[data-theme=summer-night] .tl ul li p,[data-theme=summer-night] .props dd,[data-theme=summer-night] .props dt{color:var(--txt)}
-[data-theme=summer-night] .files a:hover,[data-theme=summer-night] .files a:focus-visible,[data-theme=summer-night] .files a.sel,[data-theme=summer-night] .files a[aria-current="true"]{background:#242e5c;border-color:var(--edge);color:var(--txt)}
 [data-theme=summer-night] .xtbl th{background:var(--pn2);color:var(--txt);border-color:var(--line)}[data-theme=summer-night] .xtbl td{border-color:var(--line)}[data-theme=summer-night] .xtbl tr:hover td{background:var(--pn2)}
 [data-theme=summer-night] .tl{border-color:var(--line)}[data-theme=summer-night] .tl ul li{border-color:var(--line)}
 [data-theme=summer-night] .mp{background:var(--pn)}[data-theme=summer-night] .mlcd{background:linear-gradient(#1f3a2a,#14281c);color:#8fe36a;border-color:#0b1020}[data-theme=summer-night] .viz i{background:#8fe36a}
@@ -97,14 +93,14 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 [data-theme=summer-night] a{color:#9ec1ff}[data-theme=summer-night] .xpbtn{color:var(--c-fg)}[data-theme=summer-night] .xpbtn.go{color:#fff}
 [data-theme=summer-night] #startm .progs a{color:#1b1f2a}[data-theme=summer-night] #startm .side a{color:#0a246a}
 [data-theme=summer-night] #startm .progs a:hover,[data-theme=summer-night] #startm .progs a:focus-visible,[data-theme=summer-night] #startm .side a:hover,[data-theme=summer-night] #startm .side a:focus-visible{color:#fff}
-[data-theme=summer-night] .tp a{color:#1747a6}
+[data-theme=summer-night] :not(.projects) > .tasks .tp a,[data-theme=summer-night] .bl-side .tp a{color:#1747a6}
 @media (prefers-reduced-motion:reduce){.xpbtn,.mctl button,.tbtn{transition:none}}
 [data-theme=summer-night] .ctag{color:#1b2238;border-color:#05070f}
 [data-theme=summer-night] .cats button.on{background:var(--c-on);border-color:var(--c-on)}
 /* (13) Discord sign-in is always the same blurple button */
 a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 /* (14) night: pixel icons with dark outlines sit on a light tile so they stay readable */
-[data-theme=summer-night] .files svg,[data-theme=summer-night] .files img,[data-theme=summer-night] .xtbl td svg,[data-theme=summer-night] .nf>svg,[data-theme=summer-night] .buddy>svg,[data-theme=summer-night] .bkc svg{background:#e9e7f3;border-radius:6px;box-shadow:0 0 0 2px #05070f}
+[data-theme=summer-night] .xtbl td svg,[data-theme=summer-night] .nf>svg,[data-theme=summer-night] .buddy>svg,[data-theme=summer-night] .bkc svg{background:#e9e7f3;border-radius:6px;box-shadow:0 0 0 2px #05070f}
 [data-theme=summer-night] .xtbl td svg{padding:1px}
 /* (15) search results in the same family */
 @media (max-width:700px){.hsearch .results{margin-top:8px;border:2px solid var(--edge);border-radius:14px;background:var(--pn);box-shadow:var(--c-sh);overflow:hidden}
