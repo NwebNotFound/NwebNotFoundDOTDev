@@ -47,6 +47,11 @@ html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[
  .hsearch.focus .cnl{width:86px;opacity:1}
  /* the home screen steps back while searching */
  .dicons{transition:opacity .2s,filter .2s}
+ /* Link and button shortcuts fill the same tile, including when a label wraps. */
+ .nwebos:not(.edb) .dicons{grid-auto-rows:1fr}
+ .nwebos:not(.edb) .dicons>li{display:flex;min-width:0}
+ .nwebos:not(.edb) .dicons .dicon{width:100%;min-width:0;min-height:44px}
+ .nwebos:not(.edb) .dicons .dicon>:is(svg,img,.dsc){flex:none}
  #desk.searching .dicons{opacity:.18;filter:saturate(.6)}
  #desk.searching::after{content:"";position:absolute;inset:0;z-index:5;background:linear-gradient(rgba(14,18,38,.18),transparent 60%);pointer-events:none}
 
