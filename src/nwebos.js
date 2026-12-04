@@ -105,7 +105,7 @@ const PROJ = {
     ["writing", "Writing & novel", "soon", 3, "A story in chapters.", "/writing"],
     ["portfolio", "Pixel wall", "idea", 1, "A shared canvas where everyone sets a few pixels.", "/pixelwand"]],
 };
-/* ✎ Bearbeiten in a window title bar opens the Verwaltung at its content (admins only) */
+/* Edit opens the Verwaltung at the window's content (admins only). */
 const EDIT_AT = { about: "/admin/home", portfolio: "/admin/projects", changelog: "/admin/changelog", guestbook: "/admin/guestbook", blog: "/blog/admin" };
 const STATE_CLASS = { live: "live", neu: "neu", new: "neu", bald: "bald", soon: "bald", Idee: "Idee", idea: "Idee" };
 

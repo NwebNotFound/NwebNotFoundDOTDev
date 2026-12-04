@@ -189,7 +189,7 @@ with sync_playwright() as p:
                         check(visible_spans == 1 and total_spans == 1, name + " empty ticker not duplicated", {"visible": visible_spans, "total": total_spans})
                         empty_style = page.locator(".win.focus .mp > .empty").evaluate("e => { const s = getComputedStyle(e); return { borderTopStyle: s.borderTopStyle, bg: s.backgroundColor }; }")
                         check(empty_style["borderTopStyle"] == "none" and empty_style["bg"] in ("rgba(0, 0, 0, 0)", "transparent"), name + " empty status is plain text", empty_style)
-                    if app in ("about", "blog"):
+                    if app == "blog":
                         pencil = page.locator(".win.focus .wb.ed")
                         check(pencil.count() == 1, name + " admin pencil exists")
                         if pencil.count():

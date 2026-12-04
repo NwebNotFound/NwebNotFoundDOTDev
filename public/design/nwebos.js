@@ -382,11 +382,12 @@
     if (src && src.dataset.menu === "no") opt.menu = false;
     var hasMenu = opt.menu !== false && L.menu && L.menu.length;
     var editPath = src && src.dataset.edit;
-    var showEditButton = editPath && (k !== "guestbook" || !hasMenu);
+    var prefersEditMenu = k === "guestbook" || k === "about" || k === "portfolio";
+    var showEditButton = editPath && (!prefersEditMenu || !hasMenu);
     var edit = editPath ? function () {
       sound.click();
       var opening = openUrl(editPath);
-      if (k === "guestbook") opening.then(function (key) {
+      if (prefersEditMenu) opening.then(function (key) {
         var editor = open.get(key);
         // A reused editor is raised by openUrl without moving keyboard focus.
         if (editor && editor.el.classList.contains("focus")) editor.el.focus({ preventScroll: true });
