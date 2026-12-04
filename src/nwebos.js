@@ -27,7 +27,7 @@ const icon = (k, size) => (k === "minecraft" ? mcIcon(size) : ic(k, size));
 /**
  * App modules (docs/nwebos-modules.md): an app with `module: "/design/<file>.js"` gets an empty window whose
  * content a client module fills in; its section holds the no-JS fallback. The shell loads the module on the first
- * open and calls the `mount` it registered with `NwebOS.register(key, { mount, unmount })`. Used by the games.
+ * open and calls its registered `mount`, or `enhance` when the module uses server-rendered contents.
  *
  * Apps of the desktop. `path` = its own address; `win` = it opens as a window in this PR. The others
  * still lead to their current page (blog, music, writing) or the MC site until the apps PR.
@@ -36,7 +36,7 @@ export const APPS = [
   { k: "about", path: "/about", de: "Über mich", en: "About me", w: 420, h: 380, win: true, inline: true },
   { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 570, win: true, inline: true },
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
-  { k: "music", path: "/music", de: "Musik", en: "Music", w: 400, h: 410, x: 760, y: 60, win: true, inline: true, menu: "no" },
+  { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 620, x: 190, y: 60, win: true, inline: true, menu: "no", module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
   { k: "guestbook", path: "/guestbook", de: "Gästebuch", en: "Guestbook", w: 460, h: 420, win: true, inline: true },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", href: `https://${MC_HOST}/` },
@@ -194,7 +194,9 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   // Light windows are always in the page; heavier or dynamic ones only when they are the current window (the shell
   // fetches the others from their address when opened). The current window's section comes first.
   const game = (de, en) => `<p class="nojs-g">${lang === "en" ? en : de}</p>`;
-  const content = { about: about(lang, site), portfolio: portfolio(lang, site), guestbook: guestbook(lang, entries), music: music(lang), trash: trash(lang), soon: soon(lang),
+  const musicContent = app === "music" ? music(lang) :
+    `<p class="pad" data-studio-load><a href="${langHref(lang, "/music")}">${lang === "en" ? "Open the loop library" : "Loop-Bibliothek öffnen"}</a></p>`;
+  const content = { about: about(lang, site), portfolio: portfolio(lang, site), guestbook: guestbook(lang, entries), music: musicContent, trash: trash(lang), soon: soon(lang),
     mines: game("Pixelminen: ein kleines Minensuch-Spiel. Es braucht JavaScript.", "Pixel Mines: a small minesweeper game. It needs JavaScript."),
     five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."),
     terminal: game("Terminal: eine Browser-Simulation mit erfundenen Dateien. Sie braucht JavaScript.", "Terminal: a browser simulation with fictional files. It needs JavaScript."), ...extra };

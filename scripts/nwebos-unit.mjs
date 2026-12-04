@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS } from "../src/nwebos.js";
 import { blogList, blogPost, notfound, profile, changelog, music } from "../src/nwebos-apps.js";
+import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
 
 const U = (q = "") => new URL("https://nwebnotfound.dev/guestbook" + q);
@@ -77,5 +78,28 @@ console.log("nwebos-unit ok");
 { const titles = [...changelog("de").matchAll(/<li data-t="[^"]+">.*?<b>([^<]+)<\/b>/g)].map((m) => m[1]); assert.ok(titles.length > 0 && new Set(titles).size === titles.length, "changelog rows unique: " + titles.join(" | ")); }
 // phone polish 3: no text glyphs in the player (iOS draws them as emoji), pixel icons, no made-up tracks
 { const m = music("de"); assert.ok(!/[◀▶⤮↻❚]/.test(m) && (m.match(/#i-c-/g) || []).length >= 6 && m.includes("NOCH KEIN TRACK") && !/Sommerloop|Hitzefrei/.test(m) && /class="seek"[^>]* disabled/.test(m), "Musik: icons, honest empty state"); }
+{
+  const origin = "https://nwebnotfound.dev";
+  const loop = { type: "loop", id: "fixture", title: "<Fixture>", bpm: 120, key: "Am", tags: ["dry", "dry"] };
+  const assets = (response) => ({ fetch(request) {
+    assert.equal(request.url, origin + "/studio/index.json");
+    return response;
+  } });
+  const populated = await studioCatalog(assets(Response.json({ v: 1, items: [
+    loop, { ...loop, title: "Duplicate" }, { ...loop, id: "../unsafe" }, { ...loop, id: "beat", type: "beat" },
+  ] })), origin);
+  assert.deepEqual(populated, { loops: [{ id: "fixture", title: "<Fixture>", bpm: 120, key: "Am", tags: ["dry"] }], unavailable: false });
+  assert.match(music("en", populated), /&lt;Fixture&gt;/);
+  assert.doesNotMatch(music("en", populated), /<Fixture>|Duplicate|unsafe|data-loop="beat"/);
+  assert.match(nwebosPage({ lang: "en" }), /data-studio-load><a href="\/en\/music">/);
+  for (const response of [new Response(null, { status: 404 }), Response.json({ v: 1, items: [] })]) {
+    assert.deepEqual(await studioCatalog(assets(response), origin), { loops: [], unavailable: false });
+  }
+  for (const response of [new Response(null, { status: 503 }), Response.json({ v: 2, items: [] })]) {
+    const unavailable = await studioCatalog(assets(response), origin);
+    assert.deepEqual(unavailable, { loops: [], unavailable: true });
+    assert.match(music("de", unavailable), /konnte nicht geladen werden/);
+  }
+}
 { const sp = fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import.meta.url), "utf8"); for (const k of ["play", "pause", "prev", "next", "shuffle", "repeat", "back", "close", "search"]) assert.ok(sp.includes(`id="i-c-${k}"`), k); }
 

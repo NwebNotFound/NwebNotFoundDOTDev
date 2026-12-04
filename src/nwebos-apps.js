@@ -137,8 +137,50 @@ export function changelogFeed(lang, today = new Date(), rows = null) {
 const TRACKS = [];
 /** Control icons (pixel, currentColor; i-c-* in nwebos-icons.svg). */
 export const ic2 = (k) => `<svg class="ic2" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-c-${k}"/></svg>`;
-export function music(lang) {
+function loopLibrary(lang, loops) {
   const de = lang !== "en";
+  const any = de ? "Alle" : "All";
+  const chips = (name, label, entries) => `<div class="studio-chips" role="group" aria-label="${label}" data-filter="${name}">
+  ${[["", any], ...entries].map(([value, text]) => `<button type="button" class="studio-chip" data-value="${esc(value)}" aria-pressed="${!value}">${esc(text)}</button>`).join("")}</div>`;
+  const options = (values) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)).map((value) => [value, value]);
+  const facet = (name, label, values) => `<details class="studio-facet"><summary>${label}</summary>${chips(name, label, options(values))}</details>`;
+  const preview = (cls, label) => `<button type="button" class="xpbtn studio-preview ${cls}" aria-label="${esc(label)}" aria-pressed="false" hidden>${ic2("play")}${ic2("pause")}</button>`;
+  return `<section class="studio-library">
+<div class="studio-main">
+<div class="studio-filters" hidden>
+  <input type="search" aria-label="${de ? "Loops suchen" : "Search loops"}" placeholder="${de ? "Titel, Tag, Tonart …" : "Title, tag, key …"}">
+  <div class="studio-tempo"><strong>BPM</strong>${chips("bpm", "BPM", [["1", "< 90"], ["2", "90–119"], ["3", "120–139"], ["4", "140+"]])}</div>
+  ${facet("key", de ? "Tonart" : "Key", loops.map((loop) => loop.key))}
+  ${facet("tag", "Tags", loops.flatMap((loop) => loop.tags))}
+</div>
+<div class="studio-results">
+  <h3>${de ? "Loop-Bibliothek" : "Loop library"}</h3>
+  <p class="studio-no-results" role="status" hidden>${de ? "Keine Loops für diese Filter." : "No loops match these filters."}</p>
+  <ul>${loops.map(({ id, title, bpm, key, tags }) => `<li data-loop="${id}" data-bpm="${bpm}" data-key="${esc(key)}">
+  ${preview("studio-card-play", (de ? "Vorschau: " : "Preview: ") + title)}
+  <div class="studio-details"><strong>${esc(title)}</strong><span class="studio-meta">${bpm ? `<span class="studio-bpm">${bpm} BPM</span>` : ""}${key ? `<span class="studio-key">${esc(key)}</span>` : ""}<span class="studio-bars" hidden></span>${tags.map((tag) => `<span data-tag="${esc(tag)}">#${esc(tag)}</span>`).join("")}</span></div>
+  <div class="studio-wave" aria-hidden="true" hidden></div>
+  <div class="studio-error" hidden><p role="status"></p><button type="button" class="xpbtn studio-retry">${de ? "Nochmal" : "Retry"}</button></div>
+</li>`).join("")}</ul>
+  <p class="studio-status" role="status"></p>
+</div>
+</div>
+<div class="studio-transport" role="group" aria-label="${de ? "Wiedergabe" : "Playback"}" hidden>
+  <button type="button" class="xpbtn studio-restart" aria-label="${de ? "Zum Anfang" : "Restart preview"}">${ic2("prev")}</button>
+  ${preview("studio-transport-play", de ? "Vorschau abspielen oder pausieren" : "Play or pause preview")}
+  <div class="studio-now"><strong></strong><span class="studio-clock"></span>
+    <progress max="1" value="0" aria-label="${de ? "Position der Vorschau" : "Preview position"}"></progress>
+  </div>
+</div>
+</section>`;
+}
+
+export function music(lang, { loops = [], unavailable = false } = {}) {
+  const de = lang !== "en";
+  const library = loops.length ? loopLibrary(lang, loops) : unavailable
+    ? `<p class="pad" role="status">${de ? "Die Loop-Bibliothek konnte nicht geladen werden. Lade die Seite erneut." : "The loop library could not be loaded. Reload the page to try again."}</p>`
+    : "";
+  if (library && !TRACKS.length) return library;
   const bars = [0.5, 0.8, 0.6, 0.95, 0.7, 0.4, 0.85, 0.55, 0.75, 0.35, 0.65, 0.9, 0.45, 0.7, 0.5, 0.3];
   const none = TRACKS.length === 0, dis = none ? ' disabled aria-disabled="true"' : "";
   const t0 = TRACKS[0] || null;
@@ -147,7 +189,7 @@ export function music(lang) {
   const list = none
     ? `<p class="empty">${de ? "Noch keine Tracks. Sobald der erste Loop aus FL Studio fertig ist, spielt er hier." : "No tracks yet. Once the first loop from FL Studio is done, it plays here."}</p>`
     : `<p class="plh">Playlist</p><ol class="pl">${TRACKS.map(([t, d], n) => `<li${n === 0 ? ' class="on"' : ""}><button type="button"><span class="n">${String(n + 1).padStart(2, "0")}</span><b>${esc(t)}</b><span>${esc(d)}</span></button></li>`).join("")}</ol>`;
-  return `<div class="mp" data-mp><div class="mlcd"><div class="row">${lcdRow}</div>
+  return `${library}<div class="mp" data-mp><div class="mlcd"><div class="row">${lcdRow}</div>
 <div class="msc"><span>${ticker}</span>${none ? "" : `<span aria-hidden="true">${ticker}</span>`}</div>
 <div class="viz" aria-hidden="true">${bars.map((h) => `<i style="--h:${h}"></i>`).join("")}</div></div>
 <input class="seek" type="range" min="0" max="100" value="0" style="--v:0" aria-label="${de ? "Position" : "Position"}"${none ? " disabled" : ""}>

@@ -6,6 +6,7 @@ node_modules/
 screens/qa/
 src/generated/*.e2e-bak
 public/downloads/
+public/studio/
 __pycache__/
 
 # Secrets and local data must never be committed (repo goes public)
