@@ -19,7 +19,8 @@ import { CHANGELOG_MD } from "./generated/changelog.js";
 import { cleanParkour, parkourStatements, parkourApi, parkourBody } from "./mc-parkour.js";
 import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound } from "./nwebos-apps.js";
+import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { studioCatalog } from "./studio.js";
 import { CONTENT } from "./generated/content.js";
 import { publishedWriting, chaptersOf, findWriting } from "./content.js";
 import { makeBlog } from "./blog.js";
@@ -1058,7 +1059,8 @@ async function osResponse(req, env, url, lang, route) {
     if (a.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + route.path)}`, "cache-control": "no-store" } });
     if (a.err) k = "notfound";
     else { priv = true; content["blog-edit"] = `<p>${de ? "Der Editor braucht JavaScript." : "The editor needs JavaScript."}</p>`; }
-  } else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
+  } else if (k === "music") content.music = osMusic(lang, await studioCatalog(env.ASSETS, url.origin));
+  else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
     if (d) { content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv }); title = d.post.title; priv = d.priv; if (!d.post.has_en) oneLang = "de"; }

@@ -36,7 +36,7 @@ export const APPS = [
   { k: "about", path: "/about", de: "Über mich", en: "About me", w: 420, h: 380, win: true, inline: true },
   { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 570, win: true, inline: true },
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
-  { k: "music", path: "/music", de: "Musik", en: "Music", w: 400, h: 410, x: 760, y: 60, win: true, inline: true, menu: "no" },
+  { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 620, x: 190, y: 60, win: true, menu: "no", module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
   { k: "guestbook", path: "/guestbook", de: "Gästebuch", en: "Guestbook", w: 460, h: 420, win: true, inline: true },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", href: `https://${MC_HOST}/` },
