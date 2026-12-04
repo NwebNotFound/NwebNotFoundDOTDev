@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NwebOS phone sweep (mockups/nwebos/phone-audit/notes.md) in a real browser at 375 (and 1280 for the card):
 A1 home search states, A2 quick sheet, A3 confirms as sheets (trash, profile delete; cancel only), A4 ?login=failed
-toast, A7 guestbook counter, A14 Abonnieren (links, sheet, copy, changelog feed, autodiscovery).
+toast, A7 guestbook counter, A14 Abonnieren (links, sheet, copy, changelog feed, autodiscovery), Changelog filters.
 Args: BASE [COOKIE] [SHOTS_DIR]."""
 import os
 import sys
@@ -48,6 +48,53 @@ def open_win(pg, path):
     if path.split("?")[0] not in ("/", "/en"):
         pg.locator(".win.focus .wc").first.wait_for(timeout=10000)
     pg.wait_for_timeout(300)
+
+
+def changelog_filters(win, *, en=False, touch=False):
+    filters = win.get_by_role("group", name="Categories" if en else "Kategorien")
+    expect(filters).to_be_visible()
+    articles = win.locator(".tl [data-t]")
+    visible = win.locator(".tl [data-t]:visible")
+    headings = win.locator(".tl > li > h3")
+    all_articles = articles.all_text_contents()
+    all_headings = headings.all_text_contents()
+    status = win.locator(".cl-empty")
+    expect(filters.locator(".on")).to_have_attribute("data-clf", "")
+    expect(filters.locator('[aria-pressed="true"]')).to_have_attribute("data-clf", "")
+    expect(visible).to_have_count(len(all_articles))
+
+    def select(category):
+        button = filters.locator(f'[data-clf="{category}"]')
+        if touch:
+            button.tap()
+        elif category in ("website", "blog"):
+            button.press("Space" if category == "website" else "Enter")
+            expect(button).to_be_focused()
+            assert button.evaluate("e => e.matches(':focus-visible')")
+        else:
+            button.click()
+        expect(filters.locator(".on")).to_have_attribute("data-clf", category)
+        expect(filters.locator('[aria-pressed="true"]')).to_have_attribute("data-clf", category)
+
+    for category in ("website", "server", "blog"):
+        select(category)
+        matching = win.locator(f'.tl [data-t="{category}"]').all_text_contents()
+        assert visible.all_text_contents() == matching
+        expect(win.locator(".tl > li:visible:not(:has([data-t]:visible))")).to_have_count(0)
+    select("")
+    assert visible.all_text_contents() == all_articles
+    assert win.locator(".tl > li > h3:visible").all_text_contents() == all_headings
+
+    # Model a timeline with no Blog entries, regardless of which local seed is in use.
+    win.locator('.tl [data-t="blog"]').evaluate_all("posts => posts.forEach(post => post.remove())")
+    select("blog")
+    expect(visible).to_have_count(0)
+    expect(win.locator(".tl")).to_be_hidden()
+    expect(status).to_have_text("No entries in this category." if en else "Keine Einträge in dieser Kategorie.")
+    select("")
+    expect(status).to_be_empty()
+    expect(win.locator(".tl")).to_be_visible()
+    select("server")
 
 
 with sync_playwright() as p:
@@ -177,10 +224,12 @@ with sync_playwright() as p:
     header = cl.locator(".clh").bounding_box()
     tabs = cl.locator(".clf").bounding_box()
     assert tabs["y"] >= header["y"] + header["height"], "A14: Changelog category tabs have their own row"
+    changelog_filters(cl, touch=True)
     cl.locator(".wm").get_by_role("button", name="Datei", exact=True).tap()
     cl.get_by_role("button", name="Abonnieren", exact=True).tap()
     expect(s.locator(".feedu input")).to_have_value(f"https://{H}/changelog/feed.xml")
     pg.keyboard.press("Escape")
+    expect(cl.locator('.clf [data-clf="server"]')).to_have_attribute("aria-pressed", "true")
     open_win(pg, "/writing")
     assert pg.locator('.win.focus .lib a[data-sub="writing"]').get_attribute("href") == "/writing/feed.xml", "A14 row 53: Writing link"
     alts = pg.evaluate("[...document.querySelectorAll('link[rel=alternate][type=\"application/rss+xml\"]')].map(l => l.getAttribute('href'))")
@@ -196,6 +245,7 @@ with sync_playwright() as p:
     pg.locator("#startb").click()
     pg.locator('#startm [data-open="changelog"]').click()
     cl = pg.locator(".win.focus:has(.cl2)")
+    changelog_filters(cl, en=True)
     file_menu = cl.locator(".wm").get_by_role("button", name="File", exact=True)
     expect(file_menu).to_be_visible()
     file_menu.press("ArrowDown")
@@ -216,8 +266,9 @@ with sync_playwright() as p:
     s.get_by_role("button", name="Close", exact=True).click()
     expect(s).to_have_count(0)
     expect(file_menu).to_be_focused()
+    expect(cl.locator('.clf [data-clf="server"]')).to_have_attribute("aria-pressed", "true")
     c.unroute_all(behavior="ignoreErrors"); c.close()
-    print("PASS 1280 A14 subscribe sheet is a centred 440px card")
+    print("PASS Changelog: selected categories, exact filtered entries, hidden empty dates, localized empty message, All reset and RSS")
 
     c = ctx_for(br, 375, javascript=False)
     pg = c.new_page()
@@ -226,6 +277,9 @@ with sync_playwright() as p:
         link = pg.locator(f'#app-{app} a[data-sub="{app}"]')
         expect(link).to_be_visible()
         expect(link).to_have_attribute("href", feed_path)
+        if app == "changelog":
+            expect(pg.locator("#app-changelog .clf")).to_be_hidden()
+            expect(pg.locator("#app-changelog .tl")).to_be_visible()
         with pg.expect_navigation() as request:
             link.click()
         assert request.value.ok and request.value.headers["content-type"].startswith("application/rss+xml")

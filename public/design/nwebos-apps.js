@@ -1,4 +1,4 @@
-/* NwebOS app windows: behaviour inside windows (blog filter, reader, reactions, reading progress, player, trash,
+/* NwebOS app windows: behaviour inside windows (blog and changelog filters, reader, reactions, reading progress, player, trash,
    profile). Markup: src/nwebos-apps.js, design: mockups/nwebos/apps. Delegated listeners, no libraries, no idle work:
    the only timers run while a button feedback or a debounce is pending. */
 (function () {
@@ -15,6 +15,28 @@
     var n = 0;
     $$("[data-q]", bl).forEach(function (it) { var ok = (!cat || it.dataset.cat === cat) && (!mon || it.dataset.m === mon) && (!tag || it.dataset.q.indexOf(tag) >= 0) && (!q || it.dataset.q.indexOf(q) >= 0); it.hidden = !ok; if (ok) n++; });
     var nh = $(".nohit", bl); if (nh) nh.hidden = n > 0;
+  }
+  function filterChangelog(button) {
+    var changelog = button.closest(".cl2"), category = button.dataset.clf;
+    $$("[data-clf]", button.parentElement).forEach(function (item) {
+      var selected = item === button;
+      item.classList.toggle("on", selected);
+      item.setAttribute("aria-pressed", String(selected));
+    });
+    var timeline = $(".tl", changelog), hasEntries = false;
+    $$(".tl > li", changelog).forEach(function (day) {
+      var hasMatches = false;
+      $$("[data-t]", day).forEach(function (entry) {
+        var matches = !category || entry.dataset.t === category;
+        entry.hidden = !matches;
+        hasMatches = hasMatches || matches;
+      });
+      day.hidden = !hasMatches;
+      hasEntries = hasEntries || hasMatches;
+    });
+    timeline.hidden = !hasEntries;
+    var status = $(".cl-empty", changelog);
+    status.textContent = hasEntries ? "" : status.dataset.message;
   }
   // reader: progress bar (CSS scroll timeline where supported, else this passive listener), TOC, saved progress
   function initReader(rd) {
@@ -89,6 +111,7 @@
       return;
     }
     if ((b = t.closest("[data-p3-merge-no]"))) { GUEST.forEach(function (g) { try { localStorage.removeItem(g[1]); } catch (e) {} }); var mc = b.closest("[data-p3-merge]"); if (mc) mc.hidden = true; return; }
+    if ((b = t.closest(".clf [data-clf]"))) { filterChangelog(b); return; }
     if ((b = t.closest(".cats [data-cat]"))) { var bl = b.closest(".bl"); $$(".cats button", bl).forEach(function (x) { x.classList.toggle("on", x === b); }); filter(bl); return; }
     if ((b = t.closest(".tagc [data-tag]"))) { var bl2 = b.closest(".bl"), on = !b.classList.contains("on"); $$(".tagc button", bl2).forEach(function (x) { x.classList.remove("on"); }); b.classList.toggle("on", on); filter(bl2); return; }
     if ((b = t.closest(".arch [data-month]"))) { var bl4 = b.closest(".bl"), on4 = !b.classList.contains("on"); $$(".arch button", bl4).forEach(function (x) { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); }); b.classList.toggle("on", on4); b.setAttribute("aria-pressed", String(on4)); filter(bl4); return; }
