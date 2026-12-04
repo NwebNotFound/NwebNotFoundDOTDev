@@ -124,7 +124,7 @@
   }
   /* signed in: a changed setting goes to the account (taskbar toggles, quick sheet, profile); guests keep it local */
   function savePref(pr) {
-    if (me && store.get("user") !== "gast") fetch("/api/profile/prefs", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(pr) }).catch(function () {});
+    if (me) fetch("/api/profile/prefs", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(pr) }).catch(function () {});
   }
   window.NwebOS.prefs = prefsNow; window.NwebOS.setPref = function (pr) { applyPrefs(pr, true); };
 
@@ -345,8 +345,8 @@
   function clampPos(x, y, w, h) { return [Math.max(0, Math.min(x, innerWidth - Math.min(w, innerWidth) - 10)), Math.max(0, Math.min(y, innerHeight - 36 - Math.min(h, innerHeight - 46) - 10))]; }
   function openWin(k, opt) {
     opt = opt || {};
-    if (open.has(k)) { restore(k); focus(k, !opt.noPush); return open.get(k); }
     closeStart();
+    if (open.has(k)) { restore(k); focus(k, !opt.noPush); return open.get(k); }
     var src = APPS[k];
     var el = document.createElement("section"); el.className = "win" + (opt.quiet || RM ? "" : " opening"); el.setAttribute("role", "dialog"); el.setAttribute("aria-label", opt.title || title(k)); el.tabIndex = -1;
     var w = opt.w || +(src && src.dataset.w || 360), h = opt.h || +(src && src.dataset.h || 220);
@@ -554,16 +554,16 @@
     var egg = e.target.closest("[data-egg]"); if (egg) { closeStart(); if (eggs[egg.dataset.egg]) eggs[egg.dataset.egg](); }
     if (!e.target.closest(".dicon")) $$(".dicon.sel").forEach(function (d) { d.classList.remove("sel"); });
   });
-  function logoutSheet(ask) {   /* ask: always show the sheet for a real session (a GET of the logout address never signs out by itself) */
-    var useMe = me && (ask || store.get("user") !== "gast");
-    if (!useMe) { eggs.logout(); return; }
+  function logoutSheet() {   /* always show the sheet for a real session (a GET of the logout address never signs out by itself) */
+    if (!me) { eggs.logout(); return; }
     var en = lang === "en";
     var s = sheet({ cls: "ask", label: en ? "Sign out?" : "Abmelden?", html: '<div class="hero"><img alt="" width="56" height="56" style="border-radius:50%;border:2px solid var(--edge)" src="' + escH(avatarOf(me)) + '"><h2>' + (en ? "Sign out?" : "Abmelden?") + "</h2><p>" + escH((en ? "You are signed in as " : "Du bist als ") + me.name + (en ? "." : " angemeldet.")) + '</p></div><div class="acts two"><button type="button" class="xpbtn" data-x>' + (en ? "Cancel" : "Abbrechen") + '</button><button type="button" class="xpbtn go" data-yes>' + (en ? "Sign out" : "Abmelden") + "</button></div>" });
+    fallbackAvatar($("img", s));
     $("[data-yes]", s).addEventListener("click", function () { closeSheet(); eggs.logout(); });
   }
   /* A2: the phone has no tray or start menu: the avatar pill opens the quick sheet (account, day/night, sound, language) */
   function quickSheet() {
-    var en = lang === "en", useMe = me && store.get("user") !== "gast", n = night(), path = bare(location.pathname);
+    var en = lang === "en", useMe = !!me, n = night(), path = bare(location.pathname);
     var av = useMe ? avatarOf(me) : GUEST_AV;
     /* phone audit row 56 / profile v3: the whole account card is the link — "Mein Profil ›" or "Anmelden ›" */
     var acct = useMe ? '<a class="acct" href="' + (en ? "/en" : "") + '/profile" data-qopen><img alt="" src="' + escH(av) + '"><span><b>' + (en ? "My profile" : "Mein Profil") + "</b><small>" + escH(me.name) + " · " + (en ? "games, badges, settings" : "Spiele, Abzeichen, Einstellungen") + "</small></span><em>›</em></a>"
@@ -576,6 +576,7 @@
       '<li><button type="button" data-qabout>' + icon16("about") + (en ? "About NwebOS" : "Über NwebOS") + "<em>›</em></button></li>" +
       '<li><a href="https://github.com/NwebNotFound" rel="noopener" target="_blank">' + icon16("portfolio") + "GitHub<em>↗</em></a></li></ul>" +
       '<div class="bot">' + (useMe ? '<button type="button" class="xpbtn dz" data-qlogout>' + (en ? "Sign out" : "Abmelden") + "</button>" : '<button type="button" class="xpbtn ghost" data-x>' + (en ? "Close" : "Schließen") + "</button>") + '<button type="button" class="xpbtn ghost" data-qoff>' + (en ? "Shut down" : "Ausschalten") + "</button></div>" });
+    fallbackAvatar($(".acct img", s));
     s.addEventListener("click", function (e) {
       var la = e.target.closest("a[hreflang]");
       if (la) { la.setAttribute("href", langHref(la.getAttribute("hreflang"))); save(); return; }
@@ -648,27 +649,34 @@
     if (MCAV) return "/mc-head/" + (u && u.mc_name && /^[A-Za-z0-9_]{1,16}$/.test(u.mc_name) ? u.mc_name : "MHF_Steve") + "/64?v=5";
     return u && /^https:\/\//.test(u.avatar || "") ? u.avatar : GUEST_AV;
   }
+  function fallbackAvatar(img) {
+    if (!img || MCAV || img.dataset.avFallback) return;
+    img.dataset.avFallback = "1";
+    img.addEventListener("error", function () { if (img.src !== GUEST_AV) img.src = GUEST_AV; });
+  }
   function setUser() {
-    var useMe = me && store.get("user") !== "gast";
+    /* Account chrome (Start bar, phone quick menu, desktop shortcut) follows the confirmed Discord session, even if the shell was last opened as a guest. */
+    var useMe = !!me;
     $("#smname").textContent = useMe ? me.name : L.guest;
-    var av = $("#smav"); av.src = useMe ? avatarOf(me) : GUEST_AV;
+    var av = $("#smav"); fallbackAvatar(av); av.src = useMe ? avatarOf(me) : GUEST_AV;
     if (OSS && !useMe) { var gt = $('[data-user="gast"]'), gb = gt && $("b", gt), gi = gt && $("img", gt); if (gb) $("#smname").textContent = gb.textContent; if (gi) av.src = gi.src; }   /* edition: guest name and avatar come from the login markup */
-    var qa = $("[data-qav]"); if (qa) qa.src = av.src;
-    /* The desktop shortcut follows the Discord session, even if the shell was last opened as a guest. */
+    var qa = $("[data-qav]"); if (qa) { fallbackAvatar(qa); qa.src = av.src; }
     var en = lang === "en", pi = $("[data-p3i]"), ps = $("[data-p3sub]");
     if (ps) ps.textContent = useMe ? (en ? "My profile ›" : "Mein Profil ›") : (en ? "Sign in ›" : "Anmelden ›");
     if (pi) {
-      pi.lastElementChild.textContent = me ? (en ? "My profile" : "Mein Profil") : (en ? "Sign in" : "Anmelden");
+      pi.lastElementChild.textContent = useMe ? (en ? "My profile" : "Mein Profil") : (en ? "Sign in" : "Anmelden");
       var dsc = $(".dsc", pi), img = $("img", pi);
-      dsc.hidden = !!me;
-      if (me && !img) {
-        img = document.createElement("img");
-        img.alt = "";
-        img.width = img.height = 48;
-        img.addEventListener("error", function () { img.src = GUEST_AV; }, { once: true });
+      dsc.hidden = useMe;
+      if (useMe) {
+        if (!img) {
+          img = document.createElement("img");
+          img.alt = "";
+          img.width = img.height = 48;
+          fallbackAvatar(img);
+          pi.prepend(img);
+        }
         img.src = avatarOf(me);
-        pi.prepend(img);
-      } else if (!me && img) img.remove();
+      } else if (img) img.remove();
     }
   }
   var meP = fetch("/api/me", { credentials: "include" }).then(function (r) { return r.json(); }).then(function (d) {
