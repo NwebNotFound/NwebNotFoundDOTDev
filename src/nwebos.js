@@ -91,20 +91,6 @@ const T = {
 };
 
 const bar = (n) => `<span class="sbar" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span>`;
-const PROJ = {
-  de: [["about", "Diese Website", "live", 10, "Mein Zuhause im Netz. Gästebuch, Blog, zweisprachig, selbst gebaut auf Cloudflare Workers.", "/about"],
-    ["minecraft", "Minecraft-Server", "live", 10, "Kleiner Vanilla+-Server für Freunde mit eigener Economy, Markt und Wiki.", `https://${MC_HOST}/`],
-    ["blog", "Blog", "neu", 8, "Was ich baue, was schiefging und was ich dabei gelernt habe.", "/blog"],
-    ["music", "Musik", "bald", 3, "Loops, Beats und Stems aus FL Studio.", "/music"],
-    ["writing", "Texte & Roman", "bald", 3, "Eine Geschichte in Kapiteln.", "/writing"],
-    ["portfolio", "Pixelwand", "Idee", 1, "Eine gemeinsame Leinwand, auf der jeder ein paar Pixel setzt.", "/pixelwand"]],
-  en: [["about", "This website", "live", 10, "My home on the web. Guestbook, blog, two languages, built by me on Cloudflare Workers.", "/about"],
-    ["minecraft", "Minecraft server", "live", 10, "A small Vanilla+ server for friends with its own economy, market and wiki.", `https://${MC_HOST}/`],
-    ["blog", "Blog", "new", 8, "What I build, what went wrong and what I learned.", "/blog"],
-    ["music", "Music", "soon", 3, "Loops, beats and stems from FL Studio.", "/music"],
-    ["writing", "Writing & novel", "soon", 3, "A story in chapters.", "/writing"],
-    ["portfolio", "Pixel wall", "idea", 1, "A shared canvas where everyone sets a few pixels.", "/pixelwand"]],
-};
 /* Edit opens the Verwaltung at the window's content (admins only). */
 const EDIT_AT = { about: "/admin/home", portfolio: "/admin/projects", changelog: "/admin/changelog", guestbook: "/admin/guestbook", blog: "/blog/admin" };
 const STATE_CLASS = { live: "live", neu: "neu", new: "neu", bald: "bald", soon: "bald", Idee: "Idee", idea: "Idee" };
@@ -132,11 +118,11 @@ function about(lang, site) {
 <dl class="props">${facts.rows.map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join("")}<dt>${de ? "Findest mich" : "Find me"}</dt><dd><a href="${GITHUB}" rel="noopener">GitHub</a> · <a href="${X}" rel="noopener">X</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}`;
 }
 
-/* D1 projects (Verwaltung) when the table has rows, else PROJ. status live|neu|bald|idee -> the label in each language. */
+/* D1 public projects only. An unavailable or empty catalog stays empty during recovery. */
 const STATUS_LABEL = { live: ["live", "live"], neu: ["neu", "new"], bald: ["bald", "soon"], idee: ["Idee", "idea"] };
 export const projectRows = (rows, lang) => rows.map((r) => { const de = lang !== "en"; return [r.icon, de ? r.title_de : r.title_en || r.title_de, (STATUS_LABEL[r.status] || STATUS_LABEL.idee)[de ? 0 : 1], r.progress, de ? r.text_de : r.text_en || r.text_de, r.href]; });
 function portfolio(lang, site) {
-  const de = lang !== "en", list = site?.projects ? projectRows(site.projects, lang) : PROJ[de ? "de" : "en"];
+  const de = lang !== "en", list = projectRows(site?.projects || [], lang);
   const live = list.filter((p) => p[2] === "live").length;
   return `<div class="explorer"><aside class="tasks"><div class="tp"><b>${de ? "Projekt-Aufgaben" : "Project tasks"}</b><a href="/blog">${de ? "Blog öffnen" : "Open the blog"}</a><a href="/guestbook" data-open="guestbook">${de ? "Ins Gästebuch schreiben" : "Sign the guestbook"}</a></div><div class="tp"><b>Details</b><span>${de ? `${list.length} Projekte<br>${live} laufen, ${list.length - live} wachsen noch` : `${list.length} projects<br>${live} running, ${list.length - live} still growing`}</span></div></aside>
 <ul class="files">${list.map(([k, t, s, n, d, href]) => `<li><a href="${esc(href)}"${winKey(href)}>${icon(k, 32)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span>${bar(n)}<em class="st ${STATE_CLASS[s]}">${esc(s)}</em></a></li>`).join("")}</ul></div>`;

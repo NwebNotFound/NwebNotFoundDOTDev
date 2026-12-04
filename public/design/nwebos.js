@@ -221,7 +221,7 @@
       return Promise.resolve(null);
     }
     if (b === "/" && !u.search) return Promise.resolve(null);   /* "/" is the plain desktop: never fall through to the first app */
-    if (have && !u.search && !opt.fresh) { openWin(have, opt);   /* fresh: reload its content (a filtered window back to all) */
+    if (have && !u.search && !opt.fresh && (have !== "portfolio" || opt.restore)) { openWin(have, opt);
       return Promise.resolve(have); }
     var key = u.pathname + u.search; if (pending[key]) return pending[key];
     return (pending[key] = fetch(u.pathname + u.search, { credentials: "include", headers: { accept: "text/html" } }).then(function (r) { return r.text(); }).then(function (txt) {
@@ -242,11 +242,18 @@
         $(".tt", o.el).textContent = title(k); $("span", o.btn).textContent = title(k); o.el.setAttribute("aria-label", title(k));
         document.dispatchEvent(new CustomEvent("nwebos:content", { detail: o.el }));
         restore(k); focus(k, !opt.noPush);
+        if (k === "portfolio" && !opt.restore && !opt.noPush) o.el.focus({ preventScroll: true });
         if (opt.fresh && !u.search && location.search && location.pathname === pathOf(k).split("?")[0]) history.replaceState({ k: k }, "", pathOf(k));   /* × on a filter: same path, so push() skips it — drop the query (reload must show all) */
         syncLangLinks();
       } else openWin(k, opt);
       return k;
     }).catch(function () { delete pending[key]; if (!opt.restore) location.href = u.href; return null; }));
+  }
+  function activateApp(k, url) {
+    // The folder opens the same fresh catalog as the direct Projects address.
+    if (k === "portfolio") return openUrl(url || pathOf(k));
+    if (APPS[k]) return openWin(k);
+    if (url || ROUTES[k]) return openUrl(url || ROUTES[k]);
   }
 
   /* ---------- windows ---------- */
@@ -409,7 +416,12 @@
     var rec = { el: el, btn: btn, title: opt.title || title(k) }; open.set(k, rec);
     el.addEventListener("animationend", function () { el.classList.remove("opening", "restoring"); });
     el.addEventListener("pointerdown", function () { focus(k, !el.classList.contains("focus") && !!APPS[k]); }, true);
-    btn.onclick = function () { sound.click(); if (el.classList.contains("min")) { restore(k); focus(k); } else if (el.classList.contains("focus")) minimize(k); else focus(k); };
+    btn.onclick = function () {
+      sound.click();
+      if (el.classList.contains("focus")) minimize(k);
+      else if (k === "portfolio") openUrl(pathOf(k));
+      else { restore(k); focus(k); }
+    };
     $(".x", el).onclick = function () { close(k); };
     var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
     $(".back", el).onclick = function () { close(k); };
@@ -582,7 +594,7 @@
       else if (OSNAV && r.sw && window.NwebOSSwitch) window.NwebOSSwitch(u.href, r.sw);
       else window.open(r.url, "_blank", "noopener");
     };
-    var go = function (r) { if (!r) return; if (r.url) openRow(r); else if (r.k) openWin(r.k); else openUrl(r.p); if (form) leave(); else { inp.value = ""; draw(); } if (after) after(); };
+    var go = function (r) { if (!r) return; if (r.url) openRow(r); else if (r.k) activateApp(r.k); else openUrl(r.p); if (form) leave(); else { inp.value = ""; draw(); } if (after) after(); };
     inp.addEventListener("focus", function () { loadBlog().then(function () { if (inp.value.trim()) draw(); }); });
     inp.addEventListener("input", function () { sel = 0; draw(); });
     inp.addEventListener("keydown", function (e) {
@@ -598,7 +610,7 @@
   document.addEventListener("click", function (e) {
     if (!sm.hidden && !e.target.closest("#startm,#startb")) closeStart();
     var op = e.target.closest("[data-open]");
-    if (op && !op.classList.contains("dicon") && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); if (APPS[op.dataset.open]) openWin(op.dataset.open); else if (op.href || ROUTES[op.dataset.open]) openUrl(op.href || ROUTES[op.dataset.open]); return; }
+    if (op && !op.classList.contains("dicon") && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); activateApp(op.dataset.open, op.href); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */
     var a = e.target.closest("#desk a[href]");
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
@@ -662,7 +674,7 @@
       if (!d.dataset.open || e.ctrlKey || e.metaKey || e.shiftKey) return;   // links out (Minecraft server) or new-tab click
       e.preventDefault();
       $$(".dicon.sel").forEach(function (x) { x.classList.remove("sel"); });
-      if (APPS[d.dataset.open]) openWin(d.dataset.open); else openUrl(d.href);
+      activateApp(d.dataset.open, d.href);
     });
   });
   var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); quickSheet(); };
@@ -793,6 +805,7 @@
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */
     var k = appOf(location.pathname);
+    if (k === "portfolio") { openUrl(location.href, { noPush: true }); return; }
     if (k) { openWin(k, { noPush: true }); syncLangLinks(); return; }
     if (bare(location.pathname) !== "/") { openUrl(location.href, { noPush: true }); syncLangLinks(); return; }
     open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });   // back to the desktop address: show the desktop

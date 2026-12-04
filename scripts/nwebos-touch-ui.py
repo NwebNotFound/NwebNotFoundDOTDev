@@ -53,11 +53,14 @@ def projects(page, width, sidebar):
     panel = window.locator(".wc")
     assert panel.evaluate("e => e.scrollWidth - e.clientWidth") <= 1, "Projects must not clip horizontally"
     tasks = window.locator(".tasks")
+    files = window.locator(".files")
+    expect(files).to_be_visible()
     if sidebar:
-        assert tasks.is_visible() and tasks.bounding_box()["x"] < window.locator(".files").bounding_box()["x"]
+        expect(tasks).to_be_visible()
+        assert tasks.bounding_box()["x"] < files.bounding_box()["x"], "wide Projects puts tasks beside the list"
     elif tasks.is_visible():
-        files = window.locator(".files").bounding_box()
-        assert tasks.bounding_box()["y"] >= files["y"] + files["height"], "narrow desktop keeps project tasks below the list"
+        list_box = files.bounding_box()
+        assert tasks.bounding_box()["y"] >= list_box["y"] + list_box["height"], "narrow desktop keeps project tasks below the list"
     return window
 
 
@@ -118,6 +121,7 @@ with sync_playwright() as pw:
         shortcut = pg.locator('.dicon[data-open="portfolio"]')
         tap_once(pg, shortcut)
         win = projects(pg, width if portrait else 640, not portrait)
+        old_catalog = win.locator(".explorer").element_handle()
         assert win.locator(".wt").evaluate("el => getComputedStyle(el).touchAction") == "auto"
         assert win.locator(".wc").evaluate("el => getComputedStyle(el).touchAction") == "auto"
         if ENGINE == "chromium" and width == 375:
@@ -160,7 +164,14 @@ with sync_playwright() as pw:
         expect(field).to_be_visible()
         expect(field).to_be_focused()
         field.fill("Projects")
-        tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
+        # Search refreshes the already-open catalog in place. The dialog stays visible
+        # while its children are replaced, so wait for the old catalog to detach.
+        catalog_url = f"https://{HOST}/en/portfolio"
+        with pg.expect_response(lambda r: r.url == catalog_url and r.request.resource_type == "fetch") as refresh:
+            tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
+        assert refresh.value.ok, "Search must fetch the public Projects catalog"
+        pg.wait_for_function("old => !old.isConnected", arg=old_catalog)
+        old_catalog.dispose()
         win = projects(pg, width if portrait else 640, not portrait)
         header_close = win.locator(".wb.x")
         if not portrait:
