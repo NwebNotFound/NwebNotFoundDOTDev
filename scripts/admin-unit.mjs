@@ -4,7 +4,7 @@
 // Runs alone (`node scripts/admin-unit.mjs`) and is imported by scripts/e2e.mjs so CI runs it.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cleanBlock, cleanProject, cleanNews, makeAdmin, siteData, purgeSite, ADMIN_RATE } from "../src/admin.js";
+import { cleanBlock, cleanProject, cleanNews, makeAdmin, siteData, publicProjects, purgeSite, ADMIN_RATE } from "../src/admin.js";
 import { nwebosPage, DEFAULT_BLOCKS } from "../src/nwebos.js";
 import { changelog, changelogFeed } from "../src/nwebos-apps.js";
 
@@ -26,7 +26,7 @@ assert.equal(cleanNews({ day: "2026-11-08", area: "blog", title_de: "x" }).val.s
 // ---- render: fallback = today's texts; D1 rows win ----
 const pageOf = (site, lang = "de") => nwebosPage({ lang, app: "about", path: "/about", site });
 const fb = pageOf(null);
-assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes("<em class=\"st live\">live</em>"), "fallback about + projects");
+assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes('<ul class="files"></ul>'), "About keeps its fallback while Projects stays empty");
 const site = { blocks: { "home.hero": { de: { name: "Nils <b>", lead: "Ich [[baue|1]] Dinge." } }, "home.facts": { de: { rows: [{ icon: "site", k: "Baut", v: "Neues" }] } }, "about.text": { de: { md: "**fett** <script>x</script>" } } },
   projects: [{ icon: "blog", title_de: "Neu-Projekt", title_en: null, status: "idee", progress: 2, text_de: "t", text_en: null, href: "javascript:x" }], changelog: null };
 const d1 = pageOf(site), d1en = pageOf(site, "en");
@@ -45,7 +45,10 @@ assert.deepEqual(DEFAULT_BLOCKS["home.xp"]["*"], { value: 0.64 });
 // before migration 0019 (no tables): the windows get nulls and keep today's texts, nothing throws
 purgeSite();
 const noTables = { DB: { prepare: () => ({}), batch: async () => { throw new Error("D1_ERROR: no such table: site_blocks"); } } };
-assert.deepEqual(await siteData(noTables, 1), { blocks: {}, projects: null, changelog: null });
+assert.deepEqual(await siteData(noTables, 1), { blocks: {}, changelog: null });
+const failedCatalog = { DB: { prepare: () => ({ all: async () => { throw new Error("D1 unavailable"); } }) } };
+assert.deepEqual(await publicProjects(failedCatalog), []);
+assert.ok(pageOf({ projects: await publicProjects(failedCatalog) }, "en").includes('<ul class="files"></ul>'));
 purgeSite();
 
 // ---- router against a real SQLite behind a small D1 shim ----
@@ -78,22 +81,21 @@ if (sqlite) {
   const g = await call("GET", "/api/admin/projects");
   assert.equal(g.s, 200); assert.match(g.h.get("cache-control"), /private, no-store/);
 
-  // projects: create (sort appended), save with version, stale version -> 409, delete; each write logged
-  const c1 = await call("POST", "/api/admin/projects", { body: { title_de: "Eins", status: "live", progress: 10, href: "/about", icon: "about" } });
-  const c2 = await call("POST", "/api/admin/projects", { body: { title_de: "Zwei", status: "bald", progress: 3 } });
-  assert.equal(c1.s, 201); assert.equal(c2.j.item.sort, c1.j.item.sort + 1);
-  assert.equal((await call("POST", "/api/admin/projects", { body: { title_de: "", status: "live", progress: 1 } })).s, 400);
-  const sv = await call("PATCH", `/api/admin/projects/${c1.j.item.id}`, { body: { text_de: "Neu", version: 1 } });
-  assert.equal(sv.s, 200); assert.equal(sv.j.item.version, 2); assert.equal(sv.j.item.title_de, "Eins", "PATCH merges into the row");
-  const stale = await call("PATCH", `/api/admin/projects/${c1.j.item.id}`, { body: { text_de: "Alt", version: 1 } });
-  assert.equal(stale.s, 409); assert.equal(stale.j.item.text_de, "Neu", "409 carries the current row");
-  const same = await call("PATCH", `/api/admin/projects/${c1.j.item.id}`, { body: { text_de: "Neu", version: 2 } });
-  assert.ok(same.j.unchanged, "an identical save writes nothing");
-  assert.equal((await call("DELETE", `/api/admin/projects/${c2.j.item.id}`)).s, 200);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects").get().n, 1);
-  const del = db.prepare("SELECT before_json FROM admin_log WHERE section='projects' AND action='delete'").get();
-  assert.ok(del && JSON.parse(del.before_json).title_de === "Zwei", "delete keeps the row in admin_log");
-  assert.equal(logN(), 1, "only the delete is logged (creates, saves, the 400, 409 and no-op are not)");
+  db.exec("INSERT INTO projects (id, status, title_de, title_en, updated_at, published) VALUES (1, 'live', 'Entwurf', 'Draft', 0, 0), (2, 'idee', 'Öffentlich', 'Public', 0, 1)");
+  assert.deepEqual((await publicProjects(env)).map((row) => row.title_en), ["Public"], "publication is independent of development status");
+  const projectSnapshot = () => db.prepare("SELECT * FROM projects ORDER BY id").all();
+  const before = projectSnapshot();
+  for (const [method, suffix] of [["POST", ""], ["PATCH", "/1"], ["DELETE", "/2"], ["POST", "/1/publish"], ["POST", "/2/withdraw"]]) {
+    const result = await call(method, "/api/admin/projects" + suffix);
+    assert.equal(result.s, 503);
+    assert.equal(result.j.error, "project_writes_paused");
+    assert.match(result.h.get("cache-control"), /private, no-store/);
+  }
+  assert.deepEqual(projectSnapshot(), before);
+  assert.equal(logN(), 0);
+  assert.equal((await call("GET", "/api/admin/projects/1")).j.item.published, 0);
+  db.exec("UPDATE projects SET published = 0 WHERE id = 2");
+  assert.deepEqual(await publicProjects(env), [], "a previously queried project disappears on withdrawal");
 
   // news: drafts are not public; publish -> live in siteData (purged at once), withdraw -> draft again
   const n1 = await call("POST", "/api/admin/changelog", { body: { day: "2026-11-08", area: "website", title_de: "Verwaltung", text_de: "Neu." } });
@@ -104,8 +106,6 @@ if (sqlite) {
   sd = await siteData(env, clock);
   assert.equal(sd.changelog[0].title_de, "Verwaltung", "publish purges the cache");
   assert.equal((await call("POST", `/api/admin/changelog/${n1.j.item.id}/withdraw`, { body: { version: 1 } })).s, 409, "withdraw with the old version");
-  sd = await siteData(env, clock + 1000);
-  assert.equal(sd.projects[0].title_de, "Eins");
   // going live is logged however it is sent: PATCH status, or created straight as live; withdraw via PATCH too
   const pubs = () => db.prepare("SELECT action FROM admin_log WHERE section = 'changelog' ORDER BY id").all().map((r) => r.action).join(",");
   const n2 = await call("POST", "/api/admin/changelog", { body: { day: "2026-11-07", area: "blog", title_de: "Zwei", status: "draft" } });
@@ -147,7 +147,7 @@ if (sqlite) {
   // runaway guard: more than ADMIN_RATE.max writes a minute -> 429 (reads are not counted)
   const A2 = makeAdmin({ json, getUser: async () => users.a, MAIN: "nwebnotfound.dev" });
   let last = 0;
-  for (let i = 0; i <= ADMIN_RATE.max; i++) { const url = new URL("https://nwebnotfound.dev/api/admin/projects/999999"); last = (await A2.api(url.pathname, new Request(url, { method: "DELETE", headers: { origin: "https://nwebnotfound.dev" } }), env, url, 5_000_000)).status; }
+  for (let i = 0; i <= ADMIN_RATE.max; i++) { const url = new URL("https://nwebnotfound.dev/api/admin/changelog/999999"); last = (await A2.api(url.pathname, new Request(url, { method: "DELETE", headers: { origin: "https://nwebnotfound.dev" } }), env, url, 5_000_000)).status; }
   assert.equal(last, 429);
 }
 console.log("admin-unit ok");

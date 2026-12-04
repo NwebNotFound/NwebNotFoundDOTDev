@@ -1327,12 +1327,22 @@ try {
   { const AP = (method, path, body, o = {}) => req(path, { method, cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body, ...o });
     const nonAdmin = await req("/api/admin/projects", { cookie: c2, testHost: "nwebnotfound.dev" }), anonA = await req("/api/admin/projects", { testHost: "nwebnotfound.dev" });
     ok(nonAdmin.s === 404 && anonA.s === 404, "Verwaltung-API: ohne Admin-Rang und ohne Login 404", `${nonAdmin.s} ${anonA.s}`);
-    const before = await req("/portfolio", { testHost: "nwebnotfound.dev", os: true });
-    const pr = await AP("POST", "/api/admin/projects", { title_de: "E2E-Projekt", title_en: "E2E project", status: "neu", progress: 4, href: "/blog", icon: "blog", text_de: "aus D1" });
-    const after = await req("/portfolio", { testHost: "nwebnotfound.dev", os: true }), afterEn = await req("/en/portfolio", { testHost: "nwebnotfound.dev", os: true });
-    ok(before.t.includes("Diese Website") && pr.s === 201 && after.t.includes("E2E-Projekt") && after.t.includes("aus D1") && !after.t.includes("Diese Website") && afterEn.t.includes("E2E project"), "Verwaltung: Projekt aus D1 ersetzt die Code-Liste sofort (DE/EN)", `${pr.s}`);
-    const stale = await AP("PATCH", `/api/admin/projects/${pr.j?.item?.id}`, { text_de: "x", version: 0 }), noOrig = await AP("POST", "/api/admin/projects", { title_de: "x", status: "live", progress: 1 }, { origin: null });
-    ok(stale.s === 409 && noOrig.s === 403, "Verwaltung: alte Version 409, ohne Origin 403", `${stale.s} ${noOrig.s}`);
+    sql("INSERT INTO projects (id, status, title_de, title_en, text_de, text_en, href, updated_at, published) VALUES (310, 'live', 'RolloutEntwurfDE', 'RolloutDraftEN', 'DraftBodyDE', 'DraftBodyEN', '/draft-path', 0, 0), (311, 'idee', 'RolloutSichtbarDE', 'RolloutVisibleEN', 'PublicBodyDE', 'PublicBodyEN', '/writing', 0, 1)");
+    const projectPages = () => Promise.all(["/portfolio", "/en/portfolio", "/", "/en", "/about", "/en/about"].map((p) => req(p, { testHost: "nwebnotfound.dev", os: true })));
+    const publicRows = await projectPages();
+    const noPrivate = ({ t }) => !/RolloutEntwurfDE|RolloutDraftEN|DraftBodyDE|DraftBodyEN|draft-path/.test(t);
+    ok(publicRows.every((r, i) => r.s === 200 && noPrivate(r) && r.t.includes(i % 2 ? "RolloutVisibleEN" : "RolloutSichtbarDE") && /no-store/.test(r.h.get("cache-control") || "")), "Recovery: public project only, in both languages on direct and inline surfaces");
+    const attempts = await Promise.all([AP("POST", "/api/admin/projects", {}), AP("PATCH", "/api/admin/projects/310", { published: 1 }), AP("DELETE", "/api/admin/projects/311"), AP("POST", "/api/admin/projects/310/publish", {}), AP("POST", "/api/admin/projects/311/withdraw", {})]);
+    const noOrig = await AP("POST", "/api/admin/projects", {}, { origin: null });
+    ok(attempts.every((r) => r.s === 503 && r.j?.error === "project_writes_paused") && noOrig.s === 403 && sqlRows("SELECT id, published FROM projects ORDER BY id").map((r) => r.id + ":" + r.published).join(",") === "310:0,311:1", "Recovery: write routes paused, origin guard intact, unchanged rows");
+    sql("UPDATE projects SET published = 0 WHERE id = 311");
+    const draftOnly = await projectPages();
+    ok(draftOnly.every((r) => r.s === 200 && noPrivate(r) && !/RolloutSichtbarDE|RolloutVisibleEN|PublicBodyDE|PublicBodyEN|Diese Website|This website/.test(r.t) && r.t.includes('<ul class="files"></ul>')), "Recovery: withdrawal takes effect on the next read, no seed fallback");
+    sql("ALTER TABLE projects RENAME TO recovery_fixture_projects");
+    try {
+      const readFailure = await projectPages();
+      ok(readFailure.every((r) => r.s === 200 && noPrivate(r) && r.t.includes('<ul class="files"></ul>')), "Recovery: a failing project query stays empty while public pages remain available");
+    } finally { sql("ALTER TABLE recovery_fixture_projects RENAME TO projects"); }
     const nw = await AP("POST", "/api/admin/changelog", { day: "2026-11-08", area: "website", title_de: "E2E-Neuigkeit", text_de: "Ein Satz." });
     const draftWin = await req("/changelog", { testHost: "nwebnotfound.dev", os: true });
     const pub = await AP("POST", `/api/admin/changelog/${nw.j?.item?.id}/publish`, { version: 1 });
@@ -1359,11 +1369,12 @@ try {
       }
       ok(!writers.length, "D1-Budget: öffentliche Aufrufe aller Fenster schreiben 0 Zeilen", writers.join(" "));
     } else console.log("  (D1-Budget-Prüfung übersprungen: lokale SQLite-Datei nicht gefunden)");
-    // clean up: an empty table means the code fallback again (later checks expect today's texts)
-    await AP("DELETE", `/api/admin/projects/${pr.j?.item?.id}`); await AP("DELETE", `/api/admin/changelog/${nw.j?.item?.id}`); await AP("DELETE", `/api/admin/guestbook/${sid}`);
+    // Keep a public Writing fixture for the existing Projects contrast checks and the draft for the search check.
+    sql("UPDATE projects SET published = 1 WHERE id = 311");
+    await AP("DELETE", `/api/admin/changelog/${nw.j?.item?.id}`); await AP("DELETE", `/api/admin/guestbook/${sid}`);
     sql("DELETE FROM site_blocks");
     const back = await req("/portfolio", { testHost: "nwebnotfound.dev", os: true });
-    ok(back.t.includes("Diese Website"), "Verwaltung: leere Tabelle = wieder die Code-Texte"); }
+    ok(back.t.includes("RolloutSichtbarDE") && !back.t.includes("RolloutEntwurfDE"), "Recovery: unrelated admin writes retain public catalog filtering"); }
   // Texte & Kapitel from D1 (PR C, migration 0021): the fixture series written into D1 through the Verwaltung API
   // renders like the built one (window, chapter text, feeds); edit/draft/publish show at once; empty again = built.
   { const WA = (method, path, body) => req(path, { method, cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body });
@@ -1478,6 +1489,7 @@ try {
   py("NwebOS-Blog-Editor im Browser fehlgeschlagen", "scripts/nwebos-editor-ui.py", BASE, c1, c2);
   // Verwaltung (still admin here): the browser flows, then the tap guard on its views (signed-in only)
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
+  py("Projects recovery browser checks failed", "scripts/nwebos-projects-recovery-ui.py", BASE);
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-01', 'website', 'Guard-Neuigkeit', 'x', 'live', 0, 1, 0)");

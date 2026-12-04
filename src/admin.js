@@ -108,22 +108,31 @@ export function cleanWriting(b) {
 let SITE = null;
 export const SITE_TTL_MS = 60000;
 export function purgeSite() { SITE = null; purgeWriting(); }
-/** { blocks: { key: { lang: data } }, projects: rows | null, changelog: live rows | null }. null = no (live) rows or table
- *  missing (before migration 0019 / the seed): the windows use their code fallback. */
+/** Cached About and Changelog content. Project visibility is always read separately. */
 export function siteData(env, now = Date.now()) {
   if (SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
-    env.DB.prepare("SELECT id, sort, status, progress, href, icon, title_de, title_en, text_de, text_en FROM projects ORDER BY sort, id LIMIT 100"),
     env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status FROM changelog ORDER BY day DESC, sort, id LIMIT 200"),
-  ]).then(([b, pr, cl]) => {
+  ]).then(([b, cl]) => {
     const blocks = {};
     for (const r of b.results || []) { try { (blocks[r.key] ||= {})[r.lang] = JSON.parse(r.json); } catch { /* skip a broken row */ } }
     const news = cl.results || [];
-    return { blocks, projects: (pr.results || []).length ? pr.results : null, changelog: news.some((r) => r.status === "live") ? news.filter((r) => r.status === "live") : null };
-  }).catch(() => ({ blocks: {}, projects: null, changelog: null }));
+    return { blocks, changelog: news.some((r) => r.status === "live") ? news.filter((r) => r.status === "live") : null };
+  }).catch(() => ({ blocks: {}, changelog: null }));
   SITE = { at: now, p };
   return p;
+}
+
+export async function publicProjects(env) {
+  try {
+    const { results } = await env.DB.prepare(
+      "SELECT id, sort, status, progress, href, icon, title_de, title_en, text_de, text_en FROM projects WHERE published = 1 ORDER BY sort, id LIMIT 100"
+    ).all();
+    return results || [];
+  } catch {
+    return [];
+  }
 }
 
 // ---------------- the router ----------------
@@ -311,11 +320,12 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
       const m = ROUTE.exec(p);
       const a = await isAdmin(req, env, getUser);
       if (a.err || !m) return out({ error: "not_found" }, 404);
+      const [, section, id, action] = m;
       if (req.method !== "GET") {
         if (!originOk(req)) return out({ error: "bad_origin" }, 403);
+        if (section === "projects") return out({ error: "project_writes_paused" }, 503);
         if (limited(String(a.user.id), now)) return out({ error: "rate_limited" }, 429);
       }
-      const [, section, id, action] = m;
       try {
         if (section === "overview") return id || action || req.method !== "GET" ? out({ error: "not_found" }, 404) : await overview(env);
         if (section === "home") return action ? out({ error: "not_found" }, 404) : await home(req, env, a.user, id, now);

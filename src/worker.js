@@ -27,7 +27,7 @@ import { FEEDS } from "./generated/feeds.js";
 import { feedFor, matchesEtag } from "./feed.js";
 import { epubPath, seriesEpubPath } from "./epub.js";
 import { makeProfile } from "./profile-v3.js";
-import { makeAdmin, siteData, purgeSite } from "./admin.js";
+import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
@@ -1098,9 +1098,9 @@ async function osResponse(req, env, url, lang, route) {
   }
   else if (k === "text") { content.text = osText(lang, route.item, route.item.html || ""); title = route.item.title; }
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
-  const [entries, site] = await Promise.all([guestEntries(env).catch(() => []), siteData(env)]);
+  const [entries, site, projects] = await Promise.all([guestEntries(env).catch(() => []), siteData(env), publicProjects(env)]);
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, site, admin: !!adm.user });
+  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, site: { ...site, projects }, admin: !!adm.user });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
