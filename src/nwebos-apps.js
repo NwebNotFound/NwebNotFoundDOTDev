@@ -206,10 +206,10 @@ ${x.epub && !x.archived ? `<p class="rexpb"><button type="button" class="xpbtn" 
 const TRASH = [["blog", "alte-startseite.html", "06.11.2026", "ersetzt durch NwebOS", "replaced by NwebOS"], ["about", "riesiges-minecraft-banner.png", "06.11.2026", "die Seite soll um Nils gehen", "the site should be about Nils"], ["writing", "lorem-ipsum.txt", "01.11.2026", "war nie echt", "was never real"], ["music", "loop-final-final-2.flp", "21.10.2026", "„final“ war gelogen", "“final” was a lie"]];
 export function trash(lang) {
   const de = lang !== "en";
-  return `<div class="explorer trw"><aside class="tasks"><div class="tp"><b>${de ? "Papierkorb-Aufgaben" : "Recycle bin tasks"}</b><button type="button" class="lnk" data-trash-empty>${de ? "Papierkorb leeren" : "Empty the recycle bin"}</button><button type="button" class="lnk" data-trash-restore>${de ? "Alle wiederherstellen" : "Restore all"}</button></div>
+  return `<div class="explorer trw"><aside class="tasks"><div class="tp"><b>${de ? "Papierkorb-Aufgaben" : "Recycle bin tasks"}</b><button type="button" class="lnk" data-trash-empty>${de ? "Papierkorb leeren" : "Empty the recycle bin"}</button></div>
 <div class="tp"><b>Details</b><span data-trash-count>${TRASH.length} ${de ? "Objekte" : "items"}</span></div></aside><div class="trm"><table class="xtbl trt"><thead><tr><th>Name</th><th>${de ? "Gelöscht am" : "Deleted on"}</th><th>${de ? "Grund" : "Reason"}</th></tr></thead><tbody>
 ${TRASH.map(([k, n, d, gde, gen]) => `<tr tabindex="0"><td>${ic(k, 16)} ${esc(n)}</td><td>${d}</td><td>${esc(de ? gde : gen)}</td></tr>`).join("")}</tbody></table>
-<div class="tempty" hidden>${ic("cat", 48)}<p><b>${de ? "Der Papierkorb ist leer." : "The recycle bin is empty."}</b><br>${de ? "Sauber. Fast zu sauber." : "Clean. Almost too clean."}</p></div>
+<div class="tempty" tabindex="-1" hidden>${ic("cat", 48)}<p><b>${de ? "Der Papierkorb ist leer." : "The recycle bin is empty."}</b><br>${de ? "Sauber. Fast zu sauber." : "Clean. Almost too clean."}</p></div>
 <div class="trq" hidden role="alertdialog" aria-label="${de ? "Papierkorb leeren" : "Empty the recycle bin"}">${ic("warn", 32)}<p>${de ? `Sollen wirklich alle ${TRASH.length} Objekte endgültig gelöscht werden?` : `Really delete all ${TRASH.length} items for good?`}</p><p class="btns"><button type="button" class="xpbtn go" data-trash-yes>${de ? "Ja" : "Yes"}</button><button type="button" class="xpbtn" data-trash-no>${de ? "Nein" : "No"}</button></p></div></div></div>`;
 }
 export function notfound(lang, path) {

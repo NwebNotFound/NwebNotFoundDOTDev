@@ -89,7 +89,15 @@ a{color:#0b4fd1}
 .wb:hover{filter:brightness(1.15)}.wb:active{filter:brightness(.9)}
 .wb.x{background:linear-gradient(#ff9a6b,#e05a2a 60%,#c4401a)}
 .wb:focus-visible{outline:2px solid #ffd23f}
-.wm{display:flex;gap:10px;padding:2px 8px;border-bottom:1px solid #c9c5b0;background:var(--win);font-size:12px}.wm span{padding:1px 4px}.wm span:hover{background:var(--sel);color:#fff}
+.wm{position:relative;z-index:1;display:flex;flex:none;gap:10px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--pn2);color:var(--txt);font-size:12px}
+.wm button{display:block;border:0;background:transparent;color:inherit;text-align:start;cursor:pointer;touch-action:manipulation}
+.wm-trigger{min-width:44px;padding:1px 4px;line-height:18px}
+.wm-panel{--wm-width:12rem;position:absolute;top:100%;left:clamp(8px,var(--wm-anchor,8px),100% - var(--wm-width) - 8px);width:min(var(--wm-width),100% - 16px);padding:3px;border:1px solid var(--edge);background:var(--pn);box-shadow:2px 3px 0 rgba(0,0,0,.22)}
+.wm-panel button{width:100%;padding:4px 8px}
+.wm button:focus-visible,.wm-trigger[aria-expanded=true]{background:var(--sel);color:#fff}
+.wm button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+@media (hover:hover){.wm button:hover{background:var(--sel);color:#fff}}
+@media (any-pointer:coarse){.wm button{min-height:44px}}
 .wc{flex:1;overflow:auto;margin:0 2px 2px;border:1px solid #9b9786;background:var(--panel)}
 .wr{position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,#9b9786 50% 58%,transparent 58% 66%,#9b9786 66% 74%,transparent 74%)}
 .win.max .wr{display:none}
@@ -195,7 +203,8 @@ a{color:#0b4fd1}
  .win.opening{animation:mopen .25s cubic-bezier(.2,.8,.2,1)}@keyframes mopen{from{opacity:0;transform:translateY(24px)}}
  .win.closing{animation:mclose .18s ease-in forwards}@keyframes mclose{to{opacity:0;transform:translateY(24px)}}
  .win.mining{animation:mclose .18s ease-in forwards}.win.restoring{animation:mopen .25s ease}
- .wt{height:44px;border-radius:0;font-size:15px}.wt .wb.mx,.wt .wb.mn,.wr,.wm{display:none}.wb{width:34px;height:34px;font-size:16px}
+ .wt{height:44px;border-radius:0;font-size:15px}.wt .wb.mx,.wt .wb.mn,.wr,.wm-panel .wm-size{display:none}.wb{width:34px;height:34px;font-size:16px}
+ .wm{gap:4px}.wm button{min-height:44px;padding-inline:8px}
  .wt .back{display:grid}
  .task{height:48px}#startb,#tbtns,.tray{display:none}
  .mbar{display:flex;flex:1;align-items:center;gap:10px;padding:0 14px;color:#fff;font:700 14px var(--f)}

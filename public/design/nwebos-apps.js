@@ -123,13 +123,20 @@
     if ((b = t.closest("[data-trash-empty]"))) {   /* phone audit A3: a danger sheet instead of the box in the list */
       var tw = b.closest(".trw"), n0 = $$(".trt tbody tr", tw).length;
       if (!(window.NwebOS && NwebOS.ask)) { $(".trq", tw).hidden = false; return; }
+      b.focus({ preventScroll: true });
       NwebOS.ask({ title: T("Papierkorb leeren?", "Empty the recycle bin?"), text: T("Alle " + n0 + " Objekte werden endgültig gelöscht. Das geht nicht rückgängig.", "All " + n0 + " items are deleted for good. This can’t be undone."), yes: T("Leeren", "Empty"), no: T("Abbrechen", "Cancel"), danger: true })
         .then(function (ok) { if (ok) { var y = $("[data-trash-yes]", tw); if (y) y.click(); } });
       return;
     }
     if ((b = t.closest("[data-trash-no]"))) { b.closest(".trq").hidden = true; return; }
-    if ((b = t.closest("[data-trash-yes]"))) { var w2 = b.closest(".trw"); $(".trq", w2).hidden = true; $(".trt", w2).hidden = true; $(".tempty", w2).hidden = false; $("[data-trash-count]", w2).textContent = T("0 Objekte", "0 items"); return; }
-    if ((b = t.closest("[data-trash-restore]"))) { var c = $("[data-trash-count]", b.closest(".trw")), keep = c.textContent; c.textContent = T("Die bleiben lieber hier. 😺", "They'd rather stay. 😺"); setTimeout(function () { c.textContent = keep; }, 1800); return; }
+    if ((b = t.closest("[data-trash-yes]"))) {
+      var w2 = b.closest(".trw"), empty = $(".tempty", w2);
+      $(".trq", w2).hidden = true; $(".trt", w2).hidden = true;
+      $("[data-trash-empty]", w2).hidden = true;
+      $("[data-trash-count]", w2).textContent = T("0 Objekte", "0 items");
+      empty.hidden = false; empty.focus({ preventScroll: true });
+      return;
+    }
     if ((b = t.closest("[data-focus-search]"))) {
       if (matchMedia("(max-width:700px)").matches) { var ms = $("[data-msearch]"); if (ms) { ms.click(); return; } }
       if (win) $(".wb.x", win).click(); setTimeout(function () { var st = $("#startb"); if (st && $("#startm").hidden) st.click(); var q = $("#smq") || $("#hq"); if (q) q.focus(); }, 30); return;
