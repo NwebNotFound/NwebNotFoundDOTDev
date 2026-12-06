@@ -135,6 +135,15 @@ try {
   console.log("0) Parkour leer");
   execSync("node scripts/pixelwand-d1.mjs", { cwd: ROOT, stdio: "inherit" });
   ok(true, "Pixelwand: lokaler D1-Schreibtest");
+  execSync("node --test scripts/satchel-editor-test.mjs", { cwd: ROOT, stdio: "inherit" });
+  ok(true, "Satchel: local editor model");
+  {
+    const [editor, fixture, submit] = await Promise.all([
+      req("/gacha/editor", { testHost: "mc.nwebnotfound.dev" }), req("/editor/main.mjs", { testHost: "mc.nwebnotfound.dev" }),
+      req("/api/mc-gacha/admin", { method: "POST", testHost: "mc.nwebnotfound.dev", body: {} }),
+    ]);
+    ok([editor, fixture, submit].every(r => r.s === 404), "Satchel: fixture editor and proposal routes absent from the Worker");
+  }
   {
     const [de, en, snapshot, diff, pixel, write] = await Promise.all([
       req("/pixelwand", { testHost: "nwebnotfound.dev" }), req("/en/pixelwand", { testHost: "nwebnotfound.dev" }),
@@ -1609,6 +1618,8 @@ try {
   if (BROWSER) {
     const integrated = spawnSync(process.execPath, ["scripts/pixelwand-integration.mjs", BASE], { cwd: ROOT, stdio: "inherit" });
     ok(integrated.status === 0, "Pixelwand: lokale Browser-/Worker-Integration");
+    const satchel = spawnSync(process.execPath, ["scripts/satchel-editor-preview.mjs", "--check"], { cwd: ROOT, stdio: "inherit" });
+    ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
   }
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
   py("NwebOS-Apps im Browser fehlgeschlagen", "scripts/nwebos-apps-ui.py", BASE, c1);
