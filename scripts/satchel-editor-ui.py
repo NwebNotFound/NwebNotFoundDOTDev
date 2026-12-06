@@ -1,7 +1,9 @@
 """Browser regression and review captures for the loopback Satchel editor."""
+from contextlib import contextmanager
 from pathlib import Path
 import os
 import re
+import subprocess
 import sys
 from urllib.parse import urlparse
 
@@ -14,12 +16,12 @@ def layout(page, width):
     expect(page.get_by_role("heading", name="Beutel-Editor")).to_be_visible()
 
 
-def capture(page, name):
+def capture(page, name, full_page=True):
     if output := os.environ.get("SATCHEL_SCREENS_DIR"):
         path = Path(output)
         path.mkdir(parents=True, exist_ok=True)
         page.evaluate("document.fonts.ready")
-        page.screenshot(path=path / (name + ".png"), full_page=True)
+        page.screenshot(path=path / (name + ".png"), full_page=full_page)
 
 
 def exercise(browser, base, width):
@@ -55,10 +57,21 @@ def exercise(browser, base, width):
     expect(page.locator("#row-miner-helmet input[type=checkbox]")).to_be_focused()
     if width == 375:
         page.locator(".picker > summary").tap()
+    page.get_by_role("button", name="Blöcke", exact=True).click()
+    expect(page.get_by_role("button", name="Blöcke", exact=True)).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Holz", exact=True).click()
+    expect(page.locator(".group-members")).to_contain_text("Fichtenstamm")
+    expect(page.locator(".group-members .in-pool")).to_have_count(0)
     page.get_by_label("Items und Gruppen suchen").fill("eichenstamm")
     page.get_by_role("button", name="Eichenstamm hinzufügen", exact=True).click()
+    page.get_by_role("button", name="Holz", exact=True).click()
+    expect(page.locator(".group-members .in-pool")).to_have_count(1)
+    page.locator(".picker").evaluate("element => element.scrollIntoView({block: 'start'})")
+    capture(page, f"satchel-pool-add-{width}", full_page=False)
     page.get_by_role("button", name="Holz hinzufügen (6 Items)").click()
     expect(page.get_by_role("button", name="Holz hinzufügen (0 Items)")).to_be_disabled()
+    expect(page.locator(".group-members .in-pool")).to_have_count(7)
+    expect(page.locator(".group-members")).to_contain_text("Eichensetzling")
     expect(page.locator("#row-oak_log")).to_have_count(1)
     expect(page.locator("#row-spruce_log")).to_contain_text("Gruppe Holz")
     expect(page.locator("#row-spruce_log select")).to_have_value("C")
@@ -76,10 +89,24 @@ def exercise(browser, base, width):
     page.locator(".bulk").get_by_role("button", name="Übernehmen").click()
     expect(page.locator("#row-spruce_log").get_by_label("Menge")).to_have_value("6")
     page.get_by_label("Items und Gruppen suchen").fill("holz")
+    page.get_by_role("button", name="Holz", exact=True).click()
+    page.get_by_role("checkbox", name="Krone der Tiefe auswählen").check()
+    page.get_by_role("checkbox", name="Netheritspitzhacke auswählen").check()
+    expect(page.locator(".pool-row.selected-row")).to_have_count(2)
+    expect(page.locator(".bulk")).to_contain_text("2 ausgewählt")
+    assert page.evaluate('''() => {
+        const save = document.querySelector('.save-bar');
+        return getComputedStyle(save).position === 'static' &&
+            save.getBoundingClientRect().top >= document.querySelector('.pool-layout').getBoundingClientRect().bottom;
+    }''')
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_load_state("networkidle")
     layout(page, width)
     capture(page, f"satchel-pool-{width}")
+    page.locator(".picker").evaluate("element => element.scrollIntoView({block: 'start'})")
+    capture(page, f"satchel-pool-groups-{width}", full_page=False)
+    page.locator(".pool-list").evaluate("element => element.scrollIntoView({block: 'start'})")
+    capture(page, f"satchel-pool-bulk-{width}", full_page=False)
 
     page.get_by_role("button", name="Vorschau & Test").click()
     page.get_by_label("Simulierte Züge").select_option("100")
@@ -109,10 +136,50 @@ def exercise(browser, base, width):
     print(f"Satchel editor browser flow passed at {width}px", flush=True)
 
 
+@contextmanager
+def manual_preview():
+    with subprocess.Popen(
+        [os.environ["SATCHEL_NODE"], "scripts/satchel-editor-preview.mjs"],
+        stdout=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    ) as process:
+        try:
+            address = process.stdout.readline().strip()
+            assert address == "http://127.0.0.1:8796", address
+            yield address
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+
+def restart_test(browser):
+    context = browser.new_context()
+    with manual_preview() as first_address:
+        page = context.new_page()
+        page.goto(first_address)
+        page.get_by_role("button", name="Grunddaten bearbeiten").click()
+        page.get_by_role("textbox", name="Name", exact=True).fill("Restart fixture")
+        page.locator(".basics").get_by_role("button", name="Übernehmen").click()
+        page.get_by_role("button", name="Entwurf speichern").click()
+        expect(page.get_by_role("status")).to_have_text("Entwurf lokal gespeichert.")
+        page.close()
+    with manual_preview() as second_address:
+        assert second_address == first_address
+        page = context.new_page()
+        page.goto(second_address)
+        expect(page.locator(".satchel-name h2")).to_contain_text("Restart fixture")
+        page.get_by_role("button", name="Verlauf").click()
+        expect(page.locator(".tile ol")).to_contain_text("Restart fixture gespeichert")
+    context.close()
+    print("Satchel editor retained the draft and history across a full preview restart", flush=True)
+
+
 base_url = sys.argv[1]
 assert urlparse(base_url).hostname == "127.0.0.1"
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     for viewport in (1280, 375):
         exercise(browser, base_url, viewport)
+    restart_test(browser)
     browser.close()

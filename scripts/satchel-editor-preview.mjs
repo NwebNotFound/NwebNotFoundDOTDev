@@ -42,13 +42,21 @@ const server = createServer(async (req, res) => {
     'x-content-type-options': 'nosniff',
   }).end(bytes);
 });
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
+const checking = process.argv.includes('--check');
+const previewPort = 8796;
+server.listen(checking ? 0 : previewPort, '127.0.0.1');
+try {
+  await once(server, 'listening');
+} catch (error) {
+  if (error.code !== 'EADDRINUSE') throw error;
+  console.error('Port ' + previewPort + ' is in use. Close the other preview before restarting.');
+  process.exit(1);
+}
 const url = 'http://127.0.0.1:' + server.address().port;
-if (process.argv.includes('--check')) {
+if (checking) {
   const run = spawn(process.env.PYTHON || 'python3', ['scripts/satchel-editor-ui.py', url], {
     cwd: fileURLToPath(root),
-    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', SATCHEL_NODE: process.execPath },
     stdio: 'inherit',
   });
   try {

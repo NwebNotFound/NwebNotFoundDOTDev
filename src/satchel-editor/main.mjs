@@ -27,6 +27,7 @@ let editing = '';
 let report;
 let search = '';
 let category = '';
+let activeGroup = '';
 const selected = new Set();
 const expanded = new Set(TIERS);
 const encode = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -116,14 +117,23 @@ function addList() {
     if (!filtered.some(item => item.groups.includes(group))) return '';
     const members = catalog.filter(item => item.groups.includes(group));
     const missing = members.filter(item => !present.has(item.id)).length;
-    return '<li>' + icon(members[0].material) + '<div><strong>' + group + '</strong><small>' + members.length + ' Items</small></div>' +
+    return '<li' + (group === activeGroup ? ' class="active-group"' : '') + '>' + icon(members[0].material) +
+      '<div>' + button('view-group', encode(group), 'class="group-name" data-key="' + encode(group) +
+        '" aria-pressed="' + (group === activeGroup) + '"') + '<small>' + (members.length - missing) + ' von ' +
+        members.length + ' im Pool</small></div>' +
       button('group', missing === members.length ? '+ Alle hinzufügen' : missing ? '+ ' + missing + ' fehlende' : 'Im Pool',
         'data-key="' + encode(group) + '" aria-label="' + group + ' hinzufügen (' + missing + ' Items)"' + (missing ? '' : ' disabled')) + '</li>';
   }).join('');
   const results = filtered.map(item => '<li>' + icon(item.material) + '<div><strong>' + item.name + '</strong><small>' +
     item.category + ' · ' + suggestedTier(item) + '</small></div>' + button('add', '+', 'data-id="' + item.id +
     '" aria-label="' + item.name + ' hinzufügen"' + (present.has(item.id) ? ' disabled' : '')) + '</li>').join('');
-  return (groupButtons ? '<h3>Gruppen</h3><ul>' + groupButtons + '</ul>' : '') +
+  const groupItems = catalog.filter(item => groupButtons && item.groups.includes(activeGroup));
+  const membersPanel = groupItems.length ? '<h3>' + encode(activeGroup) + ' · Gruppenmitglieder</h3><ul class="group-members">' +
+    groupItems.map(item => '<li' + (present.has(item.id) ? ' class="in-pool"' : '') + '>' + icon(item.material, 20) +
+      '<div><strong>' + item.name + '</strong><small>' + (present.has(item.id) ? 'Im Pool' : 'Noch nicht im Pool') + '</small></div>' +
+      (present.has(item.id) ? '<span aria-hidden="true">✓</span>' :
+        button('add', '+', 'data-id="' + item.id + '" data-group="' + encode(activeGroup) + '" aria-label="' + item.name + ' aus der Gruppe hinzufügen"')) + '</li>').join('') + '</ul>' : '';
+  return (groupButtons ? '<h3>Gruppen</h3><ul>' + groupButtons + '</ul>' + membersPanel : '') +
     '<h3>Einzelne Items</h3>' + (results ? '<ul>' + results + '</ul>' : '<p>Keine passenden Items.</p>');
 }
 function pool(analysis) {
@@ -135,8 +145,9 @@ function pool(analysis) {
     button('bulk-remove', 'Entfernen') + '</form>' : '';
   return '<div class="pool-layout"><details class="tile picker"' + (pickerOpen ? ' open' : '') + '><summary>Items hinzufügen</summary>' +
     '<div class="picker-filters"><label>Items und Gruppen suchen<input type="search" id="search" value="' + encode(search) + '"></label>' +
-    '<label>Kategorie<select id="category">' + option('', 'Alle Kategorien', category) +
-    categories.map(value => option(value, value, category)).join('') + '</select></label></div>' +
+    '<div class="picker-categories" role="group" aria-label="Kategorie">' + ['', ...categories].map(value =>
+      button('category', encode(value || 'Alle'), 'data-key="' + encode(value) + '" aria-pressed="' +
+        (value === category) + '"')).join('') + '</div></div>' +
     '<div id="add-list">' + addList() + '</div></details><section class="tile pool-list">' +
     '<div class="tile-head"><h2>Pool <small>' + draft.pool.length + ' Einträge</small></h2>' +
     button('expand', expanded.size === TIERS.length ? 'Alle einklappen' : 'Alle aufklappen') + '</div>' + bulk +
@@ -151,7 +162,7 @@ function pool(analysis) {
 function rowHtml(row, calculated, index, length) {
   const item = items.get(row.item);
   const attrs = 'data-id="' + row.item + '"';
-  return '<form class="pool-row" data-form="row" ' + attrs + ' id="row-' + row.item + '"><div class="row-title"><input type="checkbox" ' + attrs +
+  return '<form class="pool-row' + (selected.has(row.item) ? ' selected-row' : '') + '" data-form="row" ' + attrs + ' id="row-' + row.item + '"><div class="row-title"><input type="checkbox" ' + attrs +
     ' data-field="selected" aria-label="' + item.name + ' auswählen"' + (selected.has(row.item) ? ' checked' : '') + '>' +
     icon(item.material, 30) + '<div><strong>' + item.name + '</strong><small>' +
     (row.source ? 'Gruppe ' + row.source : 'Einzeln') + ' · v' + row.version + '</small></div></div>' +
@@ -200,7 +211,7 @@ function render() {
       button('tab', label, 'id="tab-' + key + '" data-key="' + key + '" aria-pressed="' + (key === activeTab) + '"')).join('') +
     '</nav></header>' + (errors.length ? '<div class="notice errors" role="alert"><strong>Entwurf prüfen</strong><ul>' +
       errors.map(error => '<li>' + encode(error) + '</li>').join('') + '</ul></div>' : '') + view(analysis) +
-    '<div class="save-bar' + (dirty() ? ' pending' : '') + '"><strong>' + (dirty() ? 'Ungespeicherte Änderungen' : 'Keine ungespeicherten Änderungen') + '</strong><div>' +
+    '<div class="save-bar"><strong>' + (dirty() ? 'Ungespeicherte Änderungen' : 'Keine ungespeicherten Änderungen') + '</strong><div>' +
     button('discard', 'Verwerfen', dirty() ? '' : 'disabled') +
     button('save', 'Entwurf speichern', 'class="primary"' + (!dirty() || errors.length ? ' disabled' : '')) + '</div></div>';
   if (editing === 'price') updateTenPreview(editor.querySelector('[data-form="price"]'));
@@ -268,8 +279,25 @@ editor.addEventListener('click', event => {
     changeTab('pool', false);
     document.querySelector('#row-' + id + ' input').focus();
   }
-  if (action === 'add') addEntries([items.get(id)], '');
-  if (action === 'group') addEntries(catalog.filter(item => item.groups.includes(key)), key);
+  if (action === 'add') addEntries([items.get(id)], target.dataset.group ?? '');
+  if (action === 'category') {
+    category = key;
+    activeGroup = '';
+    for (const control of editor.querySelectorAll('[data-action="category"]')) {
+      control.setAttribute('aria-pressed', String(control === target));
+    }
+    document.querySelector('#add-list').innerHTML = addList();
+  }
+  if (action === 'view-group') {
+    activeGroup = key;
+    const list = document.querySelector('#add-list');
+    list.innerHTML = addList();
+    [...list.querySelectorAll('[data-action="view-group"]')].find(control => control.dataset.key === key)?.focus();
+  }
+  if (action === 'group') {
+    activeGroup = key;
+    addEntries(catalog.filter(item => item.groups.includes(key)), key);
+  }
   if (action === 'remove' || action === 'bulk-remove') {
     draft.pool = draft.pool.filter(row => action === 'remove' ? row.item !== id : !selected.has(row.item));
     if (action === 'remove') selected.delete(id);
@@ -311,15 +339,11 @@ editor.addEventListener('input', event => {
   if (event.target.form?.dataset.form === 'price') updateTenPreview(event.target.form);
   if (event.target.id !== 'search') return;
   search = event.target.value;
+  activeGroup = '';
   document.querySelector('#add-list').innerHTML = addList();
 });
 editor.addEventListener('change', event => {
   const field = event.target;
-  if (field.id === 'category') {
-    category = field.value;
-    document.querySelector('#add-list').innerHTML = addList();
-    return;
-  }
   const { id, field: key } = field.dataset;
   if (key !== 'selected') return;
   if (field.checked) selected.add(id);
