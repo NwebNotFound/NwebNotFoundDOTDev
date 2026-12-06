@@ -139,13 +139,15 @@ summary { min-height: 44px; cursor: pointer; font-weight: 700; padding-block: va
 .pool-row {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(140px,2fr) minmax(60px,.85fr) minmax(60px,.85fr) minmax(53px,.75fr) minmax(64px,.85fr) minmax(68px,.85fr);
+  grid-template-columns: minmax(160px,2.4fr) minmax(60px,.85fr) minmax(60px,.85fr) minmax(53px,.75fr) minmax(64px,.85fr) minmax(68px,.85fr);
   gap: var(--mc-space-2);
   border-top: 1px solid var(--mc-line-strong);
   padding: var(--mc-space-2) 0;
 }
 .pool-row.selected-row { box-shadow: inset 3px 0 var(--mc-grass); padding-inline: var(--mc-space-2); }
 .row-title { display: flex; min-width: 0; align-items: center; gap: var(--mc-space-2); }
+.row-title > div { min-width: 0; }
+.item-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row-stat { font-size: .875rem; }
 .row-actions { grid-column: 1 / -1; display: flex; gap: var(--mc-space-1); justify-content: end; }
 .row-actions button, .picker li button { min-width: 44px; }

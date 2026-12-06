@@ -130,7 +130,7 @@ function addList() {
   const groupItems = catalog.filter(item => groupButtons && item.groups.includes(activeGroup));
   const membersPanel = groupItems.length ? '<h3>' + encode(activeGroup) + ' · Gruppenmitglieder</h3><ul class="group-members">' +
     groupItems.map(item => '<li' + (present.has(item.id) ? ' class="in-pool"' : '') + '>' + icon(item.material, 20) +
-      '<div><strong>' + item.name + '</strong><small>' + (present.has(item.id) ? 'Im Pool' : 'Noch nicht im Pool') + '</small></div>' +
+      '<div><strong class="item-name" title="' + encode(item.name) + '">' + encode(item.name) + '</strong><small>' + (present.has(item.id) ? 'Im Pool' : 'Noch nicht im Pool') + '</small></div>' +
       (present.has(item.id) ? '<span aria-hidden="true">✓</span>' :
         button('add', '+', 'data-id="' + item.id + '" data-group="' + encode(activeGroup) + '" aria-label="' + item.name + ' aus der Gruppe hinzufügen"')) + '</li>').join('') + '</ul>' : '';
   return (groupButtons ? '<h3>Gruppen</h3><ul>' + groupButtons + '</ul>' + membersPanel : '') +
@@ -164,7 +164,8 @@ function rowHtml(row, calculated, index, length) {
   const attrs = 'data-id="' + row.item + '"';
   return '<form class="pool-row' + (selected.has(row.item) ? ' selected-row' : '') + '" data-form="row" ' + attrs + ' id="row-' + row.item + '"><div class="row-title"><input type="checkbox" ' + attrs +
     ' data-field="selected" aria-label="' + item.name + ' auswählen"' + (selected.has(row.item) ? ' checked' : '') + '>' +
-    icon(item.material, 30) + '<div><strong>' + item.name + '</strong><small>' +
+    icon(item.material, 30) + '<div><strong class="item-name" title="' + encode(item.name) + '">' +
+    encode(item.name) + '</strong><small>' +
     (row.source ? 'Gruppe ' + row.source : 'Einzeln') + ' · v' + row.version + '</small></div></div>' +
     '<label>Menge<input type="number" min="1" max="' + item.stack + '" value="' + row.quantity + '" ' + attrs + ' required name="quantity"></label>' +
     '<label>Gewicht<input type="number" min="1" max="2147483647" value="' + row.weight + '" ' + attrs + ' required name="weight"></label>' +
