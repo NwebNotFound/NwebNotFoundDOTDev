@@ -77,6 +77,8 @@ try {
   assert.deepEqual(rows, [
     { x: 65, y: 64, color: 4, prev_color: null, restore_through: null },
     { x: 65, y: 64, color: null, prev_color: 4, restore_through: 0 },
+    { x: 60, y: 61, color: 4, prev_color: null, restore_through: null },
+    { x: 60, y: 61, color: null, prev_color: 4, restore_through: 2 },
   ]);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pixels").first("n"), 0);
 } finally {

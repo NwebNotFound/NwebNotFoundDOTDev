@@ -3,6 +3,7 @@ import { placeEligiblePixel } from "../../src/pixelwand-eligibility.js";
 import { correctPixel } from "../../src/pixelwand-moderation.js";
 import { EMPTY_PIXEL, PIXELWAND_SIZE, readPixelAttribution, readPixelDiff, readPixelSnapshot } from "../../src/pixelwand-store.js";
 import { SITEVERIFY_URL } from "../../src/turnstile.js";
+import website from "../../src/worker.js";
 
 const origin = "https://nwebnotfound.dev";
 const prefix = "/__pixelwand_fixture__/";
@@ -10,15 +11,26 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { "C
 
 async function fixtureSiteverify(url, { method, body }) {
   if (url !== SITEVERIFY_URL || method !== "POST" || body.has("remoteip")) throw new Error("Unexpected Siteverify input");
-  return Response.json({ success: body.get("response") === "fixture-pass", hostname: "nwebnotfound.dev", action: "pixelwand" });
+  return Response.json({ success: ["fixture-pass", "fixture-pass-owner"].includes(body.get("response")),
+    hostname: "nwebnotfound.dev", action: "pixelwand" });
 }
 
 export default {
-  async fetch(incoming, env) {
+  async fetch(incoming, env, ctx) {
     const url = new URL(incoming.url);
     if (url.hostname !== "127.0.0.1" || !env.PIXELWAND_FIXTURE_KEY ||
-        incoming.headers.get("X-Pixelwand-Fixture-Key") !== env.PIXELWAND_FIXTURE_KEY ||
-        !url.pathname.startsWith(prefix)) return json({}, 404);
+        incoming.headers.get("X-Pixelwand-Fixture-Key") !== env.PIXELWAND_FIXTURE_KEY) return json({}, 404);
+    if (!url.pathname.startsWith(prefix)) {
+      // Exercise the real website entry point. The mode override exists only in this guarded test Worker.
+      const host = incoming.headers.get("X-Pixelwand-Fixture-Host") === "mc" ? "mc.nwebnotfound.dev" : "nwebnotfound.dev";
+      const mode = incoming.headers.get("X-Pixelwand-Fixture-Mode");
+      const mainRequest = new Request("https://" + host + url.pathname + url.search, incoming);
+      mainRequest.headers.set("Host", host);
+      mainRequest.headers.delete("X-Pixelwand-Fixture-Key");
+      mainRequest.headers.delete("X-Pixelwand-Fixture-Mode");
+      mainRequest.headers.delete("X-Pixelwand-Fixture-Host");
+      return website.fetch(mainRequest, { ...env, PIXELWAND_MODE: mode }, ctx);
+    }
     const action = url.pathname.slice(prefix.length);
     const req = new Request(origin + url.pathname + url.search, incoming);
     if (req.method === "GET") {

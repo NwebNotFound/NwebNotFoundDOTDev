@@ -19,6 +19,7 @@ import { CHANGELOG_MD } from "./generated/changelog.js";
 import { cleanParkour, parkourStatements, parkourApi, parkourBody } from "./mc-parkour.js";
 import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
+import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { CONTENT } from "./generated/content.js";
@@ -1024,7 +1025,7 @@ function osLegacy(bare, all) {
   if (it) return { route: { k: "text", path: bare, item: it } };
   return { route: { k: "notfound", path: bare } };
 }
-async function osResponse(req, env, url, lang, route) {
+async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
   let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "";
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
@@ -1085,7 +1086,7 @@ async function osResponse(req, env, url, lang, route) {
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
   const [entries, site, projects] = await Promise.all([guestEntries(env).catch(() => []), siteData(env), publicProjects(env)]);
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, site: { ...site, projects }, admin: !!adm.user });
+  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, site: { ...site, projects }, admin: !!adm.user, pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
@@ -1213,6 +1214,10 @@ async function route(req, env, ctx) {
       return assetOrNotFound(req, env, true);
     }
     if (p === "/feedback") return new Response(null, { status: 301, headers: { location: `https://${MCD}/feedback`, "cache-control": "public, max-age=3600" } });
+    const pixelMode = siteHost === MAIN ? pixelwandMode(env) : "disabled";
+    if (pixelMode !== "disabled" && (p === "/api/pixelwand" || p.startsWith("/api/pixelwand/"))) {
+      return pixelwandResponse(req, env, url, p);
+    }
     if (p === "/api/guestbook") return guestbookApi(req, env);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
@@ -1241,7 +1246,7 @@ async function route(req, env, ctx) {
       const route = old ? old.route : nwebosRoute(pre.path);   // the blog editor too (#119): every page is a window
       if (route) {
         const lang = pre.lang || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]);
-        const res = await osResponse(req, env, url, lang, route);
+        const res = await osResponse(req, env, url, lang, route, pixelMode !== "disabled");
         if (pre.lang) res.headers.append("set-cookie", langCookie(pre.lang));
         return req.method === "HEAD" ? new Response(null, res) : res;
       }
