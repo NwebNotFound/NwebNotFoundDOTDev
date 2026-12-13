@@ -216,7 +216,7 @@ with sync_playwright() as p:
             assert abs((bb["y"] + bb["height"]) - (wb["y"] + wb["height"])) <= 8, ("bar sits at the bottom of the window", bb, wb)
             # Schreiben: title + text; the bar offers Entwurf speichern + Veröffentlichen (feat-blog-editor phone)
             tw = win.locator("[name=title]").bounding_box(); assert tw["height"] >= 40 and tw["width"] >= width - 40, ("title full width", tw)
-            assert win.locator("[name=category]").is_hidden() and bar.locator("[data-savenow]").is_visible()
+            assert win.locator("[data-tags]").is_hidden() and win.locator("[name=category]").count() == 0 and bar.locator("[data-savenow]").is_visible()
             name = f"editor-{'night' if night else 'day'}-{width}"
             # Design QA #119 round 3: the bar's buttons stay on one line; the tabs are 40px; footer links have a separator
             for bt in bar.locator(".xpbtn").all():
@@ -239,9 +239,9 @@ with sync_playwright() as p:
                 assert not low, ("editor night contrast", width, low)
                 assert pg.evaluate("(() => { const m = getComputedStyle(document.querySelector('.win.focus [name=body]')).backgroundColor.match(/[0-9.]+/g).map(Number); return m[0] + m[1] + m[2] < 150; })()"), "night: the text field is dark"
             shot(pg, name + ".png")
-            # Details: address, category, tags, language, summary, preview link
+            # Details: address, optional topics, language, summary, preview link
             win.locator('[data-edv="meta"]').click()
-            for sel in ("[name=slug]", "[name=category]", "[name=summary]"):
+            for sel in ("[name=slug]", "[data-tags]", "[name=summary]"):
                 fb = win.locator(sel).bounding_box(); assert fb["height"] >= 40 and fb["width"] >= width * 0.5, (sel, fb)
             assert win.locator(".meta .seg [data-lang]").count() == 2 and win.locator(".mplink").is_visible() and win.locator("[name=body]").is_hidden() and win.locator("[name=title]").is_hidden()
             assert pg.evaluate("document.documentElement.scrollWidth") <= width
