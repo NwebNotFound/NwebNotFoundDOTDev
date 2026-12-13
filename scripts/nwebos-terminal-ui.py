@@ -61,9 +61,9 @@ def shell(page):
 
 
 def dimensions(page, win):
-    for control in win.locator(".terminal :is(button,input)").all():
+    for control in win.locator(".terminal :is(button,input):visible").all():
         bounds = control.bounding_box()
-        assert bounds["width"] >= 44 and bounds["height"] >= 44, bounds
+        assert bounds["width"] >= 44 and bounds["height"] >= (44 if page.viewport_size["width"] <= 700 else 20), bounds
     output = win.locator(".term-output")
     assert output.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
     assert win.locator(".wc").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
@@ -102,30 +102,39 @@ def exercise(browser, width, height, lang, night, restored=False):
         expect(command).to_be_focused()
     dimensions(page, win)
 
-    def send(raw, reply, pointer=False):
+    def send(raw, reply):
         command.fill(raw)
-        if pointer:
-            win.locator('.term-prompt button').tap()
-        else:
-            command.press("Enter")
-            expect(command).to_be_focused()
+        command.press("Enter")
+        expect(command).to_be_focused()
         expect(replies.last).to_contain_text(reply)
 
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     expect(win.locator(".term-welcome")).to_be_visible()
-    help_button = win.locator('[data-term-run="help"]')
-    help_button.press("Space")
-    expect(help_button).to_be_focused()
+    command.fill("help")
+    command.press("Enter")
     expect(replies.last).to_contain_text("cd <ordner>" if lang == "de" else "cd <folder>")
     size = "408" if restored else str(width)
     theme = "night" if night else "day"
     shot(page, f"{size}-{height}-{theme}-{lang}-help")
 
-    send("", "Gib einen Befehl" if lang == "de" else "Enter a command")
-    send("pwd", "~/", pointer=phone)
+    send("cat cake.txt", "the cake is a lie.")
+    send("systeminfo", "Intel 4004")
+    expect(replies.last).to_contain_text("RTX 6090")
+    send("sudo rm -rf /", "fuck you too")
+    command.fill("nyan")
+    command.press("Enter")
+    stop = win.locator(".term-show button")
+    expect(stop).to_be_visible()
+    if phone:
+        stop.tap()
+    else:
+        page.keyboard.press("Escape")
+    expect(stop).to_be_hidden()
+    expect(command).to_be_focused()
+    send("pwd", "~/")
     send("ls", "readme.txt  notes/")
-    send("cat readme.txt", "Beispieldateien" if lang == "de" else "sample files")
+    send("cat readme.txt", "NwebOS")
     send("cd notes", "~/notes/")
     expect(win.locator(".term-path")).to_have_text("~/notes/")
     send("ls", "lighthouse.txt")
@@ -150,22 +159,15 @@ def exercise(browser, width, height, lang, night, restored=False):
     command.press("ArrowDown")
     command.press("ArrowDown")
     expect(command).to_have_value("draft")
-    list_button = win.locator('[data-term-run="ls"]')
-    (list_button.tap if phone else list_button.click)()
-    expect(list_button).to_be_focused()
-    expect(replies.last).to_have_text("lighthouse.txt")
-    expect(command).to_have_value("draft")
-    clear = win.locator('[data-term-run="clear"]')
-    (clear.tap if phone else clear.click)()
-    expect(clear).to_be_focused()
-    expect(win.locator(".term-empty")).to_be_visible()
+    command.fill("clear")
+    command.press("Enter")
     expect(replies).to_have_count(0)
     expect(win.locator(".term-path")).to_have_text("~/notes/")
     send("cd ..", "~/")
     send("cat notes/lighthouse.txt", "Leuchtturm" if lang == "de" else "lighthouse")
     command.fill("clear")
     command.press("Enter")
-    expect(win.locator(".term-empty")).to_be_visible()
+    expect(replies).to_have_count(0)
     expect(command).to_be_focused()
     assert not requests, requests
 
@@ -181,7 +183,7 @@ def exercise(browser, width, height, lang, night, restored=False):
             expect(tab).to_be_focused()
             expect(win).to_be_hidden()
             tab.press("Enter")
-        expect(win.locator(".term-empty")).to_be_visible()
+        expect(replies).to_have_count(0)
     win.locator(".wb.x").press("Enter")
     expect(win).to_have_count(0)
     if not restored:

@@ -147,3 +147,54 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 [data-theme=summer-night] .pf mark{background:#ffd23f;color:#1b2238;padding:0 3px;border-radius:2px}   /* night: the whole marker, not the half-height band (dark text on dark otherwise) */
 [data-theme=summer-night] .paper a,[data-theme=summer-night] .tagst a{color:#1c4fb8}   /* links on the light paper keep the day colour */
 .paper{background-color:#fff}   /* the lined paper is white under its gradient (also what contrast checks measure) */
+
+/* Shared controls for the desktop applications. Keep the artwork and game boards independent. */
+.nwebos:not(.edb){
+ --f:Tahoma,"Segoe UI",sans-serif;
+ --c-r:3px;--c-sh:inset 1px 1px #ffffff90,inset -1px -1px #0002;
+ --xp-face:linear-gradient(#fff,#f8f7f1 52%,#e3dfd1);
+ --xp-border:#375678;--xp-well:#829cbd;--xp-pane:#ece9d8;
+ --xp-selection:#245db8;--xp-hot:#eda737;--xp-light:#fff;
+ --caption-close:linear-gradient(140deg,#fb9973,#d9431b 53%,#b32909);
+}
+.nwebos:not(.edb)[data-theme=summer-night]{
+ --xp-face:linear-gradient(#414e78,#293457 55%,#202a49);
+ --xp-border:#93a6d7;--xp-well:#758abb;--xp-pane:#232d4a;--xp-light:#546186;
+ --xp-selection:#2856a4;--c-sh:inset 1px 1px #ffffff38,inset -1px -1px #0005;
+}
+.nwebos:not(.edb) :is(.wc,.sheet) :is(.xpbtn,.tbtn,.mctl button,.studio-chip,.studio-facet summary,.rx button,.fvnew,.flagm,.seg button,.segm button,.seg2 button,.sug button,.say button){
+ border:1px solid var(--xp-border);border-radius:3px;background:var(--xp-face);color:var(--txt);
+ font-family:var(--f);font-weight:400;box-shadow:var(--c-sh);transform:none;
+}
+.nwebos:not(.edb) :is(.wc,.sheet) :is(.xpbtn.go,.studio-chip,.seg button,.segm button,.seg2 button,.flagm,.rx button):is(.on,[aria-pressed=true],[aria-selected=true],.go){
+ color:white;background:var(--xp-selection);box-shadow:inset 1px 1px 3px #0005;
+}
+.nwebos:not(.edb) :is(.wc,.sheet) :is(.xpbtn,.studio-chip,.seg button,.segm button,.seg2 button,.tbtn,.mctl button,.fvnew,.rx button):hover:not(:disabled){
+ box-shadow:inset 0 0 0 2px var(--xp-hot);
+}
+.nwebos:not(.edb) .wc :is(.xpbtn,.studio-chip,.tbtn,.mctl button,.fvnew):active{box-shadow:inset 1px 2px 3px #0005}
+.nwebos:not(.edb) .wc :is(.bsearch input,.studio-filters input,.gb-form textarea,.gb-form input,.say input,select){
+ border:1px solid var(--xp-well);border-radius:1px;box-shadow:inset 1px 1px 2px #0002;
+}
+.nwebos:not(.edb) .wc :is(.chip,.pill,.tagc button,.props,.project-catalog,.bposts,.feat,.tl,.trw .tp,.studio-transport,.empty,.pl,.fv,.pm,.kb button,.fr>*,.mnbar){
+ border-radius:2px;box-shadow:none;
+}
+.nwebos:not(.edb) .wc :is(.project-columns,.props dt,.bl-h,.studio-transport,.mnbar){
+ background:var(--xp-pane);color:var(--txt);box-shadow:inset 1px 1px var(--xp-light),inset -1px -1px #0002;
+}
+.nwebos:not(.edb) .wc :is(.about p,.props,.project-intro p,.project-summary,.projects .tp a){font:14px/1.45 var(--f)}
+.nwebos:not(.edb) .wc .props dt{font-weight:bold}
+.nwebos:not(.edb) .wc :is(.about h1,.project-intro h1){font:bold 19px/1.3 var(--f)}
+.nwebos:not(.edb) .wm-panel button:is(:hover,:focus-visible){background:var(--xp-selection);color:white}
+@media(min-width:701px) and (hover:hover) and (pointer:fine){
+ .nwebos:not(.edb) .wt{height:32px;gap:1px;padding-inline:6px 3px;font:bold 14px Tahoma,sans-serif}
+ .nwebos:not(.edb) .wt .tt{margin-inline:4px}
+ .nwebos:not(.edb) .wt .wb:not(.ed){width:26px;height:26px}
+ .nwebos:not(.edb) .wt .wb:not(.ed)::before{inset:1px}
+ .nwebos:not(.edb) .wt .wb:hover::before{filter:brightness(1.17)}
+ .nwebos:not(.edb) .wm-trigger,.nwebos:not(.edb) .wm-panel button{min-height:26px}
+ .nwebos:not(.edb) .wm-panel button+button{border-top:0}
+ .nwebos:not(.edb) .wm-panel{padding:2px;border-radius:0}
+ .nwebos:not(.edb) #startb{font:italic 700 18px Tahoma,sans-serif;border-radius:0 12px 12px 0;margin:0;padding-inline:14px 20px}
+ .nwebos:not(.edb) .dicon span:last-child{font:13px/1.2 Tahoma,sans-serif;text-shadow:1px 1px 2px #000,0 1px 3px #000}
+}

@@ -33,6 +33,8 @@ const idx = JSON.parse(/<script type="application\/json" id="os-l">(.*?)<\/scrip
 assert.ok(idx.some((r) => r.t === "Blog" && r.p === "/blog") && idx.some((r) => /^Wiki: /.test(r.t) && r.url.startsWith("https://mc.nwebnotfound.dev/wiki/")) && !idx.some((r) => r.k === "soon"));
 // app markup escapes user and post data
 const bl = blogList("de", [{ slug: "a", category: "bauen", tags: ["<b>"], title: "<img src=x>", summary: "s", published_at: 1794059416661, body_len: 900, hearts: 2 }]);
+assert.match(bl, /<button[^>]+data-cat="bauen"/);
+assert.doesNotMatch(bl, /<button[^>]+data-cat="server"/, "Don't offer empty blog categories");
 assert.ok(!bl.includes("<img src=x>") && bl.includes("&lt;img src=x&gt;") && !bl.includes("#<b>"));
 assert.ok(profile("de", null).includes("Mit Discord anmelden") && !profile("de", null).includes("data-pf-delete"), "guest profile: sign-in prompt, no data");
 

@@ -4,70 +4,53 @@
 
   const COPY = {
     en: {
-      helpButton: "Help", listButton: "List files", clearButton: "Clear", actions: "Quick commands",
-      session: "Session", path: "Current folder", command: "Command", placeholder: "Type a command",
-      run: "Run", simulation: "Browser simulation · Fictional files",
-      welcome: "Welcome to Terminal", intro: "Try help for commands, or list the sample files.",
-      cleared: "Session cleared. Run help for commands.", blank: "Enter a command or choose Help.",
+      intro: "Type help for commands.", stop: "Stop", path: "Current folder", command: "Command",
       unknown: "Unknown command. Run help for available commands.", usage: "Use",
-      missingDir: "Sample folder not found. Run ls to see available names.",
-      missingFile: "Sample file not found. Run ls to see available names.",
-      help: "help  ·  List commands\nls    ·  List sample files and folders\npwd   ·  Show the current folder\ncd <folder>  ·  Open a folder. cd .. goes back.\ncat <file>   ·  Read a sample text file\nclear       ·  Clear the transcript",
-      readme: "Welcome to the sample files. Try cd notes, then ls to see what’s inside.",
-      lighthouse: "Field note 01\nThe pixel lighthouse opens at dusk."
+      missingDir: "Directory not found. Run ls to see available names.",
+      missingFile: "File not found. Run ls to see available names.",
+      help: "help         List commands\nls           List files and folders\npwd          Show the current folder\ncd <folder>  Open a folder. cd .. = up\ncat <file>   Read a text file\nclear        Clear the transcript\nsysteminfo   Hardware\nexit         Close Terminal",
+      readme: "NwebOS • All files are fictional. Try cd notes, then ls to see what’s inside.",
+      lighthouse: "Field note 01\nThe pixel lighthouse opens at dusk.\nA rainbow-tailed cat just went by. It sounded like “nyan”."
     },
     de: {
-      helpButton: "Hilfe", listButton: "Dateien zeigen", clearButton: "Leeren", actions: "Schnellbefehle",
-      session: "Sitzung", path: "Aktueller Ordner", command: "Befehl", placeholder: "Befehl eingeben",
-      run: "Ausführen", simulation: "Browser-Simulation · Erfundenes Dateisystem",
-      welcome: "Willkommen im Terminal", intro: "Mit help findest du Befehle. Mit ls siehst du die Beispieldateien.",
-      cleared: "Sitzung geleert. help zeigt die Befehle.", blank: "Gib einen Befehl ein oder wähle Hilfe.",
+      intro: "Gib help für die Befehlsliste ein.", stop: "Stopp", path: "Aktueller Ordner", command: "Befehl",
       unknown: "Unbekannter Befehl. help zeigt die verfügbaren Befehle.", usage: "Beispiel",
-      missingDir: "Beispielordner nicht gefunden. ls zeigt die verfügbaren Namen.",
-      missingFile: "Beispieldatei nicht gefunden. ls zeigt die verfügbaren Namen.",
-      help: "help  ·  Befehle anzeigen\nls    ·  Beispieldateien und Ordner zeigen\npwd   ·  Aktuellen Ordner anzeigen\ncd <ordner>  ·  Ordner öffnen. cd .. führt zurück.\ncat <datei>  ·  Beispieltext lesen\nclear       ·  Sitzungsverlauf leeren",
-      readme: "Willkommen bei den Beispieldateien. Öffne den Ordner mit cd notes und zeige den Inhalt mit ls.",
-      lighthouse: "Notiz 01\nDer Pixel-Leuchtturm öffnet in der Abenddämmerung."
+      missingDir: "Ordner nicht gefunden. ls zeigt die verfügbaren Namen.",
+      missingFile: "Datei nicht gefunden. ls zeigt die verfügbaren Namen.",
+      help: "help         Befehle anzeigen\nls           Dateien und Ordner zeigen\npwd          Aktuellen Ordner anzeigen\ncd <ordner>  Ordner öffnen. cd .. = zurück\ncat <datei>  Datei lesen\nclear        Sitzungsverlauf leeren\nsysteminfo   Hardware\nexit         Terminal schließen",
+      readme: "NwebOS • Alle Dateien sind erfunden. Öffne den Ordner mit cd notes und zeige den Inhalt mit ls.",
+      lighthouse: "Notiz 01\nDer Pixel-Leuchtturm öffnet in der Abenddämmerung.\nEine Katze mit Regenbogenschweif kam vorbei. Es klang wie „nyan“."
     }
   };
 
   const HOME = "~/";
   const NOTES = "~/notes/";
   const FILES = new Map([
-    [HOME, new Map([["readme.txt", "readme"], ["notes/lighthouse.txt", "lighthouse"]])],
+    [HOME, new Map([["readme.txt", "readme"], ["cake.txt", "cake"], ["notes/lighthouse.txt", "lighthouse"]])],
     [NOTES, new Map([["lighthouse.txt", "lighthouse"]])]
   ]);
   const USAGE = new Map([
     ["help", "help"], ["ls", "ls"], ["pwd", "pwd"], ["cd", "cd notes"],
-    ["cat", "cat readme.txt"], ["clear", "clear"]
+    ["cat", "cat readme.txt"], ["clear", "clear"], ["systeminfo", "systeminfo"], ["nyan", "nyan"], ["exit", "exit"], ["boop", "boop"]
   ]);
 
   function mount(content, ctx) {
     const text = COPY[ctx.lang];
     content.innerHTML = `<div class="terminal">
-      <div class="term-tools" role="group" aria-label="${text.actions}">
-        <button type="button" data-term-run="help">${text.helpButton}</button>
-        <button type="button" data-term-run="ls">${text.listButton}</button>
-        <button type="button" data-term-run="clear">${text.clearButton}</button>
-      </div>
-      <div class="term-console">
-        <header class="term-head"><b>${text.session}</b><span class="term-path">${HOME}</span></header>
-        <div class="term-output" tabindex="0" role="region" aria-label="${text.session}">
-          <div class="term-welcome"><strong>${text.welcome}</strong><p>${text.intro}</p></div>
-          <p class="term-empty" hidden>${text.cleared}</p>
-          <div class="term-entries"></div>
-        </div>
+      <div class="term-output" tabindex="0" role="region" aria-label="Terminal">
+        <div class="term-welcome">NwebOS [Version 5.1.2600]<br>${text.intro}</div>
+        <div class="term-entries"></div>
         <form class="term-prompt" aria-label="${text.command}">
-          <label class="term-field">
-            <span aria-hidden="true">$</span>
-            <input aria-label="${text.command}" aria-describedby="terminal-simulation" placeholder="${text.placeholder}"
-              autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="160">
-          </label>
-          <button type="submit">${text.run}</button>
+          <span aria-hidden="true">guest@nweb:<span class="term-path"></span>$</span>
+          <input aria-label="${text.command}" autocomplete="off" autocapitalize="off"
+            autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="160">
         </form>
       </div>
-      <footer class="term-status" id="terminal-simulation">${text.simulation}</footer>
-      <div class="term-announcement" role="status" aria-atomic="true"></div>
+      <div class="term-show" hidden>
+        <div aria-hidden="true"><i></i><b> /\\_/\\<br>( o.o )<br> &gt; ^ &lt;</b></div>
+        <button type="button">${text.stop} (Esc)</button>
+      </div>
+      <div class="term-announcement vh" role="status" aria-atomic="true"></div>
     </div>`;
 
     const find = (selector) => content.querySelector(selector);
@@ -75,7 +58,7 @@
     const path = find(".term-path");
     const output = find(".term-output");
     const entries = find(".term-entries");
-    const empty = find(".term-empty");
+    const show = find(".term-show");
     const welcome = find(".term-welcome");
     const announcement = find(".term-announcement");
     const history = [];
@@ -96,16 +79,28 @@
       let reply;
       let failed = false;
 
-      if (!name || !USAGE.has(name)) {
-        reply = name ? text.unknown : text.blank;
+      if (!name) return;
+      if (/^(?:sudo\s+)?rm\s+-(?:rf|fr)\s+\/(?:\*)?(?:\s+--no-preserve-root)?$/.test(command)) {
+        reply = "fuck you too";
+      } else if (!USAGE.has(name)) {
+        reply = text.unknown;
         failed = true;
       } else if (needsArgument ? !argument || extra.length > 0 : !!argument) {
         reply = text.usage + ": " + USAGE.get(name);
         failed = true;
       } else {
         switch (name) {
+          case "exit": ctx.close(); return;
+          case "systeminfo": reply = "NwebOS 5.1.2600\nCPU   Intel 4004\nGPU   NVIDIA GeForce RTX 6090"; break;
+          case "boop": reply = "boop!"; break;
+          case "nyan":
+            reply = "♪ nyan nyan nyan";
+            output.inert = true;
+            show.hidden = false;
+            find(".term-show button").focus({ preventScroll: true });
+            break;
           case "help": reply = text.help; break;
-          case "ls": reply = folder === HOME ? "readme.txt  notes/" : "lighthouse.txt"; break;
+          case "ls": reply = folder === HOME ? "readme.txt  notes/  cake.txt" : "lighthouse.txt"; break;
           case "pwd": reply = folder; break;
           case "cd":
             if (argument === ".." || argument === "~" || argument === "~/") folder = HOME;
@@ -117,26 +112,23 @@
           case "cat": {
             const file = FILES.get(folder).get(argument);
             failed = !file;
-            reply = file ? text[file] : text.missingFile;
+            reply = file === "cake" ? "the cake is a lie." : file ? text[file] : text.missingFile;
             break;
           }
           case "clear":
             entries.replaceChildren();
             welcome.hidden = true;
-            empty.hidden = false;
-            announcement.textContent = text.cleared;
+            announcement.textContent = "";
             return;
         }
       }
 
-      welcome.hidden = true;
-      empty.hidden = true;
       const row = document.createElement("div");
       const echo = document.createElement("p");
       const response = document.createElement("pre");
       echo.className = "term-echo";
       response.className = failed ? "term-error" : "";
-      echo.textContent = issuedFrom + " $" + (raw ? " " + raw : "");
+      echo.textContent = "guest@nweb:" + issuedFrom + "$" + (raw ? " " + raw : "");
       response.textContent = reply;
       row.append(echo, response);
       if (entries.childElementCount >= 48) entries.firstElementChild.remove();
@@ -168,15 +160,27 @@
       input.value = historyIndex === history.length ? draft : history[historyIndex];
       input.setSelectionRange(input.value.length, input.value.length);
     });
-    find(".term-tools").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-term-run]");
-      if (button) {
-        button.focus({ preventScroll: true });
-        run(button.dataset.termRun);
+    function stopShow() {
+      show.hidden = true;
+      output.inert = false;
+      input.focus({ preventScroll: true });
+    }
+    find(".term-show button").onclick = stopShow;
+    content.addEventListener("keydown", (event) => {
+      if (!show.hidden && (event.key === "Escape" || (event.ctrlKey && event.key === "c"))) {
+        event.preventDefault();
+        event.stopPropagation();
+        stopShow();
       }
     });
+    output.addEventListener("click", () => {
+      if (window.getSelection().isCollapsed) input.focus();
+    });
+    input.addEventListener("focus", () => { output.scrollTop = output.scrollHeight; });
     updatePath();
-    if (ctx.keyboardLaunch && document.activeElement === ctx.window) input.focus({ preventScroll: true });
+    if (ctx.keyboardLaunch || (ctx.keyboardLaunch === false && matchMedia("(pointer:fine)").matches)) {
+      if (document.activeElement === ctx.window) input.focus({ preventScroll: true });
+    }
   }
 
   window.NwebOS.register("terminal", { mount });
