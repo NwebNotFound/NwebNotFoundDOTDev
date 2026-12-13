@@ -188,7 +188,18 @@
   var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); return hit; };
   var langHref = function (code) { var b = bare(location.pathname); return "/" + (code === "en" ? "en" : "de") + (b === "/" ? "" : b) + location.search + location.hash; };
   var syncLangLinks = function () { $$(".lang a[hreflang]").forEach(function (a) { var c = a.getAttribute("hreflang"); if (c === "de" || c === "en") a.setAttribute("href", langHref(c)); }); };
-  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname !== p) history.pushState({ k: k || "" }, "", p); document.title = (k ? title(k) + " · " : "") + "NwebOS"; syncLangLinks(); };
+  // Keep deep links, language links and restored windows in sync when an app changes its own view.
+  document.addEventListener("nwebos:query", function (event) {
+    var d = event.detail, app = APPS[d.key];
+    if (!app || !app.dataset.path || !open.has(d.key)) return;
+    var q = new URLSearchParams(d.params).toString();
+    app.dataset.q = q ? "?" + q : "";
+    if (!open.get(d.key).el.classList.contains("focus")) return;
+    var path = pathOf(d.key);
+    if (path !== location.pathname + location.search) history[d.replace ? "replaceState" : "pushState"]({ k: d.key }, "", path);
+    syncLangLinks();
+  });
+  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname + location.search !== p) history.pushState({ k: k || "" }, "", p); document.title = (k ? title(k) + " · " : "") + "NwebOS"; syncLangLinks(); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   /* ---------- sound: tiny WebAudio synth, created on the first gesture only ---------- */
@@ -241,6 +252,7 @@
       sec = document.importNode(sec, true);
       if (old) old.replaceWith(sec); else $("#apps").appendChild(sec);
       APPS[k] = sec;
+      sec.dataset.q = u.search;
       var o = open.get(k);
       if (o) {   /* same window, new content */
         var wc = $(".wc", o.el);
@@ -746,7 +758,11 @@
       showLogin();
     },
     shutdown: function () { var off = $("#off"); off.hidden = false; desk.hidden = true; off.onclick = function () { off.hidden = true; showDesk(); }; },
-    "about-os": function () { var ed = OSS && $("#boot small"); var ab = lang === "en" ? "<b>NwebOS · Summer Edition</b><br>An operating system that only pretends. Built by Nils with HTML, CSS and a little JavaScript." : "<b>NwebOS · Sommer Edition</b><br>Ein Betriebssystem, das nur so tut. Gebaut von Nils mit HTML, CSS und ein bisschen JavaScript."; if (ed) ab = ab.replace(/(Sommer|Summer) Edition/, ed.textContent); dialog(L.aboutOs, ab); }
+    "about-os": function () {
+      var ed = OSS && $("#boot small"), T = function (d, e) { return lang === "en" ? e : d; };
+      dialog(L.aboutOs, "<b>NwebOS" + (ed ? " · " + ed.textContent : "") + "</b><br>" +
+        T("Nils’ Desktop im Browser. Öffne ein Programm oder durchsuche die Dateien im Terminal.", "Nils’s desktop in your browser. Open an app or explore the files in Terminal."));
+    }
   };
 
   /* ---------- desktop icons: single click, touch or Enter opens; links without a window navigate ---------- */
@@ -892,7 +908,7 @@
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */
     var k = appOf(location.pathname);
-    if (k) { openWin(k, { noPush: true }); syncLangLinks(); return; }
+    if (k) { APPS[k].dataset.q = location.search; openWin(k, { noPush: true }); syncLangLinks(); return; }
     if (bare(location.pathname) !== "/") { openUrl(location.href, { noPush: true }); syncLangLinks(); return; }
     open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });   // back to the desktop address: show the desktop
     syncLangLinks();
@@ -904,7 +920,7 @@
     toast("err", en0 ? "Sign-in didn't work." : "Anmeldung hat nicht geklappt.", en0 ? "Discord cancelled or the link expired." : "Discord hat abgebrochen oder der Link war alt.", { label: en0 ? "Try again" : "Nochmal", href: L.login + encodeURIComponent(location.origin + location.pathname) });
     var u0 = new URL(location.href); u0.searchParams.delete("login"); history.replaceState(history.state, "", u0.pathname + u0.search + u0.hash);
   }  var deep = appOf(location.pathname);
-  if (deep && /[?&]preview=/.test(location.search)) APPS[deep].dataset.q = location.search;
+  if (deep && (deep === "blog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
   var atDesk = bare(location.pathname) === "/";   /* before restored windows change the address */
   var firstVisit = !store.get("booted");
   // restore the saved windows quietly (no sound, no animation), the deep-linked app goes on top

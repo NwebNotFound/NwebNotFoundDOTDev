@@ -160,12 +160,16 @@ with sync_playwright() as p:
     pg.wait_for_selector(".win.focus")
     assert path(pg) == "/about" and pg.title().startswith("Über mich"), pg.url
     pg.locator('.dicon[data-open="portfolio"]').dblclick()
-    pg.wait_for_timeout(300)
-    assert path(pg) == "/portfolio" and pg.locator(".win").count() == 2
+    # Projects fetches the latest catalog. Wait for navigation, including on slower CI workers.
+    pg.wait_for_url(f"https://{H}/portfolio", timeout=10000)
+    expect(pg.locator(".win")).to_have_count(2)
+    expect(pg.locator(".win.focus .tt")).to_have_text("Projekte")
     shot(pg, "windows-1280.png")
-    pg.go_back(); pg.wait_for_timeout(300)
+    pg.go_back()
+    expect(pg.locator(".win.focus .tt")).to_have_text("Über mich")
     assert path(pg) == "/about" and pg.locator(".win.focus .tt").inner_text() == "Über mich", "Back focuses the previous window"
-    pg.go_forward(); pg.wait_for_timeout(300)
+    pg.go_forward()
+    expect(pg.locator(".win.focus .tt")).to_have_text("Projekte")
     assert pg.locator(".win.focus .tt").inner_text() == "Projekte", "Forward focuses it again"
     # Drag, then reload: open windows and their positions come back, no boot, no login.
     bar = pg.locator(".win.focus .wt")

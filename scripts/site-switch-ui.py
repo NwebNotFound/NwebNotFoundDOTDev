@@ -13,7 +13,7 @@ SHOTS = sys.argv[2] if len(sys.argv) > 2 else ""
 MC, MAIN = "mc.nwebnotfound.dev", "nwebnotfound.dev"
 # (start host, start path, icon, bar colour, bar text, target host)
 CASES = [
-    (MC, "/markt", ".dicon.home", "rgb(31, 91, 216)", "Summer Edition", MAIN),
+    (MC, "/markt", ".dicon.home", "rgb(31, 91, 216)", "NwebOS", MAIN),
     (MAIN, "/", '.dicon[data-os-switch="mc"]', "rgb(63, 138, 42)", "Block Edition", MC),
 ]
 

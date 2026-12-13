@@ -67,7 +67,7 @@ export const OS_PATHS = ["/", ...ALL.filter((a) => a.path).map((a) => a.path)];
 
 const T = {
   de: {
-    skip: "Zum Inhalt springen", boot: "Klick oder Taste zum Überspringen", edition: "Sommer Edition",
+    skip: "Zum Inhalt springen", boot: "Klick oder Taste zum Überspringen",
     loginHint: "Klick auf deinen Namen, um anzufangen.", loginHintT: "Tipp auf deinen Namen, um anzufangen.", offSubT: "(oder einfach tippen, dann geht's weiter)", viaDiscord: "über Discord angemeldet", signIn: "Mit Discord anmelden", signInSub: "Name und Avatar im Gästebuch",
     guest: "Gast", guestSub: "ohne Anmeldung umsehen", loginFoot: "Nach dem Anmelden kannst du Fenster ziehen, schließen und stapeln.",
     search: "Suchen", searchPh: "Suchen: Apps, Blog, Wiki …", noHit: "Nichts gefunden für", newTab: "neuer Tab",
@@ -79,7 +79,7 @@ const T = {
     desc: "Nils' Ecke im Internet: Projekte, Gästebuch, Blog und ein Minecraft-Server, als kleines Betriebssystem.",
   },
   en: {
-    skip: "Skip to content", boot: "Click or press a key to skip", edition: "Summer Edition",
+    skip: "Skip to content", boot: "Click or press a key to skip",
     loginHint: "Click your name to begin.", loginHintT: "Tap your name to start.", offSubT: "(or tap, and it starts again)", viaDiscord: "signed in with Discord", signIn: "Sign in with Discord", signInSub: "name and avatar in the guestbook",
     guest: "Guest", guestSub: "look around without signing in", loginFoot: "Once you're in, drag, close and stack windows.",
     search: "Search", searchPh: "Search: apps, blog, wiki …", noHit: "Nothing found for", newTab: "new tab",
@@ -240,12 +240,12 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-admin.css?v=${AV}">` : ""}<link rel="stylesheet" href="/design/nwebos-profile.css?v=${AV}"><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
 <a class="skip" href="#apps">${t.skip}</a>
-<div id="boot" class="scr" hidden><div class="bootin"><div class="blogo">${ic("cat", 72)}<span><b>Nweb</b>OS</span></div><small>${t.edition}</small><div class="bbar"><i></i><i></i><i></i></div><p>${t.boot}</p></div><span class="bcopy">© {{Y}} Nils Weberruß</span></div>
+<div id="boot" class="scr" hidden><div class="bootin"><div class="blogo">${ic("cat", 72)}<span><b>Nweb</b>OS</span></div><div class="bbar"><i></i><i></i><i></i></div><p>${t.boot}</p></div><span class="bcopy">© {{Y}} Nils Weberruß</span></div>
 <div id="login" class="scr" hidden role="dialog" aria-modal="true" aria-label="NwebOS"><div class="lgtop"></div><div class="lgmid"><div class="lgl">${ic("cat", 64)}<b><span>Nweb</span>OS</b><p><span class="ptr-m">${t.loginHint}</span><span class="ptr-t">${t.loginHintT}</span></p></div>
 <ul class="users"><li data-login-me hidden><button type="button" data-user="me"><img data-me-av src="data:," width="56" height="56" alt=""><span><b data-me-name></b><small>${t.viaDiscord}</small></span></button></li>
 <li data-login-discord><a class="ubtn" data-login-link href="/auth/discord/login"><span class="dc">${DISCORD}</span><span><b>${t.signIn}</b><small>${t.signInSub}</small></span></a></li>
 <li><button type="button" data-user="gast"><span class="guest">${ic("about", 40)}</span><span><b>${t.guest}</b><small>${t.guestSub}</small></span></button></li></ul></div>
-<div class="lgbot"><span>NwebOS · ${t.edition}</span><span>${t.loginFoot}</span></div></div>
+<div class="lgbot"><span>NwebOS</span><span>${t.loginFoot}</span></div></div>
 <div id="off" class="scr" hidden><div class="offin">${ic("cat", 56)}<p>${t.offText}</p><small><span class="ptr-m">${t.offSub}</span><span class="ptr-t">${t.offSubT}</span></small></div></div>
 <div id="desk" hidden><form class="hsearch" role="search"><div class="fld"><input id="hq" type="search" placeholder="${t.search} …" aria-label="${t.search}" autocomplete="off" enterkeyhint="go" autocapitalize="off" spellcheck="false"><button type="button" class="clr" aria-label="${lang === "en" ? "Clear search" : "Suche leeren"}"><i></i></button></div><button type="button" class="cnl">${lang === "en" ? "Cancel" : "Abbrechen"}</button><ul class="results" id="hres" hidden></ul></form><div class="desktop-scene"><ul class="dicons" aria-label="${t.desktop}">${dicons}</ul></div><div id="wins"></div><p class="search-wink" role="status"></p>
 <div id="startm" hidden role="menu" aria-label="${t.start}"><div class="smtop" data-open="profile" title="${lang === "en" ? "My profile" : "Mein Profil"}"><img id="smav" src="data:," width="44" height="44" alt=""><b id="smname">${t.guest}</b><span class="p3sub" data-p3sub>${lang === "en" ? "Sign in ›" : "Anmelden ›"}</span></div>

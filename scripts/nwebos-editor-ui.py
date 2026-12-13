@@ -74,6 +74,16 @@ with sync_playwright() as p:
     win.locator("[name=body]").fill("## Erster Teil\n\nText im **Fenster**.\n\n<img src=x onerror=alert(1)>")
     win.locator("[data-tagin]").fill("nwebos"); win.locator("[data-tagin]").press("Enter")
     pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
+    english = ctx_for(br, 1280, ADMIN)
+    en_page = english.new_page()
+    en_page.goto(f"https://{H}/en/blog/admin/{pid}")
+    en_page.locator(".ed [name=title]").wait_for()
+    assert en_page.locator(".ed select[name=category]").count() == 0
+    assert en_page.locator(".ed [data-tagin]").get_attribute("placeholder") == "Topic + Enter"
+    assert en_page.locator(".ed [data-ep=w]").inner_text() == "Write"
+    assert "nwebos" in en_page.locator(".ed .tagsin").inner_text()
+    assert "Summer Edition" not in en_page.content()
+    english.unroute_all(behavior="ignoreErrors"); english.close()
     # Design QA #119 1b: DE/EN carry aria-pressed; a draft offers no "Zurück zu Entwurf"/"Zurückziehen"
     assert win.locator('[data-lang="de"]').get_attribute("aria-pressed") == "true" and win.locator('[data-lang="en"]').get_attribute("aria-pressed") == "false"
     assert win.locator("[data-status=draft]").is_hidden() and win.locator("[data-status=withdrawn]").is_hidden()
@@ -206,7 +216,7 @@ with sync_playwright() as p:
             assert abs((bb["y"] + bb["height"]) - (wb["y"] + wb["height"])) <= 8, ("bar sits at the bottom of the window", bb, wb)
             # Schreiben: title + text; the bar offers Entwurf speichern + Veröffentlichen (feat-blog-editor phone)
             tw = win.locator("[name=title]").bounding_box(); assert tw["height"] >= 40 and tw["width"] >= width - 40, ("title full width", tw)
-            assert win.locator("[name=category]").is_hidden() and bar.locator("[data-savenow]").is_visible()
+            assert win.locator("[data-tags]").is_hidden() and win.locator("[name=category]").count() == 0 and bar.locator("[data-savenow]").is_visible()
             name = f"editor-{'night' if night else 'day'}-{width}"
             # Design QA #119 round 3: the bar's buttons stay on one line; the tabs are 40px; footer links have a separator
             for bt in bar.locator(".xpbtn").all():
@@ -229,9 +239,9 @@ with sync_playwright() as p:
                 assert not low, ("editor night contrast", width, low)
                 assert pg.evaluate("(() => { const m = getComputedStyle(document.querySelector('.win.focus [name=body]')).backgroundColor.match(/[0-9.]+/g).map(Number); return m[0] + m[1] + m[2] < 150; })()"), "night: the text field is dark"
             shot(pg, name + ".png")
-            # Details: address, category, tags, language, summary, preview link
+            # Details: address, optional topics, language, summary, preview link
             win.locator('[data-edv="meta"]').click()
-            for sel in ("[name=slug]", "[name=category]", "[name=summary]"):
+            for sel in ("[name=slug]", "[data-tags]", "[name=summary]"):
                 fb = win.locator(sel).bounding_box(); assert fb["height"] >= 40 and fb["width"] >= width * 0.5, (sel, fb)
             assert win.locator(".meta .seg [data-lang]").count() == 2 and win.locator(".mplink").is_visible() and win.locator("[name=body]").is_hidden() and win.locator("[name=title]").is_hidden()
             assert pg.evaluate("document.documentElement.scrollWidth") <= width

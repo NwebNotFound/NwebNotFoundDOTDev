@@ -6,33 +6,97 @@
 (function () {
   "use strict";
   var API = "/api/blog/admin";
-  var CATS = [["bauen", "Bauen"], ["server", "Server"], ["musik", "Musik"], ["notizen", "Notizen"]];
-  var ST = { draft: ["draft", "Entwurf"], published: ["pub", "Veröffentlicht"], withdrawn: ["wd", "Zurückgezogen"] };
-  var TOOLS = [["**fett**", "Fett", "<b>B</b>"], ["*kursiv*", "Kursiv", "<i>I</i>"], ["\n## Überschrift\n", "Überschrift", "H2"], ["\n### Zwischenüberschrift\n", "Zwischenüberschrift", "H3"],
-    ["[Text](https://)", "Link", "Link"], ["![Beschreibung](/content-assets/bild.png)", "Bild aus /content-assets/", "Bild"], ["`code`", "Code", "&lt;/&gt;"], ["\n> Kurz gesagt: …\n", "Hinweis-Box", "❝"], ["\n- Punkt\n", "Liste", "• Liste"]];
+  var en = document.documentElement.lang === "en";
+  var T = (de, english) => en ? english : de;
+  // Preserve old labels until the author removes them. New topics are ordinary tags.
+  var LEGACY = { bauen: "Devlogs", server: "Server", musik: T("Musik", "Music") };
+  var ST = { draft: ["draft", T("Entwurf", "Draft")], published: ["pub", T("Veröffentlicht", "Published")], withdrawn: ["wd", T("Zurückgezogen", "Withdrawn")] };
+  var TOOLS = [
+    [T("**fett**", "**bold**"), T("Fett", "Bold"), "<b>B</b>"],
+    [T("*kursiv*", "*italic*"), T("Kursiv", "Italic"), "<i>I</i>"],
+    ["\n## " + T("Überschrift", "Heading") + "\n", T("Überschrift", "Heading"), "H2"],
+    ["\n### " + T("Zwischenüberschrift", "Subheading") + "\n", T("Zwischenüberschrift", "Subheading"), "H3"],
+    ["[Text](https://)", "Link", "Link"],
+    [T("![Beschreibung](/content-assets/bild.png)", "![Description](/content-assets/image.png)"), T("Bild aus /content-assets/", "Image from /content-assets/"), T("Bild", "Image")],
+    ["`code`", "Code", "&lt;/&gt;"], ["\n> " + T("Zitat", "Quote") + "\n", T("Zitat", "Quote"), "❝"],
+    ["\n- " + T("Punkt", "Item") + "\n", T("Liste", "List"), T("• Liste", "• List")]
+  ];
   var MAX_TAGS = 8;
   function call(method, path, body) {
     return fetch(API + path, { method: method, credentials: "same-origin", headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); });
   }
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  var hm = function (d) { return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
-  var when = function (ms) { var d = new Date(ms), t = new Date(); return d.toDateString() === t.toDateString() ? "heute " + hm(d) : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + "."; };
+  var hm = function (d) { return d.toLocaleTimeString(en ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); };
+  var when = function (ms) { var d = new Date(ms), t = new Date(); return d.toDateString() === t.toDateString() ? T("heute ", "today ") + hm(d) : d.toLocaleDateString(en ? "en-GB" : "de-DE", { day: "2-digit", month: "short" }); };
 
   function markup() {
-    return '<div class="ed"><div class="edtop"><nav class="tabs" aria-label="Editor"><button type="button" data-ep="w" class="on">Schreiben</button><button type="button" data-ep="l">Beiträge <em data-count>0</em></button></nav><span class="sp"></span>' +
-      '<span class="as" data-as aria-live="polite"></span><button type="button" class="xpbtn" data-plink disabled>Vorschau-Link</button><button type="button" class="xpbtn go" data-publish disabled>Veröffentlichen</button></div>' +
-      '<p class="conflict" data-draft hidden>Ungespeicherter Text vom <b data-draft-at></b> ist noch da. <button type="button" class="lnk" data-draft-restore>Wiederherstellen</button> oder <button type="button" class="lnk" data-draft-drop>verwerfen</button>.</p><p class="conflict" data-conflict hidden>In einem anderen Tab wurde dieser Beitrag geändert. <button type="button" class="lnk" data-reload>Neu laden</button> oder <button type="button" class="lnk" data-keep>meine Fassung behalten</button>.</p>' +
-      '<section class="edw" data-panel-ed="w"><p class="hint" data-empty>Wähle unter „Beiträge“ einen Beitrag oder lege einen neuen an.</p><div data-form data-view="md" hidden><div class="meta"><input class="ttl" name="title" aria-label="Titel" maxlength="140" placeholder="Titel">' +
-      '<label>Adresse <span class="slug">/blog/<input name="slug" aria-label="Slug" maxlength="80"></span></label><label>Kategorie <select name="category" aria-label="Kategorie">' + CATS.map(function (c) { return '<option value="' + c[0] + '">' + c[1] + "</option>"; }).join("") + "</select></label>" +
-      '<span class="tagsin" data-tags><input placeholder="Tag + Enter" aria-label="Tag hinzufügen" maxlength="30" data-tagin></span><span class="seg" role="group" aria-label="Sprache"><button type="button" class="on" data-lang="de" aria-pressed="true">DE</button><button type="button" data-lang="en" aria-pressed="false">EN <small>optional</small></button></span><span class="pill" data-pill></span>' +
-      '<button type="button" class="xpbtn mplink" data-plink disabled>Vorschau-Link kopieren</button><label class="sum">Kurzbeschreibung <input name="summary" maxlength="300" aria-label="Kurzbeschreibung"></label></div>' +
-      '<div class="tool" role="toolbar" aria-label="Formatieren">' + TOOLS.map(function (t, i) { return '<button type="button" data-md-ins="' + i + '" title="' + esc(t[1]) + '">' + t[2] + "</button>"; }).join("") +
-      '<span class="sp"></span><span class="segm" role="group" aria-label="Ansicht"><button type="button" class="on" data-edv="md">Text</button><button type="button" data-edv="pv">Vorschau</button><button type="button" data-edv="meta">Details</button></span></div>' +
-      '<div class="split" data-edview="md"><textarea class="md" name="body" aria-label="Markdown" spellcheck="true"></textarea><div class="pv post" data-pv aria-label="Vorschau"></div></div>' +
-      '<div class="edbar" role="group" aria-label="Status und Veröffentlichen"><span class="pill" data-pill></span><button type="button" class="xpbtn" data-savenow aria-label="Entwurf speichern">Speichern</button><button type="button" class="xpbtn go" data-publish disabled>Veröffentlichen</button></div><p class="edfoot"><span data-wc></span><span>Markdown · Bilder nur aus /content-assets/ · Strg+S speichert sofort<button type="button" class="lnk" data-status="draft" hidden>Zurück zu Entwurf</button><button type="button" class="lnk" data-status="withdrawn" hidden>Zurückziehen</button><button type="button" class="lnk" data-rotate>Neuer Vorschau-Link</button></span></p></div></section>' +
-      '<section class="edl" data-panel-ed="l" hidden><p class="btns"><button type="button" class="xpbtn go" data-new>+ Neuer Beitrag</button></p><nav class="seg lfil" aria-label="Filter">' + [["", "Alle"], ["draft", "Entwürfe"], ["published", "Veröffentlicht"], ["withdrawn", "Zurückgezogen"]].map(function (f, i) { return '<button type="button" data-lf="' + f[0] + '"' + (i ? '' : ' class="on"') + ' aria-pressed="' + (i ? 'false' : 'true') + '">' + f[1] + ' <em data-lc="' + f[0] + '">0</em></button>'; }).join("") + '</nav><label class="bsearch lsearch"><input type="search" data-ls placeholder="Titel oder Tag …" aria-label="Beiträge nach Titel oder Tag suchen"></label><table class="xtbl"><thead><tr><th>Titel</th><th>Status</th><th>Kategorie</th><th>Geändert</th><th></th></tr></thead><tbody data-rows></tbody></table>' +
-      '<p class="hint">Nur für dich sichtbar (Admin). Entwürfe sieht sonst nur, wer den Vorschau-Link hat.</p></section></div>';
+    const title = T("Titel", "Title"), summary = T("Kurzbeschreibung", "Summary");
+    const filters = [["", T("Alle", "All")], ["draft", T("Entwürfe", "Drafts")], ["published", ST.published[1]], ["withdrawn", ST.withdrawn[1]]];
+    return `<div class="ed">
+      <div class="edtop">
+        <nav class="tabs" aria-label="Editor">
+          <button type="button" data-ep="w" class="on">${T("Schreiben","Write")}</button>
+          <button type="button" data-ep="l">${T("Beiträge","Posts")} <em data-count>0</em></button>
+        </nav>
+        <span class="sp"></span><span class="as" data-as aria-live="polite"></span>
+        <button type="button" class="xpbtn" data-plink disabled>${T("Vorschau-Link","Preview link")}</button>
+        <button type="button" class="xpbtn go" data-publish disabled>${T("Veröffentlichen","Publish")}</button>
+      </div>
+      <p class="conflict" data-draft hidden>${T("Ungespeicherter Text vom","Unsaved draft from")} <b data-draft-at></b>.
+        <button type="button" class="lnk" data-draft-restore>${T("Wiederherstellen","Restore")}</button>
+        <button type="button" class="lnk" data-draft-drop>${T("Verwerfen","Discard")}</button>
+      </p>
+      <p class="conflict" data-conflict hidden>${T("Dieser Beitrag wurde in einem anderen Tab geändert.", "This post changed in another tab.")}
+        <button type="button" class="lnk" data-reload>${T("Neu laden","Reload")}</button>
+        <button type="button" class="lnk" data-keep>${T("Meine Fassung behalten","Keep my version")}</button>
+      </p>
+      <section class="edw" data-panel-ed="w">
+        <p class="hint" data-empty>${T("Wähle unter „Beiträge“ einen Beitrag oder lege einen neuen an.", "Open Posts to edit a draft or write a new post.")}</p>
+        <div data-form data-view="md" hidden>
+          <div class="meta">
+            <input class="ttl" name="title" aria-label="${title}" maxlength="140" placeholder="${title}">
+            <label>${T("Adresse","Address")} <span class="slug">/blog/<input name="slug" aria-label="Slug" maxlength="80"></span></label>
+            <span class="tagsin" data-tags>
+              <input placeholder="${T("Thema + Enter", "Topic + Enter")}" aria-label="${T("Optionales Thema oder Tag", "Optional topic or tag")}" maxlength="30" data-tagin list="blog-suggestions">
+              <datalist id="blog-suggestions"><option value="devlog"><option value="tech"><option value="${T("schreiben","writing")}"><option value="${T("privat","personal")}"></datalist>
+            </span>
+            <span class="seg" role="group" aria-label="${T("Sprache des Beitrags", "Post language")}">
+              <button type="button" class="on" data-lang="de" aria-pressed="true">DE</button>
+              <button type="button" data-lang="en" aria-pressed="false">EN <small>optional</small></button>
+            </span>
+            <span class="pill" data-pill></span>
+            <button type="button" class="xpbtn mplink" data-plink disabled>${T("Vorschau-Link kopieren","Copy preview link")}</button>
+            <label class="sum">${summary} <input name="summary" maxlength="300" aria-label="${summary}"></label>
+          </div>
+          <div class="tool" role="toolbar" aria-label="${T("Formatieren","Format")}">
+            ${TOOLS.map((t, i) => `<button type="button" data-md-ins="${i}" title="${esc(t[1])}">${t[2]}</button>`).join("")}
+            <span class="sp"></span><span class="segm" role="group" aria-label="${T("Ansicht", "View")}">
+              <button type="button" class="on" data-edv="md">Text</button>
+              <button type="button" data-edv="pv">${T("Vorschau","Preview")}</button>
+              <button type="button" data-edv="meta">Details</button>
+            </span>
+          </div>
+          <div class="split" data-edview="md"><textarea class="md" name="body" aria-label="Markdown" spellcheck="true"></textarea><div class="pv post" data-pv aria-label="${T("Vorschau","Preview")}"></div></div>
+          <div class="edbar" role="group" aria-label="${T("Status und Veröffentlichen","Status and publishing")}">
+            <span class="pill" data-pill></span><button type="button" class="xpbtn" data-savenow aria-label="${T("Entwurf speichern","Save draft")}">${T("Speichern","Save")}</button>
+            <button type="button" class="xpbtn go" data-publish disabled>${T("Veröffentlichen","Publish")}</button>
+          </div>
+          <p class="edfoot"><span data-wc></span><span>Markdown · ${T("Strg+S speichert sofort", "Ctrl+S to save")}
+            <button type="button" class="lnk" data-status="draft" hidden>${T("Zurück zu Entwurf", "Revert to draft")}</button>
+            <button type="button" class="lnk" data-status="withdrawn" hidden>${T("Zurückziehen","Withdraw")}</button>
+            <button type="button" class="lnk" data-rotate>${T("Neuer Vorschau-Link","New preview link")}</button>
+          </span></p>
+        </div>
+      </section>
+      <section class="edl" data-panel-ed="l" hidden>
+        <p class="btns"><button type="button" class="xpbtn go" data-new>+ ${T("Neuer Beitrag","New post")}</button></p>
+        <nav class="seg lfil" aria-label="Filter">${filters.map(([id,label], i) => `<button type="button" data-lf="${id}" ${i ? "" : 'class="on"'} aria-pressed="${!i}">${label} <em data-lc="${id}">0</em></button>`).join("")}</nav>
+        <label class="bsearch lsearch"><input type="search" data-ls placeholder="${T("Titel oder Tag …", "Title or tag …")}" aria-label="${T("Beiträge nach Titel oder Tag suchen","Search by title or tag")}"></label>
+        <table class="xtbl"><thead><tr><th>${title}</th><th>Status</th><th>${T("Themen","Topics")}</th><th>${T("Geändert","Updated")}</th><th></th></tr></thead><tbody data-rows></tbody></table>
+        <p class="hint">${T("Entwürfe sieht nur, wer den Vorschau-Link hat.", "Only people with a preview link can read a draft.")}</p>
+      </section>
+    </div>`;
   }
 
   function mount(el, ctx) {
@@ -55,14 +119,21 @@
       $("[data-status='draft']").hidden = status === "draft"; $("[data-status='withdrawn']").hidden = status !== "published";
       var x = ST[status] || ST.draft;
       $$("[data-pill]").forEach(function (p) { p.className = "pill " + x[0]; p.textContent = x[1]; });
-      $$("[data-publish]").forEach(function (b) { b.textContent = status === "published" ? "Veröffentlicht ✓" : "Veröffentlichen"; }); }
+      $$("[data-publish]").forEach(function (b) { b.textContent = status === "published" ? T("Veröffentlicht ✓", "Published ✓") : T("Veröffentlichen", "Publish"); }); }
     function drawTags() {
       $$(".tagsin > span").forEach(function (n) { n.remove(); });
       var inp = $("[data-tagin]");
-      st.tags.forEach(function (t, i) { var s = document.createElement("span"); s.textContent = "#" + t + " "; var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Tag entfernen"); x.dataset.untag = i; s.appendChild(x); inp.before(s); });
+      if (LEGACY[st.post.category]) {
+        var old = document.createElement("span"), clear = document.createElement("button");
+        old.textContent = LEGACY[st.post.category] + " ";
+        clear.type = "button"; clear.textContent = "×"; clear.setAttribute("aria-label", T("Thema entfernen", "Remove topic"));
+        clear.onclick = function () { st.post.category = "notizen"; drawTags(); changed(); };
+        old.append(clear); inp.before(old);
+      }
+      st.tags.forEach(function (t, i) { var s = document.createElement("span"); s.textContent = "#" + t + " "; var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", T("Tag entfernen", "Remove tag")); x.dataset.untag = i; s.appendChild(x); inp.before(s); });
       inp.disabled = st.tags.length >= MAX_TAGS;
     }
-    function wc() { var n = (field("body").value.match(/\S+/g) || []).length; $("[data-wc]").textContent = n + " Wörter · " + Math.max(1, Math.round(n / 200)) + " Min. Lesezeit"; }
+    function wc() { var n = (field("body").value.match(/\S+/g) || []).length; $("[data-wc]").textContent = n + T(" Wörter · ", " words · ") + Math.max(1, Math.round(n / 200)) + T(" Min. Lesezeit", " min read"); }
     /* the DE/EN switch shows that language's title, summary and text; both are kept in st.post until saved */
     function showLang() {
       var p = st.post || {};
@@ -72,7 +143,7 @@
     }
     function collect() {
       var p = st.post; p["title_" + st.lang] = field("title").value; p["summary_" + st.lang] = field("summary").value; p["body_" + st.lang] = field("body").value;
-      p.slug = field("slug").value.trim(); p.category = field("category").value; p.tags = st.tags.slice();
+      p.slug = field("slug").value.trim(); p.tags = st.tags.slice();
     }
     function payload() { var p = st.post; return { base: st.base, slug: p.slug, category: p.category, tags: p.tags, title_de: p.title_de || "", summary_de: p.summary_de || "", body_de: p.body_de || "", title_en: p.title_en || "", summary_en: p.summary_en || "", body_en: p.body_en || "" }; }
     function conflict(on) { $("[data-conflict]").hidden = !on; }
@@ -82,15 +153,15 @@
       if (!st.post) return Promise.resolve(true);
       if (st.base === null) return Promise.resolve(false);   // conflict: nothing is written from this tab
       if (!st.dirty) return Promise.resolve(true);
-      st.dirty = false; say("Speichert …");
+      st.dirty = false; say(T("Speichert …", "Saving …"));
       var body = payload(), id = st.id;
       st.inflight = call("PUT", "/posts/" + id, body).then(function (r) {
         st.inflight = null;
         if (id !== st.id) return r.s === 200;   // another post was opened meanwhile: this answer must not touch it (Gatekeeper #119)
-        if (r.s === 200) { st.base = r.j.updated_at; dropDraft(id); say("✓ Automatisch gespeichert · " + hm(new Date())); if (st.dirty) schedule(); return true; }
-        if (r.s === 409 && r.j.error === "conflict") { st.base = null; st.keep = body; conflict(true); say("Nicht gespeichert: Konflikt"); return false; }
-        st.dirty = true; say("Nicht gespeichert: " + (r.j.error || r.s)); return false;
-      }, function () { st.inflight = null; if (id === st.id) { st.dirty = true; say("Nicht gespeichert (offline?)"); } return false; });
+        if (r.s === 200) { st.base = r.j.updated_at; dropDraft(id); say(T("✓ Automatisch gespeichert · ", "✓ Autosaved · ") + hm(new Date())); if (st.dirty) schedule(); return true; }
+        if (r.s === 409 && r.j.error === "conflict") { st.base = null; st.keep = body; conflict(true); say(T("Nicht gespeichert: Konflikt", "Conflicting edits")); return false; }
+        st.dirty = true; say(T("Nicht gespeichert: ", "Unable to save · ") + (r.j.error || r.s)); return false;
+      }, function () { st.inflight = null; if (id === st.id) { st.dirty = true; say(T("Nicht gespeichert (offline?)", "Could not save. Check your connection.")); } return false; });
       return st.inflight;
     }
     /* unsent text (closed window, failed save, conflict) survives in ctx.store with the base it was written on, so a
@@ -104,11 +175,11 @@
     function dropDraft(id) { try { ctx.store.set(DKEY(id), null); } catch (e) {} $("[data-draft]").hidden = true; }
     function readDraft(id) { try { return JSON.parse(ctx.store.get(DKEY(id)) || "null"); } catch (e) { return null; } }
     function leave() {
-      return flush().then(function (ok) { if (!ok) { keepDraft(); say("Erst speichern: der Text ist noch nicht gespeichert (Konflikt oder offline)."); } return ok; });
+      return flush().then(function (ok) { if (!ok) { keepDraft(); say(T("Erst speichern: der Text ist noch nicht gespeichert (Konflikt oder offline).", "Resolve the conflict or reconnect to save your changes.")); } return ok; });
     }
     function flush() { clearTimeout(st.timer); return save().then(function (ok) { return ok && (st.dirty || st.inflight) ? flush() : ok; }); }
     function schedule() { clearTimeout(st.timer); st.timer = setTimeout(save, 1500); }
-    function changed() { if (!st.post) return; collect(); st.dirty = true; say("Ungespeichert …"); schedule(); }
+    function changed() { if (!st.post) return; collect(); st.dirty = true; say(T("Ungespeichert …", "Unsaved …")); schedule(); }
     function preview() {
       clearTimeout(st.ptimer);
       st.ptimer = setTimeout(function () {
@@ -117,21 +188,21 @@
     }
     var alive = function () { return el.isConnected && !!el.querySelector(".ed"); };
     function load(id) {
-      say("Lädt …");
+      say(T("Lädt …", "Loading …"));
       return call("GET", "/posts/" + id).then(function (r) {
         if (!alive()) return;
-        if (r.s !== 200) { say("Fehler: " + (r.j.error || r.s)); return; }
-        st.id = id; st.post = r.j; st.base = r.j.updated_at; st.tags = (r.j.tags || []).slice(); st.lang = "de"; st.dirty = false; st.keep = null; conflict(false);
-        field("slug").value = r.j.slug || ""; field("category").value = r.j.category || "notizen"; drawTags(); pill(r.j.status); showLang();
+        if (r.s !== 200) { say(T("Fehler: ", "Error · ") + (r.j.error || r.s)); return; }
+        st.id = id; st.post = r.j; st.base = r.j.updated_at; st.tags = (r.j.tags || []).slice(); st.lang = en && r.j.title_en ? "en" : "de"; st.dirty = false; st.keep = null; conflict(false);
+        field("slug").value = r.j.slug || ""; drawTags(); pill(r.j.status); showLang();
         $("[data-form]").hidden = false; $("[data-empty]").hidden = true; $$("[data-plink], [data-publish]").forEach(function (b) { b.disabled = false; });
-        say("✓ Gespeichert · " + when(r.j.updated_at)); setAddress(id); pane("w");
+        say(T("✓ Gespeichert · ", "✓ Saved · ") + when(r.j.updated_at)); setAddress(id); pane("w");
         var d = readDraft(id); if (d && d.body) { $("[data-draft-at]").textContent = when(d.at); $("[data-draft]").hidden = false; }
       });
     }
     function list() {
       return call("GET", "/posts").then(function (r) {
         if (!alive()) return;
-        if (r.s !== 200) { say("Fehler: " + (r.j.error || r.s)); return; }
+        if (r.s !== 200) { say(T("Fehler: ", "Error · ") + (r.j.error || r.s)); return; }
         st.posts = r.j.posts; $("[data-count]").textContent = r.j.posts.length; drawRows();
       });
     }
@@ -140,25 +211,25 @@
       var on = $(".lfil .on"), f = on ? on.dataset.lf : "", q = ($("[data-ls]").value || "").trim().toLowerCase(), posts = st.posts || [];
       $$("[data-lc]").forEach(function (e) { var k = e.dataset.lc; e.textContent = posts.filter(function (p) { return !k || p.status === k; }).length; });
       var tb = $("[data-rows]"); tb.replaceChildren();
-      posts.filter(function (p) { return (!f || p.status === f) && (!q || ((p.title_de || "") + " " + (p.tags || []).join(" ") + " " + p.slug).toLowerCase().indexOf(q) >= 0); }).forEach(function (p) {
+      posts.filter(function (p) { return (!f || p.status === f) && (!q || ((p.title_de || "") + " " + (p.title_en || "") + " " + (p.tags || []).join(" ") + " " + p.slug).toLowerCase().indexOf(q) >= 0); }).forEach(function (p) {
           var x = ST[p.status] || ST.draft, tr = document.createElement("tr");
-          tr.innerHTML = "<td><b></b></td><td><span class=\"pill " + x[0] + "\">" + x[1] + "</span></td><td>" + esc((CATS.filter(function (c) { return c[0] === p.category; })[0] || [0, p.category])[1]) + "</td><td>" + esc(when(p.updated_at)) + '</td><td class="acts"><button type="button" class="xpbtn" data-edit="' + esc(p.id) + '">Bearbeiten</button>' + (p.status === "published" ? '<button type="button" class="xpbtn" data-row-status="withdrawn" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">Zurückziehen</button>' : p.status === "withdrawn" ? '<button type="button" class="xpbtn" data-row-status="published" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">Veröffentlichen</button>' : "") + '</td>';
-          tr.querySelector("b").textContent = p.title_de || "(ohne Titel)";
+          tr.innerHTML = "<td><b></b></td><td><span class=\"pill " + x[0] + "\">" + x[1] + "</span></td><td>" + esc([LEGACY[p.category], ...(p.tags || [])].filter(Boolean).join(", ") || "—") + "</td><td>" + esc(when(p.updated_at)) + '</td><td class="acts"><button type="button" class="xpbtn" data-edit="' + esc(p.id) + '">' + T("Bearbeiten", "Edit") + '</button>' + (p.status === "published" ? '<button type="button" class="xpbtn" data-row-status="withdrawn" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Zurückziehen", "Withdraw") + '</button>' : p.status === "withdrawn" ? '<button type="button" class="xpbtn" data-row-status="published" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Veröffentlichen", "Publish") + '</button>' : "") + '</td>';
+          tr.querySelector("b").textContent = (en && p.title_en) || p.title_de || T("(ohne Titel)", "(untitled)");
           tb.appendChild(tr);
         });
-      if (!tb.children.length) { var e = document.createElement("tr"); e.innerHTML = '<td colspan="5" class="hint">Keine passenden Beiträge.</td>'; tb.appendChild(e); }
+      if (!tb.children.length) { var e = document.createElement("tr"); e.innerHTML = '<td colspan="5" class="hint">' + T("Keine passenden Beiträge.", "No posts found.") + '</td>'; tb.appendChild(e); }
     }
     function setStatus(status) {
       var btns = $$("[data-publish], [data-status]"); btns.forEach(function (b) { b.disabled = true; });
       var done = function () { btns.forEach(function (b) { b.disabled = false; }); };
       return flush().then(function (ok) {
-        if (!ok) { say("Status nicht geändert: erst muss alles gespeichert sein."); return; }
+        if (!ok) { say(T("Status nicht geändert: erst muss alles gespeichert sein.", "Save all changes first.")); return; }
         return call("POST", "/posts/" + st.id + "/status", { status: status, base: st.base }).then(function (r) {
           if (r.s === 200) { st.base = r.j.updated_at; st.post.status = r.j.status; pill(r.j.status); say("Status: " + (ST[r.j.status] || ST.draft)[1]); list(); }
-          else if (r.s === 409) { st.base = null; conflict(true); say("Status nicht geändert: Konflikt"); }
-          else say("Status nicht geändert: " + (r.j.error || r.s));
+          else if (r.s === 409) { st.base = null; conflict(true); say(T("Status nicht geändert: Konflikt", "Conflicting edits. Status unchanged.")); }
+          else say(T("Status nicht geändert: ", "Status unchanged · ") + (r.j.error || r.s));
         });
-      }).catch(function () { say("Status nicht geändert (offline?)"); }).then(done, done);
+      }).catch(function () { say(T("Status nicht geändert (offline?)", "Check your connection. Status unchanged.")); }).then(done, done);
     }
 
     el.addEventListener("click", function (e) {
@@ -170,16 +241,16 @@
         call("POST", "/posts/" + b.dataset.id + "/status", { status: b.dataset.rowStatus, base: +b.dataset.base }).then(function (r) {
           b.disabled = false;
           if (r.s === 200) { say("Status: " + (ST[r.j.status] || ST.draft)[1]); list(); }
-          else { say(r.s === 409 ? "Status nicht geändert: der Beitrag wurde inzwischen geändert, Liste neu geladen." : "Status nicht geändert – nochmal versuchen."); if (r.s === 409) list(); }
-        }, function () { b.disabled = false; say("Status nicht geändert (offline?)"); });
+          else { say(r.s === 409 ? T("Status nicht geändert: der Beitrag wurde inzwischen geändert, Liste neu geladen.", "Post changed. Reloaded the list.") : T("Status nicht geändert – nochmal versuchen.", "Could not change status. Try again.")); if (r.s === 409) list(); }
+        }, function () { b.disabled = false; say(T("Status nicht geändert (offline?)", "Check your connection. Status unchanged.")); });
         return;
       }
-      if (b.hasAttribute("data-savenow")) { flush().then(function (ok) { say(ok ? "✓ Gespeichert · " + hm(new Date()) : "Nicht gespeichert (Konflikt oder offline)"); }); return; }
+      if (b.hasAttribute("data-savenow")) { flush().then(function (ok) { say(ok ? T("✓ Gespeichert · ", "✓ Saved · ") + hm(new Date()) : "Nicht gespeichert (Konflikt oder offline)"); }); return; }
       if (b.dataset.ep) { pane(b.dataset.ep); if (b.dataset.ep === "l") list(); return; }
       if (b.dataset.edit) { if (b.dataset.edit === st.id) { pane("w"); return; } leave().then(function (ok) { if (ok) load(b.dataset.edit); }); return; }
       if (b.hasAttribute("data-new")) {
         b.disabled = true;   // re-enabled on failure: the same button is the retry
-        leave().then(function (ok) { if (!ok) { b.disabled = false; return; } return call("POST", "/posts", { title_de: "" }).then(function (r) { b.disabled = false; if (r.s === 201) { load(r.j.id); list(); } else say("Neuer Beitrag nicht angelegt – nochmal versuchen" + (r.s === 401 || r.s === 403 ? " (bitte neu anmelden)" : "") + "."); }, function () { b.disabled = false; say("Neuer Beitrag nicht angelegt (offline?)"); }); });
+        leave().then(function (ok) { if (!ok) { b.disabled = false; return; } return call("POST", "/posts", { title_de: "" }).then(function (r) { b.disabled = false; if (r.s === 201) { load(r.j.id); list(); } else say(T("Neuer Beitrag nicht angelegt – nochmal versuchen", "Could not create post. Try again") + (r.s === 401 || r.s === 403 ? T(" (bitte neu anmelden)", " (sign in again)") : "") + "."); }, function () { b.disabled = false; say(T("Neuer Beitrag nicht angelegt (offline?)", "Could not create post. Check your connection.")); }); });
         return;
       }
       if (b.dataset.lang) { if (st.post) { collect(); st.lang = b.dataset.lang; showLang(); } return; }
@@ -190,19 +261,27 @@
       }
       if (b.dataset.edv) { $$("[data-edv]").forEach(function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); }); $("[data-form]").dataset.view = b.dataset.edv; $("[data-edview]").dataset.edview = b.dataset.edv === "pv" ? "pv" : "md"; return; }
       if (b.hasAttribute("data-plink")) {
-        var url = location.origin + "/blog/" + encodeURIComponent(st.post.slug) + "?preview=" + encodeURIComponent(st.post.preview_token || "");
-        if (navigator.clipboard) navigator.clipboard.writeText(url).catch(function () {});
-        b.textContent = "Kopiert ✓"; setTimeout(function () { b.textContent = "Vorschau-Link"; }, 1400); return;
+        var url = location.origin + (st.lang === "en" ? "/en/blog/" : "/blog/") + encodeURIComponent(st.post.slug) + "?preview=" + encodeURIComponent(st.post.preview_token || "");
+        var original = b.textContent;
+        flush().then(async function (ok) {
+          if (!ok) return;
+          try {
+            await navigator.clipboard.writeText(url);
+            b.textContent = T("Kopiert ✓", "Copied ✓");
+            setTimeout(function () { b.textContent = original; }, 1400);
+          } catch { window.prompt(T("Vorschau-Link kopieren", "Copy preview link"), url); }
+        });
+        return;
       }
       if (b.hasAttribute("data-publish")) { setStatus("published"); return; }
       if (b.dataset.status) { setStatus(b.dataset.status); return; }
-      if (b.hasAttribute("data-rotate")) { call("POST", "/posts/" + st.id + "/preview-token", {}).then(function (r) { if (r.s === 200) { st.post.preview_token = r.j.preview_token; say("Neuer Vorschau-Link, der alte gilt nicht mehr."); } }); return; }
+      if (b.hasAttribute("data-rotate")) { call("POST", "/posts/" + st.id + "/preview-token", {}).then(function (r) { if (r.s === 200) { st.post.preview_token = r.j.preview_token; say(T("Neuer Vorschau-Link, der alte gilt nicht mehr.", "Preview link replaced. The old link has expired.")); } }); return; }
       if (b.hasAttribute("data-reload")) { load(st.id); return; }
       if (b.hasAttribute("data-draft-drop")) { dropDraft(st.id); return; }
       if (b.hasAttribute("data-draft-restore")) {
         var d = readDraft(st.id); if (!d || !d.body) return;
         ["slug", "category", "tags", "title_de", "summary_de", "body_de", "title_en", "summary_en", "body_en"].forEach(function (n) { if (d.body[n] !== undefined) st.post[n] = d.body[n]; });
-        st.tags = (d.body.tags || []).slice(); field("slug").value = st.post.slug || ""; field("category").value = st.post.category || "notizen"; drawTags(); showLang();
+        st.tags = (d.body.tags || []).slice(); field("slug").value = st.post.slug || ""; drawTags(); showLang();
         $("[data-draft]").hidden = true; st.base = d.body.base; st.dirty = true; save();   // the old base: if the post changed since, 409 and the banner decide
         return;
       }
@@ -217,10 +296,10 @@
       if (e.target.name === "body") { wc(); preview(); }
       if (e.target.name) changed();
     });
-    el.addEventListener("change", function (e) { if (e.target.name === "category") changed(); });
     el.addEventListener("keydown", function (e) {
       if (e.target.matches("[data-tagin]") && e.key === "Enter") {
         e.preventDefault(); var v = e.target.value.trim().replace(/^#/, "").toLowerCase();
+        if (/[<>"'&,]/.test(v)) { say(T("Ungültiges Zeichen im Thema.", "Invalid character in topic.")); return; }
         if (v && st.tags.indexOf(v) < 0 && st.tags.length < MAX_TAGS) { st.tags.push(v); drawTags(); changed(); }
         e.target.value = ""; return;
       }
