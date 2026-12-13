@@ -129,7 +129,8 @@ function about(lang, site) {
   const de = lang !== "en", L = de ? "de" : "en";
   const hero = block(site, "home.hero", L), facts = block(site, "home.facts", L), more = site?.blocks?.["about.text"]?.[L];
   return `<div class="pad about">${ic("cat", 72, "av")}<div><h1>${de ? "Hi, ich bin" : "Hi, I'm"} ${esc(hero.name)}.</h1>
-<p>${esc(unmark(hero.lead))}</p></div></div>
+<p>${esc(unmark(hero.lead))}</p>
+<a class="about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)}${de ? "Meine Projekte" : "View my projects"}</a></div></div>
 <dl class="props">${facts.rows.map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join("")}<dt>${de ? "Findest mich" : "Find me"}</dt><dd><a href="${GITHUB}" rel="noopener">GitHub</a> · <a href="${X}" rel="noopener">X</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}`;
 }
 

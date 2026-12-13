@@ -37,7 +37,14 @@ export function blogList(lang, posts = []) {
   const featHtml = feat ? `<article class="feat" data-cat="${esc(feat.category)}" data-m="${mk(feat)}" data-q="${q(feat)}"><a class="cover" href="${link(feat)}" aria-label="${esc(feat.title)} ${de ? "lesen" : "read"}"><span class="sky"></span>${ic("blog", 64)}<i class="new">${de ? "Neu" : "New"}</i></a>
 <div class="fbody">${chip(feat.category, lang)}<h3><a href="${link(feat)}">${esc(feat.title)}</a></h3><p>${esc(feat.summary)}</p><p class="meta">${dateLong(feat.published_at)} · ${minutes(feat.body_len)} ${de ? "Min. Lesezeit" : "min read"} · ${rxc(feat.hearts)}</p></div></article>` : "";
   const rows = rest.map((p) => { const b = berlin(p.published_at); return `<li data-cat="${esc(p.category)}" data-m="${mk(p)}" data-q="${q(p)}"><a href="${link(p)}"><span class="dblk"><b>${b.d}</b>${MONTHS[de ? "de" : "en"][b.m - 1]}</span><span class="bt">${chip(p.category, lang)}<b>${esc(p.title)}</b><small>${esc(p.summary)}</small></span><span class="bm">${minutes(p.body_len)} Min.<br>${rxc(p.hearts)}</span></a></li>`; }).join("");
-  const empty = de ? "Noch keine Beiträge. Der erste kommt bald." : "No posts yet. The first one is coming soon.";
+  if (!posts.length) return `<div class="bl bl-empty">
+    <div class="bl-main">
+      <header>${ic("blog", 32)}<h1>Blog</h1></header>
+      ${subb("blog", lang)}
+      <p>${de ? "Noch keine Beiträge veröffentlicht." : "No posts have been published yet."}</p>
+      <a class="xpbtn" href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten lesen" : "See what’s new"}</a>
+    </div>
+  </div>`;
   return `<div class="bl"><aside class="tasks bl-side" aria-label="Filter">
 <div class="tp"><b>${de ? "Suchen" : "Search"}</b><form class="bsearch" role="search" action="${href(lang, "/blog")}"><input type="search" name="q" data-bq placeholder="${de ? "Titel oder Tags …" : "Title or tags …"}" aria-label="${de ? "Titel oder Tags suchen" : "Search title or tags"}"><kbd>/</kbd></form></div>
 <div class="tp"><b>${de ? "Kategorien" : "Categories"}</b><nav class="cats" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-cat="">${de ? "Alle" : "All"} <em>${posts.length}</em></button>${CATS.flatMap(([k]) => {
@@ -49,7 +56,7 @@ ${months.size ? `<details class="tp more" open><summary><b>${de ? "Archiv" : "Ar
 <div class="tp"><span>${de ? "Den Roman findest du unter" : "The novel lives in"} <a href="${href(lang, "/writing")}" data-open="writing">${de ? "Texte" : "Writing"}</a>.</span></div></aside>
 <div class="bl-main"><p class="bl-h"><b>${de ? "Notizen vom Bauen." : "Notes from building."}</b> <span>${posts.length} ${de ? (posts.length === 1 ? "Beitrag" : "Beiträge") : posts.length === 1 ? "post" : "posts"}</span></p>
 ${subb("blog", lang)}
-${posts.length ? featHtml + `<ul class="bposts">${rows}</ul><p class="empty nohit" hidden>${de ? "Keine passenden Beiträge." : "No matching posts."} <button type="button" class="lnk" data-clear>${de ? "Filter zurücksetzen" : "Reset filters"}</button></p>` : `<p class="empty">${empty}</p>`}</div></div>`;
+${featHtml}<ul class="bposts">${rows}</ul><p class="empty nohit" hidden>${de ? "Keine passenden Beiträge." : "No matching posts."} <button type="button" class="lnk" data-clear>${de ? "Filter zurücksetzen" : "Reset filters"}</button></p></div></div>`;
 }
 
 // ---------------- Blog post (reader) ----------------
@@ -209,6 +216,10 @@ export function writing(lang, allSeries = [], allShorts = [], f = {}) {
     : `<header class="libh"><div class="bkc">${ic("writing", 48)}<span>${de ? "ROMAN" : "NOVEL"}</span></div><div><small>${de ? "Roman · in Arbeit" : "Novel · in progress"}</small><b>${de ? "Der Roman entsteht gerade" : "The novel is being written"}</b><p>${de ? "Eine Geschichte in Kapiteln. Das erste Kapitel erscheint hier, sobald es fertig ist." : "A story in chapters. The first chapter appears here once it's done."}</p></div></header>`;
   const sh = shorts.length ? `<ul class="dash">${shorts.map((x) => `<li><a href="${href(lang, "/writing/" + x.slug)}"><b>${esc(x.title)}</b></a></li>`).join("")}</ul>` : `<p class="empty">${de ? "Noch keine Kurztexte." : "No short texts yet."}</p>`;
   const none = f.tag && !series.length && !shorts.length ? `<p class="empty">${de ? "Nichts mit diesem Stichwort." : "Nothing with this tag."}</p>` : "";
+  if (!f.tag && !f.series && !series.length && !shorts.length) return `<div class="lib lib-empty">
+    <header>${ic("writing", 32)}<h1>${de ? "Texte" : "Writing"}</h1></header>
+    <p>${de ? "Ich schreibe gerade an einem Roman. Sobald das erste Kapitel erscheint, findest du es hier und im RSS-Feed." : "I’m writing a novel. The first chapter will appear here and in the RSS feed when it’s ready."}</p>
+    ${subb("writing", lang)}</div>`;
   return `<div class="lib"><div>${subb("writing", lang)}</div>${chip}${none}${f.tag && !series.length ? "" : head}${f.series ? "" : `<h3>${de ? "Kurztexte" : "Short texts"}</h3>${sh}`}</div>`;
 }
 /* A text from Texte that is not a chapter (/writing/<slug>): the chapter reader without series navigation. item: the

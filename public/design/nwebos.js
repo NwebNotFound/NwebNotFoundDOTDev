@@ -306,6 +306,9 @@
       five: en ? "Guess the five-letter word in six tries. Use the on-screen keys or type, then press Enter. The colors show which letters are in the word and in the right place." :
         "Errate das Wort mit fünf Buchstaben in sechs Versuchen. Tippe auf die Bildschirmtasten oder nutze die Tastatur und bestätige mit Enter. Die Farben zeigen passende Buchstaben und Positionen."
     }[k];
+    if (k === "blog" && $(".bl-empty", el)) help = en
+      ? "Use File → Subscribe to get new posts in a feed reader. See What’s new for recent updates."
+      : "Über Datei → Abonnieren erhältst du neue Beiträge im Feedreader. Aktuelle Änderungen findest du unter Neuigkeiten.";
     bar.setAttribute("aria-label", en ? "Window commands" : "Fensterbefehle");
     function add(label, actions) {
       var group = document.createElement("div"), trigger = document.createElement("button"), panel = document.createElement("div");
@@ -504,7 +507,10 @@
     if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
     var done = function () {
       o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on");
-      var t = topWindow(); if (t) focus(t, false);
+      o.btn.setAttribute("aria-selected", "false");
+      var t = topWindow();
+      if (t) focus(t, false); else $("#mtitle").textContent = "NwebOS";
+      document.title = (t ? title(t) + " · " : "") + "NwebOS";
       if (o.el.contains(document.activeElement) || document.activeElement === document.body) {
         (PHONE() ? $("[data-home]") : o.btn).focus({ preventScroll: true });
       }
@@ -753,10 +759,16 @@
     });
   });
   var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); quickSheet(); };
-  $("[data-home]").onclick = function () { var t = topWindow(); if (t) minimize(t); };
+  function showHome() {
+    open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });
+  }
+  $("[data-home]").onclick = function () {
+    showHome();
+    $("[data-home]").focus({ preventScroll: true });
+  };
   /* Keep focus in the initiating tap on the main site so iOS can open its keyboard. */
   var ms = $("[data-msearch]"); if (ms) ms.onclick = function () {
-    open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });
+    showHome();
     var focusSearch = function () { var q = $("#hq"); if (q) q.focus(); };
     if (OSNAV) setTimeout(focusSearch, 60); else focusSearch();
   };
@@ -897,7 +909,12 @@
   var firstVisit = !store.get("booted");
   // restore the saved windows quietly (no sound, no animation), the deep-linked app goes on top
   var restoring = [];
-  (OSNAV ? [] : saved()).sort(function (a, b) { return a.z - b.z; }).forEach(function (w) { if (w.k === "blog-edit" || w.k === "admin") return; if (deep && w.k === deep && w.p !== APPS[deep].dataset.path) return;   /* same app as the deep link (another post): the deep link wins */ var o = { quiet: true, noPush: true, restore: true, pos: [w.x, w.y], w: w.w, h: w.h, min: w.min, max: w.max }; if (APPS[w.k] && (!w.p || APPS[w.k].dataset.path === w.p)) openWin(w.k, o); else if (w.p) restoring.push(openUrl(w.p, o)); });
+  var sessionWindows = OSNAV ? [] : saved();
+  // Following the home link should not redirect to an old document. A reload
+  // still restores the active workspace, including games without a URL.
+  var navigation = performance.getEntriesByType("navigation")[0];
+  var homeEntry = atDesk && !deep && (!navigation || navigation.type === "navigate");
+  sessionWindows.sort(function (a, b) { return a.z - b.z; }).forEach(function (w) { if (w.k === "blog-edit" || w.k === "admin") return; if (deep && w.k === deep && w.p !== APPS[deep].dataset.path) return;   /* same app as the deep link (another post): the deep link wins */ var o = { quiet: true, noPush: true, restore: true, pos: [w.x, w.y], w: w.w, h: w.h, min: w.min || (homeEntry && (w.p || sessionWindows.length > 1)), max: w.max }; if (APPS[w.k] && (!w.p || APPS[w.k].dataset.path === w.p)) openWin(w.k, o); else if (w.p) restoring.push(openUrl(w.p, o)); });
   if (deep) openWin(deep, { noPush: true, quiet: open.has(deep) });
   /* windows restored from their address arrive later: the deep-linked window stays on top */
   if (deep && restoring.length) Promise.all(restoring).then(function () { if (open.has(deep)) { focus(deep, false); open.get(deep).el.focus({ preventScroll: true }); } });
@@ -906,10 +923,11 @@
   /* edition: <html data-os-home="status"> opens that app on a fresh wide desktop visit; phones keep the home screen */
   var OSH = document.documentElement.dataset.osHome;
   if (OSH && APPS[OSH] && atDesk && !deep && !PHONE() && !saved().length) openWin(OSH, { noPush: true });
-  // Boot and login: first visit to the desktop (/) only; login again after "Abmelden". A direct visit to a window's
+  // The main site opens directly. Keep the explicit logout chooser and edition boot.
+  // A direct visit to a window's
   // address (deep link, also the 404 window) opens it at once and counts as seen, so the boot does not play later
   // (Planner 07.11.). Reduced motion skips the boot.
-  if (deep || !atDesk) { if (firstVisit) store.set("booted", "1"); showDesk(false); }
+  if (deep || !atDesk || (!OSNAV && !store.get("loggedout"))) { if (firstVisit) store.set("booted", "1"); showDesk(false); }
   else if (firstVisit && !RM && store.get("noboot") !== "1") boot();
   else if (firstVisit || store.get("loggedout")) { store.set("booted", "1"); showLogin(); }
   else showDesk(false);
