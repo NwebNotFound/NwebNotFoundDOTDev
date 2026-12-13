@@ -26,10 +26,13 @@ const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub=
 // ---------------- Blog list ----------------
 // A cover is always chosen by the author. Reading it still checks the post's
 // current publication state. A private preview never becomes a public image URL.
+export function blogCoverPath(post) {
+  return "/api/blog/cover/" + encodeURIComponent(post.slug) + "?v=" + encodeURIComponent(post.cover.key);
+}
 function blogCover(post, token = "", thumb = false) {
   const c = post.cover;
   if (!c?.key) return "";
-  const url = "/api/blog/cover/" + encodeURIComponent(post.slug) + "?v=" + encodeURIComponent(c.key) +
+  const url = blogCoverPath(post) +
     (token ? "&preview=" + encodeURIComponent(token) : "");
   return `<img class="post-photo" width="${Number(c.width)}" height="${Number(c.height)}" src="${esc(url)}" alt="${esc(thumb ? "" : c.alt)}" decoding="async"${thumb ? ' loading="lazy"' : ""}>`;
 }
@@ -108,9 +111,9 @@ export function blogList(lang, posts = []) {
 /** post: { slug, category, tags[], title, summary, html, toc[], published_at, body_len, has_en, lang }, rx: { heart, star, sun, mine: Set }, nav: { older, newer } */
 export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, newer = null, preview = false, previewToken = "" } = {}) {
   const de = lang !== "en";
-  const url = `https://nwebnotfound.dev${href(post.lang, "/blog/" + post.slug)}`;
+  const url = `https://nwebnotfound.dev/${post.lang === "en" ? "en" : "de"}/blog/${encodeURIComponent(post.slug)}`;
   const previewSuffix = preview && previewToken ? "?preview=" + encodeURIComponent(previewToken) : "";
-  const other = post.has_en ? `<a class="tbtn" href="${post.lang === "en" ? "/blog/" + post.slug : "/en/blog/" + post.slug}${previewSuffix}" hreflang="${post.lang === "en" ? "de" : "en"}">${post.lang === "en" ? "DE" : "EN"}</a>` : "";
+  const other = post.has_en ? `<a class="tbtn" href="${post.lang === "en" ? "/de/blog/" + post.slug : "/en/blog/" + post.slug}${previewSuffix}" hreflang="${post.lang === "en" ? "de" : "en"}">${post.lang === "en" ? "DE" : "EN"}</a>` : "";
   const toc = post.toc.length > 1 ? `<details class="toc" open><summary>${de ? "Inhalt" : "Contents"}</summary><ol>${post.toc.filter((h) => h.level === 2).map((h, n) => `<li><a href="#${h.id}" data-jump="${h.id}"${n === 0 ? ' class="on"' : ""}>${esc(h.text)}</a></li>`).join("")}</ol>${signedIn ? `<p class="saved">${ic("book", 12)} ${de ? "Lesefortschritt gespeichert" : "Reading progress saved"}</p>` : ""}</details>` : "";
   const kinds = [["heart", de ? "Mag ich" : "Like"], ["star", de ? "Gelernt" : "Learned"], ["sun", de ? "Gute Laune" : "Made my day"]];
   const mine = rx.mine || new Set();
@@ -118,7 +121,7 @@ export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, 
 <p class="rxn">${de ? "Reaktionen ohne Kommentare. Antworten gern im" : "Reactions, no comments. Replies welcome in the"} <a class="lnk" href="${href(lang, "/guestbook")}" data-open="guestbook">${de ? "Gästebuch" : "guestbook"}</a>.${signedIn ? "" : ` <small>${de ? "Zum Reagieren mit Discord anmelden." : "Sign in with Discord to react."}</small>`}</p></footer>`;
   const pn = `<nav class="pn2">${older ? `<a href="${href(lang, "/blog/" + older.slug)}"><small>‹ ${de ? "Älter" : "Older"}</small>${esc(older.title)}</a>` : ""}${newer ? `<a href="${href(lang, "/blog/" + newer.slug)}"><small>${de ? "Neuer" : "Newer"} ›</small>${esc(newer.title)}</a>` : ""}</nav>`;
   return `<div class="rd" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" data-blog-back href="${href(lang, "/blog")}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
-<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}<button type="button" class="tbtn" data-copy="${esc(url)}">${de ? "Link kopieren" : "Copy link"}</button></div>
+<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}${preview ? "" : `<button type="button" class="tbtn" data-copy="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6l3-3a3.5 3.5 0 0 1 5 5l-3 3m-1 1-3 3a3.5 3.5 0 0 1-5-5l3-3m0 6 6-6"/></svg><span>${de ? "Link kopieren" : "Copy link"}</span></button>`}</div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><div class="rgrid">${toc}
 <article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2">Blog${post.category && post.category !== "notizen" ? " › " + esc(catName(post.category, lang)) : ""}</p><h1>${esc(post.title)}</h1>
 <p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>

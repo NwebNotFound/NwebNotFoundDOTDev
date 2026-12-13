@@ -8,6 +8,7 @@ The editor shows the proposed size and a local preview. Write a short descriptio
 
 - The editor recompresses the picture locally as a JPEG up to 1440 × 960 and 384 KiB. It leaves out camera metadata and flattens transparency on white. Keep your original file.
 - A cover is optional. The blog crops a thumbnail for the list. The reader and full preview show the picture at its original proportions.
+- When you share a published post, the website supplies its title, summary and optional cover. Use the link button in the reader to share the current language. Reading apps choose their own layout and may keep an older preview until they refresh.
 - **Cover → Remove → Remove picture** leaves the text intact. To change only the description, edit the field and press **Apply**. The stored JPEG stays byte-for-byte identical.
 - A private preview link also grants access to the matching picture. Changing the link invalidates the old one. Withdrawal removes public access to the post and cover on the next request. People can still keep copies they already downloaded.
 

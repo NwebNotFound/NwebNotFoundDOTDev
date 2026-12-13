@@ -20,7 +20,7 @@ for (const lang of ["en","de"]) {
   const page = (app,path,html) => nwebosPage({lang,app,path,content:{[app]: html}});
   const a = {lang,slug:"night",title:"A long night in the studio",category:"notizen",tags:["dev"],
     summary:"A quiet desk.",published_at:Date.UTC(2026,11,12),html:"<p>Text.</p>",body_len:3500,toc:[],status:"published"};
-  const b = {...a,slug:"mix",title:"Inside the mix",tags:["music","guitar"],published_at:Date.UTC(2026,9,15),
+  const b = {...a,slug:"mix",has_en:true,title:lang === "en" ? "Inside the mix" : "Im Mix",tags:["music","guitar"],published_at:Date.UTC(2026,9,15),
              cover:{key:"fixture",alt:"Hill",width:800,height:450}};
   const c = {...a,slug:"console",title:"A very long heading ".repeat(6),tags:["dev","audio"],published_at:Date.UTC(2026,9,13)};
   const list = rows => page("blog","/blog",blogList(lang,rows));
@@ -50,9 +50,10 @@ def check(browser, lang, width):
             return r.fulfill(path=PUBLIC/"design"/"desktop"/"meadow.webp")
         if u.path.startswith("/api/"):
             return r.fulfill(json={})
-        if u.path in (prefix+"/blog", prefix+"/blog/mix"):
+        if u.path in ("/blog", "/en/blog", "/de/blog", "/blog/mix", "/en/blog/mix", "/de/blog/mix"):
+            locale = "de" if u.path.startswith("/de/") else "en" if u.path.startswith("/en/") else lang
             return r.fulfill(content_type="text/html; charset=utf-8",
-                             body=PAGES[lang]["mix" if u.path.endswith("/mix") else mode])
+                             body=PAGES[locale]["mix" if u.path.endswith("/mix") else mode])
         return r.fulfill(status=404)
 
     ctx.route("**/*",route)
@@ -82,13 +83,14 @@ def check(browser, lang, width):
         assert q() == {"month":["2026-10"]}
         listing.locator("[data-filter-tag]").select_option("guitar")
         expect(entries).to_have_count(1)
-        expect(entries).to_contain_text("Inside the mix")
+        titles = {"en":"Inside the mix", "de":"Im Mix"}
+        expect(entries).to_contain_text(titles[lang])
         assert q() == {"month":["2026-10"],"tag":["guitar"]}
         expect(entries.locator("img")).to_have_attribute("alt","")
         entries.locator("a").click()
         reader = p.locator(".win.focus .rd")
         expect(reader.locator(".post .post-photo")).to_have_attribute("alt","Hill")
-        expect(reader.locator("h1")).to_have_text("Inside the mix")
+        expect(reader.locator("h1")).to_have_text(titles[lang])
         reader.locator("[data-blog-back]").click()
         expect(entries).to_have_count(1)
         assert q() == {"month":["2026-10"],"tag":["guitar"]}
@@ -104,6 +106,24 @@ def check(browser, lang, width):
         expect(entries).to_have_count(2)
         expect(listing.locator('.cats [data-cat="#dev"]')).to_have_attribute("aria-pressed","true")
         assert listing.evaluate("v=>v.scrollWidth <= v.clientWidth+1")
+        # A bilingual post must switch language, even with an existing window and language preference.
+        p.goto(url+"/mix")
+        expect(reader.locator("h1")).to_have_text(titles[lang])
+        for locale in ("de" if lang == "en" else "en",lang):
+            reader.locator("a[hreflang]").click()
+            expect(p.locator("html")).to_have_attribute("lang",locale)
+            expect(reader.locator("h1")).to_have_text(titles[locale])
+            expect(reader.locator("[data-copy]")).to_have_attribute("data-copy","https://nwebnotfound.dev/"+locale+"/blog/mix")
+            assert reader.locator(".rbar").evaluate("v=>v.scrollWidth <= v.clientWidth+1")
+        # A rejected clipboard write should leave the exact URL selected for manual copy.
+        p.evaluate("""Object.defineProperty(navigator, 'clipboard', {value:{
+            writeText: () => Promise.reject(new Error("blocked"))}})""")
+        reader.locator("[data-copy]").click()
+        field = p.locator(".shx.sub input")
+        expect(field).to_have_value("https://nwebnotfound.dev/"+lang+"/blog/mix")
+        assert field.evaluate("e=>e.selectionStart === 0 && e.selectionEnd === e.value.length")
+        p.locator(".shx.sub [data-x]").click()
+        expect(field).to_have_count(0)
         assert not errors, errors
     finally:
         close_routed_context(ctx)
@@ -116,6 +136,6 @@ if __name__ == "__main__":
         try:
             for lang,width in (("en",1280),("de",320)):
                 check(browser,lang,width)
-                print("PASS journal",lang,width,"no placeholder, optional cover, exact filters and return")
+                print("PASS journal",lang,width,"no placeholder, optional cover, exact filters, language switch and link fallback")
         finally:
             browser.close()

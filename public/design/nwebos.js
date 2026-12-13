@@ -168,17 +168,63 @@
   function mount(k, el, keyboardLaunch) {
     var src = APPS[k], url = src && src.dataset.module; if (!url) return;
     var wc = $(".wc", el);
-    var go = function () {
-      if (!open.has(k) || open.get(k).el !== el || APPS[k] !== src) return;
+    function current() { return open.get(k)?.el === el && APPS[k] === src; }
+    function failed() {
+      if (!current()) return;
+      var box = document.createElement("div");
+      box.className = "pad module-error";
+      box.setAttribute("role", "alert");
+      var reason = document.createElement("p"), retry = document.createElement("button");
+      reason.textContent = lang === "en" ? "This app couldn't load." : "Die App konnte nicht geladen werden.";
+      retry.type = "button";
+      retry.className = "xpbtn";
+      retry.textContent = lang === "en" ? "Try again" : "Erneut versuchen";
+      retry.addEventListener("click", function () {
+        if (!current()) return;
+        try { MODS[k]?.unmount?.(wc); } catch {}
+        var original = src.cloneNode(true);
+        $(".nojs-h", original)?.remove();
+        wc.replaceChildren(...original.childNodes);
+        mount(k, el, keyboardLaunch);
+      }, { once: true });
+      box.append(reason, retry);
+      wc.replaceChildren(box);
+    }
+    function go() {
+      if (!current()) return;
       var mod = MODS[k], ctx = ctxFor(k, el, keyboardLaunch);
       try {
-        if (mod.enhance) mod.enhance(wc, ctx);
-        else { wc.replaceChildren(); mod.mount(wc, ctx); }
-      } catch (e) { if (window.console) console.error("NwebOS module " + k, e); }
-    };
+        if (!mod.enhance) wc.replaceChildren();
+        var result = mod.enhance ? mod.enhance(wc, ctx) : mod.mount(wc, ctx);
+        if (result?.then) result.catch(failed);
+      } catch { failed(); }
+    }
     if (MODS[k]) return go();
-    (waiting[k] = waiting[k] || []).push(go);
-    if (!loading[url]) { loading[url] = true; var s = document.createElement("script"); s.src = url; s.async = true; document.head.appendChild(s); }
+    // Games share a script and Pixel Wall registers after dynamic imports.
+    // Wait for registration. A failed transfer must be retryable inside this window.
+    var script = loading[url];
+    var start = !script;
+    if (start) {
+      loading[url] = script = document.createElement("script");
+      script.src = url;
+      script.async = true;
+    }
+    function done() {
+      clearTimeout(timer);
+      script.removeEventListener("error", fail);
+      go();
+    }
+    function fail() {
+      clearTimeout(timer);
+      script.removeEventListener("error", fail);
+      if (loading[url] === script) { script.remove(); delete loading[url]; }
+      if (waiting[k]) waiting[k] = waiting[k].filter(function (fn) { return fn !== done; });
+      failed();
+    }
+    var timer = setTimeout(fail, 15000);
+    script.addEventListener("error", fail);
+    (waiting[k] = waiting[k] || []).push(done);
+    if (start) document.head.appendChild(script);
   }
 
   var title = function (k) { var a = APPS[k]; return a ? a.dataset[lang === "en" ? "titleEn" : "titleDe"] : (open.get(k) && open.get(k).title) || ""; };
@@ -201,12 +247,40 @@
     if (path !== location.pathname + location.search) history[d.replace ? "replaceState" : "pushState"]({ k: d.key }, "", path);
     syncLangLinks();
   });
-  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname + location.search !== p) history.pushState({ k: k || "" }, "", p); document.title = (k ? title(k) + " · " : "") + "NwebOS"; syncLangLinks(); };
+  function pageTitle(k) {
+    if (k === "blog-post") return title(k);
+    return k ? title(k) + " · NwebOS" : "NwebOS";
+  }
+  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname + location.search !== p) history.pushState({ k: k || "" }, "", p); document.title = pageTitle(k); syncLangLinks(); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   /* ---------- sound: tiny WebAudio synth, created on the first gesture only ---------- */
+  // For an explicit Play gesture use the device's media playback channel on
+  // supporting browsers. Leave system volume and the desktop effects switch alone.
+  var mediaOwner, formerAudioType;
+  NwebOS.musicSession = function (owner, playing) {
+    try {
+      var session = navigator.audioSession;
+      if (!session) return;
+      if (playing) {
+        if (!mediaOwner) formerAudioType = session.type;
+        session.type = "playback";
+        mediaOwner = owner;
+      } else if (mediaOwner === owner) {
+        mediaOwner = null;
+        if (session.type === "playback") session.type = formerAudioType;
+      }
+    } catch { /* Optional, not available in all WebViews. */ }
+  };
   var ac = null, muted = store.get("mute") === "1";
-  function audio() { if (muted) return null; if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (ac.state === "suspended") ac.resume(); return ac; }
+  function audio() {
+    if (muted) return null;
+    try {
+      if (!ac || ac.state === "closed") ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === "suspended" || ac.state === "interrupted") ac.resume().catch(function () {});
+      return ac;
+    } catch { return null; }
+  }
   function tone(f, t0, d, type, vol) { var a = audio(); if (!a) return; var o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0; o.type = type || "square"; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || 0.05, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.02); }
   var sound = {
     click: function () { tone(880, 0, 0.05, "square", 0.03); },
@@ -215,7 +289,7 @@
     start: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.12, 0.5, "triangle", 0.05); }); tone(262, 0, 0.9, "sine", 0.04); }
   };
   var snd = $("#snd");
-  function setMute(m) { muted = m; store.set("mute", m ? "1" : null); snd.setAttribute("aria-pressed", m ? "false" : "true"); if (m && ac) ac.suspend(); }
+  function setMute(m) { muted = m; store.set("mute", m ? "1" : null); snd.setAttribute("aria-pressed", m ? "false" : "true"); if (m && ac) ac.suspend().catch(function () {}); }
   setMute(muted);
   snd.addEventListener("click", function () { setMute(!muted); if (!muted) sound.click(); savePref({ sound: !muted }); });
 
@@ -319,7 +393,7 @@
       if (input && field) field.value = input.value;
       if (top && updated) updated.scrollTo({ top: top, behavior: "instant" });
       if (!el.classList.contains("focus")) return;
-      document.title = o.title + " · NwebOS";
+      document.title = pageTitle(k);
       $("#mtitle").textContent = o.title;
       if (!inside) return;
       // Keep focus on the same field, filter, reader control or article link.
@@ -427,7 +501,7 @@
           return;
         }
         if (!next.isEqualNode($(".cl2", source))) updateChangelog(o.el, next);
-        source.dataset.etag = response.headers.get("etag") || "";
+        source.dataset.etag = response.headers.get("x-news-revision") || response.headers.get("etag") || "";
       }
       apply();
     } catch (e) { /* Offline or switched windows. Keep the last readable edition. */ }
@@ -452,7 +526,7 @@
     }
     if (b === "/" && !u.search) return Promise.resolve(null);   /* "/" is the plain desktop: never fall through to the first app */
     var blog = /^\/blog(?:\/(?!admin$)[a-z0-9-]+)?$/.test(b) && !u.searchParams.has("preview");
-    if (have && !u.search && !opt.fresh && !(blog && have === "notfound") && !privateReader(APPS[have]) && (have !== "portfolio" || opt.restore)) {
+    if (have && !u.search && !opt.fresh && !(blog && have === "notfound") && !privateReader(APPS[have]) && have !== "portfolio") {
       openWin(have, opt);
       return Promise.resolve(have);
     }
@@ -781,7 +855,7 @@
       var t = topWindow();
       if (!t) keepDesktop = true;
       if (t) focus(t, false); else $("#mtitle").textContent = "NwebOS";
-      document.title = (t ? title(t) + " · " : "") + "NwebOS";
+      document.title = pageTitle(t);
       if (o.el.contains(document.activeElement) || document.activeElement === document.body) {
         (PHONE() ? $("[data-home]") : o.btn).focus({ preventScroll: true });
       }
@@ -808,7 +882,7 @@
     var target = opener && opener.getClientRects().length && !opener.closest("[inert]") ? opener : t ? open.get(t).el : $(".dicon");
     if (target) target.focus({ preventScroll: true });
     if (!fromHistory) history.replaceState({ k: t && APPS[t] ? t : "" }, "", pathOf(t && APPS[t] ? t : ""));
-    document.title = (t && APPS[t] ? title(t) + " · " : "") + "NwebOS";
+    document.title = pageTitle(t && APPS[t] ? t : null);
     syncLangLinks();
     save();
   }
@@ -852,26 +926,62 @@
       .sort(function (a, b) { return (a.s + (a.r.url ? 1 : 0)) - (b.s + (b.r.url ? 1 : 0)) || a.i - b.i; }).slice(0, 8).map(function (x) { return x.r; }); }
   var desktopScene = $(".desktop-scene", desk), searchWink = $(".search-wink", desk);
   var searchMotion = null, searchWinkTimer;
+  function clearSearchWink() {
+    clearTimeout(searchWinkTimer);
+    searchWink.removeAttribute("data-counter");
+    searchWink.removeAttribute("data-compact");
+    searchWink.style.removeProperty("--counter-top");
+    searchWink.replaceChildren();
+    if (searchMotion) { searchMotion.cancel(); searchMotion = null; }
+  }
+  function stopCounter() {
+    if (searchWink?.hasAttribute("data-counter")) clearSearchWink();
+  }
+  // The broken counter in the Recycle Bin. The paws live above the windows,
+  // so you can still see the landing with a maximised app behind Start.
+  function showCounter(reduced) {
+    var paw = '<path fill="#f3f5ff" stroke="#111a38" stroke-width="1.5" d="M2 19v-2h2v-1h3v1h1v-1h3v1h3v1h2v4h-1v1h-2v1h-1v2H6v-2H4v-1H3v-2H2Z"/>' +
+      '<path fill="#9eb1e5" d="M3 20h1v2h2v1h7v1h-2v1H7v-2H5v-1H3Z"/>' +
+      '<path fill="#df718a" d="M4 18h2v2H4zM8 17h2v2H8zM12 18h2v2h-2zM7 21h1v-1h2v1h1v2H7z"/>';
+    searchWink.dataset.counter = reduced ? "still" : "bounce";
+    // On iOS the keyboard can cover half the layout viewport. Fit both
+    // numbers and the caption on one line in the space that's actually left.
+    var view = window.visualViewport;
+    if (view && view.height < (PHONE() ? 405 : 220)) {
+      searchWink.setAttribute("data-compact", "");
+      searchWink.style.setProperty("--counter-top", Math.round(view.offsetTop + Math.max(12, view.height - 70)) + "px");
+    }
+    searchWink.innerHTML = [
+      "M6 1h7v2H7v1H6v2h6v1h1v5h-1v1H5v-1H4V3h1V2h1ZM6 8v3h5V8Z",
+      "M4 1h10v4h-1v2h-1v2h-1v2h-1v2H7v-2h1V9h1V7h1V5h1V4H4Z"
+    ].map(function (digit, i) {
+      return '<svg viewBox="0 0 18 27" aria-hidden="true" shape-rendering="crispEdges">' +
+        '<path fill="#12204a" stroke="#12204a" stroke-width="2" transform="translate(0 1)" d="' + digit + '"/>' +
+        '<path fill="' + (i ? "#ffca37" : "#7bf0fc") + '" stroke="#12204a" stroke-width="2" paint-order="stroke" fill-rule="evenodd" d="' + digit + '"/>' +
+        '<g transform="' + (i ? "translate(18 0) scale(-1 1)" : "") + '">' + paw + '</g></svg>';
+    }).join("") + "<b>" + (lang === "en" ? "Still 67." : "Immer noch 67.") + "</b>";
+    tone(392, 0, .13, "triangle", .034);
+    tone(523, .16, .15, "triangle", .034);
+  }
   function playSearchEgg(query) {
     if (!desktopScene || (query !== "barrelroll" && query !== "67")) return false;
     var roll = query === "barrelroll";
+    var reduced = R.classList.contains("rm") || matchMedia("(prefers-reduced-motion: reduce)").matches || !desktopScene.animate;
+    clearSearchWink();
     if (roll) NwebOS.unlock?.("spin");
-    if (searchMotion) { searchMotion.cancel(); searchMotion = null; }
-    if (R.classList.contains("rm") || matchMedia("(prefers-reduced-motion: reduce)").matches || !desktopScene.animate) {
-      searchWink.textContent = roll
-        ? (lang === "en" ? "One barrel roll, in spirit. ↻" : "Eine Fassrolle in Gedanken. ↻")
-        : (lang === "en" ? "6 went up. 7 came down." : "Die 6 ging hoch. Die 7 kam runter.");
-      clearTimeout(searchWinkTimer);
-      searchWinkTimer = setTimeout(function () { searchWink.textContent = ""; }, 3000);
-    } else {
+    else showCounter(reduced);
+    if (roll && reduced) searchWink.textContent = lang === "en" ? "One barrel roll, in spirit. ↻" : "Eine Fassrolle in Gedanken. ↻";
+    if (reduced || !roll) searchWinkTimer = setTimeout(clearSearchWink, reduced ? 3000 : 2400);
+    if (!reduced) {
       var frames = roll ? [{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }] : [
-        { transform: "translateY(0)", easing: "ease-out" },
-        { transform: "translateY(-6px)", easing: "ease-in" },
-        { transform: "translateY(0)" }
+        { transform: "none", easing: "ease-out" },
+        { transform: "scale(1.04) rotate(.75deg)", easing: "ease-in-out", offset: .25 },
+        { transform: "scale(1.04) rotate(-.75deg)", easing: "ease-in", offset: .75 },
+        { transform: "none" }
       ];
       searchMotion = desktopScene.animate(frames,
-        { duration: roll ? 700 : 240, easing: roll ? "ease-in-out" : "linear", iterations: 1 });
-      searchMotion.onfinish = function () { searchMotion = null; };
+        { duration: roll ? 700 : 600, easing: roll ? "ease-in-out" : "linear", iterations: roll ? 1 : 3 });
+      searchMotion.onfinish = function () { if (this === searchMotion) searchMotion = null; };
     }
     return true;
   }
@@ -896,7 +1006,9 @@
     };
     var draw = function () {
       var q = inp.value.trim();
-      res = find(inp.value); sel = Math.min(sel, Math.max(0, res.length - 1));
+      res = find(inp.value);
+      if (desktopScene && inp.value === "67") res.unshift({counter:true});
+      sel = Math.min(sel, Math.max(0, res.length - 1));
       list.replaceChildren();
       if (!q) {
         list.hidden = !(home && document.activeElement === inp);
@@ -914,6 +1026,17 @@
         res.forEach(function (r, i) {
           var li = el("li"), b = el("button"), tile = el("span", "tile"), sp = el("span"), bt = el("b"), kd = kindOf(r);
           b.type = "button"; b.dataset.i = i; if (i === sel) b.className = "on";
+          if (r.counter) {
+            b.dataset.visitorCounter = "";
+            var meter = el("span", "odometer");
+            meter.setAttribute("aria-hidden", "true");
+            for (var digit of "000067") meter.appendChild(el("i", "", digit));
+            sp.append(el("b", "", EN ? "Visitor counter" : "Besucherzähler"),
+              el("small", "", EN ? "Stuck at 67. Give it a nudge!" : "Klemmt bei 67. Mal anstupsen!"));
+            b.append(meter, sp);
+            li.appendChild(b); list.appendChild(li);
+            return;
+          }
           tile.innerHTML = icon16(r.ic); mark(bt, r.t, q);
           sp.append(bt, el("small", "", kd === "App" ? (r.url ? r.d : (EN ? "opens as a window" : "öffnet als Fenster")) : r.d));
           b.append(tile, sp, el("span", "kind", kd), el("i", "go"));
@@ -923,11 +1046,11 @@
       var mid = $(".smmid", sm); if (list.id === "smres" && mid) mid.hidden = !list.hidden;
     };
     var form = inp.closest(".hsearch");
-    var leave = function () { if (!form) return; inp.value = ""; form.classList.remove("focus", "has"); desk.classList.remove("searching"); list.hidden = true; inp.blur(); };
+    var leave = function () { if (!form) return; stopCounter(); inp.value = ""; form.classList.remove("focus", "has"); desk.classList.remove("searching"); list.hidden = true; inp.blur(); };
     if (form) {
       inp.addEventListener("focus", function () { form.classList.add("focus"); desk.classList.add("searching"); draw(); });
       inp.addEventListener("input", function () { form.classList.toggle("has", !!inp.value); });
-      $(".clr", form).addEventListener("click", function () { inp.value = ""; form.classList.remove("has"); inp.focus(); draw(); });
+      $(".clr", form).addEventListener("click", function () { stopCounter(); inp.value = ""; form.classList.remove("has"); inp.focus(); draw(); });
       $(".cnl", form).addEventListener("click", leave);
       /* focus left the search (Tab, a tap elsewhere) with nothing typed: the home screen comes back */
       form.addEventListener("focusout", function (e) {
@@ -953,25 +1076,45 @@
     var searchTrigger = form ? $("[data-msearch]") : sb;
     var go = function (r, keyboardLaunch) {
       if (!r) return;
+      if (r.counter) { playSearchEgg("67"); return; }
+      stopCounter();
       if (r.url) openRow(r); else if (r.k) activateApp(r.k, null, { opener: searchTrigger, keyboardLaunch: keyboardLaunch }); else openUrl(r.p);
       if (form) leave(); else { inp.value = ""; draw(); }
       if (after) after();
     };
+    // Some mobile keyboards send search or submit without a keydown, others
+    // send both. Only an explicit submission of this exact number plays it.
+    var lastCounter = -Infinity, composing = false;
     function submitSearch() {
+      if (composing) return;
+      if (desktopScene && inp.value === "67") {
+        if (sel > 0) return go(res[sel], true);
+        var now = performance.now();
+        if (now - lastCounter < 160) return;
+        lastCounter = now;
+      }
       if (!playSearchEgg(inp.value)) go(res[sel], true);
     }
+    inp.addEventListener("compositionstart", function () { composing = true; });
+    inp.addEventListener("compositionend", function () { composing = false; });
+    inp.addEventListener("search", function () { if (desktopScene && inp.value === "67") submitSearch(); });
     if (form) form.addEventListener("submit", function (e) {
       e.preventDefault();
       if (!OSNAV) submitSearch();   // the phone keyboard can submit without a keydown
     });
     searchViews.push(function () { if (inp.value.trim()) draw(); });
     inp.addEventListener("focus", loadBlog);
-    inp.addEventListener("input", function () { sel = 0; draw(); if (inp.value.trim()) loadBlog(); });
+    inp.addEventListener("input", function () {
+      stopCounter();
+      lastCounter = -Infinity;
+      sel = 0; draw(); if (inp.value.trim()) loadBlog();
+    });
     inp.addEventListener("keydown", function (e) {
       if (e.key === "ArrowDown") { sel = Math.min(res.length - 1, sel + 1); draw(); e.preventDefault(); }
       else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
       else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!e.repeat) submitSearch(); }
       else if (e.key === "Escape" && (!OSNAV || inp.value || form)) {
+        stopCounter();
         if (form) leave(); else { inp.value = ""; draw(); if (!OSNAV) closeStart(); }
         if (!OSNAV && searchTrigger) searchTrigger.focus({ preventScroll: true });
         e.stopPropagation();
@@ -988,7 +1131,7 @@
     if (op && !op.classList.contains("dicon") && (op.tagName === "BUTTON" || (!e.ctrlKey && !e.metaKey && !e.shiftKey))) { e.preventDefault(); activateApp(op.dataset.open, op.href, { opener: sb, keyboardLaunch: e.detail === 0 }); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */
     var a = e.target.closest("#desk a[href]");
-    if (a && a.matches("[data-p3-lang]")) { save(); return; }
+    if (a && a.matches("[data-p3-lang], .rd a[hreflang]")) { save(); return; }
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
     if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
@@ -1193,7 +1336,7 @@
       return;
     }
     if (!MCAV && img.tagName === "IMG" && img.src !== GUEST_AV &&
-        img.matches(".ad-me img,.ad-msg img,.msg>img,.p3 .dav,.p3 .p3-acc,.shx .acct img,.shx .hero img,[data-me-av]")) img.src = GUEST_AV;
+        img.matches(".admin-me img,.admin-msg img,.msg>img,.p3 .dav,.p3 .p3-acc,.shx .acct img,.shx .hero img,[data-me-av]")) img.src = GUEST_AV;
   }, true);
   function setUser() {
     /* Account chrome (Start bar, phone quick menu, desktop shortcut) follows the confirmed Discord session, even if the shell was last opened as a guest. */

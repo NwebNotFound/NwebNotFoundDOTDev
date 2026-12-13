@@ -191,7 +191,7 @@ def about_projects_edit(browser):
         activate = "tap" if width == 375 else "click"
         for app, section, title_de, title_en, content, field in (
             ("about", "home", "Über mich", "About me", ".about", '[name="name"]'),
-            ("portfolio", "projects", "Projekte", "Projects", ".explorer", ".ad-h"),
+            ("portfolio", "projects", "Projekte", "Projects", ".explorer", ".admin-h"),
         ):
             title = title_en if en else title_de
             destination = f"{prefix}/admin/{section}"
@@ -224,7 +224,7 @@ def about_projects_edit(browser):
                     getattr(menu, activate)()
                     getattr(action, activate)()
                     expect(page).to_have_url("https://" + HOST + destination)
-                    editor = page.locator(".win:has(.ad-main)")
+                    editor = page.locator(".win:has(.admin-main)")
                     expect(editor.locator(field)).to_be_visible()
                     expect(editor).to_be_focused()
                     if width == 1280:

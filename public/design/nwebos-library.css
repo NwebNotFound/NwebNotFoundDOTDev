@@ -92,6 +92,8 @@
 .ml-details-head,.ml-volume,.ml-player,.ml-lane { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
 .ml-volume { flex:1; justify-content:start }
 .ml-volume input { width:130px }
+.ml-volume[hidden], [data-device-volume][hidden] {display:none}
+[data-device-volume] {display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
 .ml-by,.ml-mixer>small { color:var(--mut2) }
 .ml-copy { white-space:pre-line; overflow-wrap:anywhere; line-height:1.55 }
 .ml-player { background:var(--xp-pane); padding:10px; border:1px solid var(--xp-well); box-shadow:inset 1px 1px var(--xp-light) }

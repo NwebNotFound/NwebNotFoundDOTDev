@@ -317,6 +317,8 @@
     border-bottom:1px solid var(--xp-well);
   }
   .wc .rd .rbar .tbtn { flex:none;min-width:44px;min-height:var(--read-hit);padding:3px 9px;font-size:13px }
+  .wc .rd .rbar [data-copy] {display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  .wc .rd .rbar [data-copy] svg {display:none}
   .wc .rd .rbar .tbtn::after,.wc .rd .toc summary::after,.wc .rd .rx button::after { content:none }
   .wc .rd .rbar .tbtn[data-paper][aria-pressed=true] { background:var(--xp-selection);box-shadow:inset 1px 2px 3px #0005 }
   .wc .rd .rtitle { min-width:0;margin-left:6px;font:13px/1.3 var(--f);color:var(--mut2) }
@@ -420,6 +422,10 @@
   @container reading (max-width:490px) {
     .wc .rd .rbar { gap:3px;padding:3px 5px }
     .wc .rd .rbar .tbtn { padding-inline:6px }
+    .wc .rd .rbar [data-copy] svg {display:block}
+    .wc .rd .rbar [data-copy] span {display:none}
+    .wc .rd .rbar [data-blog-back] {flex:0 1 auto;white-space:normal;line-height:1.2}
+    .wc .rd .rbar .sp {min-width:0}
     .wc .rd .rtitle { margin-left:3px }
     .wc .rd.rbook .rscroll { padding:0 }
     .wc .rd.rbook .rscroll .page { padding:23px 20px;margin:0;border:0;box-shadow:none;min-height:100% }

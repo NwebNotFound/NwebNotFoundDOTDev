@@ -204,6 +204,8 @@ def run(browser):
     assert status(g, "/api/studio/"+KEY+"-loop/0?download") == 200
     check_player(browser, a, g)
     check_native(browser)
+    if browser.browser_type.name == "chromium":
+        check_mobile_audio(browser)
     tools.locator('a[href*="?loop="]').click()
     expect(a.locator(".win.focus .ml-detail h2")).to_have_text(KEY+"-loop")
     owner_play = a.locator(".win.focus .ml-detail [data-listen]")
@@ -345,11 +347,104 @@ def check_native(browser):
     page.evaluate("() => waitForAudio(list => list.filter(a=>!a.paused && a.currentTime>=1.9).length===2)")
     page.locator("[data-tab=beat]").click()
     page.locator("[data-beat=play]").click()
-    page.evaluate("() => waitForAudio(list => list.some(a=>a.src.includes('/design/kit/') && a.currentTime>0))")
+    page.evaluate("() => waitForAudio(list => list.some(a=>(a.src.startsWith('blob:') || a.src.includes('/design/kit/')) && !a.paused && a.currentTime>0))")
     page.locator("[data-beat=play]").click()
     assert page.evaluate("[...heard].every(a=>a.paused)")
     close(ctx)
     print("PASS Studio: native loop, two audible previews, solo, seek, Beat Maker and transport cleanup", flush=True)
+
+
+def check_mobile_audio(browser):
+    """Mobile restrictions that do not exist on an unrestricted desktop."""
+    ctx = context(browser, width=390)
+    ctx.add_init_script("""
+    (() => {
+        const play = HTMLMediaElement.prototype.play;
+        let gesture = false;
+        window.players = new Set();
+        for (const event of ["pointerup","touchend","click"]) document.addEventListener(event, e=>{
+            if (e.isTrusted) {gesture=true; setTimeout(()=>gesture=false,0)}
+        },true);
+        HTMLMediaElement.prototype.play = function() {
+            if (!players.has(this) && !gesture) return Promise.reject(new DOMException("gesture","NotAllowedError"));
+            players.add(this);
+            return play.call(this);
+        };
+        Object.defineProperty(HTMLMediaElement.prototype,"volume",{
+            get(){return 1}, set(){throw new Error("device volume only")}
+        });
+        window.contexts=[];
+        const AC=window.AudioContext;
+        window.AudioContext=class extends AC { constructor(...args){super(...args);contexts.push(this)} };
+    })()""")
+    p = ctx.new_page()
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.set_default_timeout(7000)
+    try:
+        p.goto(ORIGIN+"/en/music?tab=beat")
+        beat_btn = p.locator(".win.focus [data-beat=play]")
+        beat_btn.tap()
+        p.wait_for_function("() => [...players].some(a=>a.loop && !a.paused && a.currentTime>.38)")
+        p.locator(".win.focus .beatmaker input").fill("120")
+        p.locator(".win.focus .beatmaker input").press("Tab")
+        p.wait_for_function("() => [...players].some(a=>a.duration===2 && !a.paused && a.currentTime>.12)")
+        assert p.evaluate("players.size===1")
+        p.evaluate("[...players][0].pause()")
+        expect(beat_btn).to_have_text("Play")
+        beat_btn.tap()
+        p.wait_for_function("() => [...players].some(a=>!a.paused && a.currentTime>.3)")
+        p.locator(".win.focus .x").tap()
+        assert p.evaluate("[...players].every(a=>a.paused)")
+
+        p.goto(ORIGIN+"/en/music?track="+KEY+"-track")
+        play = p.locator(".win.focus [data-listen]:not([data-mix])").first
+        play.tap()
+        p.wait_for_function("() => [...players].some(a=>!a.paused && a.currentTime>.12)")
+        mute = p.locator("[data-ml=device-mute]")
+        mute.tap()
+        assert p.evaluate("[...players].some(a=>!a.paused && a.muted)")
+        mute.tap()
+        assert p.evaluate("[...players].every(a=>!a.muted)")
+        play.tap()
+        stems = p.locator(".ml-mixer [data-listen]")
+        stems.tap()
+        expect(stems).to_have_class(re.compile("running"))
+        p.evaluate("() => contexts.find(c=>c.state==='running' && c!==contexts[0])?.suspend() || contexts.at(-1).suspend()")
+        expect(stems).not_to_have_class(re.compile("running"))
+        expect(p.locator("[data-play-status][data-mix]")).to_contain_text("Paused")
+        stems.tap()
+        expect(stems).to_have_class(re.compile("running"))
+        p.wait_for_function("() => +document.querySelector('.ml-mixer [data-wave] input').value>.18")
+
+        # Interrupt decode deliberately and resolve it only after the app has timed out.
+        p.goto(ORIGIN+"/en/music?loop="+KEY+"-loop")
+        p.evaluate("""() => {
+            const native = window.setTimeout, decode = AudioContext.prototype.decodeAudioData;
+            window.setTimeout=(fn,ms,...a)=>{
+                if (ms===20000) window.expirePreview=fn;
+                return native(fn,ms,...a);
+            };
+            AudioContext.prototype.decodeAudioData=async function(data) {
+                const b=await decode.call(this,data);
+                await new Promise(resolve=>window.releaseDecode=resolve);
+                return b;
+            };
+            window.starts=0;
+            const start=AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start=function(...args){starts++;return start.apply(this,args)};
+        }""")
+        play.tap()
+        p.wait_for_function("() => !!window.releaseDecode && !!window.expirePreview")
+        p.evaluate("expirePreview()")
+        expect(p.locator(".ml-player [data-play-status]").first).to_contain_text("failed")
+        p.evaluate("() => { releaseDecode(); return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))) }")
+        assert p.evaluate("starts===0")
+        expect(play).not_to_have_class(re.compile("running"))
+        assert not errors, errors
+    finally:
+        close(ctx)
+    print("PASS Studio: mobile gesture, tempo change, device mute, interruption, resume and delayed decode",flush=True)
 
 
 def beat(page):
@@ -375,6 +470,7 @@ def beat(page):
     expect(pad).to_have_attribute("aria-pressed", "false")
     seq.locator("[data-beat=play]").click()
     expect(seq.locator(".beat-lcd.playing")).to_be_visible()
+    page.wait_for_function("() => parseFloat(document.querySelector('.win.focus .beat-lcd i').style.left)>5")
     seq.locator("input").fill("120")
     seq.locator("input").press("Tab")
     expect(seq.locator("[data-beat=wav]")).to_be_enabled()

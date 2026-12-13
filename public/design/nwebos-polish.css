@@ -179,7 +179,7 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 .nwebos:not(.edb) .wc :is(.chip,.pill,.tagc button,.props,.project-catalog,.bposts,.feat,.tl,.trw .tp,.studio-transport,.empty,.pl,.fv,.pm,.kb button,.fr>*,.mnbar){
  border-radius:2px;box-shadow:none;
 }
-.nwebos:not(.edb) .wc :is(.project-columns,.props dt,.bl-h,.studio-transport,.mnbar){
+.nwebos:not(.edb) .wc :is(.project-columns,.bl-h,.studio-transport,.mnbar){
  background:var(--xp-pane);color:var(--txt);box-shadow:inset 1px 1px var(--xp-light),inset -1px -1px #0002;
 }
 .nwebos:not(.edb) .wc :is(.about p,.props,.project-intro p,.project-summary,.projects .tp a){font:14px/1.45 var(--f)}

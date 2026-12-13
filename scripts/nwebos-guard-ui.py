@@ -125,7 +125,7 @@ with sync_playwright() as p:
                     if path != "/":
                         pg.locator(".win.focus .wc").first.wait_for(timeout=10000)
                     if path.startswith("/admin"):   # the Verwaltung renders after its module loaded its data
-                        pg.locator(".win.focus .ad-scroll").first.wait_for(timeout=10000); pg.wait_for_timeout(500)
+                        pg.locator(".win.focus .admin-scroll").first.wait_for(timeout=10000); pg.wait_for_timeout(500)
                     pg.wait_for_timeout(500)
                     for kind, what, info in pg.evaluate(PROBE, MIN):
                         found.append((path, f"{who} {width} {'night' if night else 'day'}", kind, what, info))

@@ -48,6 +48,13 @@ export async function checkBlogCovers(send, inspect) {
     if (!res.ok) assert.ok(value.error);
     return value;
   };
+  const head = async (target, status) => {
+    const res = await send(target, { method: "HEAD" });
+    assert.equal(res.status, status);
+    assert.match(res.headers.get("cache-control") || "", /no-store/);
+    if (status === 200) assert.equal(res.headers.get("content-type"), "image/jpeg");
+    assert.equal((await res.arrayBuffer()).byteLength, 0);
+  };
   const editor = (target, data, method = "POST", status = 200) =>
     call(target, status, { user: "admin", method, headers: { origin, "content-type": "application/json" }, body: JSON.stringify(data) });
   const doc = { slug: "fixture-blog-cover", title_de: "Titel", body_de: "Ein Text", title_en: "Title", body_en: "A longer English text." };
@@ -103,6 +110,7 @@ export async function checkBlogCovers(send, inspect) {
   await call(publicPost, 404);
   await call(url, 404);
   await call(url, 404, { user: "reader" });
+  await head(url, 404);
   await call(preview("invalid"), 404);
   assert.deepEqual(await call(url, 200, { user: "admin" }), jpeg);
   assert.deepEqual(await call(preview(created.preview_token), 200), jpeg);
@@ -126,6 +134,7 @@ export async function checkBlogCovers(send, inspect) {
   await call(image, 404);
   await call(url.replace(doc.slug, "wrong-slug"), 404);
   assert.deepEqual(await call(url, 200), jpeg);
+  await head(url, 200);
   if (inspect) await inspect({ doc, cover, token, published: true });
   const bytes = exactLimit();
   assert.equal(bytes.length, max);
@@ -141,6 +150,7 @@ export async function checkBlogCovers(send, inspect) {
   assert.deepEqual(await call(next, 200), bytes);
 
   const withdrawn = await status(replace.updated_at, "withdrawn");
+  await head(next, 404);
   assert.equal(await listed(), undefined);
   await call(next, 404);
   await call(preview(token), 404);

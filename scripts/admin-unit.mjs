@@ -26,11 +26,11 @@ assert.equal(cleanNews({ day: "2026-11-08", area: "blog", title_de: "x" }).val.s
 // ---- render: fallback = today's texts; D1 rows win ----
 const pageOf = (site, lang = "de") => nwebosPage({ lang, app: "about", path: "/about", site });
 const fb = pageOf(null);
-assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes('<em class="st live">Live</em>') && !fb.includes('title="100%"'), "fallback bio and app status without invented progress");
+assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("#i-heart") && fb.includes("Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes('<em class="st live">Live</em>') && !fb.includes('title="100%"'), "fallback bio and app status without invented progress");
 const site = { blocks: { "home.hero": { de: { name: "Nils <b>", lead: "Ich [[baue|1]] Dinge." } }, "home.facts": { de: { rows: [{ icon: "site", k: "Baut", v: "Neues" }] } }, "about.text": { de: { md: "**fett** <script>x</script>" } } },
   projects: [{ icon: "blog", title_de: "Neu-Projekt", title_en: null, status: "idee", progress: 2, text_de: "t", text_en: null, href: "javascript:x" }], changelog: null };
 const d1 = pageOf(site), d1en = pageOf(site, "en");
-assert.ok(d1.includes("Hi, ich bin Nils &lt;b&gt;.") && d1.includes("<p>Ich baue Dinge.</p>") && d1.includes("<dt>Baut</dt><dd>Neues</dd>") && !d1.includes("<dt>Mag</dt>"), "D1 blocks render, escaped, markers plain");
+assert.ok(d1.includes("Hi, ich bin Nils &lt;b&gt;.") && d1.includes("<p>Ich baue Dinge.</p>") && d1.includes("Baut</dt><dd>Neues</dd>") && !d1.includes("Mag</dt>"), "D1 blocks render, escaped, markers plain");
 assert.ok(d1.includes("<strong>fett</strong>") && !d1.includes("<script>x"), "about.text Markdown sanitised");
 assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee" title="20%">Geplant</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
 assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee" title="20%">Planned</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
@@ -49,6 +49,14 @@ for (const lang of ["de", "en"]) {
   assert.match(project, /Pixelwand<\/b>.*?<em class="st live">Live/);
   assert.match(project, /Musik<\/b>.*?<em class="st open">/);
   assert.match(project, /3 (Projekte|projects) · 1 live/);
+  const released = nwebosPage({ lang, app:"portfolio", site:{liveAreas:new Set(["blog","music","stories"])} });
+  for (const app of ["blog","music","writing"]) {
+    assert.ok(released.split('class="project-catalog"')[1].split('data-open="' + app + '"')[1].split("</li>")[0].includes('class="st live">Live'));
+  }
+  const manual = nwebosPage({ lang, app:"portfolio", site:{liveAreas:new Set(["blog"]), projects:[
+    { ...site.projects[0], title_de:"Blog", text_de:"Eigene Notiz", href:"/blog", status:"neu",progress:5 },
+  ]} });
+  assert.match(manual, /Eigene Notiz<\/small><\/span><em class="st [^"]+" title="50%">(?:In Arbeit|WIP)/);
 }
 assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));
 assert.ok(!pageOf({ projects: [] }).includes("Diese Website"), "an empty published catalog is not the seed");

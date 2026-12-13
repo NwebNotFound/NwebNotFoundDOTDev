@@ -336,8 +336,8 @@ def public_routes(browser):
     assert request_path(page, "/api/profile/export")[0] == 401
     owner, admin = visit("OWNER")
     admin.goto(ORIGIN + "/en/admin")
-    expect(admin.locator(".win.focus .ad-tile")).to_have_count(9)
-    admin.locator('.win.focus .ad-tile[data-url="/en/pixelwand"]').click()
+    expect(admin.locator(".win.focus .admin-tile")).to_have_count(9)
+    admin.locator('.win.focus .admin-tile[data-url="/en/pixelwand"]').click()
     expect(admin.locator(".win.focus .pw-stage")).to_be_visible()
     expect(admin.locator(".pw-owner summary")).to_have_text("Moderation (1)")
     admin.locator(".pw-owner summary").click()
