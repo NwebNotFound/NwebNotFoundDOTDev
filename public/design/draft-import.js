@@ -1,0 +1,267 @@
+/* Shared by Blog and Writing. All file handling stays in this tab. The only
+   write is create(), which receives reviewed, whitelisted text fields. */
+const stamp = new URL(import.meta.url).search;
+const reserved = ["admin", "rss", "feed", "feed-xml"];
+const slugOf = value => String(value).toLowerCase()
+  .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-+|-+$/g, "");
+const same = (a, b) => !!a && !!b && a.normalize().toLowerCase() === b.normalize().toLowerCase();
+
+export async function openDraftImport({ mode, lang, file, signal, series = [], items = [], create }) {
+  if (signal?.aborted || document.querySelector("dialog[data-import]")) return null;
+  const T = (de, en) => lang === "en" ? en : de;
+  const writing = mode === "writing";
+  const titleLimit = writing ? 120 : 140, bodyLimit = writing ? 150000 : 100000;
+  const tagLimit = writing ? 30 : 32;
+  const fileLabel = T("Datei auswählen…", "Choose file…");
+  const saveLabel = T("Entwurf anlegen", "Create draft");
+  const previous = document.activeElement;
+  const dialog = document.createElement("dialog");
+  dialog.dataset.import = "";
+  dialog.setAttribute("aria-labelledby", "draft-caption");
+  // Only static strings go here. Never insert an author's file as HTML.
+  dialog.innerHTML = `
+    <div id="draft-caption">${writing ? T("Texte · Entwurf importieren", "Writing · Import draft") : T("Blog · Entwurf importieren", "Blog · Import draft")}</div>
+    <div class="draft-scroll">
+      <div class="draft-source">
+        <input type="file" data-import-file hidden accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain">
+        <button type="button" class="xpbtn" data-import-pick autofocus>${fileLabel}</button>
+        <div><b data-import-name>${T("Oder eine Datei hier ablegen", "Or drop a file here")}</b>
+          <div data-import-info>.md · .markdown · .mdown · .txt · UTF-8</div>
+        </div>
+      </div>
+      <div class="draft-local" data-import-local>${T("Die Vorschau bleibt auf diesem Gerät. Nur ein neuer, privater Entwurf wird gespeichert.", "Review the file on this device. Saving creates a new private draft.")}</div>
+      <div class="draft-fields" hidden>
+        <label>${T("Titel", "Title")}<input data-import-title></label>
+        <label>${T("Sprache", "Language")}<select data-import-language><option value="de">Deutsch</option><option value="en">English</option></select></label>
+        ${writing ? `
+          <div class="draft-placement">
+            <label>${T("Textart", "Type")}<select data-import-kind><option value="short">${T("Kurztext", "Short story")}</option><option value="story">${T("Kapitel", "Chapter")}</option></select></label>
+            <label data-for-story>${T("Reihe", "Series")}<select data-import-series></select></label>
+            <label data-for-story>${T("Nummer", "Number")}<input type="number" inputmode="numeric" min="1" max="999" data-import-chapter></label>
+          </div>
+          <label class="draft-wide" data-new-series>${T("Titel der neuen Reihe", "New series title")}<input data-import-series-title></label>` : `
+          <label class="draft-wide">${T("Kurzbeschreibung", "Summary")}<textarea rows="2" data-import-summary></textarea></label>`}
+        <label>${T("Adresse", "URL slug")}<input data-import-slug autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+        <label>Tags <input data-import-tags placeholder="${T("Mit Komma trennen", "Comma-separated")}"></label>
+        <label class="draft-wide">Markdown<textarea data-import-body rows="7" spellcheck="false"></textarea></label>
+        <div class="draft-wide draft-notes">
+          <div data-import-fallback>${T("Englischer Text wird auch als deutsche Ausgangsfassung gespeichert. Beide lassen sich getrennt bearbeiten.", "English text also fills the German version until you edit it separately.")}</div>
+          <div data-import-ignored></div>
+        </div>
+      </div>
+    </div>
+    <div class="draft-error" data-import-error role="alert"></div>
+    <div class="draft-footer">
+      <span data-import-status aria-live="polite">${T("Privat", "Private")}</span>
+      <button type="button" class="xpbtn go" disabled data-import-save>${saveLabel}</button>
+      <button type="button" class="xpbtn" data-import-cancel>${T("Abbrechen", "Cancel")}</button>
+    </div>`;
+  const $ = key => dialog.querySelector(`[data-import-${key}]`);
+  const fields = dialog.querySelector(".draft-fields");
+  const scroll = dialog.querySelector(".draft-scroll");
+  const list = [...series];
+  let closed = false, busy = false, reading = false, modified = false, autoSlug = true;
+  let chapterSet = false;
+  const randomPart = () => Math.random().toString(36).slice(2, 9);
+  const generated = (writing ? "text-" : "blog-") + randomPart();
+  const seriesFallback = "series-" + randomPart();
+  const setError = (msg = "", key) => {
+    $("error").textContent = msg;
+    if (key) $(key).focus();
+  };
+  function updateSlug() {
+    const slug = slugOf($("title").value) || generated;
+    $("slug").value = !writing && reserved.includes(slug) ? slug + "-1" : slug;
+  }
+  function updateLanguage() {
+    $("fallback").hidden = $("language").value !== "en";
+    $("body").lang = $("language").value;
+    if (!writing) return;
+    const current = $("series").value;
+    $("series").replaceChildren();
+    for (const s of list) {
+      const title = $("language").value === "en" && s.title_en || s.title_de;
+      $("series").append(new Option(title, String(s.id)));
+    }
+    $("series").append(new Option(T("Neue Reihe…", "New series…"), "new"));
+    if (current) $("series").value = current;
+  }
+  function position() {
+    const story = $("kind").value === "story";
+    dialog.querySelectorAll("[data-for-story]").forEach(el => { el.hidden = !story; });
+    const newSeries = $("series").value === "new";
+    dialog.querySelector("[data-new-series]").hidden = !story || !newSeries;
+    if (!chapterSet) {
+      const used = items.filter(i => i.kind === "story" && String(i.series_id) === $("series").value);
+      $("chapter").value = 1 + Math.max(0, ...used.map(i => i.chapter));
+    }
+  }
+  function show(d, source) {
+    $("name").textContent = source.name;
+    $("info").textContent = T("Lokale Vorschau", "Local preview");
+    $("local").hidden = true;
+    $("title").value = d.title;
+    $("body").value = d.body;
+    $("language").value = d.language || lang;
+    $("tags").value = d.tags.join(", ");
+    autoSlug = !d.slug;
+    if (autoSlug) updateSlug();
+    else $("slug").value = d.slug;
+    updateLanguage();
+    const ignored = [...d.ignored];
+    if (writing) {
+      const match = list.find(s => [s.slug, s.title_de, s.title_en].some(v => same(v, d.series)));
+      $("kind").value = d.kind || (d.chapter || d.series ? "story" : "short");
+      $("series").value = String(match?.id ?? (d.series ? "new" : list[0]?.id ?? "new"));
+      $("series-title").value = match ? "" : d.series;
+      chapterSet = d.chapter != null;
+      $("chapter").value = d.chapter ?? "";
+      position();
+      if (d.summary) ignored.push("summary");
+    } else {
+      $("summary").value = d.summary;
+      for (const k of ["kind", "series", "chapter"]) if (d[k]) ignored.push(k);
+    }
+    $("ignored").textContent = ignored.length ? T("Übersprungen · ", "Skipped · ") + ignored.join(", ") : "";
+    fields.hidden = false;
+    scroll.scrollTop = 0;
+    modified = false;
+  }
+  function controls() {
+    $("pick").disabled = reading || busy;
+    $("save").disabled = fields.hidden || reading || busy;
+    $("cancel").disabled = busy;
+    fields.inert = busy || reading;
+    $("status").textContent = busy ? T("Speichert…", "Saving…") : reading ? T("Liest…", "Reading…") : T("Privat", "Private");
+  }
+  async function choose(source) {
+    if (!source || closed || reading || busy) return;
+    if (modified && !confirm(T("Deine Änderungen in der Vorschau ersetzen?", "Replace your edits in this preview?"))) return;
+    setError();
+    reading = true;
+    controls();
+    try {
+      const { readDraftFile } = await import("/design/draft-file.js" + stamp);
+      const d = await readDraftFile(source);
+      if (closed) return;
+      show(d, source);
+      if (d.tags.some(t => t.includes(","))) setError(T("Kommas trennen Tags. Bitte prüfe die Aufteilung.", "Commas separate tags. Check the split before saving."));
+    } catch (e) {
+      const messages = {
+        extension: T("Wähle eine Markdown- oder Textdatei.", "Choose a Markdown or text file."),
+        size: T("Höchstens 600 KiB pro Datei.", "Choose a file up to 600 KiB."),
+        encoding: T("Bitte als UTF-8-Text speichern.", "Save the file as UTF-8 text."),
+        empty: T("Unter dem Titel fehlt der Text.", "Add some text below the title."),
+        metadata: T("Prüfe den Kopf zwischen den --- Zeilen auf Fehler oder doppelte Felder.", "Check the header between the --- lines for errors or duplicate fields.")
+      };
+      setError((messages[e.code] || T("Datei konnte nicht gelesen werden.", "Couldn’t read this file.")) +
+        (fields.hidden ? "" : T(" Die vorige Datei ist noch ausgewählt.", " The previous file is still selected.")));
+    } finally { reading = false; controls(); }
+  }
+  function payload() {
+    const title = $("title").value.trim(), slug = $("slug").value.trim().toLowerCase();
+    const body = $("body").value, en = $("language").value === "en";
+    const tags = [...new Set($("tags").value.split(",").map(s => s.trim()).filter(Boolean))];
+    if (!title || title.length > titleLimit)
+      return setError(T("Titellänge", "Title length") + " · 1–" + titleLimit, "title");
+    if (slug.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || (!writing && reserved.includes(slug)))
+      return setError(T("Wähle eine freie Adresse mit a–z, 0–9 und Bindestrichen (1–80 Zeichen).", "Choose an available slug with a–z, 0–9 and hyphens (1–80 characters)."), "slug");
+    if (!body.trim() || body.length > bodyLimit)
+      return setError(T("Textlänge", "Body length") + " · 1–" + bodyLimit, "body");
+    if (tags.length > 8 || tags.some(t => t.length > tagLimit || (!writing && /[<>"'&]/.test(t))))
+      return setError(T("Nutze bis zu 8 einfache Tags. Zeichen pro Tag", "Use up to 8 plain tags. Characters per tag") + " · 1–" + tagLimit, "tags");
+    const draft = { slug, tags, title_de: title, body_de: body, title_en: en ? title : "", body_en: en ? body : "" };
+    if (writing) {
+      const story = $("kind").value === "story";
+      const chapter = story ? Number($("chapter").value) : null;
+      const series_id = story && $("series").value !== "new" ? Number($("series").value) : null;
+      if (story && (!Number.isInteger(chapter) || chapter < 1 || chapter > 999))
+        return setError(T("Kapitelnummer", "Chapter number") + " · 1–999", "chapter");
+      if (series_id && items.some(i => i.series_id === series_id && i.chapter === chapter))
+        return setError(T("Diese Kapitelnummer ist schon vergeben.", "That chapter number is taken."), "chapter");
+      if (story && !series_id) {
+        const name = $("series-title").value.trim();
+        if (!name || name.length > 80) return setError(T("Titel der Reihe", "Series title") + " · 1–80", "series-title");
+        const seriesSlug = slugOf(name) || seriesFallback;
+        if (list.some(s => s.slug === seriesSlug))
+          return setError(T("Wähle die vorhandene Reihe oder ändere den Titel.", "Select the existing series or change its title."), "series-title");
+        draft.newSeries = { title_de: name, title_en: en ? name : "", status: "draft", slug: seriesSlug };
+      }
+      Object.assign(draft, { kind: $("kind").value, series_id, chapter, status: "draft" });
+    } else {
+      const summary = $("summary").value.trim();
+      if (summary.length > 400) return setError(T("Kurzbeschreibung · höchstens 400 Zeichen.", "Summary · up to 400 characters."), "summary");
+      Object.assign(draft, { summary_de: summary, summary_en: en ? summary : "" });
+    }
+    if (JSON.stringify(draft).length > (writing ? 308000 : 300000))
+      return setError(T("Bitte teile den Text in kleinere Abschnitte auf.", "Please split the file into smaller sections."), "body");
+    return draft;
+  }
+  return new Promise(resolve => {
+    const abort = () => finish(null);
+    function finish(result) {
+      if (closed) return;
+      closed = true;
+      signal?.removeEventListener("abort", abort);
+      dialog.close();
+      dialog.remove();
+      if (previous?.isConnected) previous.focus({preventScroll:true});
+      resolve(result);
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+    $("pick").onclick = () => $("file").click();
+    $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; choose(f); };
+    $("cancel").onclick = () => { if (!busy) abort(); };
+    $("save").onclick = async () => {
+      if (busy || closed || reading || fields.hidden) return;
+      setError();
+      const draft = payload();
+      if (!draft) return;
+      busy = true;
+      controls();
+      try {
+        const result = await create(draft);
+        if (!closed) finish(result);
+      } catch (e) {
+        if (closed) return;
+        busy = false;
+        controls();
+        if (writing && e.createdSeries) {
+          const s = e.createdSeries;
+          if (!list.some(v => v.id === s.id)) list.push(s);
+          updateLanguage();
+          $("series").value = String(s.id);
+          chapterSet = true;
+          position();
+        }
+        setError(e.userMessage || T("Speichern fehlgeschlagen. Prüfe deine Verbindung.", "Couldn’t save. Check your connection."), e.field);
+      }
+    };
+    fields.oninput = e => {
+      modified = true;
+      if (e.target === $("slug")) autoSlug = !e.target.value;
+      if (e.target === $("title") && autoSlug) updateSlug();
+      if (writing && e.target === $("chapter")) chapterSet = true;
+    };
+    $("language").onchange = updateLanguage;
+    if (writing) $("kind").onchange = $("series").onchange = position;
+    dialog.ondragover = e => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); };
+    dialog.ondrop = e => {
+      if (!e.dataTransfer.types.includes("Files")) return;
+      e.preventDefault();
+      if (e.dataTransfer.files.length === 1) choose(e.dataTransfer.files[0]);
+      else setError(T("Wähle eine einzelne Datei.", "Choose one file at a time."));
+    };
+    dialog.onkeydown = e => {
+      e.stopPropagation();
+      if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); if (!busy) abort(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") e.preventDefault();
+    };
+    dialog.oncancel = e => { e.preventDefault(); if (!busy) abort(); };
+    document.getElementById("wins").append(dialog);
+    dialog.showModal();
+    if (file) choose(file);
+  });
+}

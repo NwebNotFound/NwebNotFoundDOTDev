@@ -2,18 +2,21 @@
 """Fünf word check in a real browser (Planner: fix/fuenf-word-check, lists from #121): the word list of a language loads
 only when Fünf needs it; only listed words count; a word that is not in the list uses no row, shakes it and says
 "Kein gültiges Wort" / "Not in word list"; Ä Ö Ü keys in German (screen and keyboard); DE/EN switch starts a new word.
-1280 and 375. Args: BASE [SHOTS_DIR]."""
+Also verify guest and account scores. 1280 and 375. Args: BASE [COOKIE] [SHOTS_DIR]."""
 import os
 import sys
 from urllib.parse import urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
-SHOTS = (sys.argv[2] if len(sys.argv) > 2 and "=" not in sys.argv[2] else "") or os.environ.get("E2E_SCREENS_DIR", "")
+COOKIE = sys.argv[2] if len(sys.argv) > 2 and "=" in sys.argv[2] else ""
+if COOKIE:
+    assert urlsplit(BASE).hostname == "127.0.0.1"
+SHOTS = next((arg for arg in sys.argv[2:] if "=" not in arg), "") or os.environ.get("E2E_SCREENS_DIR", "")
 H = "nwebnotfound.dev"
 
 
-def ctx_for(br, width, seen):
+def ctx_for(br, width, seen, signed=False):
     phone = width < 700
     c = br.new_context(viewport={"width": width, "height": 812 if phone else 800}, device_scale_factor=2 if phone else 1, has_touch=phone, is_mobile=phone)
     c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast')}catch(e){}")
@@ -26,6 +29,8 @@ def ctx_for(br, width, seen):
             seen.append(u.path)
         h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":")}
         h["host"] = "mc.nwebnotfound.dev"; h["x-nnf-test-host"] = H
+        if signed and r.request.method == "GET":
+            h["cookie"] = COOKIE
         r.fulfill(response=r.fetch(url=BASE + u.path + ("?" + u.query if u.query else ""), headers=h, max_redirects=0))
 
     c.route("**/*", route)
@@ -52,9 +57,149 @@ def rated(pg, i):
     return row(pg, i).locator(".t, .o, .s").count()
 
 
+def check_scores(br, errs):
+    # A one-word fixture makes both solves and misses deterministic. No games
+    # are posted to the Worker's signed-in test player, even on assertion errors.
+    lookup = "**/design/fuenf-words-en.txt*"
+
+    def words(route):
+        route.fulfill(content_type="text/plain", body="[solutions]\nCLOUD\n[allowed]\nTRAIN\n")
+
+    c = ctx_for(br, 375, [])
+    page = c.new_page()
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.route(lookup, words)
+    calls = []
+
+    def unexpected(route):
+        calls.append(route.request.url)
+        route.abort()
+
+    page.route("**/api/profile/games/**", unexpected)
+    try:
+        page.goto(f"https://{H}/en")
+        page.locator('.dicon[data-open="five"]').press("Enter")
+        score = page.locator(".win.focus .g-five .mnstat")
+        expect(score).to_contain_text("Played 0")
+        enter_word(page, "cloud")
+        expect(score).to_have_text("Played 1 · Won 1 · Streak 1 (best 1)")
+        page.reload()
+        expect(score).to_have_text("Played 1 · Won 1 · Streak 1 (best 1)")
+        page.evaluate("""() => {
+            const normal = Storage.prototype.setItem;
+            Storage.prototype.setItem = function(key, value) {
+              if (key === "nwebos.five.stats.guest") throw new DOMException("Full", "QuotaExceededError");
+              return normal.call(this, key, value);
+            };
+        }""")
+        for played in [2, 3]:
+            page.locator(".win.focus .fvnew").click()
+            enter_word(page, "cloud")
+            expect(score).to_contain_text(f"Played {played}")
+            expect(score).to_contain_text("This tab only")
+        assert not calls, calls
+    finally:
+        c.unroute_all(behavior="ignoreErrors"); c.close()
+
+    c = ctx_for(br, 1280, [], signed=bool(COOKIE))
+    c.add_init_script("""localStorage.setItem("nwebos.five.stats.guest", '{"played":8,"won":1}');""")
+    page = c.new_page()
+    page.on("pageerror", lambda e: errs.append(str(e)))
+    page.route(lookup, words)
+    if not COOKIE:
+        page.route("**/api/me", lambda r: r.fulfill(json={"available": True, "user": {"id": "test", "name": "Player"}}))
+    # No account data may be read from, or written to, the guest bucket.
+    games = {
+        "five:en": dict(played=1, won=1, streak=1, best_streak=1, dist=[1, 0, 0, 0, 0, 0]),
+        "five:de": dict(played=2, won=1, streak=0, best_streak=1, dist=[0, 0, 0, 0, 1, 0]),
+    }
+    writes = []
+    fault = False
+
+    def scores(route):
+        if route.request.method == "GET":
+            if fault == "read":
+                route.fulfill(status=503, json={"error": "temporarily unavailable"}); return
+            route.fulfill(json={"user": {"id": who}, "games": games})
+            return
+        writes.append(route.request.post_data_json)
+        if fault:
+            route.abort(); return
+        row = games["five:en"]
+        row.update(played=2, won=2, streak=2, best_streak=2, dist=[1, 1, 0, 0, 0, 0])
+        route.fulfill(json={"ok": True, "stats": row, "badges": []})
+
+    page.route("**/api/profile/games/**", scores)
+    try:
+        page.goto(f"https://{H}/en" + ("/profile" if COOKIE else ""))
+        who = page.evaluate("async () => String((await NwebOS.session()).id)")
+        if COOKIE:
+            page.locator('#wins [data-pane="p3-games"]').click()
+            page.locator('#wins [data-p3] [data-open="five"]').click()
+        else:
+            page.locator('.dicon[data-open="five"]').press("Enter")
+        score = page.locator(".win.focus .g-five .mnstat")
+        expect(score).to_have_text("Played 3 · Won 2 · Streak 1 (best 1)")
+        enter_word(page, "train")
+        assert not writes
+        # The read started on reopen may finish after the score is saved.
+        page.evaluate("""() => {
+            const normal = window.fetch;
+            window.fetch = async (url, options) => {
+              const response = await normal(url, options);
+              if (url === "/api/profile/games/five") {
+                window.fetch = normal;
+                await new Promise(resolve => {
+                  window.releaseScore = resolve;
+                  document.documentElement.dataset.scoreHeld = "yes";
+                });
+              }
+              return response;
+            };
+        }""")
+        page.locator(".win.focus .wb.x").click()
+        page.locator('.dicon[data-open="five"]').press("Enter")
+        expect(page.locator(".win.closing .g-five")).to_have_count(0)
+        expect(page.locator("html")).to_have_attribute("data-score-held", "yes")
+        assert rated(page, 0) == 5
+        enter_word(page, "cloud")
+        expect(score).to_have_text("Played 4 · Won 3 · Streak 2 (best 2)")
+        page.evaluate("releaseScore()")
+        assert writes == [dict(game="five", variant="en", won=True, guesses=2, player=who)]
+        if COOKIE:
+            card = page.locator("#wins [data-p3]")
+            expect(card.locator('[data-five-stat="streak"]')).to_have_text(["2", "2", "2"])
+            expect(card.locator('[data-five-stat="rate"]')).to_have_text(["75 %", "75 %"])
+            expect(card.locator("[data-five-distribution] i")).to_have_text(["1", "1", "0", "0", "1", "0"])
+        page.locator(".win.focus .wb.x").click()
+        page.locator('.dicon[data-open="five"]').press("Enter")
+        expect(page.locator(".win.closing .g-five")).to_have_count(0)
+        expect(score).to_have_text("Played 4 · Won 3 · Streak 2 (best 2)")
+        expect(page.locator(".win.focus .fvmsg")).to_have_text("Got it!")
+        assert rated(page, 1) == 5
+        page.locator(".win.focus").press("Enter")
+        assert len(writes) == 1
+        fault = "write"
+        page.locator(".win.focus .fvnew").click()
+        enter_word(page, "cloud")
+        expect(score).to_contain_text("Save not confirmed")
+        fault = "read"
+        score.locator("button").click()
+        expect(score).to_contain_text("Scores unavailable")
+        fault = False
+        score.locator("button").click()
+        expect(score).to_have_text("Played 4 · Won 3 · Streak 2 (best 2)")
+        assert len(writes) == 2, "refresh must read, never repeat a write"
+        assert page.evaluate("localStorage.getItem('nwebos.five.stats.guest')") == '{"played":8,"won":1}'
+    finally:
+        c.unroute_all(behavior="ignoreErrors"); c.close()
+    print("PASS Five: guest reload, separate account totals across languages, profile updates and safe refresh")
+
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
-    br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
+    wk = os.environ.get("WEBKIT_EXECUTABLE_PATH")
+    br = p.webkit.launch(executable_path=wk) if wk else p.chromium.launch(executable_path=chrome if os.path.exists(chrome) else None)
     errs = []
 
     seen = []
@@ -118,5 +263,6 @@ with sync_playwright() as p:
     shot(pg, "fuenf-invalid-de-375.png")
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS 375 DE: invalid word from the screen keyboard, 11-key rows fit, keys tappable")
+    check_scores(br, errs)
     assert not errs, errs
     br.close()

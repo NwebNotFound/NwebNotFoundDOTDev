@@ -692,3 +692,69 @@
   #wins .ed .picture-actions .sp {display:none}
   #wins .ed .picture-actions:last-child {justify-content:flex-end}
 }
+
+/* A top-layer window stays above the editor when another app has focus. */
+#wins .ed .edlisttools .btns{gap:6px;flex-wrap:wrap}
+@container editor (max-width:700px){
+  #wins .ed .edlisttools{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #wins .ed .edlisttools .btns{grid-column:1/-1;grid-row:1;order:0}
+  #wins .ed .edlisttools .btns .xpbtn{flex:1}
+  #wins .ed .edlisttools .lsearch{grid-column:1;grid-row:2}
+  #wins .ed .edlisttools [data-order]{grid-column:2;grid-row:2;width:100%;min-width:0}
+  #wins .ed .edlisttools .lfil{grid-row:3}
+}
+#wins dialog[data-import]{
+  box-sizing:border-box;pointer-events:auto;
+  display:flex;flex-direction:column;overflow:hidden;position:fixed;inset:0;
+  width:min(622px,calc(100vw - 16px));max-width:none;max-height:calc(100vh - 26px);max-height:calc(100dvh - 26px);
+  border:3px solid #1855bb;border-radius:7px 7px 3px 3px;
+  margin:auto;padding:0;box-shadow:3px 6px 15px #0005;
+  background:var(--xp-face);color:var(--txt);font:14px/1.4 var(--f);text-align:left;
+  --draft-warn:#fff3cb;--draft-mark:#214981;
+}
+[data-theme=summer-night] #wins dialog[data-import]{--draft-warn:#4a351f;--draft-mark:#c0d8ff;color-scheme:dark}
+#wins dialog[data-import]:not([open]),#wins [data-import] [hidden]{display:none!important}
+#wins [data-import]::backdrop{background:#0b153c70}
+#wins [data-import] *{box-sizing:border-box;min-width:0}
+#wins #draft-caption{
+  flex:none;color:white;text-shadow:1px 1px #0e317f;font:bold 15px/1.4 var(--f);padding:4px 10px 6px;
+  background:linear-gradient(#3b82ee,#1958bc 45%,#194caf)
+}
+[data-theme=summer-night] #wins #draft-caption{background:linear-gradient(#405fa2,#263e80 45%,#192e65)}
+#wins [data-import] .draft-scroll{overflow:auto;overscroll-behavior:contain}
+#wins [data-import] .draft-source{
+  display:flex;align-items:center;gap:12px;padding:12px;color:var(--txt);
+  border-bottom:1px solid var(--xp-well);background:var(--pn2);overflow-wrap:anywhere
+}
+#wins [data-import] .draft-source button{flex:none}
+#wins [data-import] :is([data-import-info],.draft-notes,[data-import-status]){color:var(--draft-mark);font:12px/1.45 var(--f);overflow-wrap:anywhere}
+#wins [data-import] .draft-local{padding:10px 14px}
+#wins [data-import] :is(.draft-fields,.draft-placement){display:grid;align-items:end;gap:8px 12px}
+#wins [data-import] .draft-fields{grid-template-columns:3fr 2fr;padding:12px}
+#wins [data-import] .draft-wide,#wins [data-import] .draft-placement{grid-column:1/-1}
+#wins [data-import] .draft-placement{grid-template-columns:1.2fr 2fr .8fr}
+#wins [data-import] label{display:grid;gap:3px;color:var(--txt);font:13px/1.3 var(--f)}
+#wins [data-import] :is(select,input,textarea){
+  border-radius:1px;border:1px solid var(--xp-well);background:var(--pn);color:var(--txt);min-height:32px;
+  box-shadow:inset 1px 1px 2px #09164028;width:100%;padding:5px 7px;font:14px/1.45 var(--f);
+}
+#wins [data-import] textarea{resize:vertical;max-height:44dvh}
+#wins [data-import] [data-import-body]{font-family:Consolas,"Courier New",monospace;white-space:pre-wrap;tab-size:4}
+#wins [data-import] .draft-error:not(:empty){overflow:auto;max-height:25dvh;overflow-wrap:anywhere;background:var(--draft-warn);color:var(--txt);padding:7px 12px;flex:none}
+#wins [data-import] .draft-footer{display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:1px solid var(--xp-well);flex:none}
+#wins [data-import] [data-import-status]{margin-right:auto}
+#wins [data-import] .xpbtn{min-height:32px;cursor:pointer;touch-action:manipulation;white-space:normal}
+#wins [data-import] :focus-visible{outline:2px solid var(--xp-hot);outline-offset:-3px}
+@media (max-width:640px),(pointer:coarse){
+  #wins [data-import] :is(input,textarea,select){min-height:44px;font-size:16px}
+  #wins [data-import] .xpbtn{min-height:44px}
+}
+@media (max-width:500px){
+  #wins [data-import] .draft-fields{grid-template-columns:1fr;padding:9px}
+  #wins [data-import] .draft-placement{grid-template-columns:2fr 1fr}
+  #wins [data-import] .draft-placement label:first-child{grid-column:1/-1}
+  #wins [data-import] .draft-source{gap:8px;padding:9px}
+  #wins [data-import] .draft-footer{padding:6px}
+  #wins [data-import] .draft-footer button{padding-inline:7px}
+}
+@media (max-width:360px){#wins [data-import] [data-import-status]{position:absolute;width:1px;height:1px;overflow:hidden}#wins [data-import] .draft-footer{justify-content:end}}

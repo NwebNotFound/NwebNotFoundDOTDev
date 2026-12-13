@@ -200,6 +200,8 @@ def public_routes(browser):
                                headers=headers, max_redirects=0, timeout=10000)
         if 300 <= response.status < 400:
             return route.abort()
+        if response.status >= 500:
+            failures.append((url.path, response.status))
         route.fulfill(response=response)
 
     def visit(role=None, mobile=False):
@@ -358,6 +360,17 @@ def public_routes(browser):
     expect(admin.locator(".pw-owner summary")).to_have_text("Moderation (0)")
     assert request_path(writer, "/api/profile/delete", {"confirm": "delete"})[0] == 200
     assert request_path(writer, root + "/me") == [200, {"signed": False}]
+    # Restoring a saved mobile workspace behind another app should not fetch
+    # either the public canvas or the account until the user opens the wall.
+    reads = []
+    page.on("request", lambda r: reads.append(urlsplit(r.url).path) if urlsplit(r.url).path.startswith(root) else None)
+    page.goto(ORIGIN + "/de")
+    expect(page.locator(".win.min .pw-stage")).to_have_count(1)
+    assert not reads, reads
+    with page.expect_response("**/api/pixelwand/me") as account:
+        page.locator(".dicons [data-open=soon]").tap()
+    assert account.value.status == 200 and reads[:2] == [root, root + "/me"], reads
+    expect(page.locator(".win.focus .pw-login")).to_be_visible()
     assert not failures, failures
     for ctx in (owner, member, author, guest):
         close(ctx)

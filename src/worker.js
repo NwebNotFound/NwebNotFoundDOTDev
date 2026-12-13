@@ -1205,6 +1205,7 @@ async function route(req, env, ctx) {
     if (p === "/api/profile") return profileApi(req, env);
     if (p === "/api/profile/delete") return profileDelete(req, env);
     if (p === "/api/profile/prefs") return P3().prefs(req, env);
+    if (p === "/api/profile/games/five") return P3().five(req, env);
     if (p === "/api/profile/games/run") return P3().run(req, env);
     if (p === "/api/profile/games/merge") return P3().merge(req, env);
     if (p === "/api/profile/badges/night") return P3().night(req, env);

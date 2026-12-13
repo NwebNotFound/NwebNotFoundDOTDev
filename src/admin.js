@@ -90,6 +90,13 @@ export function cleanSeries(b) {
   return bad.length ? { err: bad } : { val: o };
 }
 export const WRITING_BODY_MAX = 150000;
+// Unlike short labels, indentation and trailing spaces are significant in Markdown.
+function writingBody(value, optional = false) {
+  if (value == null || value === "") return optional ? null : "";
+  if (typeof value !== "string") return undefined;
+  const body = value.replace(/\r\n?/g, "\n");
+  return body.length <= WRITING_BODY_MAX ? body : undefined;
+}
 export function cleanWriting(b) {
   const kind = ["story", "short"].includes(b.kind) ? b.kind : b.kind == null ? "story" : undefined;
   const tags = b.tags == null ? "[]" : (() => { let a = b.tags; if (typeof a === "string") { try { a = JSON.parse(a); } catch { return undefined; } }
@@ -98,7 +105,7 @@ export function cleanWriting(b) {
     series_id: kind === "story" ? int(b.series_id, 1, 1e9) : b.series_id == null ? null : undefined,
     kind, chapter: kind === "story" ? int(b.chapter, 1, 999) : b.chapter == null ? null : undefined,
     slug: slugOk(b.slug), title_de: str(b.title_de, 120, { req: true }), title_en: str(b.title_en, 120, { nul: true }),
-    body_de: str(b.body_de, WRITING_BODY_MAX), body_en: str(b.body_en, WRITING_BODY_MAX, { nul: true }), tags,
+    body_de: writingBody(b.body_de), body_en: writingBody(b.body_en, true), tags,
     status: b.status == null ? "draft" : ["draft", "live", "archived"].includes(b.status) ? b.status : undefined,
     published_at: b.published_at == null ? null : int(b.published_at, 0, 4e12),
   };
@@ -297,16 +304,16 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
       q("SELECT COUNT(*) AS n, SUM(status = 'draft') AS drafts FROM changelog"),
       q("SELECT SUM(hidden = 0 AND created_at >= datetime('now', '-7 days')) AS new, SUM(reported = 1) AS reported FROM entries"),
       q("SELECT SUM(status = 'draft') AS drafts, SUM(status = 'published') AS live FROM blog_posts"),
-      q(`SELECT * FROM (SELECT 'home' AS section, key || ':' || lang AS id, key AS title, 'live' AS status, updated_at FROM site_blocks
-          UNION ALL SELECT 'projects', id, title_de, CASE WHEN published = 1 THEN 'live' ELSE 'draft' END, updated_at FROM projects
-          UNION ALL SELECT 'changelog', id, title_de, status, updated_at FROM changelog
-          UNION ALL SELECT 'blog', id, title_de, status, updated_at FROM blog_posts) ORDER BY updated_at DESC LIMIT 3`),
+      q(`SELECT * FROM (SELECT 'home' AS section, key || ':' || lang AS id, key AS title, NULL AS title_en, 'live' AS status, updated_at FROM site_blocks
+          UNION ALL SELECT 'projects', id, title_de, title_en, CASE WHEN published = 1 THEN 'live' ELSE 'draft' END, updated_at FROM projects
+          UNION ALL SELECT 'changelog', id, title_de, title_en, status, updated_at FROM changelog
+          UNION ALL SELECT 'blog', id, title_de, title_en, status, updated_at FROM blog_posts) ORDER BY updated_at DESC LIMIT 3`),
     ]);
     const one = (r) => r.results?.[0] || {};
     /* Texte (migration 0021) on its own, so the overview still works before that migration */
     const wr = await env.DB.batch([
       q("SELECT (SELECT COUNT(*) FROM writing_series) AS series, SUM(status = 'live') AS live, SUM(status = 'draft') AS drafts FROM writing_items"),
-      q("SELECT 'writing' AS section, id, title_de AS title, status, updated_at FROM writing_items ORDER BY updated_at DESC LIMIT 3"),
+      q("SELECT 'writing' AS section, id, title_de AS title, title_en, status, updated_at FROM writing_items ORDER BY updated_at DESC LIMIT 3"),
     ]).catch(() => null);
     const recent = [...(rec.results || []), ...(wr ? wr[1].results || [] : [])].sort((a, b) => b.updated_at - a.updated_at).slice(0, 3);
     return out({

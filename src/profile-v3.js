@@ -117,9 +117,21 @@ export function makeProfile({ json, getUser, MAIN }) {
       return json({ ok: true, prefs: await env.DB.prepare("SELECT lang, theme, sound, boot, reduced_motion FROM user_prefs WHERE discord_id = ?").bind(o.id).first() });
     },
 
+    /** The game's own account counter needs two rows, not a whole profile. */
+    async five(req, env) {
+      const o = await own(req, env, "GET"); if (o.err) return o.err;
+      const { results } = await env.DB.prepare("SELECT variant, played, won, streak, best_streak, dist FROM game_stats WHERE discord_id = ? AND game = 'five' AND variant IN ('de','en')").bind(o.id).all();
+      const games = {};
+      for (const r of results) games["five:" + r.variant] = rowOf(r);
+      return json({ user: { id: o.id }, games }, 200, { "cache-control": "private, no-store" });
+    },
+
     async run(req, env) {
       const o = await own(req, env); if (o.err) return o.err;
-      const run = cleanRun(await req.json().catch(() => null));
+      const input = await req.json().catch(() => null);
+      // A stale tab must not credit a round to a different signed-in player.
+      if (input?.game === "five" && input.player != null && input.player !== o.id) return json({ error: "session changed" }, 409);
+      const run = cleanRun(input);
       if (!run) return json({ error: "invalid run" }, 400);
       const cur = await env.DB.prepare("SELECT played, won, best, streak, best_streak, dist FROM game_stats WHERE discord_id = ? AND game = ? AND variant = ?").bind(o.id, run.game, run.variant).first();
       const { row, award } = applyRun(rowOf(cur), run), now = Date.now();

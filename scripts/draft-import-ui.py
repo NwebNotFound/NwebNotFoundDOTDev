@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Markdown imports in a disposable local Worker. Args: BASE ADMIN_COOKIE USER_COOKIE [run_id]."""
+import json
+import os
+import re
+import sys
+import uuid
+from contextlib import contextmanager
+from urllib.parse import unquote, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+from browser_routes import close_routed_context
+
+
+BASE, ADMIN, USER = sys.argv[1:4]
+assert re.fullmatch(r"http://127\.0\.0\.1:\d+", BASE), "Use a disposable local Worker"
+RUN = sys.argv[4] if len(sys.argv) > 4 else uuid.uuid4().hex[:8]
+assert re.fullmatch(r"[a-f0-9]{8}", RUN)
+HOST = "nwebnotfound.dev"
+ORIGIN = "https://" + HOST
+HEADERS = {"host": "mc.nwebnotfound.dev", "x-nnf-test-host": HOST}
+POSTS, TEXTS, SERIES = "/api/blog/admin/posts", "/api/admin/writing", "/api/admin/series"
+PREFIX = "import-" + RUN + "-"
+SERIES_TITLE = "Nachtzug " + RUN
+SHOTS = os.environ.get("E2E_SCREENS_DIR")
+
+
+def shot(page, name):
+    if SHOTS:
+        page.screenshot(path=os.path.join(SHOTS, f"draft-import-{name}.png"))
+
+
+def get(api, path):
+    response = api.get(path, headers={"cookie": ADMIN})
+    assert response.status == 200, (path, response.status)
+    return response.json()
+
+
+def private(api, paths, feed, index):
+    """Drafts must be absent for anonymous readers and ordinary signed-in accounts."""
+    for path in paths:
+        for cookie in ("", USER):
+            r = api.get(path, headers={"cookie": cookie})
+            assert r.status == 404, (path, r.status)
+    for path in (feed, index):
+        response = api.get(path)
+        assert response.status == 200 and RUN not in response.text(), (path, response.status)
+
+
+@contextmanager
+def editor(browser, kind, width):
+    mobile = width < 700
+    ctx = browser.new_context(viewport={"width": width, "height": 640 if width == 320 else 812},
+                              has_touch=mobile, is_mobile=mobile, service_workers="block")
+    name, value = ADMIN.split("=", 1)
+    ctx.add_cookies([dict(name=name, value=unquote(value), domain=HOST, path="/", secure=True, httpOnly=True)])
+    ctx.add_init_script("""
+        localStorage.setItem('nwebos.booted', '1');
+        localStorage.setItem('nwebos.user', 'me');
+        localStorage.setItem('nwebos.mute', '1');
+        window.published = 0;
+        document.addEventListener('nwebos:blog-changed', () => window.published++);
+    """)
+    if width == 320:
+        ctx.add_init_script("localStorage.setItem('summer-theme', 'summer-night')")
+
+    def proxy(route):
+        u = urlsplit(route.request.url)
+        if u.netloc != HOST:
+            return route.abort()
+        h = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
+        h.update(HEADERS)
+        target = BASE + u.path + ("?" + u.query if u.query else "")
+        route.fulfill(response=route.fetch(url=target, headers=h, max_redirects=0))
+
+    errors, writes = [], []
+
+    def watch(request):
+        path = urlsplit(request.url).path
+        if request.method != "GET" and path.startswith((POSTS, TEXTS, SERIES)):
+            writes.append((request.method, path))
+
+    ctx.route("**/*", proxy)
+    page = ctx.new_page()
+    page.set_default_timeout(10000)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", watch)
+    try:
+        page.goto(ORIGIN + ("/en/blog/admin" if kind == "blog" else "/de/admin/writing"))
+        opener = page.locator(f".win.focus [data-import-{kind}]")
+        expect(opener).to_be_visible()
+        yield page, opener, writes
+        assert page.evaluate("window.published") == 0
+        assert not errors, errors
+    finally:
+        close_routed_context(ctx)
+
+
+def field(dialog, key):
+    return dialog.locator(f"[data-import-{key}]")
+
+
+def fits(dialog):
+    assert dialog.evaluate("""d => {
+        const r = d.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 &&
+            d.scrollWidth <= d.clientWidth + 1 &&
+            [...d.querySelectorAll('input,textarea,select,button')].filter(e => e.offsetWidth).every(e => {
+                const b = e.getBoundingClientRect(); return b.left >= r.left - 1 && b.right <= r.right + 1;
+            });
+    }"""), "file, metadata and draft controls must fit the dialog"
+
+
+def open_import(page, opener):
+    (opener.tap if page.viewport_size["width"] < 700 else opener.click)()
+    box = page.locator("dialog[data-import]")
+    expect(box).to_be_visible()
+    fits(box)
+    return box
+
+
+def upload(box, content, name="draft.md"):
+    field(box, "file").set_input_files(dict(name=name, mimeType="text/markdown", buffer=content))
+
+
+def drop_chapter(page, opener, content):
+    # Drop on the real Writing list before the importer is open.
+    accepted = opener.evaluate("""(button, bytes) => {
+        const list = button.closest('.admin-scroll'), dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([new Uint8Array(bytes)], '08.markdown', {type:'text/markdown'}));
+        return ['dragover','drop'].every(type => !list.dispatchEvent(new DragEvent(type, {
+            bubbles:true, cancelable:true, dataTransfer
+        })));
+    }""", list(content))
+    assert accepted, "a Markdown drop must not navigate away"
+    box = page.locator("dialog[data-import]")
+    expect(box).to_be_visible()
+    return box
+
+
+def error(box):
+    expect(box).to_be_visible()
+    expect(field(box, "error")).to_be_visible()
+    expect(field(box, "error")).to_have_text(re.compile(r"\S"))
+
+
+def fail_once(page, box, endpoint):
+    # An upload that did not reach D1 must be retryable without selecting the file again.
+    page.route(ORIGIN + endpoint, lambda route: route.abort(), times=1)
+    body = field(box, "body").input_value()
+    field(box, "save").click()
+    error(box)
+    expect(field(box, "body")).to_have_value(body)
+    expect(field(box, "save")).to_be_enabled()
+
+
+def save(page, box, endpoint, double=False):
+    button = field(box, "save")
+    expect(button).to_be_enabled()
+    button.scroll_into_view_if_needed()
+    expect(button).to_be_in_viewport(ratio=0.95)
+    with page.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == endpoint) as sent:
+        if double:
+            button.evaluate("b => { b.click(); b.click(); }")
+        else:
+            button.click()
+    result = sent.value
+    assert result.status == 201, (endpoint, result.status)
+    expect(box).to_be_hidden()
+    data = result.json()
+    return data if endpoint == POSTS else data["item"]
+
+
+def markdown(lang, title, slug, body, extra=""):
+    # Include a BOM, Windows line endings and publication directives that must be ignored.
+    source = (f"---\ntitle: {title}\nlang: {lang}\nslug: {slug}\ntags: [studio, night]\n"
+              f"{extra}status: published\npublished: true\n---\n\n{body}\n")
+    return source.replace("\n", "\r\n").encode("utf-8-sig")
+
+
+def controls(box, lang, title, slug, body):
+    expect(field(box, "title")).to_have_value(title)
+    expect(field(box, "language")).to_have_value(lang)
+    expect(field(box, "slug")).to_have_value(slug)
+    assert field(box, "body").input_value().strip("\n") == body
+    assert field(box, "tags").input_value().replace(" ", "") == "studio,night"
+    expect(field(box, "ignored")).to_contain_text("status")
+    if lang == "en":
+        expect(field(box, "fallback")).to_be_visible()
+    else:
+        expect(field(box, "fallback")).to_be_hidden()
+    fits(box)
+
+
+def check_cancel(page, opener, writes):
+    opener.press("Enter")
+    box = page.locator("dialog[data-import]")
+    expect(box).to_be_visible()
+    page.keyboard.press("Tab")
+    assert box.evaluate("d => d.contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    expect(box).to_be_hidden()
+    expect(opener).to_be_focused()
+    for data, name in [(b"\x00\xff", "broken.md"), (b"# Not Markdown", "fake.exe"),
+                       (b"---\nlang: de\nlanguage: en\n---\nText", "duplicate.md")]:
+        box = open_import(page, opener)
+        upload(box, data, name)
+        error(box)
+        expect(field(box, "save")).to_be_disabled()
+        field(box, "cancel").click()
+        expect(box).to_be_hidden()
+    box = open_import(page, opener)
+    upload(box, b"# Not saved\n\nStill local.")
+    expect(field(box, "title")).to_have_value("Not saved")
+    field(box, "cancel").click()
+    expect(box).to_be_hidden()
+    assert not writes, "choosing a file, rejecting it and cancelling must not write"
+
+
+def blog(browser, api):
+    original = None
+    for lang, width in [("de", 1280), ("en", 390)]:
+        title = ("Über dem Fluss " if lang == "de" else "Above the river ") + RUN
+        summary = "Frühe Skizzen" if lang == "de" else "Early sketches"
+        body = "## Morgen\n\n**Leise**  \nÜber Köln." if lang == "de" else "## Dawn\n\n**Quiet**  \nAbove Cologne."
+        slug = PREFIX + lang
+        with editor(browser, "blog", width) as (page, opener, writes):
+            if lang == "de":
+                check_cancel(page, opener, writes)
+            box = open_import(page, opener)
+            upload(box, markdown(lang, title, slug, body, f"summary: {summary}\n"))
+            controls(box, lang, title, slug, body)
+            expect(field(box, "summary")).to_have_value(summary)
+            expect(field(box, "save")).to_be_enabled()
+            shot(page, f"blog-{width}")
+            assert not writes
+            if lang == "de":
+                fail_once(page, box, POSTS)
+            else:
+                # The duplicate address must cause a real conflict instead of updating the other draft.
+                field(box, "slug").fill(PREFIX + "de")
+                with page.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == POSTS) as conflict:
+                    field(box, "save").click()
+                assert conflict.value.status == 409
+                error(box)
+                assert get(api, POSTS + "/" + original["id"]) == original
+                field(box, "slug").fill(slug)
+            created = save(page, box, POSTS, double=lang == "de")
+            expect(page).to_have_url(ORIGIN + "/en/blog/admin/" + created["id"])
+            win = page.locator(".win.focus .ed")
+            expect(win.locator("[name=body]")).to_have_value(re.compile(re.escape(body)))
+            expect(win.locator(f"[data-lang={lang}]")).to_have_attribute("aria-pressed", "true")
+            assert writes == [("POST", POSTS), ("POST", POSTS)], "one failed request and one successful save"
+            row = get(api, POSTS + "/" + created["id"])
+            assert row["status"] == "draft" and row["published_at"] is None
+            assert row["title_" + lang] == title and row["summary_" + lang] == summary
+            assert row["body_" + lang].replace("\r\n", "\n").strip("\n") == body
+            assert row["slug"] == slug and row["tags"] == ["studio", "night"]
+            if lang == "de":
+                original = row
+            else:
+                # The existing publication flow requires a nonempty default-language draft.
+                assert row["title_de"] == title and row["body_de"] == row["body_en"]
+            private(api, ["/blog/" + slug, "/api/blog/post/" + slug], "/blog/feed.xml", "/api/blog")
+            assert api.get(POSTS + "/" + row["id"], headers={"cookie": USER}).status == 403
+    assert len([p for p in get(api, POSTS)["posts"] if p["slug"].startswith(PREFIX)]) == 2
+    print("PASS Markdown blog drafts: keyboard, invalid files, cancel, DE/EN, BOM, duplicate slug, retry, privacy")
+
+
+def writing(browser, api):
+    series = None
+    for chapter, width in [(None, 390), (7, 320), (8, 1280)]:
+        kind = "story" if chapter else "short"
+        lang = "de" if chapter else "en"
+        title = {None: "The sleeping city ", 7: "Späte Abfahrt ", 8: "Im Abteil "}[chapter] + RUN
+        slug = PREFIX + (f"chapter-{chapter}" if chapter else "short")
+        body = {None: "The last tram left **early**.", 7: "Der Zug fährt **los**.", 8: "Das Abteil ist **leer**."}[chapter]
+        with editor(browser, "writing", width) as (page, opener, writes):
+            if chapter == 8:
+                # The series already has chapter seven. A dropped note naming
+                # that series should suggest eight without a chapter field.
+                extra = f"series: {series['slug']}\n"
+                box = drop_chapter(page, opener, markdown(lang, title, slug, body, extra))
+            else:
+                box = open_import(page, opener)
+                extra = f"kind: story\nchapter: {chapter}\n" if chapter else "kind: short\n"
+                upload(box, markdown(lang, title, slug, body, extra))
+            controls(box, lang, title, slug, body)
+            expect(field(box, "kind")).to_have_value(kind)
+            if chapter:
+                expect(field(box, "chapter")).to_have_value(str(chapter))
+                if series:
+                    expect(field(box, "series")).to_have_value(str(series["id"]))
+                else:
+                    field(box, "series").select_option("new")
+                    field(box, "series-title").fill(SERIES_TITLE)
+            else:
+                expect(field(box, "series")).to_be_hidden()
+                expect(field(box, "chapter")).to_be_hidden()
+            fits(box)
+            shot(page, f"writing-{width}")
+            assert not writes
+            if chapter == 7:
+                # The smallest phone needs a scroll to reach the body. Neither the
+                # file picker nor the fixed action buttons may cover the text.
+                text = field(box, "body")
+                text.scroll_into_view_if_needed()
+                expect(text).to_be_in_viewport(ratio=0.95)
+                text.tap()
+                expect(text).to_be_focused()
+                shot(page, "writing-body-320")
+                # A series has already been saved when the chapter request fails.
+                fail_once(page, box, TEXTS)
+                saved = [s for s in get(api, SERIES)["items"] if s["title_de"] == SERIES_TITLE]
+                assert len(saved) == 1 and saved[0]["status"] == "draft"
+                series = saved[0]
+            elif chapter == 8:
+                field(box, "chapter").fill("7")
+                field(box, "save").click()
+                error(box)
+                assert not writes, "an occupied chapter number must be corrected before saving"
+                field(box, "chapter").fill("8")
+            item = save(page, box, TEXTS, double=not chapter)
+            expect(page).to_have_url(re.compile(r"/admin/writing/" + str(item["id"]) + "$"))
+            win = page.locator(".win.focus")
+            expect(win.locator("[name=title]")).to_have_value(title)
+            expect(win.locator("[data-md=body] textarea")).to_have_value(re.compile(re.escape(body)))
+            expect(win.locator(f"[data-lt={lang}]")).to_have_attribute("aria-pressed", "true")
+            expect(win.locator(f"[data-seg=kind] [data-v={kind}]")).to_have_attribute("aria-pressed", "true")
+            path = TEXTS + "/" + str(item["id"])
+            row = get(api, path)["item"]
+            assert row["status"] == "draft" and row["published_at"] is None
+            assert row["slug"] == slug and row["kind"] == kind and json.loads(row["tags"]) == ["studio", "night"]
+            assert row["title_" + lang] == title and row["body_" + lang].strip() == body
+            assert api.get(path, headers={"cookie": USER}).status == 404
+            paths = ["/writing/" + slug]
+            assert writes == ([("POST", SERIES), ("POST", TEXTS)] if chapter == 7 else []) + [("POST", TEXTS)]
+            if chapter:
+                assert row["series_id"] == series["id"] and row["chapter"] == chapter
+                expect(win.locator("[name=chapter]")).to_have_value(str(chapter))
+                expect(win.locator('[data-seg=series] [aria-pressed="true"]')).to_have_text(SERIES_TITLE)
+                paths += ["/writing/series/" + series["slug"], f"/writing/{series['slug']}/{chapter}"]
+            else:
+                assert row["series_id"] is None and row["chapter"] is None
+                assert row["title_de"] == title and row["body_de"] == row["body_en"]
+            private(api, paths, "/writing/feed.xml", "/writing")
+    print("PASS Markdown writing drafts: short, retry in one private series, next chapter via drop, 320px and 390px")
+
+
+def cleanup(api, baseline):
+    # Delete our synthetic chapter before its series. e2e.mjs removes the two
+    # private blog slugs via local SQL as Blog has no delete API.
+    for path in (TEXTS, SERIES):
+        for row in get(api, path)["items"]:
+            ours = row["title_de"] == SERIES_TITLE if path == SERIES else row["slug"] in (
+                PREFIX + "short", PREFIX + "chapter-7", PREFIX + "chapter-8")
+            if ours and row["id"] not in baseline[path] and row["status"] == "draft":
+                r = api.delete(path + "/" + str(row["id"]), headers={"origin": ORIGIN, "cookie": ADMIN})
+                assert r.status == 200 and r.json()["deleted"] == 1, (path, r.status)
+
+
+with sync_playwright() as pw:
+    chrome = "/usr/bin/google-chrome"
+    browser = pw.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else pw.chromium.launch()
+    api = pw.request.new_context(base_url=BASE, extra_http_headers=HEADERS, max_redirects=0)
+    try:
+        baseline = {path: {r["id"] for r in get(api, path)["items"]} for path in (TEXTS, SERIES)}
+        blog(browser, api)
+        try:
+            writing(browser, api)
+        finally:
+            cleanup(api, baseline)
+    finally:
+        api.dispose()
+        browser.close()

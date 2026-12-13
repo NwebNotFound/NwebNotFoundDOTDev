@@ -3,6 +3,7 @@
 // Every function returns the inner HTML of one window and is readable without JS. Data comes from the blog
 // (D1, src/blog.js), the writing content (src/content.js), the mc changelog and the guestbook.
 import { AV } from "./asset-version.js";
+import { blogCoverPath } from "./blog-cover.js";
 import { latestEntries } from "./mc-changelog.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -21,14 +22,11 @@ const minutes = (chars) => Math.max(1, Math.round((Number(chars) || 0) / 6 / 200
 
 // nwebos.js opens the subscribe sheet. Without JS the link goes straight to the feed.
 const RSSI = '<svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
-export const FEED_URL = { blog: () => "/blog/feed.xml", writing: () => "/writing/feed.xml", changelog: (lang) => (lang === "en" ? "/en" : "") + "/changelog/feed.xml" };
+export const FEED_URL = { blog: (lang) => (lang === "en" ? "/en" : "") + "/blog/feed.xml", writing: () => "/writing/feed.xml", changelog: (lang) => (lang === "en" ? "/en" : "") + "/changelog/feed.xml" };
 const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
 // ---------------- Blog list ----------------
 // A cover is always chosen by the author. Reading it still checks the post's
 // current publication state. A private preview never becomes a public image URL.
-export function blogCoverPath(post) {
-  return "/api/blog/cover/" + encodeURIComponent(post.slug) + "?v=" + encodeURIComponent(post.cover.key);
-}
 function blogCover(post, token = "", thumb = false) {
   const c = post.cover;
   if (!c?.key) return "";
@@ -473,13 +471,15 @@ export function profile(lang, d) {
   const five = fv.length ? fv.reduce((a, r) => ({ played: a.played + r.played, won: a.won + r.won, streak: Math.max(a.streak, r.streak), best_streak: Math.max(a.best_streak, r.best_streak), dist: [0, 1, 2, 3, 4, 5].map((i) => (a.dist[i] || 0) + ((r.dist || [])[i] || 0)) }), { played: 0, won: 0, streak: 0, best_streak: 0, dist: [0, 0, 0, 0, 0, 0] }) : null;
   const readDone = (d.reads || []).filter((r) => r.pct >= 100).length;
   const newest = [...BADGE_SET].filter((b) => got.has(b[0])).sort((a, b) => got.get(b[0]) - got.get(a[0])).slice(0, 3);
+  // Fünf can update the open and cached profile counters without replacing a tab.
+  const fvStat = (key, n) => `<span data-five-stat="${key}">${n}</span>`;
   const stat = (n, label) => `<span class="p3-stat"><b>${n}</b>${label}</span>`;
   const badgeStat = stat(`<span data-badge-count>${nGot}</span> / ${total}`, T("Abzeichen", "badges"));
   const head = `<header class="p3-hd">
     <div class="tagst p3-tag">${avImg("dav", 44)}
       <div><b dir="auto">${esc(d.user.name)}</b><span class="p3-priv">${PX(ART.lock, 14)}${T("Nur für dich sichtbar", "Only visible to you")}</span></div>
     </div>
-    <div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(five ? five.streak : 0, T("Fünf-Serie", "Five streak"))}</div>
+    <div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(fvStat("streak", five ? five.streak : 0), T("Fünf-Serie", "Five streak"))}</div>
   </header>`;
   const tabBar = nav([["over", T("Übersicht", "Overview")], ["games", T("Spiele", "Games")], badgeTab, ["set", T("Einstellungen", "Settings")]]);
   const r0 = (d.reads || [])[0];   /* the last post or chapter (newest first) */
@@ -493,7 +493,7 @@ export function profile(lang, d) {
     : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗", "Link on mc ↗")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
 <section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/guestbook")}" data-open="guestbook">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
-<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b>${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b>${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
+<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-stat="streak">${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
 <section class="p3-card"><h3>${trophy(22)}${T("Abzeichen", "Achievements")} <span class="p3-cnt">${nGot} / ${BADGE_SET.length}</span><a href="#p3-badges" data-p3-tab="badges">${T("alle ansehen", "see all")}</a></h3><div class="p3-strip">${newest.length ? newest.map((b) => sticker(b, 1)).join("") : `<p class="p3-mut">${T("Noch keine – schau mal in den Abzeichen-Tab.", "None yet – have a look at the badges tab.")}</p>`}</div></section>
 <section class="p3-card wide"><h3>${PX(ART.mc, 22)}Minecraft</h3>${mcCard}</section></div>`;
   const dist = five ? five.dist : [0, 0, 0, 0, 0, 0], dmax = Math.max(1, ...dist), dtop = dist.indexOf(Math.max(...dist));
@@ -501,8 +501,8 @@ export function profile(lang, d) {
   const gm = (cells) => `<div class="p3-gm">${cells.map(([n, l]) => `<div><b>${n}</b><small>${l}</small></div>`).join("")}</div>`;
   const gamesV = `<div class="p3-grid"><section class="p3-card"><h3>${ic("mines", 22)}${T("Pixelminen", "Pixel Mines")}${sync(T("mit Konto synchronisiert", "synced to your account"))}</h3>${gm([[mines ? mines.played : 0, T("gespielt", "played")], [mines ? mines.won : 0, T("gewonnen", "won")], [mines ? pctOf(mines.won, mines.played) : "–", T("Quote", "win rate")], [mmss(mines ? mines.best : null), T("Bestzeit", "best time")]])}
 <div class="p3-play"><span>9 × 9 · 10 ${T("Minen", "mines")}</span><button type="button" class="xpbtn" data-open="mines">${T("Pixelminen spielen", "Play Pixel Mines")}</button></div></section>
-<section class="p3-card"><h3>${ic("five", 22)}${T("Fünf", "Five")}${sync(T("synchronisiert", "synced"))}</h3>${gm([[five ? five.played : 0, T("gespielt", "played")], [five ? pctOf(five.won, five.played) : "–", T("gewonnen", "won")], [five ? five.streak : 0, T("Serie", "streak")], [five ? five.best_streak : 0, T("beste Serie", "best streak")]])}
-<p class="p3-cap">${T("Versuche bis zum Wort", "Guesses to solve")}</p><div class="p3-dist">${dist.map((n, i) => `<div${n && i === dtop ? ' class="on"' : ""}><span>${i + 1}</span><i style="--w:${Math.max(8, Math.round((n / dmax) * 100))}%">${n}</i></div>`).join("")}</div>
+<section class="p3-card"><h3>${ic("five", 22)}${T("Fünf", "Five")}${sync(T("synchronisiert", "synced"))}</h3>${gm([[fvStat("played", five ? five.played : 0), T("gespielt", "played")], [fvStat("rate", five ? pctOf(five.won, five.played) : "–"), T("gewonnen", "won")], [fvStat("streak", five ? five.streak : 0), T("Serie", "streak")], [fvStat("best", five ? five.best_streak : 0), T("beste Serie", "best streak")]])}
+<p class="p3-cap">${T("Versuche bis zum Wort", "Guesses to solve")}</p><div class="p3-dist" data-five-distribution>${dist.map((n, i) => `<div${n && i === dtop ? ' class="on"' : ""}><span>${i + 1}</span><i style="--w:${Math.max(8, Math.round((n / dmax) * 100))}%">${n}</i></div>`).join("")}</div>
 <div class="p3-play"><button type="button" class="xpbtn" data-open="five">${T("Fünf spielen", "Play Five")}</button></div></section>
 <section class="p3-card wide p3-merge" data-p3-merge hidden><h3>${T("Auf diesem Gerät gespeichert", "Saved on this device")}</h3><p class="p3-mut" data-p3-merge-text></p><div class="p3-acts"><button type="button" class="xpbtn go" data-p3-merge-yes>${T("Übernehmen", "Add them")}</button><button type="button" class="xpbtn" data-p3-merge-no>${T("Verwerfen", "Discard")}</button></div></section></div>`;
   const badgesV = album(five?.streak || 0);
