@@ -134,6 +134,7 @@ try {
 
   console.log("0) Parkour leer");
   execSync("node scripts/pixelwand-d1.mjs", { cwd: ROOT, stdio: "inherit" });
+  execSync("node scripts/pixelwand-source-unit.mjs", { cwd: ROOT, stdio: "inherit" });
   ok(true, "Pixelwand: lokaler D1-Schreibtest");
   execSync("node --test scripts/satchel-editor-test.mjs", { cwd: ROOT, stdio: "inherit" });
   ok(true, "Satchel: local editor model");

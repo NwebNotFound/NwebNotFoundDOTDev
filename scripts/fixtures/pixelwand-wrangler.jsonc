@@ -1,6 +1,8 @@
 ﻿{
   "name": "pixelwand-d1-fixture",
+  "main": "./pixelwand-integration-worker.mjs",
   "compatibility_date": "2025-01-15",
+  "assets": { "directory": "../../public", "binding": "ASSETS", "run_worker_first": true },
   "d1_databases": [
     {
       "binding": "DB",

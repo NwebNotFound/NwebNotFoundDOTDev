@@ -56,6 +56,12 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   const progress = cooldown.querySelector("i");
   let zoom = 1, left = 0, top = 0, fitted = true, picked = null, color = 6;
   let loaded = false, saving = false, deadline = 0, timer = null, wasCooling = false;
+  let mode;
+  const modeText = {
+    "read-only": T("Die Pixelwand ist nur zum Ansehen.", "The pixel wall is read-only."),
+    frozen: T("Die Pixelwand macht gerade Pause.", "Pixel placement is paused."),
+    disabled: T("Die Pixelwand ist nicht verfügbar.", "The pixel wall is unavailable."),
+  };
 
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -139,7 +145,7 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     clearTimeout(timer);
     const remaining = Math.max(0, deadline - performance.now());
     cooldown.hidden = remaining === 0;
-    placeButton.setAttribute("aria-disabled", String(!loaded || !picked || saving || remaining > 0));
+    placeButton.setAttribute("aria-disabled", String(!loaded || !picked || saving || source.readOnly || mode !== undefined || remaining > 0));
     if (remaining > 0) {
       const seconds = Math.ceil(remaining / 1000);
       const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -154,8 +160,23 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     deadline = performance.now() + clamp(data.next_at - data.now, 0, COOLDOWN);
   }
   function paint({ x, y, c }) {
+    if (c === 255) {
+      ink.clearRect(x, y, 1, 1);
+      return;
+    }
     ink.fillStyle = COLORS[c];
     ink.fillRect(x, y, 1, 1);
+  }
+  function applyBoard(data) {
+    if (data.reset) ink.clearRect(0, 0, SIZE, SIZE);
+    for (const pixel of data.pixels) paint(pixel);
+    if (mode !== data.mode) {
+      mode = data.mode;
+      feedback.textContent = modeText[mode] || "";
+    }
+    if (data.next_at !== undefined) applyCooldown(data);
+    loaded = true;
+    renderPlace();
   }
   async function place() {
     if (placeButton.getAttribute("aria-disabled") === "true") return;
@@ -265,10 +286,8 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   resize.observe(stage);
   source.load(signal).then((snapshot) => {
     if (signal.aborted) return;
-    for (const pixel of snapshot.pixels) paint(pixel);
-    applyCooldown(snapshot);
-    loaded = true;
-    renderPlace();
+    applyBoard(snapshot);
+    source.watch?.(snapshot, applyBoard, signal);
   }).catch(() => {
     if (!signal.aborted) feedback.textContent = T("Leinwand konnte nicht geladen werden.", "Could not load the canvas.");
   });
