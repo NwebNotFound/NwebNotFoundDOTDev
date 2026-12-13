@@ -1,22 +1,28 @@
 name: changelog
-# A merged PR's "## Changelog" block -> Neuigkeiten on nwebnotfound.dev (src/changelog-ingest.js parses it there).
-# curl only: no checkout, no install, a few seconds per merge. Without the CHANGELOG_TOKEN secret it just skips.
+# Check the visitor copy early. Only a successful production deployment publishes it.
 on:
   pull_request:
-    types: [closed]
+    types: [opened, edited, reopened, synchronize, ready_for_review]
     branches: [main]
-permissions: {}
+permissions:
+  contents: read
 jobs:
-  ingest:
-    if: github.event.pull_request.merged == true
+  release-note:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Post the merged PR to the changelog
-        env:
-          TOKEN: ${{ secrets.CHANGELOG_TOKEN }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate the German and English entry
         run: |
-          if [ -z "$TOKEN" ]; then echo "CHANGELOG_TOKEN is not set: skipped"; exit 0; fi
-          curl -sS --fail-with-body -m 20 --retry 3 --retry-delay 5 --retry-all-errors -X POST "https://nwebnotfound.dev/api/changelog/ingest" \
-            -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
-            --data-binary @"$GITHUB_EVENT_PATH"
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import { parseChangelog } from "./src/changelog-ingest.js";
+          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
+          const entry = parseChangelog(event.pull_request.body);
+          if (!entry.none && !(entry.de && entry.en)) {
+            console.error("::error::Add area, de and en to the Changelog section, or write none for an internal change.");
+            process.exitCode = 1;
+          }
+          JS

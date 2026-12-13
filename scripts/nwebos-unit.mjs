@@ -66,6 +66,17 @@ assert.ok(profile("de", null).includes("Mit Discord anmelden") && !profile("de",
 const withTopic = blogList("en", [{ slug: "demo", category: "notizen", tags: ["studio","audio"], title:"Test", summary:"Example", published_at: 1794059416661, body_len:20, hearts:0 }]);
 assert.match(withTopic, /data-cat="#studio"/);
 assert.doesNotMatch(withTopic, /data-cat="notizen"/);
+assert.match(withTopic, /class="bl-side" hidden/);
+assert.doesNotMatch(withTopic, /class="cover"|post-photo|<img |class="rxc"|data-open="writing"/, "A story without art is text-only");
+const pictured = { slug:"keys", title:"Keys", cover:{key:"photo-123",width:800,height:640,alt:'Old keys "on the desk" <after>'},
+  tags:[], toc:[], html:"", lang:"en", has_en:true, published_at:1794059416661 };
+assert.match(blogList("en", [pictured]), /class="post-photo"[^>]+alt=""[^>]+loading="lazy"/);
+const privateReader = blogPost("en",pictured,{}, {preview:true,previewToken:"a+b/?"});
+assert.match(privateReader, /cover\/keys\?v=photo-123&amp;preview=a%2Bb%2F%3F/);
+assert.match(privateReader, /alt="Old keys &quot;on the desk&quot; &lt;after&gt;"/);
+assert.match(privateReader, /href="\/blog\/keys\?preview=a%2Bb%2F%3F"/);
+assert.doesNotMatch(blogPost("de",pictured,{}, {previewToken:"never-public"}), /never-public/);
+
 for (const lang of ["de", "en"]) assert.doesNotMatch(nwebosPage({ lang }), /Sommer Edition|Summer Edition/);
 const evil = { name: '"><img src=x onerror=alert(1)>', message: "<script>alert(2)</script>", created_at: "2026-11-07 10:00:00", avatar: 'https://cdn.discordapp.com/x.png"onload="alert(3)' };
 const gb = nwebosPage({ lang: "de", app: "guestbook", entries: [evil], sitekey: "0xKEY" });

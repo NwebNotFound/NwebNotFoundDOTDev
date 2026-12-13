@@ -17,9 +17,11 @@ import "./dos-unit.mjs";
 import "./queue-unit.mjs";
 import "./nwebos-unit.mjs";
 import "./blog-unit.mjs";
+import { checkBlogCovers } from "./blog-cover-test.mjs";
 import "./admin-unit.mjs";
 import "./writing-unit.mjs";
 import "./changelog-unit.mjs";
+import "./public-news-test.mjs";
 import { checkWellFormed } from "./xml-check.mjs";
 import { CONTENT } from "../src/generated/content.js";
 import { writing as osWritingWin } from "../src/nwebos-apps.js";
@@ -1499,6 +1501,14 @@ try {
     const win = await req("/changelog", { testHost: "nwebnotfound.dev", os: true }), winEn = await req("/en/changelog", { testHost: "nwebnotfound.dev", os: true }), mcPage = await req("/changelog");
     ok(win.t.includes("E2E-Automatik") && win.t.includes("E2E-Serverneuigkeit") && winEn.t.includes("E2E automation") && mcPage.t.includes("E2E-Serverneuigkeit") && mcPage.t.includes("Automatisch aus den Änderungen") && !mcPage.t.includes("E2E-Automatik"),
       "Changelog-Automatik: Neuigkeiten-Fenster (DE/EN) und mc-/changelog (nur Server-Einträge) zeigen sie", mcPage.s);
+    const fragment = (lang, etag) => req("/api/changelog?lang=" + lang, { testHost:"nwebnotfound.dev",
+      headers: etag ? { "if-none-match":etag } : {} });
+    const newsEnglish = await fragment("en"), newsTag = newsEnglish.h.get("etag");
+    const fresh = await fragment("en", newsTag), german = await fragment("de", newsTag);
+    ok(newsEnglish.s === 200 && newsEnglish.t.startsWith('<div class="cl2">') && newsEnglish.t.includes("E2E automation")
+      && !newsEnglish.t.includes("<script") && newsEnglish.t.includes('href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"')
+      && newsTag && fresh.s === 304 && !fresh.t && german.s === 200 && german.t.includes("E2E-Automatik"),
+      "What’s New shares public entries and release links with the app, with language-specific 304 refreshes", newsEnglish.s);
     const again = await CI(ev(9001, "## Changelog\narea: site\nde: E2E-Automatik – aus dem PR\nen: E2E automation – from the PR"));
     const rowId = sqlRows("SELECT id, version FROM changelog WHERE source = 'NwebNotFound/NwebNotFoundDOTDev#9001'")[0];
     const edit = await req(`/api/admin/changelog/${rowId.id}`, { method: "PATCH", cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { title_de: "Von Nils geändert", version: rowId.version } });
@@ -1522,6 +1532,14 @@ try {
     ok((await b("/api/blog/admin/posts")).s === 401 && (await b("/api/blog/admin/posts", { cookie: c2 })).s === 403, "Blog-Admin: ohne Login 401, Nicht-Admin 403");
     ok((await b("/api/blog/admin/posts", { method: "POST", cookie: c2, origin: MO, body: { title_de: "x" } })).s === 403 && (await b("/blog/admin", { cookie: c2 })).s === 404, "Blog: Nicht-Admin kann nichts anlegen, Editor 404");
     ok((await b("/api/blog/admin/posts", { method: "POST", cookie: c1, origin: "https://evil.example", body: { title_de: "x" } })).s === 403, "Blog: fremde Origin → 403");
+    // Send raw JPEG bytes through the local Worker and the actual D1 binding.
+    // The usual b() helper JSON-encodes requests and reads responses as text.
+    await checkBlogCovers((target, { user, ...init }) => fetch(BASE + target, {
+      ...init, redirect: "manual", headers: { host: HOST, "x-nnf-test-host": MH, "cf-connecting-ip": "10.0.0.1",
+        ...init.headers, ...(user ? { cookie: user === "admin" ? c1 : c2 } : {}) },
+    }));
+    sql("DELETE FROM blog_posts WHERE slug = 'fixture-blog-cover' AND status = 'withdrawn'");
+    ok(true, "Blog: Titelbild hochladen, Vorschau, Veröffentlichung, Zugriff, Versionskonflikte und Entfernen");
     const cr = await b("/api/blog/admin/posts", { method: "POST", cookie: c1, origin: MO, body: { title_de: "E2E Beitrag", category: "server", tags: ["e2e"] } });
     ok(cr.s === 201 && cr.j?.slug === "e2e-beitrag", "Blog: Admin legt Entwurf an", cr.s + " " + cr.t.slice(0, 200));
     ok((await b("/blog/e2e-beitrag")).s === 404, "Blog: Entwurf öffentlich unsichtbar");
@@ -1557,6 +1575,9 @@ try {
     }
   }
   py("NwebOS-Blog-Editor im Browser fehlgeschlagen", "scripts/nwebos-editor-ui.py", BASE, c1, c2);
+  py("Blog reading, return and filters failed", "scripts/nwebos-journal-ui.py", BASE);
+  py("Blog and What’s New window refresh failed", "scripts/nwebos-blog-refresh-ui.py", BASE);
+  py("Blog cover editor failed", "scripts/blog-cover-ui.py", BASE, c1);
   // Verwaltung (still admin here): the browser flows, then the tap guard on its views (signed-in only)
   const releaseTest = spawnSync(process.execPath, ["scripts/studio-archive-test.mjs"], { cwd: ROOT, stdio: "inherit" });
   ok(releaseTest.status === 0, "Studio: SHA-256, GitHub-Archiv und Wiederherstellung mit isolierter SQLite-Datenbank");

@@ -7,12 +7,14 @@
 //     http(s)/mailto/relative, images only from /content-assets/. Titles, summaries and tags are
 //     always escaped on output.
 //   - Every editor route checks the admin server-side (verified mc_links row + rank "admin", the
-//     same rule as the VIP panel) and fails closed. Writes also need the site's own Origin and JSON.
+//     same rule as the VIP panel) and fails closed. Writes need the site's own Origin.
+//     Post data is JSON, the optional cover is a bounded JPEG (migration 0028).
 //   - Drafts are only readable by the admin or with the post's secret preview token.
 import { renderMarkdown, escapeHtml as esc, htmlToText } from "./markdown.js";
 import { xmlEscape, cdata, rfc822 } from "./feed.js";
 import { AV } from "./asset-version.js";
 import { isAdmin } from "./admin.js";
+import { changeCover } from "./blog-cover.js";
 
 export const CATEGORIES = ["bauen", "server", "musik", "notizen"];
 export const STATUSES = ["draft", "published", "withdrawn"];
@@ -106,7 +108,7 @@ const likeEscape = (s) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 export function localized(row, lang) {
   const en = lang === "en" && !!row.title_en && !!(row.body_en || "").trim();
   return {
-    slug: row.slug, category: row.category, tags: parseTags(row.tags), status: row.status,
+    slug: row.slug, category: row.category, tags: parseTags(row.tags), status: row.status, cover: row.cover ?? null,
     lang: en ? "en" : "de", has_en: !!row.title_en && !!(row.body_en || "").trim(),
     title: en ? row.title_en : row.title_de,
     summary: (en ? row.summary_en : row.summary_de) || "",
@@ -115,8 +117,19 @@ export function localized(row, lang) {
   };
 }
 
-// body_en only as a flag (has an English body?), so the list never loads full texts.
-const LIST_COLS = "id, length(body_de) AS body_len, slug, status, category, tags, title_de, summary_de, title_en, summary_en, CASE WHEN length(trim(coalesce(body_en, ''))) > 0 THEN 'x' ELSE '' END AS body_en, published_at, updated_at";
+// No JPEG bytes in list, editor or reader queries. The list only needs lengths
+// and an English-body flag to select the same language as the full post.
+const POST_ROWS = "blog_posts AS p LEFT JOIN blog_covers AS c ON c.post_id = p.id";
+const COVER_COLS = "c.cover_key, c.alt AS cover_alt, c.width AS cover_width, c.height AS cover_height";
+// SQLite's trim defaults to ASCII spaces. Keep translation checks in the list
+// and news consistent with String.trim() in localized(), including pasted NBSP.
+export const SQL_WHITESPACE = "char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)";
+const LIST_COLS = `id, length(body_de) AS de_len, length(body_en) AS en_len, slug, status, category, tags,
+  title_de, summary_de, title_en, summary_en, published_at, updated_at,
+  CASE WHEN trim(body_en, ${SQL_WHITESPACE}) <> '' THEN 'x' ELSE '' END AS body_en`;
+function withCover({ cover_key: key, cover_alt: alt, cover_width: width, cover_height: height, ...post }) {
+  return { ...post, cover: key ? { key, alt, width, height } : null };
+}
 const fmtDate = (ms, lang) => (ms ? new Date(ms).toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }) : "");
 
 /** Most reading-progress rows one user can have (every post and chapter they open; Gatekeeper #115). */
@@ -137,7 +150,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
 
   // ---- reads ----
   async function listPublished(env, { q = "", cat = "" } = {}) {
-    let sql = `SELECT ${LIST_COLS} FROM blog_posts WHERE status = 'published'`;
+    let sql = `SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published'`;
     const args = [];
     if (CATEGORIES.includes(cat)) { sql += " AND category = ?"; args.push(cat); }
     const terms = String(q).trim().toLowerCase().slice(0, LIMITS.query).split(/\s+/).filter(Boolean).slice(0, 5);
@@ -148,20 +161,37 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     }
     sql += " ORDER BY published_at DESC LIMIT 50";
     const { results } = await env.DB.prepare(sql).bind(...args).all();
-    return results || [];
+    return results.map(withCover);
   }
   async function bySlug(env, slug) {
     if (!SLUG.test(slug)) return null;
-    return env.DB.prepare("SELECT * FROM blog_posts WHERE slug = ?").bind(slug).first();
+    const row = await env.DB.prepare(`SELECT p.*, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.slug = ?`).bind(slug).first();
+    return row && withCover(row);
   }
-  // Published posts for everyone; drafts/withdrawn only with the preview token or for the admin.
-  async function readable(req, env, slug, preview) {
-    const row = await bySlug(env, slug).catch(() => null);
+  // Posts and covers have identical visibility rules, including after withdrawal.
+  async function access(req, env, row, preview) {
     if (!row) return null;
     if (row.status === "published") return { row, priv: false };
     if (preview && TOKEN.test(preview) && row.preview_token && safeEq(preview, row.preview_token)) return { row, priv: true };
     if ((await admin(req, env)).user) return { row, priv: true };
     return null;
+  }
+  async function readable(req, env, slug, preview) {
+    return access(req, env, await bySlug(env, slug), preview);
+  }
+  async function coverImage(req, env, slug, url) {
+    const headers = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
+    const missing = () => json({ error: "not_found" }, 404, headers);
+    if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405, headers);
+    const key = url.searchParams.get("v");
+    if (!slugOk(slug) || !key || !ID.test(key)) return missing();
+    // Read the current version and its permissions in one snapshot. A key
+    // identifies an image version and never grants access to a private post.
+    const row = await env.DB.prepare(`SELECT p.status, p.preview_token, c.jpeg
+      FROM blog_posts AS p JOIN blog_covers AS c ON c.post_id = p.id
+      WHERE p.slug = ? AND c.cover_key = ?`).bind(slug, key).first();
+    if (!await access(req, env, row, url.searchParams.get("preview"))) return missing();
+    return new Response(new Uint8Array(row.jpeg), { headers: { ...headers, "content-type": "image/jpeg" } });
   }
   const postJson = (row, lang) => { const p = localized(row, lang); const r = renderBody(p.body); delete p.body; return { ...p, html: r.html, toc: r.toc }; };
 
@@ -233,6 +263,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   // ---- API router: /api/blog… ----
   async function api(p, req, env, url) {
     if (p === "/api/blog/react" || p === "/api/blog/progress") return readerApi(p, req, env);
+    if (p.startsWith("/api/blog/cover/")) return coverImage(req, env, p.slice("/api/blog/cover/".length), url);
     if (p === "/api/blog" || p.startsWith("/api/blog/post/")) {
       if (req.method !== "GET") return deny(405, "method_not_allowed");
       const lang = url.searchParams.get("lang") === "en" ? "en" : "de";
@@ -263,13 +294,14 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const md = typeof r.body?.md === "string" ? r.body.md.slice(0, LIMITS.body) : "";
       return json(renderBody(md));
     }
-    const m = /^\/posts\/([0-9a-f-]{36})(\/status|\/preview-token)?$/.exec(rest);
+    const m = /^\/posts\/([0-9a-f-]{36})(\/status|\/preview-token|\/cover)?$/.exec(rest);
     if (!m || !ID.test(m[1])) return deny(404, "not_found");
     const [, id, sub] = m;
     if (!sub && req.method === "GET") {
-      const row = await env.DB.prepare("SELECT * FROM blog_posts WHERE id = ?").bind(id).first();
-      return row ? json({ ...row, tags: parseTags(row.tags) }) : deny(404, "not_found");
+      const row = await env.DB.prepare(`SELECT p.*, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.id = ?`).bind(id).first();
+      return row ? json({ ...withCover(row), tags: parseTags(row.tags) }) : deny(404, "not_found");
     }
+    if (sub === "/cover" && (req.method === "PUT" || req.method === "DELETE")) return changeCover(req, env, id, json);
     if (!sub && req.method === "PUT") return save(req, env, id);
     if (sub === "/status" && req.method === "POST") return setStatus(req, env, id);
     if (sub === "/preview-token" && req.method === "POST") return rotateToken(env, id);
@@ -291,7 +323,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
 
   async function listPage(req, env, url, lang) {
     const t = T(lang), q = String(url.searchParams.get("q") || "").slice(0, LIMITS.query), cat = url.searchParams.get("cat") || "";
-    const rows = await listPublished(env, { q, cat }).catch(() => []);
+    const rows = await listPublished(env, { q, cat });
     const cats = [["", t.all], ...CATEGORIES.map((c) => [c, catLabel(c, lang)])].map(([c, l]) => `<a href="${href(lang, "/blog")}${c ? "?cat=" + c : ""}"${c === cat || (!c && !CATEGORIES.includes(cat)) ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join(" · ");
     const items = rows.map((r) => localized({ ...r, body_de: "" }, lang)).map((p) => `<li><article><h2><a href="${href(lang, "/blog/" + p.slug)}">${esc(p.title)}</a></h2><p><small>${esc(catLabel(p.category, lang))} · <time datetime="${new Date(p.published_at).toISOString()}">${esc(fmtDate(p.published_at, lang))}</time>${p.tags.length ? " · " + p.tags.map(esc).join(", ") : ""}</small></p>${p.summary ? `<p>${esc(p.summary)}</p>` : ""}</article></li>`).join("");
     const body = `<div class="blog"><h1>${t.list}</h1><form role="search" method="get" action="${href(lang, "/blog")}"><label>${t.searchLabel} <input type="search" name="q" value="${esc(q)}" maxlength="${LIMITS.query}"></label>${CATEGORIES.includes(cat) ? `<input type="hidden" name="cat" value="${cat}">` : ""} <button type="submit">${t.search}</button></form><nav aria-label="${t.cats}"><p>${cats}</p></nav>${items ? `<ul class="blog-list">${items}</ul>` : `<p>${q || CATEGORIES.includes(cat) ? t.noHits : t.none}</p>`}<p><a href="/blog/feed.xml">${t.rss}</a></p></div>`;
@@ -351,9 +383,12 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   const os = {
     /** Published posts for the Blog window: [{ slug, category, tags, title, summary, published_at, body_len, hearts }]. */
     async list(env, lang) {
-      const rows = await listPublished(env).catch(() => []);
+      const rows = await listPublished(env);
       const h = await hearts(env, rows.map((r) => r.id)).catch(() => ({}));
-      return rows.map((r) => ({ ...localized({ ...r, body_de: "" }, lang), body_len: r.body_len, hearts: h[r.id] || 0 }));
+      return rows.map((r) => {
+        const post = localized({ ...r, body_de: "" }, lang);
+        return { ...post, body_len: post.lang === "en" ? r.en_len : r.de_len, hearts: h[r.id] || 0 };
+      });
     },
     /** One post for the reader window, or null (unknown, or a draft without the right token). */
     async post(req, env, slug, preview, lang) {
@@ -368,7 +403,8 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
         newer = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(got.row.published_at).first().catch(() => null);
       }
       const t = (r) => r && { slug: r.slug, title: lang === "en" && r.title_en ? r.title_en : r.title_de };
-      return { post: { ...p, body_len: (got.row.body_de || "").length }, rx, older: t(older), newer: t(newer), priv: got.priv, signedIn: !!u };
+      const body = p.lang === "en" ? got.row.body_en : got.row.body_de;
+      return { post: { ...p, body_len: (body || "").length }, rx, older: t(older), newer: t(newer), priv: got.priv, signedIn: !!u };
     },
     /** The signed-in reader's progress, newest first: [{ key, pct }]. */
     async reads(env, uid, limit = 6) {

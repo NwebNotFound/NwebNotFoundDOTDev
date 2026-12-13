@@ -13,9 +13,7 @@ export const CATS = [["bauen", "Devlogs", "Devlogs"], ["server", "Server", "Serv
 const catName = (k, lang) => { const c = CATS.find((x) => x[0] === k); return c ? c[lang === "en" ? 2 : 1] : k; };
 // Preserve existing categories, but new posts have optional, author-defined topics.
 const topic = (p) => p.category && p.category !== "notizen" ? p.category : p.tags[0] ? "#" + p.tags[0] : "";
-const chip = (p, lang) => topic(p) ? `<span class="chip">${esc(catName(topic(p), lang))}</span>` : "";
 const rxc = (n) => `<span class="rxc">${ic("heart", 12)}${Number(n) || 0}</span>`;
-const MONTHS = { de: ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"], en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] };
 const MONTHS_LONG = { de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
 const berlin = (ms) => { const d = new Date(ms); const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(d); const g = (t) => p.find((x) => x.type === t).value; return { d: g("day"), m: +g("month"), y: g("year") }; };
 const dateLong = (ms) => { const b = berlin(ms); return `${b.d}.${String(b.m).padStart(2, "0")}.${b.y}`; };
@@ -26,20 +24,19 @@ const RSSI = '<svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="c
 export const FEED_URL = { blog: () => "/blog/feed.xml", writing: () => "/writing/feed.xml", changelog: (lang) => (lang === "en" ? "/en" : "") + "/changelog/feed.xml" };
 const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
 // ---------------- Blog list ----------------
-/** posts: [{ slug, category, tags[], title, summary, published_at, body_len, hearts }] (published, newest first) */
+// A cover is always chosen by the author. Reading it still checks the post's
+// current publication state. A private preview never becomes a public image URL.
+function blogCover(post, token = "", thumb = false) {
+  const c = post.cover;
+  if (!c?.key) return "";
+  const url = "/api/blog/cover/" + encodeURIComponent(post.slug) + "?v=" + encodeURIComponent(c.key) +
+    (token ? "&preview=" + encodeURIComponent(token) : "");
+  return `<img class="post-photo" width="${Number(c.width)}" height="${Number(c.height)}" src="${esc(url)}" alt="${esc(thumb ? "" : c.alt)}" decoding="async"${thumb ? ' loading="lazy"' : ""}>`;
+}
+
+/** Only published entries, newest first. The same index works with a single story or a full archive. */
 export function blogList(lang, posts = []) {
   const de = lang !== "en";
-  const topics = [...new Set(posts.map(topic).filter(Boolean))];
-  const tags = [...new Set(posts.flatMap((p) => p.tags.filter((t) => !topics.includes("#" + t))))].slice(0, 12);
-  const months = new Map();
-  const mk = (p) => { const b = berlin(p.published_at); return `${b.y}-${String(b.m).padStart(2, "0")}`; };
-  for (const p of posts) months.set(mk(p), (months.get(mk(p)) || 0) + 1);
-  const q = (p) => esc(`${p.title} ${p.tags.join(" ")}`.toLowerCase());
-  const link = (p) => href(lang, "/blog/" + p.slug);
-  const [feat, ...rest] = posts;
-  const featHtml = feat ? `<article class="feat" data-cat="${esc(topic(feat))}" data-tags="${esc(JSON.stringify(feat.tags))}" data-m="${mk(feat)}" data-q="${q(feat)}"><a class="cover" href="${link(feat)}" aria-label="${esc(feat.title)} ${de ? "lesen" : "read"}"><span class="sky"></span>${ic("blog", 64)}<i class="new">${de ? "Neu" : "New"}</i></a>
-<div class="fbody">${chip(feat, lang)}<h3><a href="${link(feat)}">${esc(feat.title)}</a></h3><p>${esc(feat.summary)}</p><p class="meta">${dateLong(feat.published_at)} · ${minutes(feat.body_len)} ${de ? "Min. Lesezeit" : "min read"} · ${rxc(feat.hearts)}</p></div></article>` : "";
-  const rows = rest.map((p) => { const b = berlin(p.published_at); return `<li data-cat="${esc(topic(p))}" data-tags="${esc(JSON.stringify(p.tags))}" data-m="${mk(p)}" data-q="${q(p)}"><a href="${link(p)}"><span class="dblk"><b>${b.d}</b>${MONTHS[de ? "de" : "en"][b.m - 1]}</span><span class="bt">${chip(p, lang)}<b>${esc(p.title)}</b><small>${esc(p.summary)}</small></span><span class="bm">${minutes(p.body_len)} ${de ? "Min." : "min"}<br>${rxc(p.hearts)}</span></a></li>`; }).join("");
   if (!posts.length) return `<div class="bl bl-empty">
     <div class="bl-main">
       <header><h1>${de ? "Noch keine Beiträge" : "No posts yet"}</h1></header>
@@ -48,39 +45,85 @@ export function blogList(lang, posts = []) {
       <a class="xpbtn" href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten lesen" : "See what’s new"}</a>
     </div>
   </div>`;
-  return `<div class="bl"><aside class="tasks bl-side" aria-label="Filter">
-<div class="tp"><b>${de ? "Suchen" : "Search"}</b><form class="bsearch" role="search" action="${href(lang, "/blog")}"><input type="search" name="q" data-bq placeholder="${de ? "Titel oder Tags …" : "Title or tags …"}" aria-label="${de ? "Titel oder Tags suchen" : "Search title or tags"}"><kbd>/</kbd></form></div>
-<div class="tp"><b>${de ? "Themen" : "Topics"}</b><nav class="cats" aria-label="${de ? "Themen" : "Topics"}"><button type="button" class="on" aria-pressed="true" data-cat="">${de ? "Alle" : "All"} <em>${posts.length}</em></button>${topics.flatMap((k) => {
-  const count = posts.filter((post) => topic(post) === k).length;
-  return count ? [`<button type="button" aria-pressed="false" data-cat="${esc(k)}">${esc(catName(k, lang))} <em>${count}</em></button>`] : [];
-}).join("")}</nav></div>
-${tags.length ? `<details class="tp more" open><summary><b>Tags</b></summary><span class="tagc">${tags.map((t) => `<button type="button" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}</span></details>` : ""}
-${months.size ? `<details class="tp more" open><summary><b>${de ? "Archiv" : "Archive"}</b></summary><span class="arch">${[...months].map(([k, n]) => `<button type="button" data-month="${k}" aria-pressed="false">${MONTHS_LONG[de ? "de" : "en"][+k.slice(5) - 1]} ${k.slice(0, 4)} <em>${n}</em></button>`).join("")}</span></details>` : ""}
-<div class="tp"><span>${de ? "Den Roman findest du unter" : "The novel lives in"} <a href="${href(lang, "/writing")}" data-open="writing">${de ? "Texte" : "Writing"}</a>.</span></div></aside>
-<div class="bl-main"><p class="bl-h"><b data-blog-heading>${de ? "Alle Beiträge" : "All posts"}</b> <span>${posts.length} ${de ? (posts.length === 1 ? "Beitrag" : "Beiträge") : posts.length === 1 ? "post" : "posts"}</span></p>
-${subb("blog", lang)}
-${featHtml}<ul class="bposts">${rows}</ul><p class="empty nohit" hidden>${de ? "Keine passenden Beiträge." : "No matching posts."} <button type="button" class="lnk" data-clear>${de ? "Filter zurücksetzen" : "Reset filters"}</button></p></div></div>`;
+  const single = posts.length === 1;
+  const titles = de ? "Alle Beiträge" : "All posts";
+  const topics = new Map(), months = new Map(), tags = new Map();
+  const inc = (map, key) => { if (key) map.set(key, (map.get(key) || 0) + 1); };
+  const rows = posts.map(p => {
+    const b = berlin(p.published_at), month = `${b.y}-${String(b.m).padStart(2, "0")}`;
+    const t = topic(p);
+    inc(months, month);
+    inc(topics, t);
+    for (const tag of p.tags) inc(tags, tag);
+    const date = new Date(p.published_at).toLocaleDateString(de ? "de-DE" : "en-GB",
+      { timeZone:"Europe/Berlin", day:"numeric", month:single ? "long" : "short", year:"numeric" });
+    const text = esc([p.title,p.summary,...p.tags].join(" ").toLowerCase());
+    const labels = p.tags.map(tag => "#" + tag);
+    if (t && !t.startsWith("#")) labels.unshift(catName(t, lang));
+    const meta = `<time datetime="${month}-${b.d}">${date}</time> · ${minutes(p.body_len)} ${de ? "Min. Lesezeit" : "min read"}`;
+    return `<article class="journal-entry" data-cat="${esc(t)}" data-tags="${esc(JSON.stringify(p.tags))}" data-m="${month}" data-q="${text}">
+      <a class="journal-link" href="${href(lang, "/blog/" + esc(p.slug))}">
+        <div class="journal-date">${single ? ic("cat", 32) + "<b>Nils</b>" : ""}<span>${meta}</span>${p.hearts > 0 ? rxc(p.hearts) : ""}</div>
+        ${blogCover(p, "", true)}
+        <h2>${esc(p.title)}</h2>
+        ${p.summary ? `<p>${esc(p.summary)}</p>` : ""}
+        <div class="journal-foot">${single ? `<strong>${de ? "Beitrag lesen" : "Read post"} <span aria-hidden="true">→</span></strong>` : ""}${labels.length ? `<span>${esc(labels.join("  "))}</span>` : ""}</div>
+      </a>
+    </article>`;
+  }).join("");
+  const name = key => MONTHS_LONG[de ? "de" : "en"][+key.slice(5) - 1] + " " + key.slice(0,4);
+  // Preserve old topic/tag/month links without offering a filter that matches everything.
+  const options = (values, label) => [...values].map(([key,n]) =>
+    `<option value="${esc(key)}" data-label="${esc(label(key))}" data-count="${n}"${n === posts.length ? " hidden" : ""}>${esc(label(key))} (${n})</option>`).join("");
+  const hasTopics = [...topics.values()].some(n => n < posts.length);
+  const extraTags = [...tags].some(([key,n]) => !topics.has("#" + key) && n < posts.length);
+  return `<div class="bl journal${single ? " solo" : ""}">
+    <div class="bl-side"${single ? " hidden" : ""}>
+      <form class="bsearch" role="search" action="${href(lang, "/blog")}">
+        ${ic("c-search")}<input type="search" name="q" data-bq maxlength="100" placeholder="${de ? "Beiträge durchsuchen" : "Search posts"}" aria-label="${de ? "Beiträge durchsuchen" : "Search posts"}"><kbd>/</kbd>
+      </form>
+      <select aria-label="${de ? "Monat" : "Month"}" data-month${months.size < 2 ? " hidden" : ""}>
+        <option value="">${de ? "Alle Monate" : "All months"}</option>${options(months,name)}
+      </select>
+      <select aria-label="Tag" data-filter-tag${extraTags ? "" : " hidden"}>
+        <option value="">${de ? "Alle Tags" : "All tags"}</option>${options(tags,k => "#" + k)}
+      </select>
+      <nav class="cats" aria-label="${de ? "Themen" : "Topics"}">
+        <button type="button" class="on" aria-pressed="true" data-cat=""${hasTopics ? "" : " hidden"}>${de ? "Alle" : "All"}</button>
+        ${[...topics].map(([key,n]) => `<button type="button" aria-pressed="false" data-cat="${esc(key)}"${n === posts.length ? " hidden" : ""}>${esc(catName(key, lang))}</button>`).join("")}
+      </nav>
+    </div>
+    <div class="bl-main">
+      ${subb("blog", lang)}
+      <div class="journal-filter" hidden><span role="status"><b data-blog-heading>${titles}</b> <span data-blog-count></span></span>
+        <button type="button" class="lnk" data-clear>${de ? "Filter zurücksetzen" : "Reset filters"}</button>
+      </div>
+      <p class="empty nohit" hidden>${de ? "Keine passenden Beiträge." : "No matching posts."}</p>
+      ${rows}
+    </div>
+  </div>`;
 }
 
 // ---------------- Blog post (reader) ----------------
 /** post: { slug, category, tags[], title, summary, html, toc[], published_at, body_len, has_en, lang }, rx: { heart, star, sun, mine: Set }, nav: { older, newer } */
-export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, newer = null, preview = false } = {}) {
+export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, newer = null, preview = false, previewToken = "" } = {}) {
   const de = lang !== "en";
   const url = `https://nwebnotfound.dev${href(post.lang, "/blog/" + post.slug)}`;
-  const other = post.has_en ? `<a class="tbtn" href="${post.lang === "en" ? "/blog/" + post.slug : "/en/blog/" + post.slug}" hreflang="${post.lang === "en" ? "de" : "en"}">${post.lang === "en" ? "DE" : "EN"}</a>` : "";
+  const previewSuffix = preview && previewToken ? "?preview=" + encodeURIComponent(previewToken) : "";
+  const other = post.has_en ? `<a class="tbtn" href="${post.lang === "en" ? "/blog/" + post.slug : "/en/blog/" + post.slug}${previewSuffix}" hreflang="${post.lang === "en" ? "de" : "en"}">${post.lang === "en" ? "DE" : "EN"}</a>` : "";
   const toc = post.toc.length > 1 ? `<details class="toc" open><summary>${de ? "Inhalt" : "Contents"}</summary><ol>${post.toc.filter((h) => h.level === 2).map((h, n) => `<li><a href="#${h.id}" data-jump="${h.id}"${n === 0 ? ' class="on"' : ""}>${esc(h.text)}</a></li>`).join("")}</ol>${signedIn ? `<p class="saved">${ic("book", 12)} ${de ? "Lesefortschritt gespeichert" : "Reading progress saved"}</p>` : ""}</details>` : "";
   const kinds = [["heart", de ? "Mag ich" : "Like"], ["star", de ? "Gelernt" : "Learned"], ["sun", de ? "Gute Laune" : "Made my day"]];
   const mine = rx.mine || new Set();
   const react = `<footer class="react"><p>${de ? "Hat dir der Beitrag gefallen?" : "Did you like the post?"}</p><div class="rx" role="group" aria-label="${de ? "Reaktionen" : "Reactions"}" data-rx="${esc(post.slug)}">${kinds.map(([k, l]) => `<button type="button" data-react="${k}" aria-pressed="${mine.has(k)}">${ic(k, 18)}<span>${l}</span><em>${Number(rx[k]) || 0}</em></button>`).join("")}</div>
 <p class="rxn">${de ? "Reaktionen ohne Kommentare. Antworten gern im" : "Reactions, no comments. Replies welcome in the"} <a class="lnk" href="${href(lang, "/guestbook")}" data-open="guestbook">${de ? "Gästebuch" : "guestbook"}</a>.${signedIn ? "" : ` <small>${de ? "Zum Reagieren mit Discord anmelden." : "Sign in with Discord to react."}</small>`}</p></footer>`;
-  const pn = `<nav class="pn2">${older ? `<a href="${href(lang, "/blog/" + older.slug)}"><small>‹ ${de ? "Älter" : "Older"}</small>${esc(older.title)}</a>` : `<span><small>‹ ${de ? "Älter" : "Older"}</small>${de ? "noch nichts" : "nothing yet"}</span>`}${newer ? `<a href="${href(lang, "/blog/" + newer.slug)}"><small>${de ? "Neuer" : "Newer"} ›</small>${esc(newer.title)}</a>` : `<span><small>${de ? "Neuer" : "Newer"} ›</small>${de ? "noch nichts" : "nothing yet"}</span>`}</nav>`;
+  const pn = `<nav class="pn2">${older ? `<a href="${href(lang, "/blog/" + older.slug)}"><small>‹ ${de ? "Älter" : "Older"}</small>${esc(older.title)}</a>` : ""}${newer ? `<a href="${href(lang, "/blog/" + newer.slug)}"><small>${de ? "Neuer" : "Newer"} ›</small>${esc(newer.title)}</a>` : ""}</nav>`;
   return `<div class="rd" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" data-blog-back href="${href(lang, "/blog")}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
 <button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}<button type="button" class="tbtn" data-copy="${esc(url)}">${de ? "Link kopieren" : "Copy link"}</button></div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><div class="rgrid">${toc}
 <article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2">Blog${post.category && post.category !== "notizen" ? " › " + esc(catName(post.category, lang)) : ""}</p><h1>${esc(post.title)}</h1>
 <p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
-${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}<div class="pbody">${post.html}</div>
-${preview ? "" : react}${preview ? "" : pn}</article></div></div></div>`;
+${blogCover(post, preview ? previewToken : "")}${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}<div class="pbody">${post.html}</div>
+${preview ? "" : react}${preview || !(older || newer) ? "" : pn}</article></div></div></div>`;
 }
 
 // ---------------- Changelog ----------------
@@ -93,14 +136,26 @@ const SITE_LOG = [
   ["2026-11-06", "website", "Schnellere Website", "Faster website", "Styles, Skripte und Bilder werden besser zwischengespeichert.", "Styles, scripts and images are cached better."],
   ["2026-11-06", "website", "Eine Navigation für alles", "One navigation for everything", "Hauptseite und Server-Seite teilen sich dieselbe Leiste.", "The main site and the server site share the same bar."],
 ];
-const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"] };
-function changelogDays(lang, today, rows = null) {
+const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"] };
+function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
   const groups = new Map();
   // one row per change: the mc changelog repeats some website changes of the same day (Design QA #115)
   const key = (x) => String(x).toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").trim();
-  const add = (iso, t, title, text) => { if (!groups.has(iso)) groups.set(iso, []); const g = groups.get(iso); if (g.some((x) => key(x.title) === key(title))) return; g.push({ t, title, text }); };
-  if (rows) for (const r of rows) add(r.day, r.area, de ? r.title_de : r.title_en || r.title_de, de ? r.text_de : r.title_en ? r.text_en || "" : r.text_de);   // EN title without subline: no German subline under it   // D1 (Verwaltung), live rows
+  const add = (iso, t, title, text, more = {}) => {
+    if (!Object.hasOwn(TN, t)) return;
+    if (!groups.has(iso)) groups.set(iso, []);
+    const g = groups.get(iso);
+    if (g.some(x => more.id && x.id ? x.id === more.id : key(x.title) === key(title))) return;
+    g.push({ t, title, text, ...more });
+  };
+  // Only the public catalog supplies links. A draft never gets copied into the release table.
+  for (const e of extra) {
+    if (/^\/(?:en\/)?(?:blog\/|writing\/|music\?)/.test(e.href)) {
+      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at });
+    }
+  }
+  if (rows) for (const r of rows) add(r.day, r.area, de ? r.title_de : r.title_en || r.title_de, de ? r.text_de : r.title_en ? r.text_en || "" : r.text_de, {pr:r.pr_url});   // EN title without subline: no German subline under it   // D1 (Verwaltung), live rows
   else for (const [iso, t, tde, ten, xde, xen] of SITE_LOG) add(iso, t, de ? tde : ten, de ? xde : xen);
   for (const e of latestEntries(24, undefined, lang, { isoDates: true })) {
     if (!e.date) continue;
@@ -108,24 +163,32 @@ function changelogDays(lang, today, rows = null) {
   }
   return { groups };
 }
-export function changelog(lang, today = new Date(), rows = null) {
+export function changelog(lang, today = new Date(), rows = null, extra = []) {
   const de = lang !== "en";
-  const { groups } = changelogDays(lang, today, rows);
+  const { groups } = changelogDays(lang, today, rows, extra);
   const todayIso = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(today);
   // Keep the entire published timeline addressable, including dates linked from the feed.
   const days = [...groups.keys()].sort().reverse();
   const fmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+  const extraFilters = ["music", "stories"].filter(t => extra.some(e => e.area === t)).map(t =>
+    `<button type="button" aria-pressed="false" data-clf="${t}">${TN[t][de ? 0 : 1]}</button>`).join("");
+  const item = x => {
+    const title = x.href ? `<a href="${esc(x.href)}">${esc(x.title)}</a>` : esc(x.title);
+    const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
+    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
+    return `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`;
+  };
   return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
 <div>${subb("changelog", lang)}</div>
-<div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-clf="">${de ? "Alle" : "All"}</button><button type="button" aria-pressed="false" data-clf="website">Website</button><button type="button" aria-pressed="false" data-clf="server">Server</button><button type="button" aria-pressed="false" data-clf="blog">Blog</button></div>
-<ol class="tl">${days.map((iso) => `<li><h3 id="${esc(iso)}"><time datetime="${esc(iso)}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map((x) => `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`).join("")}</ul></li>`).join("")}</ol>
+<div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-clf="">${de ? "Alle" : "All"}</button><button type="button" aria-pressed="false" data-clf="website">Website</button><button type="button" aria-pressed="false" data-clf="server">Server</button><button type="button" aria-pressed="false" data-clf="blog">Blog</button>${extraFilters}</div>
+<ol class="tl">${days.map((iso) => `<li><h3 id="${esc(iso)}"><time datetime="${esc(iso)}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map(item).join("")}</ul></li>`).join("")}</ol>
 <p class="cl-empty" role="status" data-message="${de ? "Keine Einträge in dieser Kategorie." : "No entries in this category."}"></p>
 <p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
 }
 
 // A14: the changelog as RSS (/changelog/feed.xml, /en/changelog/feed.xml): the same rows as the window, newest 30
-export function changelogFeed(lang, today = new Date(), rows = null) {
-  const de = lang !== "en", { groups } = changelogDays(lang, today, rows), SITE = "https://nwebnotfound.dev", page = SITE + (de ? "" : "/en") + "/changelog";
+export function changelogFeed(lang, today = new Date(), rows = null, extra = []) {
+  const de = lang !== "en", { groups } = changelogDays(lang, today, rows, extra), SITE = "https://nwebnotfound.dev", page = SITE + (de ? "" : "/en") + "/changelog";
   const x = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
   const items = [];
   for (const iso of [...groups.keys()].sort().reverse()) for (const e of groups.get(iso)) items.push({ iso, ...e });
@@ -133,9 +196,9 @@ export function changelogFeed(lang, today = new Date(), rows = null) {
     `<title>${de ? "Neuigkeiten" : "What's new"} · NwebNotFound</title>`, `<link>${page}</link>`, `<description>${x(de ? "Neues an Website und Minecraft-Server." : "New on the website and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
     `<atom:link href="${SITE}${FEED_URL.changelog(lang)}" rel="self" type="application/rss+xml"/>`];
   for (const e of items.slice(0, 30)) {
-    const id = e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
-    out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${page}#${encodeURIComponent(e.iso)}</link>`, `<guid isPermaLink="false">${x("changelog:" + id)}</guid>`,
-      `<pubDate>${new Date(e.iso + "T12:00:00Z").toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
+    const id = e.id || e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+    out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${e.href ? x(SITE + e.href) : page + "#" + encodeURIComponent(e.iso)}</link>`, `<guid isPermaLink="false">${x("changelog:" + id)}</guid>`,
+      `<pubDate>${new Date(e.published_at || e.iso + "T12:00:00Z").toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
   }
   out.push("</channel>", "</rss>");
   return out.join("\n") + "\n";

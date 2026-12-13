@@ -373,6 +373,14 @@
 #wins .ed .edlisttools .lfil{max-width:100%;gap:3px}
 #wins .ed .edlisttools .lfil em{color:inherit;opacity:1;font:inherit}
 #wins .ed .edlisttools .btns{order:3}
+#wins .ed .edlisttools [data-order]{
+  min-height:32px;max-width:100%;padding:4px 6px;font:13px var(--f);
+}
+#wins .ed .edl .xtbl [data-live]{
+  display:inline-flex;align-items:center;text-decoration:none;vertical-align:middle;
+  font-weight:bold;color:var(--cp-mark);
+}
+#wins .ed .edl .xtbl [data-live]:hover{text-decoration:underline}
 #wins .ed .edlisttools .lsearch{flex:1;min-width:min(100%,165px);max-width:none;align-items:center}
 #wins .ed .edlisttools .lsearch input{padding:6px 9px;width:100%;min-width:0;min-height:32px;font:14px var(--f)}
 #wins .ed .edl .xtbl{font:13px/1.35 var(--f);border:1px solid var(--cp-edge)}
@@ -388,9 +396,24 @@
 #wins .ed .edl .hint{color:var(--txt);font-size:13px}
 #wins .ed .edl .xtbl .hint{height:94px;text-align:center}
 #wins .ed .pill{font:700 12px/1.25 var(--f);white-space:nowrap;padding:2px 6px;border-radius:2px}
-#wins .ed .pill.draft{background:#fff0bd;color:#674409;border:1px solid #dcb653}
-#wins .ed .pill.pub{background:#dcf4d0;color:#204e14;border:1px solid #8cc178}
-#wins .ed .pill.wd{background:#e2e8f4;color:#354159;border:1px solid #9caac2}
+#wins .ed .pill.draft{background:#fff1b9;color:#563300;border:1px solid #b7841f}
+#wins .ed .pill.pub{background:#dcf7dc;color:#104817;border:1px solid #689a56}
+#wins .ed .pill.wd{background:#e3eafe;color:#243154;border:1px solid #8596bd}
+[data-theme=summer-night] #wins .ed .pill.draft{background:#49381a;color:#ffe395;border-color:#c89e55}
+[data-theme=summer-night] #wins .ed .pill.pub{background:#1b3e31;color:#c0ffd2;border-color:#72bb88}
+[data-theme=summer-night] #wins .ed .pill.wd{background:#2b3759;color:#e3eaff;border-color:#8498c8}
+#wins .ed .edlive{display:none}
+#wins .ed[data-published] .edlive{
+  display:flex;align-items:center;gap:6px;flex-shrink:0;
+  background:var(--cp-pale);margin:0;padding:4px 9px;border-bottom:1px solid var(--cp-edge);
+  color:var(--txt);font:12px/1.35 var(--f);
+}
+#wins .ed[data-published] .edlive::before{
+  content:"";width:8px;height:8px;flex:none;border:1px solid #247a2c;
+  box-shadow:inset 1px 1px #baff96;background:#66c356;
+}
+#wins .ed .meta [data-ed-cover]{flex:0 0 auto;min-width:0}
+#wins .ed .meta [data-ed-cover]:empty{display:none}
 #wins .ed .conflict{flex-wrap:wrap;background:var(--cp-warning);color:var(--txt);border-color:var(--xp-hot)}
 #wins .ed .conflict .lnk{color:var(--cp-mark);font-weight:bold}
 #wins .ed .meta{
@@ -418,7 +441,7 @@
   border-radius:1px;background:var(--cp-pale);color:var(--cp-mark);
 }
 #wins .ed .meta .tagsin>span button{min-width:23px;min-height:22px;font:16px var(--f)}
-#wins .ed .meta .sum{display:flex;gap:6px;flex:1 0 100%}
+#wins .ed .meta .sum{display:flex;gap:6px;flex:1 0 calc(100% - 155px)}
 #wins .ed .meta .sum input{min-width:0;flex:1;padding:5px 7px;font:14px var(--f)}
 #wins .ed .meta .seg small{font-size:12px}
 #wins .ed .tool{
@@ -426,7 +449,34 @@
   background:var(--xp-pane);border-bottom:1px solid var(--cp-edge);padding:4px 0;
 }
 #wins .ed .tool :is(.segm,[data-format]){display:none}
-#wins .ed .tool .edtools{display:flex;align-items:center;gap:3px;padding:0 8px;width:50%}
+#wins .ed .tool .edtools{display:flex;align-items:center;gap:3px;padding:0 8px;order:-1}
+#wins .ed .tool .edfind-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;margin-right:8px}
+#wins .ed .tool .edfind-btn[aria-expanded=true]{box-shadow:inset 1px 1px 2px #001c5a5c;background:var(--cp-pale)}
+#wins .ed .tool [data-wide]{margin-inline:8px}
+#wins .ed [data-view=pv] :is(.meta,.tool .edtools,.tool .edfind-btn,.split textarea){display:none}
+#wins .ed [data-form]:has([data-find-pane]:not([hidden])) .meta{display:none}
+#wins .ed .edfind{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;flex:none;
+  padding:7px 8px 4px;background:var(--xp-pane);border-bottom:1px solid var(--cp-edge);
+}
+#wins .ed .edfind>div{display:flex;align-items:center;gap:4px;min-width:0}
+#wins .ed .edfind input{min-height:32px;padding:5px 7px;font:14px var(--f);flex:1;min-width:0}
+#wins .wc>.ed .edfind .xpbtn{min-width:33px;padding:0 7px;white-space:nowrap}
+#wins .wc>.ed .edfind :is([data-prev],[data-next]){font-size:17px}
+#wins .ed .edfind .edmatches{
+  grid-column:1/-1;min-height:22px;gap:10px;font:12px var(--f);color:var(--cp-mark);
+}
+#wins .ed .edmatches [data-matches]{flex:none;font-variant-numeric:tabular-nums}
+#wins .ed .edmatches .edcontext{
+  max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  font:13px/1.5 Consolas,monospace;color:var(--txt);
+}
+#wins .ed .edmatches mark{background:#ffdf80;color:#181d34;padding:1px 2px}
+#wins .ed .edmatches [data-undo]{margin-left:auto;flex:none;color:var(--cp-mark);text-decoration:underline}
+#wins .ed .edmeasure{
+  position:absolute;visibility:hidden;box-sizing:border-box;pointer-events:none;
+  white-space:pre-wrap;overflow-wrap:break-word;
+}
 #wins .ed .tool .edtools button{
   display:grid;place-items:center;min-height:29px;min-width:30px;padding:2px 6px;
   border:1px solid var(--cp-edge);background:var(--xp-face);color:var(--txt);
@@ -446,6 +496,14 @@
 }
 #wins .ed .split .pv{overflow:auto;min-width:0;padding:12px 16px;background:var(--pn);color:var(--txt);overflow-wrap:anywhere;--fs:14px}
 #wins .ed .split .pv :is(h1,h2,h3):first-child{margin-top:0}
+#wins .ed .split .edreading,#wins .ed .split .edreading :is(h1,p):empty{display:none}
+#wins .ed .split[data-edview=pv]{grid-template-columns:minmax(0,1fr)}
+#wins .ed .split[data-edview=pv] .pv{--fs:16px;padding:18px clamp(14px,4%,50px)}
+#wins .ed .split[data-edview=pv] .edreading{display:block}
+#wins .ed .split[data-edview=pv] .pv>div{max-width:72ch;margin-inline:auto}
+#wins .ed .edreading h1{font:700 1.65em/1.2 var(--f);margin:0 0 .4em;color:var(--txt)}
+#wins .ed .edreading p{font:1em/1.5 var(--f);color:var(--cp-mark);margin:0 0 1.2em}
+#wins .ed .split .pv:focus-visible{outline:2px solid var(--xp-hot);outline-offset:-3px}
 #wins .ed .edfoot{
   display:flex;flex-wrap:wrap;gap:4px;align-items:center;
   padding:4px 9px;background:var(--xp-pane);border-top:1px solid var(--cp-edge);color:var(--txt);font:12px/1.4 var(--f);
@@ -453,9 +511,20 @@
 #wins .ed .edfoot .lnk{color:var(--cp-mark);font:12px var(--f)}
 #wins .ed .edfoot .lnk:hover{text-decoration:underline}
 #wins .ed .edfoot .lnk::before{color:var(--txt)}
-@container editor (max-width:800px){
-  #wins .ed .tool .edtools{width:auto;flex-wrap:wrap;flex:1}
-  #wins .ed .tool .edpvlabel{flex:0 0 auto}
+@container editor (min-width:900px){
+  #wins .ed .tool .edtools{flex:0 0 calc(50% - 88px)}
+  #wins .ed .tool .edtools button{flex-grow:1}
+  #wins .ed .tool .edfind-btn{width:80px}
+}
+@container editor (min-width:701px) and (max-width:899px){
+  #wins .ed .tool .edtools{flex:0 0 calc(50% - 45px);padding-inline:4px;gap:2px}
+  #wins .ed .tool .edtools button{min-width:24px;padding-inline:3px;flex-grow:1}
+  #wins .ed .tool .edfind-btn{width:37px}
+  #wins .ed .tool .edfind-btn span{display:none}
+  #wins .ed .edlisttools{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+  #wins .ed .edlisttools .lfil{grid-row:2;grid-column:1/-1}
+  #wins .ed .edl .xtbl td.acts{width:222px;white-space:normal}
+  #wins .ed .edl .xtbl td.acts .xpbtn{margin-block:2px}
 }
 #wins .ed[data-published] .edtop [data-publish],#wins .ed[data-published] .edbar .pill{display:none}
 #wins .wc>.ed[data-published] .edbar [data-publish]{
@@ -474,6 +543,7 @@
   #wins .ed .edlisttools .lsearch{grid-column:1;grid-row:1;min-width:0}
   #wins .ed .edlisttools .lsearch input{min-height:44px;font-size:16px}
   #wins .ed .edlisttools .btns{grid-column:2;grid-row:1}
+  #wins .ed .edlisttools [data-order]{grid-column:1/-1;grid-row:3;min-height:44px;font-size:16px}
   #wins .ed .edlisttools .lfil{grid-column:1/-1;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:4px}
   #wins .ed .edlisttools .lfil button{width:auto;min-height:44px;padding-inline:4px}
   #wins .ed .edl .xtbl :is(thead,th){display:none}
@@ -482,7 +552,7 @@
   #wins .ed .edl .xtbl td{border:0;padding:0;font:13px var(--f)}
   #wins .ed .edl .xtbl td:first-child{grid-column:1/-1;font-size:15px}
   #wins .ed .edl .xtbl td:nth-child(3){display:block;font-size:12px;text-align:center;overflow-wrap:anywhere}
-  #wins .ed .edl .xtbl td.acts{display:flex;justify-content:flex-end;grid-column:1/-1;gap:5px;white-space:normal}
+  #wins .ed .edl .xtbl td.acts{display:flex;flex-wrap:wrap;justify-content:flex-end;grid-column:1/-1;gap:5px;white-space:normal}
   #wins .ed .edl .xtbl td.acts .xpbtn+.xpbtn{margin-left:0}
   #wins .ed .edl .xtbl td.acts .xpbtn,#wins .ed .edlisttools .xpbtn{min-height:44px}
   #wins .ed .edw{overflow:auto}
@@ -496,9 +566,19 @@
   #wins .ed [data-view=md] .tool [data-format]{display:block}
   #wins .ed .tool [data-format]::after{content:" ▾"}
   #wins .ed .tool [data-format][aria-expanded=true]::after{content:" ▴"}
-  #wins .ed .tool .edpvlabel,#wins .ed .tool .edtools{display:none}
+  #wins .ed .tool .edpvlabel,#wins .ed .tool .edtools,#wins .ed .tool [data-wide]{display:none}
+  #wins .ed .tool .edfind-btn{margin:0 0 0 auto;min-width:44px;min-height:44px}
+  #wins .ed [data-view=meta] .tool .edfind-btn{display:none}
+  #wins .ed .edfind{grid-template-columns:minmax(0,1fr);padding:4px 6px;gap:4px}
+  #wins .ed .edfind input{font-size:16px;min-height:44px}
+  #wins .wc>.ed .edfind .xpbtn{min-height:44px;min-width:44px}
+  #wins .ed .edmatches [data-undo]{min-height:44px;min-width:44px}
+  #wins .ed .edmatches{min-height:24px}
+  #wins .ed .edmatches .edcontext{font-size:12px}
+  #wins .ed .meta [data-ed-cover]{flex:none}
+  #wins .ed .meta .sum{flex:none}
   #wins .ed [data-view=md] .tool [data-format][aria-expanded=true]+.edtools{
-    display:flex;flex:1 0 100%;flex-wrap:wrap;gap:4px;padding:0;
+    display:flex;order:1;flex:1 0 100%;flex-wrap:wrap;gap:4px;padding:0;
   }
   #wins .ed .tool .edtools button{flex:1 0 17%;min-width:44px;min-height:44px}
   #wins .ed .meta{
@@ -537,13 +617,22 @@
   #wins .ed [data-view=meta] .edfoot>span:last-child{display:flex;flex-wrap:wrap;gap:3px 9px}
   #wins .ed [data-view=meta] .edfoot [data-wc]{display:none}
 }
+@container editor (min-width:560px) and (max-width:700px){
+  #wins .ed .edtop .as{flex:0 1 auto}
+  #wins .ed .edfind{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+}
+@container editor (max-width:420px){
+  #wins .ed .tool .edfind-btn span{display:none}
+  #wins .ed .edfind .edmatches{gap:4px}
+  #wins .wc>.ed .edl .xtbl td.acts .xpbtn{padding-inline:7px}
+}
 @container editor (max-width:360px){
   #wins .wc>.ed .tool :is(.segm button,[data-format]){padding-inline:6px;font-size:13px}
   #wins .wc>.ed .edbar .xpbtn{font-size:12px;padding-inline:5px}
   #wins .ed .edbar .pill{font-size:11px;padding-inline:4px}
 }
 @container editor (max-height:365px){
-  #wins .ed .edfoot{display:none}
+  #wins .ed [data-form]:not([data-view=meta]) .edfoot{display:none}
   #wins .ed .edtop .as{font-size:11px}
   #wins .ed .tool{max-height:120px}
 }
@@ -552,4 +641,54 @@
     #wins .ed .edw{overflow:auto}
     #wins .ed .edw>[data-form]{min-height:365px}
   }
+}
+
+/* The optional photo stays out of the writing area. The dialog owns its own height on a phone. */
+#wins .ed [data-reading-cover]:not([hidden]) {
+  display:block;margin:12px auto;width:auto;max-width:100%;height:auto;max-height:45vh;object-fit:contain;
+}
+#wins .ed [data-ed-cover] [hidden]{display:none!important}
+#wins .ed [data-cover-thumb]{object-fit:cover}
+#wins .ed [data-cover-open]{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#wins .ed [data-cover-dialog] {
+  width:min(452px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 24px);
+  inset:0;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;
+  border:3px solid #1855bb;border-radius:7px 7px 3px 3px;
+  background:var(--xp-face);color:var(--txt);box-shadow:3px 6px 15px #0005;
+  font:14px/1.45 var(--f);text-align:left;white-space:normal;
+}
+#wins .ed [data-cover-dialog]:not([open]){display:none!important}
+#wins .ed [data-cover-dialog]::backdrop {background:#0b153c70}
+#wins .ed .picture-title {
+  color:white;background:linear-gradient(#3b82ee,#1958bc 45%,#194caf);
+  padding:4px 10px 6px;font:700 15px/1.4 var(--f);text-shadow:1px 1px #0e317f;
+}
+#wins .ed .picture-body {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px}
+#wins .ed .picture-stage {
+  display:grid;place-items:center;min-height:84px;height:clamp(84px,27dvh,230px);
+  padding:6px;background:var(--pn);color:var(--mut2);border:1px solid var(--xp-well);
+  box-shadow:inset 1px 1px 2px #101e4530;overflow:hidden;text-align:center;
+}
+#wins .ed .picture-stage img {width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+#wins .ed .picture-stage:has(img:not([hidden])) {grid-template-rows:minmax(0,1fr)}
+#wins .ed .picture-stage img:not([hidden])+span {display:none}
+#wins .ed .picture-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#wins .ed .picture-actions .sp {flex:1}
+#wins .ed .picture-actions .xpbtn {min-height:32px;font-size:13px;white-space:normal;padding:4px 10px}
+#wins .ed .picture-actions [data-cover-info] {font-size:12px;color:var(--mut2)}
+#wins .ed .picture-body label {display:grid;gap:5px;margin:0}
+#wins .ed .picture-body [data-cover-alt] {display:block;width:100%;min-width:0;min-height:32px;padding:5px 7px;font:14px var(--f)}
+#wins .ed .picture-body p {margin:0;color:var(--txt);font:13px/1.5 var(--f)}
+#wins .ed .picture-body [data-cover-msg]:empty {display:none}
+#wins .ed .picture-body [data-cover-msg]:not(:empty) {padding:5px 8px;background:var(--cp-warning);color:var(--txt)}
+#wins .ed .picture-actions:last-child {border-top:1px solid var(--cp-edge);padding-top:10px}
+@media (max-width:700px),(any-pointer:coarse) {
+  #wins .ed .picture-actions .xpbtn,#wins .ed [data-cover-open]{min-height:44px}
+  #wins .ed .picture-body [data-cover-alt]{min-height:44px;font-size:16px}
+}
+@media (max-width:380px) {
+  #wins .ed .picture-body {padding:9px}
+  #wins .ed .picture-actions .xpbtn {padding-inline:6px}
+  #wins .ed .picture-actions .sp {display:none}
+  #wins .ed .picture-actions:last-child {justify-content:flex-end}
 }

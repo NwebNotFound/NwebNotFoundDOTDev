@@ -33,6 +33,7 @@ import { epubPath, seriesEpubPath } from "./epub.js";
 import { makeProfile } from "./profile-v3.js";
 import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
+import { publicNews } from "./public-news.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
@@ -964,6 +965,25 @@ const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { statu
 // Feeds (phase 3b): prebuilt at build time (src/generated/feeds.js), served with a validator so a
 // reader that already has the current version gets a 304. Short cache, no tracking parameters.
 const FEED_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
+// Render the same public timeline for a direct visit, a desktop refresh and RSS.
+// Read publication state afresh for each request so withdrawals also disappear from feeds.
+async function newsBody(env, lang, render = osChangelog) {
+  const [site, extra] = await Promise.all([siteData(env), publicNews(env, lang)]);
+  return render(lang, new Date(), site.changelog, extra);
+}
+async function newsResponse(req, env, lang, rss = false) {
+  if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405, headers:{allow:"GET, HEAD"}});
+  const body = await newsBody(env, lang, rss ? osChangelogFeed : osChangelog);
+  const bytes = new TextEncoder().encode(body);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const etag = '"' + Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") + '"';
+  const headers = { ...SEC_HEADERS, etag, "cache-control":"public, no-cache",
+    "content-type":rss ? "application/rss+xml; charset=utf-8" : "text/html; charset=utf-8",
+    "x-robots-tag":"noindex" };
+  if (matchesEtag(req.headers.get("if-none-match"), etag)) return new Response(null, { status:304, headers });
+  return new Response(req.method === "HEAD" ? null : bytes, { headers });
+}
+
 function feedResponse(req, feed) {
   const headers = {
     "content-type": `${feed.format === "atom" ? "application/atom+xml" : "application/rss+xml"}; charset=utf-8`,
@@ -1055,7 +1075,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
-    if (d) { content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv }); title = d.post.title; priv = d.priv; if (!d.post.has_en) oneLang = "de"; }
+    if (d) { content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" }); title = d.post.title; priv = d.priv; if (!d.post.has_en) oneLang = "de"; }
     else k = "notfound";
   } else if (k === "profile") {
     priv = true;
@@ -1079,7 +1099,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       for (const b of late) { await P3().award(env, u.id, b); (v3.badges = v3.badges || []).push({ badge: b, earned_at: Date.now() }); }
       content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
     } else content.profile = osProfile(lang, null);
-  } else if (k === "changelog") content.changelog = osChangelog(lang, undefined, (await siteData(env)).changelog);
+  } else if (k === "changelog") content.changelog = await newsBody(env, lang);
   else if (k === "writing") {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);
@@ -1229,6 +1249,7 @@ async function route(req, env, ctx) {
     if (p === "/api/guestbook") return guestbookApi(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
+    if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de");
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
     if (p === "/api/blog" || p.startsWith("/api/blog/")) { const r = await BLOG().api(p, req, env, url); if (r) return r; }
     // ---- Feeds (Creative Hub, phase 3b) ----
@@ -1237,7 +1258,7 @@ async function route(req, env, ctx) {
     // zur Laufzeit.
     if (/^\/(?:de\/|en\/)?writing\/.*\.xml\/*$/.test(p)) { const feed = feedFor(await writingFeeds(env, FEEDS), p); if (feed) return feedResponse(req, feed); }
     // phone audit A14: the changelog window as RSS, per language (its rows exist in both)
-    if (/^\/(?:de\/|en\/)?changelog\/feed\.xml$/.test(p)) return new Response(osChangelogFeed(p.startsWith("/en/") ? "en" : "de", undefined, (await siteData(env)).changelog), { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=300" } });
+    if (/^\/(?:de\/|en\/)?changelog\/feed\.xml$/.test(p)) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true);
     // ---- Creative Hub (nwebnotfound.dev) ----
     // Sprachpfade `/de/…` und `/en/…` plus die sprachlosen Pfade. `/` selbst rendert die gewählte
     // Sprache (Cookie → Accept-Language → Deutsch), statt umzuleiten: so kann kein Redirect-Loop

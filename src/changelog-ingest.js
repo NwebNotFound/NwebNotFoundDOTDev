@@ -5,9 +5,9 @@
 //   de: <kurzer Titel> – <optionale Unterzeile>
 //   en: <short title> – <optional subline>
 //
-// or "none" for internal changes. On merge to main a tiny GitHub Action (.github/workflows/changelog.yml, curl only)
-// posts the pull_request event to POST /api/changelog/ingest with a bearer token; this module parses the block and
-// writes one live row per PR into the D1 changelog table (migration 0022: source = "<repo>#<n>", idempotent). A row
+// or "none" for internal changes. The website checks the copy in CI and publishes it through
+// scripts/publish-changelog.mjs only after a successful production deployment. The separate
+// authenticated ingest endpoint also uses this parser. There is one row per source PR. A row
 // Nils edited in the Verwaltung (edited = 1) is never touched again. area site -> website, mc -> server.
 
 export const REPOS = ["NwebNotFound/NwebNotFoundDOTDev", "NwebNotFound/NwebNotFound", "NwebNotFound/mc-stack"];

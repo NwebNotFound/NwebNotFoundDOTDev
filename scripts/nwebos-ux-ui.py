@@ -143,8 +143,8 @@ with sync_playwright() as p:
                     shot(page, name)
                     check(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name + " fits viewport")
                     if app == "blog" and width == 1280:
-                        sb_links = page.locator(".win.focus .bl-side .tp a").evaluate_all(CONTRAST)
-                        check(bool(sb_links) and all(x["ratio"] >= 4.5 for x in sb_links), name + " Blog sidebar link contrast", sb_links)
+                        sb_links = page.locator(".win.focus .journal-link h2, .win.focus .journal-link p, .win.focus .journal-date").evaluate_all(CONTRAST)
+                        check(bool(sb_links) and all(x["ratio"] >= 4.5 for x in sb_links), name + " Blog heading, summary and byline contrast", sb_links)
                     if app == "portfolio":
                         pt_links = page.locator(".win.focus .tasks .tp a").evaluate_all(CONTRAST)
                         check(bool(pt_links) and all(x["ratio"] >= 4.5 for x in pt_links), name + " Projects link panel contrast", pt_links)

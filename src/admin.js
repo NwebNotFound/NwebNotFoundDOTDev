@@ -115,7 +115,7 @@ export function siteData(env, now = Date.now()) {
   if (SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
-    env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status FROM changelog ORDER BY day DESC, sort, id LIMIT 200"),
+    env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status, pr_url FROM changelog WHERE status = 'live' ORDER BY day DESC, sort, id DESC LIMIT 200"),
   ]).then(([b, cl]) => {
     const blocks = {};
     for (const r of b.results || []) { try { (blocks[r.key] ||= {})[r.lang] = JSON.parse(r.json); } catch { /* skip a broken row */ } }
