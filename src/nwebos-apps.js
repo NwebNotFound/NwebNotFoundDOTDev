@@ -134,10 +134,6 @@ export function changelogFeed(lang, today = new Date(), rows = null) {
 }
 
 // ---------------- Music ----------------
-// No tracks exist yet: example titles, labelled; the player plays nothing until real tracks exist.
-// No real tracks exist yet (phone polish 3e): the player says so instead of showing made-up titles. Add real ones as
-// [title, "mm:ss"]; then the playlist and the controls switch on.
-const TRACKS = [];
 /** Control icons (pixel, currentColor; i-c-* in nwebos-icons.svg). */
 export const ic2 = (k) => `<svg class="ic2" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-c-${k}"/></svg>`;
 function loopLibrary(lang, loops) {
@@ -183,22 +179,12 @@ export function music(lang, { loops = [], unavailable = false } = {}) {
   const library = loops.length ? loopLibrary(lang, loops) : unavailable
     ? `<p class="pad" role="status">${de ? "Die Loop-Bibliothek konnte nicht geladen werden. Lade die Seite erneut." : "The loop library could not be loaded. Reload the page to try again."}</p>`
     : "";
-  if (library && !TRACKS.length) return library;
-  const bars = [0.5, 0.8, 0.6, 0.95, 0.7, 0.4, 0.85, 0.55, 0.75, 0.35, 0.65, 0.9, 0.45, 0.7, 0.5, 0.3];
-  const none = TRACKS.length === 0, dis = none ? ' disabled aria-disabled="true"' : "";
-  const t0 = TRACKS[0] || null;
-  const lcdRow = none ? `<span>${de ? "NOCH KEIN TRACK" : "NO TRACK YET"}</span><span data-time>--:-- / --:--</span>` : `<span>TRACK 01</span><span data-time>00:00 / ${esc(t0[1])}</span>`;
-  const ticker = none ? (de ? "ERSTER LOOP KOMMT BALD · FL STUDIO" : "FIRST LOOP COMING SOON · FL STUDIO") : `${esc(t0[0].toUpperCase())} · NILS · FL STUDIO ·&nbsp;`;
-  const list = none
-    ? `<p class="empty">${de ? "Noch keine Tracks. Sobald der erste Loop aus FL Studio fertig ist, spielt er hier." : "No tracks yet. Once the first loop from FL Studio is done, it plays here."}</p>`
-    : `<p class="plh">Playlist</p><ol class="pl">${TRACKS.map(([t, d], n) => `<li${n === 0 ? ' class="on"' : ""}><button type="button"><span class="n">${String(n + 1).padStart(2, "0")}</span><b>${esc(t)}</b><span>${esc(d)}</span></button></li>`).join("")}</ol>`;
-  return `${library}<div class="mp" data-mp><div class="mlcd"><div class="row">${lcdRow}</div>
-<div class="msc"><span>${ticker}</span>${none ? "" : `<span aria-hidden="true">${ticker}</span>`}</div>
-<div class="viz" aria-hidden="true">${bars.map((h) => `<i style="--h:${h}"></i>`).join("")}</div></div>
-<input class="seek" type="range" min="0" max="100" value="0" style="--v:0" aria-label="${de ? "Position" : "Position"}"${none ? " disabled" : ""}>
-<div class="mctl"><button type="button" class="sm" data-toggle aria-pressed="false" aria-label="${de ? "Zufall" : "Shuffle"}"${dis}>${ic2("shuffle")}</button><button type="button" aria-label="${de ? "Zurück" : "Previous"}"${dis}>${ic2("prev")}</button><button type="button" class="pp" data-play aria-label="${de ? "Abspielen" : "Play"}" aria-pressed="false"${dis}><span class="i-play">${ic2("play")}</span><span class="i-pause">${ic2("pause")}</span></button><button type="button" aria-label="${de ? "Weiter" : "Next"}"${dis}>${ic2("next")}</button><button type="button" class="sm" data-toggle aria-pressed="false" aria-label="${de ? "Wiederholen" : "Repeat"}"${dis}>${ic2("repeat")}</button>
-<label class="mvol">${ic("music", 14)}<input type="range" min="0" max="10" value="7" style="--v:70" aria-label="${de ? "Lautstärke" : "Volume"}"></label></div>
-${list}</div>`;
+  if (library) return library;
+  return `<section class="mp music-folder">
+    <header>${ic("music", 36)}<h1>${de ? "Musikbibliothek" : "Music Library"}</h1></header>
+    <p class="empty">${de ? "Noch keine Tracks oder Loops veröffentlicht." : "No tracks or loops have been released yet."}</p>
+    <a class="xpbtn" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)}${de ? "Projekte öffnen" : "Browse projects"}</a>
+  </section>`;
 }
 
 // ---------------- Writing library + chapter ----------------

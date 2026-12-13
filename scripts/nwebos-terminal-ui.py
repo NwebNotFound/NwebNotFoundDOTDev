@@ -118,6 +118,23 @@ def exercise(browser, width, height, lang, night, restored=False):
     theme = "night" if night else "day"
     shot(page, f"{size}-{height}-{theme}-{lang}-help")
 
+    command.fill("explorer")
+    command.press("Enter")
+    files = win.locator(".archive-files")
+    files.get_by_text("Infinite Folder").click()
+    for _ in range(8):
+        files.locator("button").click()
+    win.locator("[data-up]").click()
+    expect(win.locator(".term-archive strong")).to_have_text("Infinite Folder / 8")
+    win.locator("[data-leave]").click()
+    expect(command).to_be_focused()
+    command.fill("explorer")
+    command.press("Enter")
+    for label in ["Steam", "Half-Life 3", "hopeium.txt"]:
+        files.get_by_text(label).click()
+    expect(win.locator(".term-archive p")).not_to_be_empty()
+    page.keyboard.press("Escape")
+    expect(command).to_be_focused()
     send("cat cake.txt", "the cake is a lie.")
     send("systeminfo", "Intel 4004")
     expect(replies.last).to_contain_text("RTX 6090")

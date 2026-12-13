@@ -79,7 +79,7 @@ console.log("nwebos-unit ok");
 // Neuigkeiten: one row per change, also when the mc changelog repeats a website change of that day (Design QA #115)
 { const titles = [...changelog("de").matchAll(/<li data-t="[^"]+">.*?<b>([^<]+)<\/b>/g)].map((m) => m[1]); assert.ok(titles.length > 0 && new Set(titles).size === titles.length, "changelog rows unique: " + titles.join(" | ")); }
 // phone polish 3: no text glyphs in the player (iOS draws them as emoji), pixel icons, no made-up tracks
-{ const m = music("de"); assert.ok(!/[◀▶⤮↻❚]/.test(m) && (m.match(/#i-c-/g) || []).length >= 6 && m.includes("NOCH KEIN TRACK") && !/Sommerloop|Hitzefrei/.test(m) && /class="seek"[^>]* disabled/.test(m), "Musik: icons, honest empty state"); }
+{ const m = music("de"); assert.match(m, /Noch keine Tracks/); assert.doesNotMatch(m, /<button|<input|Sommerloop|Hitzefrei/); }
 {
   const origin = "https://nwebnotfound.dev";
   const loop = { type: "loop", id: "fixture", title: "<Fixture>", bpm: 120, key: "Am", tags: ["dry", "dry"] };

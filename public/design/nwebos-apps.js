@@ -147,10 +147,6 @@
     }   /* chapter window: print the page (print CSS shows only it) */
     if ((b = t.closest("[data-copy]"))) { if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).catch(function () {}); if (window.NwebOS && NwebOS.toast) NwebOS.toast("ok", T("Link kopiert", "Link copied"), b.dataset.copy); return; }   /* phone audit A4 */
     if ((b = t.closest(".mctl [aria-disabled=true]"))) return;   /* no tracks yet: the controls do nothing */
-    if ((b = t.closest(".mctl [data-toggle]"))) { b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); return; }
-    if ((b = t.closest("[data-play]"))) {   /* no tracks exist yet: the player only shows its state, nothing plays */
-      var mp = b.closest("[data-mp]"), on3 = mp.classList.toggle("on"); b.setAttribute("aria-pressed", String(on3)); b.setAttribute("aria-label", on3 ? "Pause" : T("Abspielen", "Play")); return;
-    }
     if ((b = t.closest(".trt tbody tr"))) { $$(".trt tr", b.closest("table")).forEach(function (r) { r.classList.toggle("sel", r === b); }); return; }
     if ((b = t.closest("[data-trash-empty]"))) {   /* phone audit A3: a danger sheet instead of the box in the list */
       var tw = b.closest(".trw"), n0 = $$(".trt tbody tr", tw).length;

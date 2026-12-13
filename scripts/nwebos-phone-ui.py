@@ -68,11 +68,9 @@ with sync_playwright() as p:
     c = ctx_for(br, 375, False); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
     # Musik: pixel icons only, honest empty state, no example titles
     pg.goto(f"https://{H}/music", wait_until="load"); mp = pg.locator(".win.focus .mp"); mp.wait_for()
-    txt = mp.locator(".mctl").inner_text()
-    assert not any(ch in txt for ch in "◀▶⤮↻❚"), txt
-    assert mp.locator(".mctl button .ic2").count() >= 5 and "NOCH KEIN TRACK" in mp.inner_text() and "Sommerloop" not in mp.inner_text()
-    assert mp.locator(".seek").is_disabled() and mp.locator(".empty").is_visible() and mp.locator(".mctl .pp").get_attribute("aria-disabled") == "true"
-    mp.locator(".mctl .pp").dispatch_event("click"); assert not mp.evaluate("e => e.classList.contains('on')"), "nothing plays without tracks"
+    assert "Noch keine Tracks" in mp.inner_text() and "Sommerloop" not in mp.inner_text()
+    assert mp.locator("button,input").count() == 0
+    assert mp.locator('[data-open="portfolio"]').is_visible()
     # title bar: icons, not glyphs, on the phone
     assert pg.locator(".win.focus .wt .wb.x .ic2").is_visible() and pg.locator(".win.focus .wt .wb.x .wbt").is_hidden()
     # guestbook signed out: no disabled fake input, one Discord button across the width

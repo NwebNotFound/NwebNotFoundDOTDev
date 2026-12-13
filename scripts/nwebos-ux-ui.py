@@ -173,21 +173,8 @@ with sync_playwright() as p:
                                     shot(page, name + "-writing-" + state)
                             row.evaluate("e => { e.classList.remove('sel'); e.removeAttribute('aria-current'); e.blur(); }")
                     if app == "music":
-                        play = page.locator(".win.focus [data-play]")
-                        play_style = play.evaluate("e => { const s = getComputedStyle(e); return { disabled: e.disabled, aria: e.getAttribute('aria-disabled'), cursor: s.cursor, opacity: parseFloat(s.opacity), bg: s.backgroundColor }; }")
-                        check(
-                            play_style["disabled"] and play_style["aria"] == "true" and play_style["cursor"] == "default" and play_style["opacity"] < 0.8,
-                            name + " empty play is visibly disabled",
-                            play_style,
-                        )
-                        vol = page.locator(".win.focus .mvol input")
-                        check(not vol.is_disabled(), name + " empty volume remains usable")
-                        if width == 1280:
-                            vol.evaluate("e => { e.value = '4'; e.dispatchEvent(new Event('input', { bubbles: true })); }")
-                            check(vol.input_value() == "4", name + " volume slider changes value")
-                        visible_spans = page.locator(".win.focus .msc span").evaluate_all("els => els.filter(e => getComputedStyle(e).display !== 'none' && e.getAttribute('aria-hidden') !== 'true').length")
-                        total_spans = page.locator(".win.focus .msc span").count()
-                        check(visible_spans == 1 and total_spans == 1, name + " empty ticker not duplicated", {"visible": visible_spans, "total": total_spans})
+                        check(page.locator(".win.focus .mp :is(button,input)").count() == 0, name + " no transport without audio")
+                        check(page.locator('.win.focus .mp [data-open="portfolio"]').is_visible(), name + " empty library offers Projects")
                         empty_style = page.locator(".win.focus .mp > .empty").evaluate("e => { const s = getComputedStyle(e); return { borderTopStyle: s.borderTopStyle, bg: s.backgroundColor }; }")
                         check(empty_style["borderTopStyle"] == "none" and empty_style["bg"] in ("rgba(0, 0, 0, 0)", "transparent"), name + " empty status is plain text", empty_style)
                     if app == "blog":

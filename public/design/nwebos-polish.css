@@ -186,7 +186,7 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 .nwebos:not(.edb) .wc .props dt{font-weight:bold}
 .nwebos:not(.edb) .wc :is(.about h1,.project-intro h1){font:bold 19px/1.3 var(--f)}
 .nwebos:not(.edb) .wm-panel button:is(:hover,:focus-visible){background:var(--xp-selection);color:white}
-@media(min-width:701px) and (hover:hover) and (pointer:fine){
+@media(min-width:701px) and (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)){
  .nwebos:not(.edb) .wt{height:32px;gap:1px;padding-inline:6px 3px;font:bold 14px Tahoma,sans-serif}
  .nwebos:not(.edb) .wt .tt{margin-inline:4px}
  .nwebos:not(.edb) .wt .wb:not(.ed){width:26px;height:26px}
@@ -198,3 +198,9 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
  .nwebos:not(.edb) #startb{font:italic 700 18px Tahoma,sans-serif;border-radius:0 12px 12px 0;margin:0;padding-inline:14px 20px}
  .nwebos:not(.edb) .dicon span:last-child{font:13px/1.2 Tahoma,sans-serif;text-shadow:1px 1px 2px #000,0 1px 3px #000}
 }
+
+.nwebos .wc .mp.music-folder{display:block;width:100%;min-height:100%;padding:0 16px 16px;background:var(--pn);color:var(--txt);border:none;box-shadow:none;border-radius:0}
+.music-folder header{display:flex;align-items:center;gap:12px;padding:14px 16px;margin:0 -16px 14px;background:var(--xp-pane);border-bottom:1px solid var(--xp-well)}
+.music-folder h1{font:bold 18px var(--f);margin:0}
+.nwebos .wc .music-folder>.empty{margin:0 0 16px;font:16px/1.5 var(--f);color:var(--txt)}
+.nwebos .wc .music-folder .xpbtn{min-height:44px}

@@ -481,3 +481,18 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 @keyframes term-fly{from{transform:translate(-60%,12%)}to{transform:translate(60%,-12%)}}
 @media (pointer:coarse){.term-prompt input{min-height:44px}}
 @media (prefers-reduced-motion:reduce){.term-show div{animation:none}}
+
+.term-archive:not([hidden]){position:absolute;inset:0;display:flex;flex-direction:column;background:var(--pn);color:var(--txt);font:14px var(--f)}
+.term-archive header,.term-archive p{display:flex;align-items:center;gap:6px;padding:4px;margin:0;background:var(--xp-pane);border-bottom:1px solid var(--xp-well)}
+.term-archive header strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.term-archive p:empty{display:none}
+.term-archive button{background:var(--xp-face);color:inherit;border:1px solid var(--xp-border);min-height:44px;padding:4px 10px;cursor:pointer}
+.term-archive button:disabled{opacity:.5;cursor:default}
+.archive-files{overflow:auto;flex:1;padding:6px}
+.archive-files button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border-color:transparent;font:inherit}
+.archive-files button:is(:hover,:focus-visible){background:var(--xp-selection);color:white;outline:1px dotted currentColor;outline-offset:-3px}
+.archive-files button::before{content:"";flex:none;width:22px;height:16px;background:linear-gradient(#fff4a8,#f5bd30);border:1px solid #9a6b0c;box-shadow:-1px -3px 0 -1px #e6ac2b}
+.archive-files .archive-file::before{width:16px;height:21px;background:repeating-linear-gradient(white 0 4px,#aebbd2 4px 5px);border-color:#637088;box-shadow:none}
+.archive-files .archive-program::before{background:linear-gradient(#1260b9 28%,#fff 28%);border-color:#31507b;box-shadow:none}
+@media(prefers-reduced-motion:no-preference){.archive-files .spinning::before{animation:archive-spin 1s ease-in-out}}
+@keyframes archive-spin{to{transform:rotate(720deg)}}
