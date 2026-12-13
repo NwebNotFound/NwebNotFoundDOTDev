@@ -74,6 +74,16 @@ with sync_playwright() as p:
     win.locator("[name=body]").fill("## Erster Teil\n\nText im **Fenster**.\n\n<img src=x onerror=alert(1)>")
     win.locator("[data-tagin]").fill("nwebos"); win.locator("[data-tagin]").press("Enter")
     pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
+    english = ctx_for(br, 1280, ADMIN)
+    en_page = english.new_page()
+    en_page.goto(f"https://{H}/en/blog/admin/{pid}")
+    en_page.locator(".ed [name=title]").wait_for()
+    assert en_page.locator(".ed select[name=category]").count() == 0
+    assert en_page.locator(".ed [data-tagin]").get_attribute("placeholder") == "Topic + Enter"
+    assert en_page.locator(".ed [data-ep=w]").inner_text() == "Write"
+    assert "nwebos" in en_page.locator(".ed .tagsin").inner_text()
+    assert "Summer Edition" not in en_page.content()
+    english.unroute_all(behavior="ignoreErrors"); english.close()
     # Design QA #119 1b: DE/EN carry aria-pressed; a draft offers no "Zurück zu Entwurf"/"Zurückziehen"
     assert win.locator('[data-lang="de"]').get_attribute("aria-pressed") == "true" and win.locator('[data-lang="en"]').get_attribute("aria-pressed") == "false"
     assert win.locator("[data-status=draft]").is_hidden() and win.locator("[data-status=withdrawn]").is_hidden()

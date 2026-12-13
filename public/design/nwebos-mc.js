@@ -9,7 +9,7 @@
     var mc = target === "mc";
     var bar = document.createElement("div"); bar.id = "switch"; bar.className = "scr"; bar.setAttribute("role", "status");
     bar.style.background = mc ? "#3f8a2a" : "#1f5bd8";
-    bar.innerHTML = '<div class="swin"><p>Wechsle zu NwebOS · ' + (mc ? "Block Edition" : "Summer Edition") + '</p><div class="bbar"><i></i><i></i><i></i></div></div>';
+    bar.innerHTML = '<div class="swin"><p>' + (document.documentElement.lang === "en" ? "Opening " : "Wechsle zu ") + (mc ? "NwebOS · Block Edition" : "NwebOS") + '</p><div class="bbar"><i></i><i></i><i></i></div></div>';
     document.body.appendChild(bar);
     setTimeout(function () { location.href = href; }, rm() ? 0 : 700);
   }

@@ -9,9 +9,11 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 export const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-${k}"/></svg>`;
 const href = (lang, p) => (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p);
 
-export const CATS = [["bauen", "Bauen", "Building"], ["server", "Server", "Server"], ["musik", "Musik", "Music"], ["notizen", "Notizen", "Notes"]];
+export const CATS = [["bauen", "Devlogs", "Devlogs"], ["server", "Server", "Server"], ["musik", "Musik", "Music"]];
 const catName = (k, lang) => { const c = CATS.find((x) => x[0] === k); return c ? c[lang === "en" ? 2 : 1] : k; };
-const chip = (c, lang) => `<span class="chip c-${esc(c)}">${esc(catName(c, lang))}</span>`;
+// Preserve existing categories, but new posts have optional, author-defined topics.
+const topic = (p) => p.category && p.category !== "notizen" ? p.category : p.tags[0] ? "#" + p.tags[0] : "";
+const chip = (p, lang) => topic(p) ? `<span class="chip">${esc(catName(topic(p), lang))}</span>` : "";
 const rxc = (n) => `<span class="rxc">${ic("heart", 12)}${Number(n) || 0}</span>`;
 const MONTHS = { de: ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"], en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] };
 const MONTHS_LONG = { de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
@@ -27,16 +29,17 @@ const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub=
 /** posts: [{ slug, category, tags[], title, summary, published_at, body_len, hearts }] (published, newest first) */
 export function blogList(lang, posts = []) {
   const de = lang !== "en";
-  const tags = [...new Set(posts.flatMap((p) => p.tags))].slice(0, 12);
+  const topics = [...new Set(posts.map(topic).filter(Boolean))];
+  const tags = [...new Set(posts.flatMap((p) => p.tags.filter((t) => !topics.includes("#" + t))))].slice(0, 12);
   const months = new Map();
   const mk = (p) => { const b = berlin(p.published_at); return `${b.y}-${String(b.m).padStart(2, "0")}`; };
   for (const p of posts) months.set(mk(p), (months.get(mk(p)) || 0) + 1);
   const q = (p) => esc(`${p.title} ${p.tags.join(" ")}`.toLowerCase());
   const link = (p) => href(lang, "/blog/" + p.slug);
   const [feat, ...rest] = posts;
-  const featHtml = feat ? `<article class="feat" data-cat="${esc(feat.category)}" data-m="${mk(feat)}" data-q="${q(feat)}"><a class="cover" href="${link(feat)}" aria-label="${esc(feat.title)} ${de ? "lesen" : "read"}"><span class="sky"></span>${ic("blog", 64)}<i class="new">${de ? "Neu" : "New"}</i></a>
-<div class="fbody">${chip(feat.category, lang)}<h3><a href="${link(feat)}">${esc(feat.title)}</a></h3><p>${esc(feat.summary)}</p><p class="meta">${dateLong(feat.published_at)} · ${minutes(feat.body_len)} ${de ? "Min. Lesezeit" : "min read"} · ${rxc(feat.hearts)}</p></div></article>` : "";
-  const rows = rest.map((p) => { const b = berlin(p.published_at); return `<li data-cat="${esc(p.category)}" data-m="${mk(p)}" data-q="${q(p)}"><a href="${link(p)}"><span class="dblk"><b>${b.d}</b>${MONTHS[de ? "de" : "en"][b.m - 1]}</span><span class="bt">${chip(p.category, lang)}<b>${esc(p.title)}</b><small>${esc(p.summary)}</small></span><span class="bm">${minutes(p.body_len)} Min.<br>${rxc(p.hearts)}</span></a></li>`; }).join("");
+  const featHtml = feat ? `<article class="feat" data-cat="${esc(topic(feat))}" data-tags="${esc(JSON.stringify(feat.tags))}" data-m="${mk(feat)}" data-q="${q(feat)}"><a class="cover" href="${link(feat)}" aria-label="${esc(feat.title)} ${de ? "lesen" : "read"}"><span class="sky"></span>${ic("blog", 64)}<i class="new">${de ? "Neu" : "New"}</i></a>
+<div class="fbody">${chip(feat, lang)}<h3><a href="${link(feat)}">${esc(feat.title)}</a></h3><p>${esc(feat.summary)}</p><p class="meta">${dateLong(feat.published_at)} · ${minutes(feat.body_len)} ${de ? "Min. Lesezeit" : "min read"} · ${rxc(feat.hearts)}</p></div></article>` : "";
+  const rows = rest.map((p) => { const b = berlin(p.published_at); return `<li data-cat="${esc(topic(p))}" data-tags="${esc(JSON.stringify(p.tags))}" data-m="${mk(p)}" data-q="${q(p)}"><a href="${link(p)}"><span class="dblk"><b>${b.d}</b>${MONTHS[de ? "de" : "en"][b.m - 1]}</span><span class="bt">${chip(p, lang)}<b>${esc(p.title)}</b><small>${esc(p.summary)}</small></span><span class="bm">${minutes(p.body_len)} Min.<br>${rxc(p.hearts)}</span></a></li>`; }).join("");
   if (!posts.length) return `<div class="bl bl-empty">
     <div class="bl-main">
       <header>${ic("blog", 32)}<h1>Blog</h1></header>
@@ -47,14 +50,14 @@ export function blogList(lang, posts = []) {
   </div>`;
   return `<div class="bl"><aside class="tasks bl-side" aria-label="Filter">
 <div class="tp"><b>${de ? "Suchen" : "Search"}</b><form class="bsearch" role="search" action="${href(lang, "/blog")}"><input type="search" name="q" data-bq placeholder="${de ? "Titel oder Tags …" : "Title or tags …"}" aria-label="${de ? "Titel oder Tags suchen" : "Search title or tags"}"><kbd>/</kbd></form></div>
-<div class="tp"><b>${de ? "Kategorien" : "Categories"}</b><nav class="cats" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-cat="">${de ? "Alle" : "All"} <em>${posts.length}</em></button>${CATS.flatMap(([k]) => {
-  const count = posts.filter((post) => post.category === k).length;
-  return count ? [`<button type="button" aria-pressed="false" data-cat="${k}">${esc(catName(k, lang))} <em>${count}</em></button>`] : [];
+<div class="tp"><b>${de ? "Themen" : "Topics"}</b><nav class="cats" aria-label="${de ? "Themen" : "Topics"}"><button type="button" class="on" aria-pressed="true" data-cat="">${de ? "Alle" : "All"} <em>${posts.length}</em></button>${topics.flatMap((k) => {
+  const count = posts.filter((post) => topic(post) === k).length;
+  return count ? [`<button type="button" aria-pressed="false" data-cat="${esc(k)}">${esc(catName(k, lang))} <em>${count}</em></button>`] : [];
 }).join("")}</nav></div>
 ${tags.length ? `<details class="tp more" open><summary><b>Tags</b></summary><span class="tagc">${tags.map((t) => `<button type="button" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}</span></details>` : ""}
 ${months.size ? `<details class="tp more" open><summary><b>${de ? "Archiv" : "Archive"}</b></summary><span class="arch">${[...months].map(([k, n]) => `<button type="button" data-month="${k}" aria-pressed="false">${MONTHS_LONG[de ? "de" : "en"][+k.slice(5) - 1]} ${k.slice(0, 4)} <em>${n}</em></button>`).join("")}</span></details>` : ""}
 <div class="tp"><span>${de ? "Den Roman findest du unter" : "The novel lives in"} <a href="${href(lang, "/writing")}" data-open="writing">${de ? "Texte" : "Writing"}</a>.</span></div></aside>
-<div class="bl-main"><p class="bl-h"><b>${de ? "Notizen vom Bauen." : "Notes from building."}</b> <span>${posts.length} ${de ? (posts.length === 1 ? "Beitrag" : "Beiträge") : posts.length === 1 ? "post" : "posts"}</span></p>
+<div class="bl-main"><p class="bl-h"><b data-blog-heading>${de ? "Alle Beiträge" : "All posts"}</b> <span>${posts.length} ${de ? (posts.length === 1 ? "Beitrag" : "Beiträge") : posts.length === 1 ? "post" : "posts"}</span></p>
 ${subb("blog", lang)}
 ${featHtml}<ul class="bposts">${rows}</ul><p class="empty nohit" hidden>${de ? "Keine passenden Beiträge." : "No matching posts."} <button type="button" class="lnk" data-clear>${de ? "Filter zurücksetzen" : "Reset filters"}</button></p></div></div>`;
 }
@@ -71,11 +74,11 @@ export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, 
   const react = `<footer class="react"><p>${de ? "Hat dir der Beitrag gefallen?" : "Did you like the post?"}</p><div class="rx" role="group" aria-label="${de ? "Reaktionen" : "Reactions"}" data-rx="${esc(post.slug)}">${kinds.map(([k, l]) => `<button type="button" data-react="${k}" aria-pressed="${mine.has(k)}">${ic(k, 18)}<span>${l}</span><em>${Number(rx[k]) || 0}</em></button>`).join("")}</div>
 <p class="rxn">${de ? "Reaktionen ohne Kommentare. Antworten gern im" : "Reactions, no comments. Replies welcome in the"} <a class="lnk" href="${href(lang, "/guestbook")}" data-open="guestbook">${de ? "Gästebuch" : "guestbook"}</a>.${signedIn ? "" : ` <small>${de ? "Zum Reagieren mit Discord anmelden." : "Sign in with Discord to react."}</small>`}</p></footer>`;
   const pn = `<nav class="pn2">${older ? `<a href="${href(lang, "/blog/" + older.slug)}"><small>‹ ${de ? "Älter" : "Older"}</small>${esc(older.title)}</a>` : `<span><small>‹ ${de ? "Älter" : "Older"}</small>${de ? "noch nichts" : "nothing yet"}</span>`}${newer ? `<a href="${href(lang, "/blog/" + newer.slug)}"><small>${de ? "Neuer" : "Newer"} ›</small>${esc(newer.title)}</a>` : `<span><small>${de ? "Neuer" : "Newer"} ›</small>${de ? "noch nichts" : "nothing yet"}</span>`}</nav>`;
-  return `<div class="rd" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" href="${href(lang, "/blog")}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
+  return `<div class="rd" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" data-blog-back href="${href(lang, "/blog")}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
 <button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}<button type="button" class="tbtn" data-copy="${esc(url)}">${de ? "Link kopieren" : "Copy link"}</button></div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><div class="rgrid">${toc}
 <article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2">Blog › ${esc(catName(post.category, lang))}</p><h1>${esc(post.title)}</h1>
-<p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${chip(post.category, lang)}${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
+<p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${chip(post, lang)}${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
 ${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}<div class="pbody">${post.html}</div>
 ${preview ? "" : react}${preview ? "" : pn}</article></div></div></div>`;
 }
@@ -114,9 +117,9 @@ export function changelog(lang, today = new Date(), rows = null) {
   const todayIso = new Date(today.getTime() + 3600e3).toISOString().slice(0, 10);
   const days = [...groups.keys()].sort().reverse().slice(0, 8);
   const fmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
-  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Sommer Edition · Stand" : "Summer Edition · as of"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
+  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
 <div>${subb("changelog", lang)}</div>
-<div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-clf="">${de ? "Alle" : "All"}</button><button type="button" aria-pressed="false" data-clf="website">Website</button><button type="button" aria-pressed="false" data-clf="server">Server</button><button type="button" aria-pressed="false" data-clf="blog">Blog</button></div>
+<div class="seg clf" role="group" aria-label="${de ? "Themen" : "Topics"}"><button type="button" class="on" aria-pressed="true" data-clf="">${de ? "Alle" : "All"}</button><button type="button" aria-pressed="false" data-clf="website">Website</button><button type="button" aria-pressed="false" data-clf="server">Server</button><button type="button" aria-pressed="false" data-clf="blog">Blog</button></div>
 <ol class="tl">${days.map((iso) => `<li><h3><time datetime="${iso}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map((x) => `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`).join("")}</ul></li>`).join("")}</ol>
 <p class="cl-empty" role="status" data-message="${de ? "Keine Einträge in dieser Kategorie." : "No entries in this category."}"></p>
 <p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;

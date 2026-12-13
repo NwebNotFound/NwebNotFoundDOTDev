@@ -23,8 +23,8 @@ export const RESERVED_SLUGS = ["admin", "feed", "feed-xml", "rss"];
 const slugOk = (x) => SLUG.test(x) && !RESERVED_SLUGS.includes(x);
 const ID = /^[0-9a-f-]{36}$/;
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
-const CAT_LABEL = { bauen: "Bauen", server: "Server", musik: "Musik", notizen: "Notizen" };
-const CAT_LABEL_EN = { bauen: "Build", server: "Server", musik: "Music", notizen: "Notes" };
+const CAT_LABEL = { bauen: "Devlogs", server: "Server", musik: "Musik", notizen: "Notizen" };
+const CAT_LABEL_EN = { bauen: "Devlogs", server: "Server", musik: "Music", notizen: "Notes" };
 
 /** "Über Häuser & Bäume" -> "ueber-haeuser-baeume" (max 80 chars, may be empty). */
 export function slugify(s) {
@@ -295,7 +295,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const cats = [["", t.all], ...CATEGORIES.map((c) => [c, catLabel(c, lang)])].map(([c, l]) => `<a href="${href(lang, "/blog")}${c ? "?cat=" + c : ""}"${c === cat || (!c && !CATEGORIES.includes(cat)) ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join(" · ");
     const items = rows.map((r) => localized({ ...r, body_de: "" }, lang)).map((p) => `<li><article><h2><a href="${href(lang, "/blog/" + p.slug)}">${esc(p.title)}</a></h2><p><small>${esc(catLabel(p.category, lang))} · <time datetime="${new Date(p.published_at).toISOString()}">${esc(fmtDate(p.published_at, lang))}</time>${p.tags.length ? " · " + p.tags.map(esc).join(", ") : ""}</small></p>${p.summary ? `<p>${esc(p.summary)}</p>` : ""}</article></li>`).join("");
     const body = `<div class="blog"><h1>${t.list}</h1><form role="search" method="get" action="${href(lang, "/blog")}"><label>${t.searchLabel} <input type="search" name="q" value="${esc(q)}" maxlength="${LIMITS.query}"></label>${CATEGORIES.includes(cat) ? `<input type="hidden" name="cat" value="${cat}">` : ""} <button type="submit">${t.search}</button></form><nav aria-label="${t.cats}"><p>${cats}</p></nav>${items ? `<ul class="blog-list">${items}</ul>` : `<p>${q || CATEGORIES.includes(cat) ? t.noHits : t.none}</p>`}<p><a href="/blog/feed.xml">${t.rss}</a></p></div>`;
-    return html(sitePage({ lang, bare: "/blog", title: "Blog · NwebNotFound", desc: lang === "en" ? "Notes on building, the server and music." : "Notizen zu Bauen, Server und Musik.", body, head: rssLink, ...langMeta("/blog", lang, true) }));
+    return html(sitePage({ lang, bare: "/blog", title: "Blog · NwebNotFound", desc: lang === "en" ? "Posts by Nils." : "Beiträge von Nils.", body, head: rssLink, ...langMeta("/blog", lang, true) }));
   }
 
   async function postPage(req, env, url, lang, slug) {
@@ -314,12 +314,12 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   async function feed(env) {
     const full = (await env.DB.prepare("SELECT slug, title_de, body_de, tags, category, published_at FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 30").all().catch(() => null))?.results || [];
     const lines = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
-      "<title>Blog · NwebNotFound</title>", `<link>${SITE}/blog</link>`, "<description>Notizen zu Bauen, Server und Musik.</description>", "<language>de</language>",
+      "<title>Blog · NwebNotFound</title>", `<link>${SITE}/blog</link>`, "<description>Beiträge von Nils.</description>", "<language>de</language>",
       `<atom:link href="${SITE}/blog/feed.xml" rel="self" type="application/rss+xml"/>`];
     for (const r of full) {
       const u = `${SITE}/blog/${r.slug}`, iso = new Date(r.published_at).toISOString();
       lines.push("<item>", `<title>${xmlEscape(r.title_de)}</title>`, `<link>${xmlEscape(u)}</link>`, `<guid isPermaLink="true">${xmlEscape(u)}</guid>`, `<pubDate>${rfc822(iso)}</pubDate>`,
-        `<description>${cdata(renderBody(r.body_de).html)}</description>`, `<category>${xmlEscape(CAT_LABEL[r.category] || r.category)}</category>`, ...parseTags(r.tags).map((x) => `<category>${xmlEscape(x)}</category>`), "</item>");
+        `<description>${cdata(renderBody(r.body_de).html)}</description>`, r.category === "notizen" ? "" : `<category>${xmlEscape(CAT_LABEL[r.category] || r.category)}</category>`, ...parseTags(r.tags).map((x) => `<category>${xmlEscape(x)}</category>`), "</item>");
     }
     lines.push("</channel>", "</rss>");
     return new Response(lines.join("\n") + "\n", { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=300" } });
