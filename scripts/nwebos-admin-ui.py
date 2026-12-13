@@ -58,7 +58,7 @@ with sync_playwright() as p:
     pg.locator('.win.focus .ad-tile[data-go="guestbook"]').click(); pg.locator(".win.focus [data-gf]").first.wait_for(); pg.locator('.win.focus .ad-back').click(); pg.locator(".win.focus .ad-tiles").wait_for(); pg.wait_for_timeout(300)
     assert len(ov) == 1, ("Übersicht again reuses the counts", len(ov))
     assert pg.locator(".win.focus .ad-tile").count() == 9 and pg.locator(".win.focus .wt .ad-tag-adm").count() == 1, "overview: 9 tiles, ADMIN tag in the title"
-    assert pg.locator(".win.focus .ad-tile.soon").count() == 2, "Studio and Pixelwand say 'kommt' (Texte is live since PR C)"
+    assert pg.locator('.win.focus .ad-tile[data-go="studio"]').is_visible(), "Owner can manage Studio"
     shot(pg, "admin-1280-overview.png")
 
     # Keep a visitor's desktop loaded throughout the lifecycle to exercise fresh folder openings.

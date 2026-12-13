@@ -7,6 +7,7 @@
    "changed in another tab" banner instead of overwriting. Markdown previews use the server's sanitised renderer. */
 (function () {
   "use strict";
+  var stamp = new URL(document.currentScript.src).search;
   var API = "/api/admin";
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   function call(method, path, body) {
@@ -30,13 +31,15 @@
       projects: { icon: "portfolio", t: T("Projekte", "Projects") },
       blog: { icon: "blog", t: "Blog", url: (en ? "/en" : "") + "/blog/admin" },
       writing: { icon: "writing", t: T("Texte & Kapitel", "Writing & chapters") },
-      studio: { icon: "music", t: "Studio", soon: T("kommt mit dem Studio", "comes with the Studio") },
+      studio: { icon: "music", t: "Studio" },
       changelog: { icon: "changelog", t: T("Neuigkeiten", "What's new") },
       guestbook: { icon: "guestbook", t: T("Gästebuch", "Guestbook") },
       pixelwand: { icon: "soon", t: "Pixelwand", soon: T("kommt mit der Pixelwand", "comes with the pixel wall") },
       mc: { icon: "minecraft", t: T("Minecraft-Admin", "Minecraft admin"), out: "https://mc.nwebnotfound.dev/vip" },
     };
     var ORDER = ["home", "projects", "blog", "writing", "studio", "changelog", "guestbook", "pixelwand", "mc"];
+    const owner = document.querySelector("#app-admin[data-owner]");
+    if (!owner) ORDER = ORDER.filter(k => k !== "studio");
     var counts = null, countsAt = 0, cur = null;
     var stale = function () { countsAt = 0; };   // after a write the tiles/badges are refetched on the next overview
     function loadCounts(then) {
@@ -52,7 +55,7 @@
     }
     function badge(k) { if (!counts) return 0; if (k === "blog") return counts.blog.drafts; if (k === "guestbook") return counts.guestbook.new + counts.guestbook.reported; return 0; }
     function sub(k) {
-      var c = counts, s = SEC[k]; if (s.soon) return s.soon; if (s.out) return "mc.nwebnotfound.dev/vip"; if (!c) return "";
+      var c = counts, s = SEC[k]; if (k === "studio") return T("Tracks, Loops und FLP-Projekte", "Tracks, loops and FL projects"); if (s.soon) return s.soon; if (s.out) return "mc.nwebnotfound.dev/vip"; if (!c) return "";
       if (k === "home") return T("Texte, Steckbrief, XP", "texts, profile card, XP");
       if (k === "projects") return c.projects + T(c.projects === 1 ? " Projekt" : " Projekte", c.projects === 1 ? " project" : " projects");
       if (k === "blog") return c.blog.drafts + T(c.blog.drafts === 1 ? " Entwurf" : " Entwürfe", c.blog.drafts === 1 ? " draft" : " drafts") + " · " + c.blog.live + " live";
@@ -83,10 +86,20 @@
       fn();
     }
     function open(p) {
-      var m = /^(home|projects|changelog|guestbook|writing|series)(?:\/(\d{1,9}|new))?$/.exec(p || "");
+      var m = /^(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?$/.exec(p || "");
       leave(function () {
         setAddr(m ? p : "");
         if (!m) return overview();
+        if (m[1] === "studio" && owner) {
+          frame("studio", '<div class="ad-scroll studio-admin">' + head("Studio", "") + '<div data-studio-admin role="region" aria-label="Studio">…</div></div>');
+          const root = $("[data-studio-admin]");
+          const life = new AbortController();
+          cur = { stop: () => life.abort() };
+          import("/design/studio-admin.js" + stamp).then(module => {
+            if (!life.signal.aborted) module.mountStudioAdmin(root, { lang: ctx.lang, signal: life.signal, stamp });
+          }).catch(() => { root.textContent = T("Studio konnte nicht geladen werden.", "Could not load Studio."); });
+          return;
+        }
         if (m[1] === "home") return editHome();
         if (m[1] === "guestbook") return guestbook("new");
         if (m[1] === "writing" || m[1] === "series") return m[2] ? editText(m[1], m[2]) : writingList();

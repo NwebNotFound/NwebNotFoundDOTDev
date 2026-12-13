@@ -103,8 +103,9 @@ if (await globalThis.fetch(BASE + "/", { headers: { host: HOST }, signal: AbortS
 }
 fs.rmSync(PERSIST, { recursive: true, force: true });
 const hadDV = fs.existsSync(DV); if (hadDV) fs.copyFileSync(DV, DV + ".e2e-bak");
-fs.writeFileSync(DV, `MC_INGEST_TOKEN=${TOK}\nSESSION_SECRET=${SECRET}\nDISCORD_CLIENT_ID=1\nDISCORD_CLIENT_SECRET=x\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\nFEEDBACK_ADMIN_TOKEN=e2e-admin\nCHANGELOG_TOKEN=e2e-changelog\nPRICE_RESET_AT=${RESET}\n`);
+fs.writeFileSync(DV, `MC_INGEST_TOKEN=${TOK}\nSESSION_SECRET=${SECRET}\nPIXELWAND_OWNER_DISCORD_ID=${D1}\nDISCORD_CLIENT_ID=1\nDISCORD_CLIENT_SECRET=x\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\nFEEDBACK_ADMIN_TOKEN=e2e-admin\nCHANGELOG_TOKEN=e2e-changelog\nPRICE_RESET_AT=${RESET}\n`);
 console.log("Schema …"); execSync(`npx wrangler d1 execute DB --local --persist-to ${PERSIST} --file schema.sql`, { cwd: ROOT, stdio: "ignore" });
+execSync(`npx wrangler d1 execute STUDIO_1 --local --persist-to ${PERSIST} --file scripts/studio-chunks.sql`, { cwd: ROOT, stdio: "ignore" });
 { let okS = true; try { execSync(`bash scripts/schema-check.sh --local --persist-to ${PERSIST}`, { cwd: ROOT, stdio: "ignore" }); } catch { okS = false; } ok(okS, "schema.sql erfüllt scripts/schema-check.sh (deploy.sh-Vorabprüfung)"); }
 console.log((await localDb()) ? "Fixture-SQL: node:sqlite direkt auf die lokale D1" : "Fixture-SQL: wrangler d1 execute (node:sqlite fehlt)");
 // wrangler's output goes to a file, not a pipe: py() runs the browser scripts with spawnSync, which stops this
@@ -1546,6 +1547,9 @@ try {
   }
   py("NwebOS-Blog-Editor im Browser fehlgeschlagen", "scripts/nwebos-editor-ui.py", BASE, c1, c2);
   // Verwaltung (still admin here): the browser flows, then the tap guard on its views (signed-in only)
+  const storageTest = spawnSync(process.execPath, ["scripts/studio-http.mjs", BASE, c1, c2], { cwd: ROOT, stdio: "inherit" });
+  ok(storageTest.status === 0, "Studio: private 20-MiB-Datei, Upload fortsetzen und Bytebereiche");
+  py("Studio: Upload, Mixer und Downloads fehlgeschlagen", "scripts/studio-ui.py", BASE, c1, c2);
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");

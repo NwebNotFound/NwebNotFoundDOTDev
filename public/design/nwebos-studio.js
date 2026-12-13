@@ -1,5 +1,6 @@
 // Enhance the server-rendered library and use Web Audio loop points in seconds.
 (() => {
+  const stamp = new URL(document.currentScript.src).search;
   const sessions = new WeakMap();
   const PREVIEW_TIMEOUT_MS = 20000;
   const tempoBand = (bpm) => bpm <= 0 ? "" : bpm < 90 ? "1" : bpm < 120 ? "2" : bpm < 140 ? "3" : "4";
@@ -63,6 +64,21 @@
   }
 
   function enhance(root, ctx) {
+    const modern = root.querySelector("[data-library]");
+    if (modern) {
+      const life = new AbortController();
+      sessions.set(root, () => life.abort());
+      import("/design/nwebos-library.js" + stamp).then(module => {
+        if (!life.signal.aborted) return module.mountLibrary(modern, { ...ctx, stamp, signal: life.signal });
+      }).catch(() => {
+        if (!life.signal.aborted) {
+          const note = document.createElement("p");
+          note.textContent = ctx.lang === "en" ? "Player unavailable. Reload to try again." : "Player nicht verfügbar. Bitte neu laden.";
+          modern.append(note);
+        }
+      });
+      return;
+    }
     const library = root.querySelector(".studio-library");
     if (!library) return;
     const de = ctx.lang !== "en";
@@ -309,7 +325,7 @@
       const abort = new AbortController();
       sessions.set(root, () => abort.abort());
       loading.setAttribute("role", "status");
-      loading.textContent = ctx.lang === "en" ? "Loading the loop library …" : "Loop-Bibliothek wird geladen …";
+      loading.textContent = ctx.lang === "en" ? "Loading Music …" : "Musik wird geladen …";
       try {
         const path = ctx.lang === "en" ? "/en/music" : "/de/music";
         const response = await fetch(path, { signal: abort.signal });
@@ -323,8 +339,8 @@
         enhance(root, ctx);
       } catch {
         if (abort.signal.aborted) return;
-        loading.textContent = ctx.lang === "en" ? "The loop library could not be loaded. Reopen Music to try again."
-          : "Die Loop-Bibliothek konnte nicht geladen werden. Öffne Musik erneut.";
+        loading.textContent = ctx.lang === "en" ? "Music could not be loaded. Reopen Music to try again."
+          : "Musik konnte nicht geladen werden. Öffne Musik erneut.";
       }
     },
     unmount(root) {

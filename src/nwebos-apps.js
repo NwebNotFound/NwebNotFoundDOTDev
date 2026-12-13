@@ -184,17 +184,26 @@ function loopLibrary(lang, loops) {
 </section>`;
 }
 
-export function music(lang, { loops = [], unavailable = false } = {}) {
+export function music(lang, { loops = [], items = [], unavailable = false, owner = false } = {}) {
   const de = lang !== "en";
-  const library = loops.length ? loopLibrary(lang, loops) : unavailable
-    ? `<p class="pad" role="status">${de ? "Die Loop-Bibliothek konnte nicht geladen werden. Lade die Seite erneut." : "The loop library could not be loaded. Reload the page to try again."}</p>`
-    : "";
-  if (library) return library;
-  return `<section class="mp music-folder">
-    <header>${ic("music", 36)}<h1>${de ? "Musikbibliothek" : "Music Library"}</h1></header>
-    <p class="empty">${de ? "Noch keine Tracks oder Loops veröffentlicht." : "No tracks or loops have been released yet."}</p>
-    <a class="xpbtn" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)}${de ? "Projekte öffnen" : "Browse projects"}</a>
-  </section>`;
+  if (loops.length && !items.length) return loopLibrary(lang, loops);
+  const title = de ? "Musikbibliothek" : "Music Library";
+  const error = de ? "Die Bibliothek konnte nicht geladen werden." : "The library could not be loaded.";
+  const empty = de ? "Noch keine Tracks oder Loops veröffentlicht." : "No tracks or loops have been released yet.";
+  const upload = owner ? `<a class="xpbtn go" href="${href(lang, "/admin/studio")}">${ic("admin", 16)}${de ? "Studio öffnen" : "Open Studio"}</a>` : "";
+  const routes = ["track", "loop"].map(type => {
+    const rows = items.filter(item => item.kind === type);
+    return rows.length ? `<h2>${type === "track" ? "Tracks" : "Loops"}</h2><ul>${rows.map(item =>
+      `<li><a href="${href(lang, "/music")}?${type}=${encodeURIComponent(item.id)}"
+        data-release="${esc(item.id)}">${esc(item.title)}</a> · <a href="/api/studio/${esc(item.id)}/0">${de ? "Anhören" : "Listen"}</a></li>`).join("")}</ul>` : "";
+  }).join("");
+  return `<div class="ml" data-library="${esc(JSON.stringify(items))}"${unavailable ? " data-offline" : ""}>
+    <section class="mp music-folder">
+      <header>${ic("music", 36)}<h1>${title}</h1>${upload}</header>
+      ${routes || `<p class="empty" role="status">${unavailable ? error : empty}</p>`}
+      ${!routes ? `<a class="xpbtn" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)}${de ? "Projekte öffnen" : "Browse projects"}</a>` : ""}
+    </section>
+  </div>`;
 }
 
 // ---------------- Writing library + chapter ----------------

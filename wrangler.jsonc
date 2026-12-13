@@ -1,4 +1,69 @@
-{ "name": "nwebnotfound-site", "main": "src/worker.js", "assets": {"directory":"./public","binding":"ASSETS","run_worker_first":["/design/summer-preview*"]}, "compatibility_date": "2026-10-01",
-  "routes": [{"pattern":"nwebnotfound.dev","custom_domain":true},{"pattern":"www.nwebnotfound.dev","custom_domain":true},{"pattern":"mc.nwebnotfound.dev","custom_domain":true}],
-  "triggers": { "crons": ["23 * * * *"] },
-  "d1_databases": [{"binding":"DB","database_name":"nwebnotfound-guestbook","database_id":"3bf5816d-ee8a-4504-b98c-d17dd9cc712f"}] }
+{
+  "name": "nwebnotfound-site",
+  "main": "src/worker.js",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/design/summer-preview*"
+    ]
+  },
+  "compatibility_date": "2026-10-01",
+  "routes": [
+    {
+      "pattern": "nwebnotfound.dev",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.nwebnotfound.dev",
+      "custom_domain": true
+    },
+    {
+      "pattern": "mc.nwebnotfound.dev",
+      "custom_domain": true
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "23 * * * *"
+    ]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "STUDIO_AUDIO",
+      "id": "e314f40f2b2e4299993491f47dafdb7a"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nwebnotfound-guestbook",
+      "database_id": "3bf5816d-ee8a-4504-b98c-d17dd9cc712f"
+    },
+    {
+      "binding": "STUDIO_1",
+      "database_name": "nwebnotfound-studio-1",
+      "database_id": "ffa29d2f-c1fc-4323-a027-4ba23cb1c846"
+    },
+    {
+      "binding": "STUDIO_2",
+      "database_name": "nwebnotfound-studio-2",
+      "database_id": "b5dd5143-c426-4d0b-81e6-efe2ff28490c"
+    },
+    {
+      "binding": "STUDIO_3",
+      "database_name": "nwebnotfound-studio-3",
+      "database_id": "7657ae81-d5c4-411e-815d-494abf93300e"
+    },
+    {
+      "binding": "STUDIO_4",
+      "database_name": "nwebnotfound-studio-4",
+      "database_id": "8ba5792d-6dce-4576-8f67-0d07947bd132"
+    },
+    {
+      "binding": "STUDIO_5",
+      "database_name": "nwebnotfound-studio-5",
+      "database_id": "1b111909-5154-4c1e-865c-62a16fc66e43"
+    }
+  ]
+}
