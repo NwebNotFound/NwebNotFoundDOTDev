@@ -113,7 +113,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(3500)
     pg.goto(f"https://{H}/profile", wait_until="load")
     assert "Eine Navigation für zwei Seiten" in pg.locator(".win.focus .pf").inner_text(), "progress shows in the profile"
-    assert pg.locator(".win.focus .pf .nm").inner_text().strip().endswith("Nils")
+    assert pg.locator(".win.focus .pf .p3-tag b").inner_text().strip() == "Nils", "signed-in account heading"
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS signed in: reaction toggles, reading progress saved, profile Weiterlesen")
 
