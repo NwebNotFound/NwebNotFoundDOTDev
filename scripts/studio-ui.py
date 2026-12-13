@@ -36,7 +36,7 @@ def context(browser, cookie="", width=1280):
         u = urlsplit(r.request.url)
         if u.netloc != HOST:
             return r.abort()
-        h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":")}
+        h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":") and k not in ("if-none-match", "if-modified-since")}
         h["host"] = "mc.nwebnotfound.dev"
         h["x-nnf-test-host"] = HOST
         response = r.fetch(url=BASE + u.path + ("?" + u.query if u.query else ""), headers=h, max_redirects=0)
@@ -81,7 +81,10 @@ def run(browser):
     for page in [a, g, m]:
         page.set_default_timeout(10000)
         page.on("pageerror", lambda e: errors.append(str(e)))
-    a.goto(ORIGIN + "/en/admin/studio")
+    a.goto(ORIGIN + "/en/music")
+    expect(a.locator(".win.focus .beatmaker [data-beat=play]")).to_be_visible()
+    expect(a.locator(".win.focus [data-editgo]")).to_have_count(0)
+    a.locator('.win.focus a[href="/en/admin/studio"]').click()
     g.goto(ORIGIN + "/en/music")
     assert m.goto(ORIGIN + "/en/admin/studio").status == 404
     assert status(m, "/api/admin/studio") == status(g, "/api/admin/studio") == 404
@@ -132,6 +135,7 @@ def run(browser):
     shot(a, "studio-track-upload")
     upload()
     t = "/api/studio/" + KEY + "-track"
+    expect(tools.locator(".sa-archive")).to_have_count(0)
     assert status(g, t+"/0") == 404
     assert KEY not in g.evaluate("async()=>await (await fetch('/api/studio')).text()")
     hit("publish")
@@ -150,6 +154,10 @@ def run(browser):
       return [r.status,r.headers.get('Content-Range'),(await r.arrayBuffer()).byteLength];
     }""", t+"/0") == [206, "bytes 44-83/"+str(len(mix["buffer"])), 40]
     assert download(g, t+"/1?download") == drums["buffer"]
+    tools.locator(".sa-archive summary").click()
+    expect(tools.locator(".sa-archive input[name=tag]")).to_have_value(KEY+"-track-v1")
+    expect(tools.locator("[data-sa=archive]")).to_have_count(0)
+    expect(tools.locator("[data-sa=check_archive]")).to_be_visible()
     pack = download(g, t+"/stems.zip")
     with zipfile.ZipFile(io.BytesIO(pack)) as z:
         assert not z.testzip() and len(z.namelist()) == 3
@@ -174,6 +182,13 @@ def run(browser):
     expect(tools.locator("[data-result]")).to_have_text("Published.")
     assert status(g, "/api/studio/"+KEY+"-loop/0?download") == 200
     check_player(browser, a, g)
+    tools.locator('a[href*="?loop="]').click()
+    expect(a.locator(".win.focus .ml-detail h2")).to_have_text(KEY+"-loop")
+    owner_play = a.locator(".win.focus .ml-detail [data-listen]")
+    owner_play.click()
+    expect(owner_play).to_have_class(re.compile("running"))
+    a.locator(".win.focus .x").click()
+    expect(tools.locator('[data-sa="withdraw"]')).to_be_visible()
     hit("withdraw")
     expect(tools.locator("[data-sa=publish]")).to_be_visible()
     delete()
@@ -207,6 +222,13 @@ def check_player(browser, a, g):
     play.click()
     expect(play).to_have_class(re.compile("running"))
     expect(root.locator("[data-row]:visible time")).to_contain_text("0:01")
+    root.locator("[name=q]").fill("no-such-loop-"+KEY)
+    expect(root.locator("[data-row]:visible")).to_have_count(0)
+    expect(root.locator(".running")).to_have_count(0)
+    root.locator("[name=q]").fill(KEY)
+    expect(play).to_have_attribute("aria-label", re.compile("^Play"))
+    play.click()
+    expect(play).to_have_class(re.compile("running"))
     play.click()
     shot(g,"studio-loops")
     root.locator("[data-row]:visible [data-show]").first.click()
@@ -214,6 +236,12 @@ def check_player(browser, a, g):
     root.locator(".ml-related").click()
     assert "track="+KEY+"-track" in g.url
     expect(root.locator(".ml-terms")).to_contain_text("Automated local test only")
+    terms = root.locator(".ml-terms summary")
+    terms.press("Space")
+    expect(root.locator(".ml-terms p")).to_be_hidden()
+    expect(root.locator(".running")).to_have_count(0)
+    terms.press("Space")
+    expect(root.locator(".ml-terms p")).to_be_visible()
     main = root.locator("[data-listen]:not([data-mix])")
     mix = root.locator("[data-listen][data-mix]")
     assert not root.locator(".running").count()

@@ -67,7 +67,7 @@ export function mountBeat(el, {lang,store,signal,root}) {
   const grid=$(".beat-grid"), pages=$(".beat-pages"), lcd=$(".beat-lcd"), note=$("[role=status]");
   const key=name=>$('[data-beat="'+name+'"]');
   function layout() {
-    const next=grid.clientWidth >= 772 ? 16 : grid.clientWidth>=432 ? 8 : 4;
+    const next=grid.clientWidth >= 810 ? 16 : grid.clientWidth>=434 ? 8 : 4;
     if (perPage===next) return;
     perPage=next; page=0; draw();
   }

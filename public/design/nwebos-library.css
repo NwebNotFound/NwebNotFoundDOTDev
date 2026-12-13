@@ -45,7 +45,7 @@
 .ml, .ml * { box-sizing:border-box }
 .ml { height:100%; min-height:0; overflow:auto; background:var(--pn); container:library / inline-size; accent-color:var(--xp-selection) }
 .ml [hidden] { display:none!important }
-.ml :is(.xpbtn,input,select) { min-height:40px }
+.ml :is(.xpbtn,input,select) { min-height:44px }
 .ml :is(a,button,select,input) { touch-action:manipulation }
 .ml .xpbtn { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:6px 12px; white-space:normal; text-align:center; text-decoration:none; font-weight:normal }
 .ml button[aria-pressed=true]:not([data-step],[data-part]), .ml button.running { color:white; background:var(--xp-selection); box-shadow:inset 1px 2px 3px #0005 }
@@ -98,10 +98,10 @@
 .ml-player .ml-position { flex:1 1 155px }
 .ml-detail>.ml-player .ml-wave { height:72px }
 .ml-terms { padding:0 10px; border-left:3px solid var(--xp-hot); background:var(--pn2) }
-.ml-terms summary { min-height:40px; line-height:40px; cursor:pointer; font-weight:bold }
+.ml-terms summary { min-height:44px; line-height:44px; cursor:pointer; font-weight:bold }
 .ml-terms p { padding-bottom:10px }
 .ml-mixer { display:grid; gap:6px; border-top:1px solid var(--line); padding-top:10px }
-.ml-lane { display:grid; grid-template-columns:minmax(90px,1fr) 42px 42px minmax(60px,1fr) minmax(135px,auto); padding:4px 8px; background:var(--pn2); border-left:5px solid var(--lane) }
+.ml-lane { display:grid; grid-template-columns:minmax(90px,1fr) 44px 44px minmax(60px,1fr) minmax(135px,auto); padding:4px 8px; background:var(--pn2); border-left:5px solid var(--lane) }
 .ml-lane.quiet>b { color:var(--mut2) }
 .ml .ml-lane button[aria-pressed=true] { color:#321300; background:#ffbe50 }
 .ml .ml-lane [data-ml=solo][aria-pressed=true] { background:#ffed65 }
@@ -152,7 +152,7 @@
 .beat-lcd { position:relative; flex:1; min-width:40px; height:46px; background:repeating-linear-gradient(#102d2b 0 1px,#0b201f 1px 4px); border:1px solid #718a91; box-shadow:inset 1px 2px 3px #000c; overflow:hidden }
 .beat-lcd canvas { width:100%; height:100% }
 .beat-lcd.playing i { position:absolute; inset:0 auto 0 0; width:2px; background:#fff0aa }
-.beat-grid { display:grid; grid-template-columns:58px repeat(var(--steps),minmax(0,1fr)); gap:5px; margin:14px 0; align-items:center }
+.beat-grid { display:grid; grid-template-columns:58px repeat(var(--steps),minmax(0,1fr)); gap:3px; margin:14px 0; align-items:center }
 .beat-grid strong { font:bold 13px var(--f); color:#f6f7ff }
 .beat-grid button,.beat-pages button { position:relative; cursor:pointer; padding:4px; height:44px; color:white; background:linear-gradient(#657289,#4b586e); border:1px solid #0e1728; border-radius:3px; box-shadow:inset 1px 1px #ffffff42,inset -1px -2px #0003,0 2px #0f1828; font:14px var(--f) }
 .beat-grid button.alt { background:linear-gradient(#53617a,#39475e) }
@@ -176,7 +176,7 @@
   .beat-main,.beat-bottom { gap:5px }
   .beat-main label { grid-template-columns:auto 65px; gap:3px }
   .ml .beat-main input[type=number] { padding:2px; min-height:44px }
-  .beat-grid { gap:5px; margin:10px 0; grid-template-columns:48px repeat(var(--steps),minmax(0,1fr)) }
+  .beat-grid { gap:3px; margin:10px 0; grid-template-columns:48px repeat(var(--steps),minmax(0,1fr)) }
   .beat-grid strong { font-size:12px }
   .ml .beat-box .xpbtn { font-size:13px; padding-inline:6px; min-width:55px }
   .ml .music-folder h1 { font-size:16px }
@@ -213,3 +213,8 @@
 .ml .ml-lane b { overflow-wrap:anywhere }
 .ml .ml-detail h2 { font-family:Tahoma,Arial,sans-serif }
 .ml .ml-title a,.ml .ml-related { font-family:Tahoma,Arial,sans-serif }
+.sa-archive { border:1px solid var(--xp-well); margin-block:12px; padding:0 12px; overflow-wrap:anywhere; background:var(--pn2) }
+.sa-archive summary { cursor:pointer; padding-block:12px; font-weight:bold; min-height:44px; box-sizing:border-box }
+.sa-archive .xpbtn { white-space:normal; overflow-wrap:anywhere; max-width:100%; min-height:44px }
+.sa-archive[open] { padding-bottom:12px }
+.sa-archive .tick { min-height:44px; margin-bottom:8px }

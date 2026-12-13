@@ -173,6 +173,7 @@ with sync_playwright() as p:
                                     shot(page, name + "-writing-" + state)
                             row.evaluate("e => { e.classList.remove('sel'); e.removeAttribute('aria-current'); e.blur(); }")
                     if app == "music":
+                        page.locator(".win.focus .beatmaker [data-beat=play]").wait_for()
                         check(page.locator(".win.focus .mp :is(button,input)").count() == 0, name + " no transport without audio")
                         check(page.locator('.win.focus .mp [data-open="portfolio"]').is_visible(), name + " empty library offers Projects")
                         empty_style = page.locator(".win.focus .mp > .empty").evaluate("e => { const s = getComputedStyle(e); return { borderTopStyle: s.borderTopStyle, bg: s.backgroundColor }; }")
@@ -213,7 +214,7 @@ with sync_playwright() as p:
                 icon.tap()
             else:
                 icon.click()
-            page.wait_for_timeout(200)
+            page.locator(".win.focus .beatmaker [data-beat=play]").wait_for()
             check(page.locator(".win.focus .mp").count() == 1 and page.locator(".dicon.sel").count() == 0, tag + " single click or touch opens without lasting selection")
             if width == 1280:
                 if page.locator(".win.focus .x").count():
@@ -223,7 +224,7 @@ with sync_playwright() as p:
                 icon.focus()
                 check(icon.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).borderTopColor !== 'rgba(0, 0, 0, 0)'"), tag + " icon keyboard focus visible")
                 icon.press("Enter")
-                page.wait_for_timeout(200)
+                page.locator(".win.focus .beatmaker [data-beat=play]").wait_for()
                 check(page.locator(".win.focus .mp").count() == 1 and page.locator(".dicon.sel").count() == 0, tag + " Enter opens without lasting selection")
                 page.locator("#startb").click()
                 links = page.locator("#startm .progs a, #startm .side a")

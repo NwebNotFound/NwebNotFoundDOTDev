@@ -60,6 +60,11 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     wav_only: T("Für Loops, Mix-Downloads und Stems brauchst du WAV-Dateien.", "Use WAV for loops, downloadable mixes and stems."),
     syncing: T("Die Dateien werden noch bereitgestellt. Warte kurz und versuche es erneut.", "Files are still syncing. Try again shortly."),
     not_found: T("Sitzung abgelaufen oder kein Zugriff.", "Session expired or access denied."),
+    invalid_tag: T("Nutze die Track-ID und eine Version, etwa -v1.", "Use the track ID with a version such as -v1."),
+    release_mismatch: T("GitHub-Release nicht gefunden oder Dateien stimmen nicht überein. Vergleiche Namen, WAVs und ZIP.", "Couldn’t match that public GitHub release. Check the names, WAVs and ZIP."),
+    backup_required: T("Bestätige die Sicherung deiner Originale.", "Confirm that your originals are backed up."),
+    archive_locked: T("Titel, BPM, Tonart und Nutzungsbedingungen gehören zum Archiv.", "Title, tempo, key and terms are locked to the archived package."),
+    checksum: T("Die Datei hat sich geändert. Prüfe den Export und lade ihn erneut hoch.", "The file changed during upload. Check the export and retry."),
     different: T("Wähle die ursprünglichen Dateien in derselben Reihenfolge.", "Choose the original files in the same order."),
   };
   const message = e => msg[e.message] || T("Studio ist gerade nicht erreichbar. Versuche es erneut.", "Studio is unavailable. Try again.");
@@ -100,7 +105,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
       root.innerHTML = `<div class="sa-top">
         <div><b>${T("Speicher", "Storage")}</b><br>${size(list.used)} / ${size(list.quota)}</div>
         <meter aria-label="${T("Speicher", "Storage")}" value="${list.used}" max="${list.quota}"></meter>
-        <a class="xpbtn" href="${home}">${T("Zur Bibliothek", "View library")}</a>
+        <a class="xpbtn" href="${home}" data-fresh>${T("Zur Bibliothek", "View library")}</a>
       </div>
       ${note ? `<p role="status">${esc(note)}</p>` : ""}
       <div class="sa-actions">${button("track",T("+ Track hochladen","+ Upload track"),"go")}${button("loop",T("+ Loop hochladen","+ Upload loop"))}${button("project",T("+ FLP sichern","+ Save FLP"))}</div>
@@ -116,11 +121,33 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     }
   }
   let current, kind;
+  function archiveTools(item) {
+    if (!item || item.kind !== "track" || item.files.length < 2) return "";
+    const repo = "https://github.com/NwebNotFound/studio-files/releases/";
+    const ext = (url, name) => `<a class="xpbtn" href="${repo}${url}" target="_blank" rel="noopener noreferrer">${name} ↗</a>`;
+    if (item.archive) return `<div class="sa-note">${ext("tag/"+item.archive.tag, item.archive.tag)}
+      <p>${T("Die vollständigen Stems bleiben auf GitHub öffentlich, auch wenn du den Track hier zurückziehst oder löschst. Titel, BPM, Tonart und Bedingungen sind im Paket festgelegt.",
+        "The full stems stay public on GitHub if you withdraw or delete this track here. The package fixes the title, BPM, key and terms.")}</p>
+      ${item.archive.pending ? button("archive",T("Speicherbereinigung abschließen", "Finish freeing storage")) : ""}</div>`;
+    if (item.state !== "live") return "";
+    return `<details class="sa-archive">
+      <summary>${T("Speicher freigeben mit GitHub Releases", "Free up space with GitHub Releases")}</summary>
+      <p>${T("Lade die Stem-WAVs oben und das ZIP unten herunter. Hänge die unveränderten Dateien an ein neues öffentliches Release an. Verwende den Tag unten.",
+        "Download each stem WAV above and the ZIP below. Attach those exact files to a new public release using the tag below.")}</p>
+      <div class="sa-actions"><a class="xpbtn" href="${API}/${item.id}/stems.zip" download>${esc(item.id)}-Stems.zip ↓ ${size(item.zipBytes)}</a>
+      ${ext("new?tag="+item.id+"-v1", T("GitHub-Release anlegen","Create release on GitHub"))}</div>
+      <label>GitHub tag<input name="tag" maxlength="72" value="${item.id}-v1" spellcheck="false"></label>
+      <div class="sa-actions">${button("check_archive",T("Dateien prüfen", "Verify files"))}</div>
+      <div data-verified></div>
+    </details>`;
+  }
   function form(type, item = null, note = "") {
     stop();
     kind = type; current = item;
     const m = item || {}, flp = type === "project", live = item?.state === "live";
     const upload = !item || !item.ready, loop = type === "loop";
+    const locked = item?.archive ? "readonly" : "";
+    const resuming = !!item && upload;
     const field = (name, label, max, extra="") => `<label>${label}<input name="${name}" maxlength="${max}" value="${esc(name === "tags" ? m.tags?.join(", ") : m[name] || "")}" ${extra}></label>`;
     const tracks = list.items.filter(t => t.kind === "track" && t.state === "live");
     const ready = item?.ready && item.state !== "deleting";
@@ -133,20 +160,23 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         <small>${T("Pro Datei bis zu", "Up to")} ${size(LIMIT)} ${T("· bleibt bis zur Freigabe privat", "per file · private until published")}</small>
         <div data-selection></div></fieldset>` : ""}
         ${ready ? `<div class="sa-preview">${item.files.map((file,i) => `<div><a href="${API}/${item.id}/${i}?download" download>${esc(file.filename)} ↓ ${size(file.bytes)}</a>
-            ${flp ? "" : `<audio preload="none" controls src="${API}/${item.id}/${i}" aria-label="${esc(file.name)}"></audio>`}</div>`).join("")}</div>` : ""}
-        <fieldset class="sa-fields" ${live || m.state === "deleting" ? "disabled" : ""}>
-          ${field("title",T("Titel","Title"),120,"required")}
+            ${flp || i && m.archive ? "" : `<audio preload="none" controls src="${API}/${item.id}/${i}" aria-label="${esc(file.name)}"></audio>`}</div>`).join("")}</div>` : ""}
+        ${resuming ? `<p>${T("Wähle die ursprünglichen Dateien in derselben Reihenfolge. Du kannst die Angaben nach dem Upload bearbeiten.",
+          "Select the original files in order. You can edit the details once the upload finishes.")}</p>` : ""}
+        <fieldset class="sa-fields" ${live || resuming || m.state === "deleting" ? "disabled" : ""}>
+          ${field("title",T("Titel","Title"),120,"required " + locked)}
           ${field("id",T("Kennung für die Adresse","Link ID"),63,'required pattern="[a-z0-9][a-z0-9\\-]{0,62}" ' + (item ? "readonly" : ""))}
-          ${flp ? "" : `${field("bpm","BPM",6,'type="number" step="0.01" min="0" max="999"')}
-          ${field("key",T("Tonart (optional)","Key (optional)"),16)}
+          ${flp ? "" : `${field("bpm","BPM",6,'type="number" step="0.01" min="0" max="999" ' + locked)}
+          ${field("key",T("Tonart (optional)","Key (optional)"),16,locked)}
           ${field("tags",T("Tags, durch Kommas getrennt","Tags, separated by commas"),360)}
           ${loop ? field("instrument",T("Instrument","Instrument"),40) + `<label>Track<select name="parent"><option value="">${T("Eigenständig","Standalone")}</option>${tracks.map(t => `<option value="${t.id}" ${m.parent === t.id ? "selected" : ""}>${esc(t.title)}</option>`).join("")}</select></label>` : ""}
           <label class="wide">${T("Zum Release", "Release notes")}<textarea name="info" maxlength="800" rows="2">${esc(m.info)}</textarea></label>
           ${loop ? "" : `<label class="wide tick"><input type="checkbox" name="download" ${m.download ? "checked" : ""}>${T("Mix als WAV zum Download anbieten","Offer the mix WAV for download")}</label>`}
           <label class="wide">${T("Nutzungsbedingungen für Downloads", "Usage terms for downloads")}
-          <textarea name="terms" maxlength="1500" rows="3" placeholder="${T("Kommerzielle Nutzung, Credits, Weitergabe und Content ID", "Commercial use, credit, raw redistribution and Content ID")}">${esc(m.terms)}</textarea></label>
+          <textarea name="terms" ${locked} maxlength="1500" rows="3" placeholder="${T("Kommerzielle Nutzung, Credits, Weitergabe und Content ID", "Commercial use, credit, raw redistribution and Content ID")}">${esc(m.terms)}</textarea></label>
           ${ready && !live ? `<label class="wide tick"><input type="checkbox" name="cleared">${T("Ich darf diese Aufnahme veröffentlichen und alle angebotenen Dateien einzeln weitergeben.", "I have permission to publish this recording and distribute each offered file separately.")}</label>` : ""}`}
         </fieldset>
+        ${archiveTools(item)}
         <p data-result role="status">${esc(note)}</p><progress hidden max="1" value="0"></progress>
         <div class="sa-actions">
         ${m.state === "deleting" ? "" : live ? `<a class="xpbtn" href="${home}?${type}=${item.id}">${T("Öffnen", "Open release")}</a>${button("withdraw",T("Zurückziehen","Withdraw"))}` :
@@ -158,6 +188,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     scroll();
     const f = $("form");
     f.onsubmit = e => e.preventDefault();
+    if (f.elements.tag) f.elements.tag.oninput = () => { $("[data-verified]").replaceChildren(); };
     let automatic = true;
     f.elements.id.oninput = () => { automatic = false; };
     f.elements.title.oninput = () => { if (!item && automatic) f.elements.id.value = slug(f.elements.title.value); };
@@ -175,7 +206,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         $("[data-selection]").innerHTML = `<strong>${size([picked,...stems].reduce((n,x) => n+x.size,0))}</strong>
           ${flp ? `<p>${T("Die FLP enthält keine externen Samples oder Plugins.", "An FLP does not bundle external samples or plug-ins.")}</p>` :
             `<audio controls preload="metadata" src="${previewURL}"></audio>`}
-          ${stems.map((s,i) => `<label>${T("Spur","Stem")} ${i+1}<input maxlength="60" name="stem${i}" value="${esc(basename(s.name).slice(0,60))}" required></label>`).join("")}`;
+          ${stems.map((s,i) => `<label>${T("Spur","Stem")} ${i+1}<input maxlength="60" name="stem${i}" value="${esc(item?.files[i+1]?.name || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
       };
       f.elements.main.onchange = refresh;
       if (f.elements.stems) f.elements.stems.onchange = refresh;
@@ -216,7 +247,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
       infos.push({ ...format, name: i ? formData.get("stem" + (i-1)) : labels[kind], bytes: file.size, ext:type, duration, crc, peaks });
     }
     if (current && (infos.length !== current.files.length || infos.some((f,i) => f.bytes !== current.files[i].bytes || f.crc !== current.files[i].checksum))) throw new Error("different");
-    const id = fields.id;
+    const id = current?.id || fields.id;
     let { version } = current || await api("", { ...fields, files: infos, kind });
     try {
       for (const [i, file] of files.entries()) {
@@ -258,12 +289,32 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     fields.tags = (fields.tags || "").split(",").map(t => t.trim()).filter(Boolean);
     fields.download = fd.has("download");
     fields.cleared = fd.has("cleared");
+    if (action === "archive" && !current.archive && !fd.has("backup")) {
+      $("[data-result]").textContent=msg.backup_required;
+      return;
+    }
     busy = true;
-    const buttons = [...root.querySelectorAll("button:not(:disabled),fieldset:not(:disabled)")];
+    const buttons = [...root.querySelectorAll("button:not(:disabled),fieldset:not(:disabled),input[name=tag]:not(:disabled)")];
     buttons.forEach(x => x.disabled = true);
     try {
       if (action === "upload") await sendFiles(fd, fields);
-      else {
+      else if (action === "archive" || action === "check_archive") {
+        $("[data-result]").textContent = T("Vergleiche Prüfsummen …", "Comparing checksums …");
+        const tag = current.archive?.tag || fields.tag.trim();
+        const result = await api("/" + current.id, { action, version:current.version, tag,
+          confirm:action === "archive" ? current.id : "", backup: fd.has("backup") || !!current.archive?.pending });
+        if (action === "check_archive") {
+          $("[data-result]").textContent="";
+          $("[data-verified]").innerHTML = `<p>${T("Alle Prüfsummen stimmen. Freier Speicher danach", "All checksums match. Space saved")} · ${size(result.savings)}</p>
+            <p>${T("Studio behält den Mix und die ersten 20 Sekunden der Stems. Die vollständigen Stems und das ZIP bleiben öffentlich auf GitHub.",
+              "Studio keeps the mix and the first 20 seconds of each stem. Full stems and the ZIP will stay public on GitHub.")}</p>
+            <label class="tick"><input type="checkbox" name="backup">${T("Ich habe eine eigene Sicherung. Vollständige Stems aus Studio entfernen.", "I have backed up the originals. Remove full stems from Studio.")}</label>
+            ${button("archive",T("GitHub verknüpfen und Speicher freigeben", "Link GitHub and free storage"),"go")}`;
+        } else {
+          document.dispatchEvent(new Event("nwebos:catalog"));
+          await overview(current.id, T("Freigegeben", "Freed") + " · " + size(result.savings));
+        }
+      } else {
         const remove = action === "confirm";
         $("[data-result]").textContent = T("Speichert …", "Saving …");
         await api("/" + current.id, { ...fields, action: remove ? "delete" : action, version: current.version, confirm: remove ? current.id : "" });
@@ -271,7 +322,8 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         await overview(remove ? "" : current.id, action === "publish" ? T("Veröffentlicht.", "Published.") : T("Gespeichert.", "Saved."));
       }
     } catch (er) {
-      if (!signal.aborted && $("[data-result]")) $("[data-result]").textContent = message(er);
+      if (!signal.aborted && action === "archive") await overview(current.id, message(er));
+      else if (!signal.aborted && $("[data-result]")) $("[data-result]").textContent = message(er);
     } finally {
       busy = false;
       buttons.forEach(x => x.disabled = false);

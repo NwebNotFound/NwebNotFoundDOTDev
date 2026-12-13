@@ -1,9 +1,12 @@
 // Only the confirmed site owner can upload, inspect a draft, or change publication.
 // Public metadata and downloads are projected from the same D1 row on every request.
-import { PART, LIMIT, STEM_LIMIT, TYPES, inspect } from "../public/design/studio-format.js";
-import { archivePlan, archiveStream } from "./studio-zip.js";
+import { PART, LIMIT, STEM_LIMIT, TYPES } from "../public/design/studio-format.js";
+import { archivePlan } from "./studio-zip.js";
+import { locationFor, planArchive, previewSeconds, verifyRelease } from "./studio-archive.js";
 
-import { allocate, quota, readChunk, removeChunk, saveChunk, verifyStorage } from "./studio-storage.js";
+// Leave headroom for database pages, metadata, and the account's other objects.
+export const QUOTA = 4 * 1024 ** 3;
+const media = (env, item) => env.STUDIO_AUDIO.getByName(item.files[0].object);
 
 const origin = "https://nwebnotfound.dev";
 const slug = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -13,7 +16,7 @@ const missing = () => error("not_found", 404);
 const change = (r) => r.meta?.changes === 1;
 const clean = (x, max) => typeof x === "string" && x.trim().length <= max ? x.trim() : "";
 const unpack = row => row && ({ ...row, meta: JSON.parse(row.meta), files: JSON.parse(row.files) });
-const complete = item => item.files.every(f => f.parts.length === Math.ceil(f.bytes / PART));
+const complete = item => item.files.every(f => f.parts.length === Math.ceil((f.kept ?? f.bytes) / PART));
 const all = async (db, where) => (await db.prepare("SELECT * FROM studio_items " + where).all()).results.map(unpack);
 const get = async (db, id) => unpack(await db.prepare("SELECT * FROM studio_items WHERE id = ?").bind(id).first());
 const validCrc = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
@@ -51,11 +54,15 @@ function fileList(input, kind, id) {
 function view(item, admin = false) {
   const { id, kind, meta, files, published_at } = item;
   const out = { id, kind, ...meta, released: published_at, files: files.map((file, i) => {
-    const { parts, crc, stores, ...visible } = file;
+    const { parts, crc, partial, object, kept, ...visible } = file;
     if (admin) { visible.received = parts.length; visible.checksum = crc; }
     return visible;
   }) };
   if (files.length > 1) out.zipBytes = archivePlan(item).bytes;
+  if (meta.archive) {
+    out.archive = { tag: meta.archive.tag, seconds: meta.archive.seconds };
+    if (admin) out.archive.pending = !!meta.archive.pending;
+  }
   if (admin) Object.assign(out, { version: item.version, state: item.state, ready: complete(item), bytes: item.bytes });
   return out;
 }
@@ -75,15 +82,15 @@ async function start(env, input) {
   if (!meta || !files) return error("invalid_files");
   const bytes = files.reduce((total, file) => total + file.bytes, 0);
   if (bytes - files[0].bytes > STEM_LIMIT) return error("stems_too_large", 413);
-  const items = await all(env.DB, "");
-  if (!allocate(env, items, files, kind)) return error("storage_full", 413);
+  files[0].object = crypto.randomUUID();
+  // Reusing a link after deletion must invalidate every tab holding the old item.
+  const version = Number.parseInt(crypto.randomUUID().replaceAll("-", "").slice(0, 12), 16) + 1;
   // Reserve the entire release, including any interrupted uploads, before accepting bytes.
-  const result = await env.DB.prepare(`INSERT OR IGNORE INTO studio_items (id,kind,meta,files,bytes,updated_at)
-    SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT SUM(bytes) FROM studio_items),0) + ? <= ?
-    AND COALESCE((SELECT SUM(bytes) FROM studio_items),0) = ?`)
-    .bind(id, kind, JSON.stringify(meta), JSON.stringify(files), bytes, Date.now(), bytes, quota(env), items.reduce((sum,row) => sum + row.bytes,0)).run();
+  const result = await env.DB.prepare(`INSERT OR IGNORE INTO studio_items (id,kind,meta,files,bytes,version,updated_at)
+    SELECT ?,?,?,?,?,?,? WHERE COALESCE((SELECT SUM(bytes) FROM studio_items),0) + ? <= ?`)
+    .bind(id, kind, JSON.stringify(meta), JSON.stringify(files), bytes, version, Date.now(), bytes, QUOTA).run();
   if (!change(result)) return await get(env.DB, id) ? error("id_taken", 409) : error("storage_full", 413);
-  return reply({ id, version: 1 }, 201);
+  return reply({ id, version }, 201);
 }
 
 async function upload(req, env, item, i, part) {
@@ -92,32 +99,62 @@ async function upload(req, env, item, i, part) {
       part >= Math.ceil(f.bytes / PART) || item.version !== Number(req.headers.get("If-Match"))) return error("conflict", 409);
   const bytes = Math.min(PART, f.bytes - PART * part);
   if (req.headers.get("Content-Type") !== "application/octet-stream" || Number(req.headers.get("Content-Length")) !== bytes) return error("invalid_size");
-  const chunk = await req.arrayBuffer();
-  if (chunk.byteLength !== bytes) return error("invalid_size");
-  if (!part) {
-    const head = inspect(chunk, f.bytes, f.ext);
-    if (!head) return error("invalid_audio");
-    Object.assign(f, head);
-    const mix = item.files[0];
-    if (item.kind === "loop" && f.duration > 90) return error("loop_length");
-    if (i && (f.frames !== mix.frames || f.rate !== mix.rate)) return error("alignment");
-  }
-  // Unique immutable keys avoid overwriting the winning chunk on concurrent or repeated uploads.
-  const key = "audio/" + crypto.randomUUID();
-  await saveChunk(env, f.stores[part], key, chunk);
+  const result = await media(env, item).append(req.body, f, part, i ? item.files[0] : null, item.kind === "loop");
+  if (result.error) return error(result.error);
+  const { key, head, checksum } = result;
+  Object.assign(f, head, { partial: checksum });
   f.parts.push(key);
   const updated = await env.DB.prepare("UPDATE studio_items SET files=?, updated_at=?, version=version+1 WHERE id=? AND version=? AND state='draft'")
     .bind(JSON.stringify(item.files), Date.now(), item.id, item.version).run();
   if (!change(updated)) {
-    await removeChunk(env, f.stores[part], key);
+    await media(env, item).discard(key);
     return error("conflict", 409);
   }
-  return reply({ version: item.version + 1, ready: complete(item) });
+  const ready = complete(item);
+  // A dropped D1 acknowledgement can leave an extra immutable chunk. At completion
+  // there are no more valid writes, so this manifest also covers private projects.
+  if (ready && !await media(env, item).reconcile(item.files)) return error("syncing",503);
+  return reply({ version: item.version + 1, ready });
+}
+
+async function archive(env, item, input) {
+  const { action, tag, confirm } = input;
+  const object = media(env, item);
+  const resuming = item.state === "draft" && !!item.meta.archive?.pending;
+  if ((!resuming && item.state !== "live") || item.kind !== "track" || !complete(item)) return error("invalid_action");
+  if (action === "archive" && (confirm !== item.id || input.backup !== true)) return error("backup_required");
+  if (item.meta.archive?.pending) {
+    if (action !== "archive" || tag !== item.meta.archive.tag) return error("conflict", 409);
+    if (!await verifyRelease(item, tag, object)) return error("release_mismatch");
+  } else {
+    const plan = planArchive(item, tag);
+    if (!plan) return error("invalid_tag");
+    const hashes = await verifyRelease(item, tag, object);
+    if (!hashes) return error("release_mismatch");
+    if (action === "check_archive") return reply({ tag, savings: plan.savings, seconds: previewSeconds });
+    item.meta.archive = { tag, seconds: previewSeconds, pending: true, hashes };
+    item.files = plan.files;
+    // Switch the links before pruning full-length stems. Keep the original reservation
+    // until the object confirms that it has retained exactly the preview data.
+    const swap = await env.DB.prepare(`UPDATE studio_items SET meta=?, files=?, version=version+1, updated_at=?
+      WHERE id=? AND version=? AND state='live'`)
+      .bind(JSON.stringify(item.meta), JSON.stringify(item.files), Date.now(), item.id, item.version).run();
+    if (!change(swap)) return error("conflict", 409);
+    item.version++;
+  }
+  if (!await object.reconcile(item.files)) return error("syncing", 503);
+  delete item.meta.archive.pending;
+  const retained = item.files.reduce((a,f) => a + (f.kept ?? f.bytes), 0);
+  const done = await env.DB.prepare("UPDATE studio_items SET meta=?, bytes=?, version=version+1, updated_at=? WHERE id=? AND version=?")
+    .bind(JSON.stringify(item.meta), retained, Date.now(), item.id, item.version).run();
+  return change(done) ? reply({ savings: item.bytes - retained }) : error("conflict", 409);
 }
 
 async function modify(env, item, input) {
   if (input.version !== item.version) return error("conflict", 409);
   const { action } = input;
+  if (action === "archive" || action === "check_archive") return archive(env, item, input);
+  if (item.meta.archive?.pending && action !== "withdraw" && action !== "delete") return error("conflict",409);
   if (action === "delete") {
     if (item.state === "live" || input.confirm !== item.id) return error("withdraw_first", 409);
     if (item.state !== "deleting") {
@@ -126,8 +163,9 @@ async function modify(env, item, input) {
       if (!change(locked)) return error("conflict", 409);
     }
     // A failed storage operation leaves a non-public tombstone. The owner can retry it.
-    for (const f of item.files) for (const [i,key] of f.parts.entries()) await removeChunk(env, f.stores?.[i], key);
-    await env.DB.prepare("DELETE FROM studio_items WHERE id=? AND state='deleting'").bind(item.id).run();
+    await media(env, item).erase();
+    await env.DB.prepare("DELETE FROM studio_items WHERE id=? AND state='deleting' AND json_extract(files,'$[0].object')=?")
+      .bind(item.id, item.files[0].object).run();
     return reply({ deleted: true });
   }
   if (item.state === "deleting" || !["save", "publish", "withdraw"].includes(action)) return error("invalid_action");
@@ -135,6 +173,10 @@ async function modify(env, item, input) {
   if (item.state === "live" && action !== "withdraw") return error("withdraw_first", 409);
   const m = action === "withdraw" ? item.meta : metadata(input, item.kind);
   if (!m) return error("invalid_item");
+  if (item.meta.archive) {
+    if (["title","bpm","key","terms"].some(k => m[k] !== item.meta[k])) return error("archive_locked");
+    m.archive = item.meta.archive;
+  }
   if (publishing) {
     if (!complete(item) || item.kind === "project" || input.cleared !== true) return error("not_cleared");
     if (m.download && item.files[0].ext !== "wav") return error("wav_only");
@@ -143,7 +185,8 @@ async function modify(env, item, input) {
       const parent = await get(env.DB, m.parent);
       if (parent?.kind !== "track" || parent.state !== "live") return error("invalid_parent");
     }
-    if (!await verifyStorage(env, item.files)) return error("syncing", 503);
+    if (!await media(env, item).verify(item.files)) return error("syncing", 503);
+    if (m.archive && !await verifyRelease(item, m.archive.tag, media(env,item))) return error("release_mismatch");
   }
   const now = Date.now();
   const result = await env.DB.prepare(`UPDATE studio_items SET meta=?, state=?, version=version+1,
@@ -161,23 +204,34 @@ export function byteRange(header, size) {
   return from <= to && from < size ? [from, to] : null;
 }
 
-async function* fileParts(env, file, from = 0, to = file.bytes - 1) {
-  for (let i = Math.floor(from / PART); i <= Math.floor(to / PART); i++) {
-    const start = Math.max(0, from - i * PART), end = Math.min(PART, to + 1 - i * PART);
-    yield* readChunk(env, file, i, start, end);
-  }
-}
-
-async function deliver(req, env, ctx, item, slot, admin, download) {
+async function deliver(req, env, item, slot, admin, download) {
   if (!complete(item) || item.state === "deleting" || (!admin && (item.state !== "live" || item.kind === "project"))) return missing();
   const zip = slot === "stems.zip";
   const f = item.files[Number(slot)];
+  if (zip && item.meta.archive && req.method === "GET" && new URL(req.url).searchParams.has("check")) {
+    // A single short-lived public availability check covers the entire package.
+    // Unique per release to avoid carrying health across withdraw/recreate cycles.
+    const cache = caches.default;
+    const key = new Request(origin + "/__studio/" + item.files[0].object + "/" + item.meta.archive.tag);
+    const cached = await cache.match(key);
+    if (cached) return reply(await cached.json());
+    const available = !!await verifyRelease(item, item.meta.archive.tag, media(env,item));
+    await cache.put(key, Response.json({ available }, { headers: { "Cache-Control":"public,max-age=" + (available ? 300 : 30) } })).catch(()=>{});
+    return reply({ available });
+  }
   if (zip && item.files.length < 2 || !zip && (!f || (!admin && download && slot === "0" && !item.meta.download))) return missing();
   const pack = zip ? archivePlan(item) : null, size = pack?.bytes ?? f.bytes;
   const range = !zip && req.headers.get("Range");
   const bounds = byteRange(range, size);
   if (!bounds) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size, "Cache-Control":"no-store" } });
   const [from, to] = bounds, length = to - from + 1;
+  if (item.meta.archive && (zip || slot !== "0" && (download || !range || to >= f.kept))) {
+    const name = zip ? item.id + "-Stems.zip" : f.filename;
+    return new Response(null, { status: 302, headers: {
+      "Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer",
+      Location: locationFor(item.meta.archive.tag, name)
+    }});
+  }
   const attachment = zip || download || item.kind === "project";
   const headers = {
     "Cache-Control": "private, no-store, no-transform",
@@ -190,22 +244,8 @@ async function deliver(req, env, ctx, item, slot, admin, download) {
   if (range) headers["Content-Range"] = `bytes ${from}-${to}/${size}`;
   const init = { headers, status: range ? 206 : 200 };
   if (req.method === "HEAD") return new Response(null, init);
-  const chunks = zip ? archiveStream(pack, i => fileParts(env, item.files[i])) : fileParts(env, f, from, to);
-  const first = await chunks.next();
-  // Fixed length is required for Safari seeking and native download progress.
-  const stream = new FixedLengthStream(length);
-  const writer = stream.writable.getWriter();
-  ctx.waitUntil((async () => {
-    try {
-      await writer.write(first.value);
-      for await (const chunk of chunks) await writer.write(chunk);
-      await writer.close();
-    } catch (e) {
-      // A seek can cancel a previous range while storage is still responding.
-      await writer.abort(e).catch(() => {});
-    }
-  })());
-  return new Response(stream.readable, init);
+  const stream = await media(env, item).open(item, slot, from, to);
+  return new Response(stream, init);
 }
 
 export const isSiteOwner = (user, env) => !!user?.id && /^\d{17,20}$/.test(env.PIXELWAND_OWNER_DISCORD_ID || "") &&
@@ -226,14 +266,14 @@ export async function studioApi(req, env, ctx, url, adminCheck) {
     if (!id && method === "GET") {
       if (!admin) return reply({ items: await releases(env) });
       const items = await all(env.DB, "ORDER BY updated_at DESC");
-      return reply({ items: items.map(r => view(r, true)), used: items.reduce((a, r) => a + r.bytes, 0), quota: quota(env) });
+      return reply({ items: items.map(r => view(r, true)), used: items.reduce((a, r) => a + r.bytes, 0), quota: QUOTA });
     }
     const item = id && await get(env.DB, id);
     if (id && !item) return missing();
     if (slot !== undefined) {
       if (part !== undefined) return admin && method === "PUT" && slot !== "stems.zip" ?
         await upload(req, env, item, Number(slot), Number(part)) : missing();
-      if (method === "GET" || method === "HEAD") return await deliver(req, env, ctx, item, slot, admin, url.searchParams.has("download"));
+      if (method === "GET" || method === "HEAD") return await deliver(req, env, item, slot, admin, url.searchParams.has("download"));
       return missing();
     }
     if (!admin || method !== "POST") return missing();

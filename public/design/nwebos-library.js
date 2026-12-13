@@ -33,6 +33,14 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     empty.textContent=T("Noch keine Tracks oder Loops veröffentlicht.", "No tracks or loops have been released yet.");
     folder.append(empty);
   }
+  if (!folder.querySelector('[data-open="portfolio"]')) {
+    const link = document.createElement("a");
+    link.className="xpbtn"; link.dataset.open="portfolio";
+    link.href=en ? "/en/portfolio" : "/portfolio";
+    link.textContent=T("Projekte öffnen","Browse projects");
+    folder.append(link);
+  }
+  const emptyLabel = T("Noch keine Tracks oder Loops veröffentlicht.", "No tracks or loops have been released yet.");
   const fallback = folder.outerHTML;
   let items = JSON.parse(root.dataset.library), state = null, rows = [], pendingSeek = {}, viewLife, current;
   let offline = root.hasAttribute("data-offline"), repeat = false, previous = "", volume = .85;
@@ -146,6 +154,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
         (!!values.get("instrument") && values.get("instrument") !== i.instrument) ||
         (!!values.get("key") && values.get("key") !== (i.key || "-")) ||
         (!!values.get("min") && +values.get("min") > i.bpm) || (!!values.get("max") && +values.get("max") < i.bpm);
+      if (r.hidden && state?.item.id === i.id) player.stop();
       if (!r.hidden) count++;
     }
     $("[data-result-count]").textContent = count ? count+" "+(count === 1 ? T("Treffer","result") : T("Treffer","results")) :
@@ -159,7 +168,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     const lanes = i.files.slice(1);
     const perSecond = lanes.reduce((sum,f)=>sum + f.rate * f.channels * 4,0);
     const budget = matchMedia("(pointer:coarse)").matches ? 35 : 72;
-    return Math.min(i.files[0].duration,45,Math.max(1,Math.floor(budget*1048576/perSecond)));
+    return Math.min(i.files[0].duration,i.archive?.seconds || 45,Math.max(1,Math.floor(budget*1048576/perSecond)));
   }
   function detail(i) {
     const mix = i.files[0], stems = i.files.slice(1);
@@ -193,6 +202,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
           <time></time><small role="status" data-play-status="${i.id}" data-mix></small></div>
           <small>${T("Stems anhören","Preview stems")} · ${size(stems.reduce((n,f)=>n+Math.floor(f.rate*duration)*f.frame+f.offset,0))}</small>
         </div>
+        ${i.archive ? `<p data-archive-status role="status"></p>` : ""}
         ${stems.map((f,n)=>`<div class="ml-lane" data-stem="${n}" style="--lane:hsl(${(210+n*105)%360} 65% 58%)">
           <b>${esc(f.name)}</b>
           ${button("mute","M",`aria-pressed="false" aria-label="${T("Stumm","Mute")} · ${esc(f.name)}"`)}
@@ -212,6 +222,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     const file = zip ? i.id+"-Stems.zip" : f.filename;
     const bytes = zip ? i.zipBytes : f.bytes;
     const format = zip ? "ZIP · "+ (i.files.length-1)+" WAVs + README" : label("WAV",f.bits && f.bits+" bit",f.rate && f.rate/1000+" kHz");
+    const external = i.archive && slot !== "0";
     const d = document.createElement("dialog");
     d.className = "ml-download";
     d.setAttribute("aria-label",T("Datei herunterladen","Download file"));
@@ -220,7 +231,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       <p class="ml-copy">${esc(i.terms)}</p>
       ${bytes > 100*1048576 ? `<p>${T("Große Datei. Am besten über WLAN laden.", "Large file. Consider using Wi-Fi.")}</p>` : ""}
       <div class="ml-details-head">${button("dismiss", stopLabel)}
-        <a download="${esc(file)}" class="xpbtn go" href="/api/studio/${i.id}/${slot}?download">${T("Herunterladen","Download")}</a>
+        <a download="${esc(file)}" class="xpbtn go" href="/api/studio/${i.id}/${slot}?download" referrerpolicy="no-referrer">${external ? T("Von GitHub laden", "Download from GitHub") : T("Herunterladen","Download")}</a>
       </div>`;
     d.addEventListener("close",()=>d.remove(),{once:true});
     d.addEventListener("keydown",e=>e.stopPropagation());
@@ -231,21 +242,42 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     root.append(d);
     d.showModal();
   }
+  async function checkArchive(item, life) {
+    const status = $("[data-archive-status]");
+    const buttons = $$(".ml-mixer [data-ml=download]");
+    status.textContent = T("Prüfe GitHub-Downloads …", "Checking GitHub downloads …");
+    buttons.forEach(b => b.disabled = true);
+    let ok = false;
+    try {
+      const r = await fetch("/api/studio/" + item.id + "/stems.zip?check", {signal:life.signal});
+      ok = r.ok && (await r.json()).available === true;
+    } catch { /* Local previews and the mix remain playable. */ }
+    if (life.signal.aborted) return;
+    if (ok) {
+      buttons.forEach(b => b.disabled = false);
+      status.textContent = T("WAV und ZIP von GitHub", "WAV and ZIP downloads from GitHub");
+    } else {
+      status.innerHTML = T("Downloads sind derzeit nicht verfügbar.", "Downloads are temporarily unavailable.") +
+        " " + button("check_archive", retry);
+    }
+  }
   function show() {
+    const initial = !viewLife;
     viewLife?.abort();
     viewLife = new AbortController();
     player.stop();
     pendingSeek = {};
     previous = "";
     current = chosen();
-    const qs = params(), tab = qs.get("tab") || (current?.kind || (items.some(i=>i.kind==="track") ? "track" : "loop"));
+    const qs = params(), tab = ["track", "loop", "beat"].includes(qs.get("tab")) ?
+      qs.get("tab") : current?.kind || (items.some(i=>i.kind==="track") ? "track" : "loop");
     if (!items.length) {
-      root.innerHTML = fallback;
-      if (offline) {
-        const warning = $(".empty");
-        if (warning) warning.textContent = T("Die Bibliothek konnte nicht geladen werden.", "The library could not be loaded.");
-        root.insertAdjacentHTML("beforeend", button("refresh", retry));
-      }
+      // Preserve the server-rendered heading, links, focus and status while enhancing the folder.
+      if (!initial) root.innerHTML = fallback;
+      const warning = $(".empty");
+      if (warning) warning.textContent = offline ? T("Die Bibliothek konnte nicht geladen werden.", "The library could not be loaded.") :
+        qs.has("track") || qs.has("loop") ? T("Release nicht verfügbar.", "Release unavailable.") : emptyLabel;
+      if (offline) root.insertAdjacentHTML("beforeend", button("refresh", retry));
     } else {
       const tabs = [["track","Tracks"], ["loop","Loops"], ["beat",T("Beats bauen","Beat maker")]];
       root.innerHTML = `<header class="ml-nav">
@@ -269,6 +301,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
         if (!session.signal.aborted) module.mountBeat(el,{lang,store,signal:session.signal,root});
       }).catch(()=>{el.textContent=T("Beat-Maker nicht verfügbar.", "Beat maker unavailable.");});
     }
+    if (current?.archive) checkArchive(current, viewLife);
     root.scrollTop=0;
     update(null);
   }
@@ -305,6 +338,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     const cmd = b.dataset.ml;
     if (cmd === "tab") go({ tab:b.dataset.tab });
     if (cmd === "refresh") reload();
+    if (cmd === "check_archive" && current?.archive) checkArchive(current, viewLife);
     if (cmd === "back") {
       const p = params();
       p.delete("track"); p.delete("loop");
@@ -347,7 +381,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     if (lane) { rows[+lane.dataset.stem].volume=+input.value; player.mix(rows); }
   },{signal});
   root.addEventListener("keydown",e=>{
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input,button[data-step],textarea,select,dialog,.beatmaker")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input,button[data-step],textarea,select,summary,dialog,.beatmaker")) return;
     if (e.key==="/" && $(".ml-filters input")) { e.preventDefault(); $(".ml-filters input").focus(); }
     const row=e.target.closest("[data-stem]");
     if (row && ["m","s"].includes(e.key.toLowerCase())) row.querySelector(e.key.toLowerCase()==="m" ? '[data-ml="mute"]' : '[data-ml="solo"]').click();

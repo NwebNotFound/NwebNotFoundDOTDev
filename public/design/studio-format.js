@@ -49,8 +49,8 @@ export function excerpt(header, bytes) {
   return bytes;
 }
 export function sizeLabel(bytes, lang) {
-  const unit = bytes >= 1048576 ? 1048576 : 1024;
-  return (bytes / unit).toLocaleString(lang, { maximumFractionDigits: 1 }) + (unit === 1024 ? " KiB" : " MiB");
+  const level = bytes >= 1024 ** 3 ? 3 : bytes >= 1024 ** 2 ? 2 : bytes >= 1024 ? 1 : 0;
+  return (bytes / 1024 ** level).toLocaleString(lang, { maximumFractionDigits: 1 }) + [" B", " KiB", " MiB", " GiB"][level];
 }
 const table = Uint32Array.from({ length: 256 }, (_, i) => {
   for (let j = 0; j < 8; j++) i = (i >>> 1) ^ (i & 1 ? 0xedb88320 : 0);

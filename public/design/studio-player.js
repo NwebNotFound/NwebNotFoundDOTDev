@@ -189,9 +189,10 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     },
     repeat(value) {
       if (!active) return;
+      const elapsed = time();
       active.repeat = value;
       if (active.media) active.media.loop = value;
-      else if (active.running) { active.offset = time(); start(active); }
+      else if (active.running) { active.offset = elapsed; start(active); }
     },
     seek(seconds) {
       const p = active;
