@@ -82,6 +82,36 @@ with sync_playwright() as p:
             wx = pg.locator(".win.live").bounding_box()["x"]
             icons = pg.locator(".dicons .dicon").evaluate_all("els => Math.max(...els.map(e => e.getBoundingClientRect().right))")
             assert wx >= 200 and icons <= wx, f"{tag}: window at x={wx} leaves the icon columns (right edge {icons}) visible"
+        # A stale sync once claimed '2 / 2' alongside an offline public server.
+        # Intercept both sources in the browser so this never depends on Minecraft being online.
+        status = {"online": False, "checked_at": "2026-12-13T19:12:34Z"}
+        worlds = {"servers_fresh": False, "servers": {"lobby": {"online": True, "uptime_seconds": 900}}}
+        pg.route("**/api/mc-status", lambda route: route.fulfill(json=status))
+        pg.route("**/api/mc-data", lambda route: route.fulfill(json=worlds))
+        for state, tray, online, fresh in [
+            ("Offline", "offline", False, False),
+            ("Status nicht verfügbar", "?", False, False),
+            ("Online", "2/6", True, False),
+            ("Online", "2/6", True, True),
+        ]:
+            status.update(online=online, error=tray == "?", players={"online": 2, "max": 6})
+            worlds["servers_fresh"] = fresh
+            pg.goto(f"https://{H}/", wait_until="domcontentloaded")
+            pg.wait_for_selector("html[data-mc-home=ready]")
+            assert pg.locator("#state").text_content() == state and pg.locator("[data-srv-n]").text_content() == tray
+            assert pg.locator("#checked").text_content().startswith("Zuletzt geprüft")
+            assert pg.locator("#join").is_visible() == online and pg.locator("#cp").is_visible() == online
+            assert pg.locator("#srv-sec").is_visible() == fresh
+            assert pg.locator("#srvn").text_content() == ("1 / 1" if fresh else "–")
+        if phone:
+            pg.set_viewport_size({"width": 812, "height": 375})
+            pg.wait_for_function("""() => {
+                const w = document.querySelector(".win.live").getBoundingClientRect();
+                return w.left >= 0 && w.right <= innerWidth && w.bottom <= document.querySelector("#wins").getBoundingClientRect().bottom;
+            }""")
+            pg.set_viewport_size({"width": width, "height": 812})
+        pg.unroute("**/api/mc-status")
+        pg.unroute("**/api/mc-data")
         # review #144: search hits and quick-sheet rows load their page in this tab (no new tab, no fetched copy window)
         pg.goto(f"https://{H}/vip", wait_until="load"); pg.locator(".win.live").wait_for(timeout=10000)
         if phone:

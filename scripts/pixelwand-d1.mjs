@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EMPTY_PIXEL, PIXELWAND_SIZE, placePixel, readPixelAttribution, readPixelDiff, readPixelSnapshot } from "../src/pixelwand-store.js";
+import { checkPublicWall } from "./pixelwand-public-fixtures.mjs";
 import { checkPlacementEligibility } from "./pixelwand-eligibility-fixtures.mjs";
 import { checkModeration, checkRecoveredBoard } from "./pixelwand-moderation-fixtures.mjs";
 
@@ -20,7 +21,7 @@ try {
 }
 const { getPlatformProxy } = await import(pathToFileURL(wrangler));
 const configPath = fileURLToPath(new URL("./fixtures/pixelwand-wrangler.jsonc", import.meta.url));
-const schema = readFileSync(new URL("./fixtures/pixelwand-schema.sql", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../migrations/0027_pixelwand.sql", import.meta.url), "utf8");
 const scratch = fileURLToPath(new URL("../.wrangler/", import.meta.url));
 mkdirSync(scratch, { recursive: true });
 const scratchRoot = realpathSync(scratch);
@@ -116,6 +117,9 @@ try {
   const sessionSchema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8")
     .match(/CREATE TABLE IF NOT EXISTS sessions \([^;]+;/)[0];
   await db.prepare(sessionSchema).run();
+  const badgeSchema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8")
+    .match(/CREATE TABLE IF NOT EXISTS user_badges \([^;]+;/)[0];
+  await db.prepare(badgeSchema).run();
   await db.batch(schema.split(";").filter((sql) => sql.trim()).map((sql) => db.prepare(sql)));
 
   const empty = await readPixelSnapshot(db);
@@ -233,6 +237,7 @@ try {
   platform = null;
   platform = await start();
   await checkRecoveredBoard(platform.env.DB, recovery);
+  await checkPublicWall(platform.env.DB);
 } finally {
   try {
     await platform?.dispose();

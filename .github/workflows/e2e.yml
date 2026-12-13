@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
       - name: Install wrangler
-        run: npm i -g wrangler
+        run: npm i -g wrangler@4.156.2
       - name: Icon-Referenzcheck
         run: node scripts/icon-check.mjs
       - name: Asset cache check
@@ -82,7 +82,7 @@ jobs:
         run: pip install playwright==1.64.1 && python -m playwright install --with-deps chromium
       - name: Install wrangler
         if: steps.docs.outputs.docs != 'true'
-        run: npm i -g wrangler
+        run: npm i -g wrangler@4.156.2
       - name: Skin-Lookup gegen echte lokale D1
         if: steps.docs.outputs.docs != 'true'
         run: node scripts/skin-sql.mjs

@@ -39,16 +39,27 @@ const proxy = () => getPlatformProxy({
 let platform, worker;
 try {
   platform = await proxy();
-  const sessions = readFileSync(new URL("../schema.sql", import.meta.url), "utf8")
-    .match(/CREATE TABLE IF NOT EXISTS sessions \([^;]+;/)[0];
-  const schema = ["pixelwand-schema.sql", "pixelwand-eligibility-schema.sql"]
-    .map((file) => readFileSync(new URL("./fixtures/" + file, import.meta.url), "utf8")).join("\n");
-  await platform.env.DB.batch((sessions + "\n" + schema).split(";").filter((sql) => sql.trim())
+  const websiteSchema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, "");
+  const existing = ["sessions", "user_badges", "entries", "blog_reads", "blog_reactions", "user_prefs", "game_stats",
+    "mc_links", "mc_player_ranks", "projects", "blog_posts", "site_blocks", "changelog"]
+    .map(name => websiteSchema.match(new RegExp("CREATE TABLE IF NOT EXISTS " + name + " \\([^;]+;"))[0]).join("\n");
+  const schema = existing + "\nALTER TABLE entries ADD COLUMN discord_id TEXT;\nALTER TABLE entries ADD COLUMN avatar TEXT;\n" +
+    "ALTER TABLE entries ADD COLUMN hidden INTEGER DEFAULT 0;\nALTER TABLE entries ADD COLUMN reported INTEGER DEFAULT 0;\n" +
+    readFileSync(new URL("../migrations/0027_pixelwand.sql", import.meta.url), "utf8");
+  await platform.env.DB.batch(schema.split(";").filter((sql) => sql.trim())
     .map((sql) => platform.env.DB.prepare(sql)));
   await platform.env.DB.prepare(`INSERT INTO sessions (id, discord_id, username, global_name, avatar, expires_at) VALUES
+    ('fixture-public', '100000000000000099', 'private-wall-user', NULL, NULL, datetime('now', '+1 day')),
     ('fixture-member', '100000000000000092', 'private-user-fixture', 'private-name-fixture', 'private-avatar-fixture', datetime('now', '+1 day')),
     ('fixture-owner', ?, 'fixture-owner', NULL, NULL, datetime('now', '+1 day'))`)
     .bind(fixture.PIXELWAND_OWNER_DISCORD_ID).run();
+  const mc = "0".repeat(32);
+  await platform.env.DB.batch([
+    platform.env.DB.prepare(`INSERT INTO mc_links (discord_id, mc_uuid, mc_name, verified, updated_at)
+      VALUES (?, ?, 'fixture', 1, 0)`).bind(fixture.PIXELWAND_OWNER_DISCORD_ID, mc),
+    platform.env.DB.prepare(`INSERT INTO mc_player_ranks (uuid, name, rank, color, weight, updated_at)
+      VALUES (?, 'fixture', 'admin', '', 0, 0)`).bind(mc),
+  ]);
   await platform.dispose();
   platform = null;
   const script = fileURLToPath(new URL("./fixtures/pixelwand-integration-worker.mjs", import.meta.url));
@@ -65,6 +76,7 @@ try {
   ], {
     stdio: "inherit",
     env: { ...process.env, PYTHONIOENCODING: "utf-8", PIXELWAND_FIXTURE_KEY: fixture.PIXELWAND_FIXTURE_KEY,
+      PIXELWAND_PUBLIC_COOKIE: await sign(fixture, "fixture-public"),
       PIXELWAND_MEMBER_COOKIE: await sign(fixture, "fixture-member"), PIXELWAND_OWNER_COOKIE: await sign(fixture, "fixture-owner") },
   });
   const [code] = await once(browser, "exit");
@@ -79,8 +91,13 @@ try {
     { x: 65, y: 64, color: null, prev_color: 4, restore_through: 0 },
     { x: 60, y: 61, color: 4, prev_color: null, restore_through: null },
     { x: 60, y: 61, color: null, prev_color: 4, restore_through: 2 },
+    { x: 65, y: 64, color: 4, prev_color: null, restore_through: null },
+    { x: 65, y: 64, color: null, prev_color: 4, restore_through: 4 },
   ]);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pixels").first("n"), 0);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM pixelwand_members WHERE discord_id = '100000000000000099'").first("n"), 0);
+  assert.equal(await db.prepare("SELECT user_id FROM pixel_log WHERE id = 5").first("user_id"), null);
+  assert.equal(await db.prepare("SELECT request_id FROM pixel_log WHERE id = 5").first("request_id"), null);
 } finally {
   try {
     await worker?.stop();

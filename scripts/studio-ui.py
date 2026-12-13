@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""Exercise real local Studio uploads, owner-only project storage and public downloads."""
+import io
+import re
+import os
+import math
+import struct
+import sys
+import uuid
+import wave
+import zipfile
+from pathlib import Path
+from urllib.parse import urlsplit, unquote
+from playwright.sync_api import sync_playwright, expect
+
+BASE, OWNER, OTHER = sys.argv[1:4]
+assert urlsplit(BASE).hostname == "127.0.0.1" and urlsplit(BASE).scheme == "http"
+HOST = "nwebnotfound.dev"
+ORIGIN = "https://" + HOST
+SHOTS = os.environ.get("E2E_SCREENS_DIR")
+KEY = uuid.uuid4().hex[:8]
+
+
+def shot(page, name):
+    if SHOTS:
+        page.screenshot(path=str(Path(SHOTS) / (name + ".png")))
+
+
+def context(browser, cookie="", width=1280):
+    ctx = browser.new_context(viewport={"width": width, "height": 812}, has_touch=width < 700, is_mobile=width < 700)
+    if cookie:
+        name, value = cookie.split("=", 1)
+        ctx.add_cookies([dict(name=name, value=unquote(value), domain=HOST, path="/", secure=True, httpOnly=True)])
+
+    def route(r):
+        u = urlsplit(r.request.url)
+        if u.netloc != HOST:
+            return r.abort()
+        h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":") and k not in ("if-none-match", "if-modified-since")}
+        h["host"] = "mc.nwebnotfound.dev"
+        h["x-nnf-test-host"] = HOST
+        response = r.fetch(url=BASE + u.path + ("?" + u.query if u.query else ""), headers=h, max_redirects=0)
+        if 300 <= response.status < 400:
+            return r.fulfill(status=401)
+        r.fulfill(response=response)
+    ctx.route("**/*", route)
+    return ctx
+
+
+def audio(name, freq=440, duration=4):
+    f = io.BytesIO()
+    with wave.open(f, "wb") as w:
+        w.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+        w.writeframes(b"".join(struct.pack("<h", int(4000 * math.sin(i*freq*math.pi/8000))) for i in range(duration*16000)))
+    return dict(name=name+".wav", mimeType="audio/wav", buffer=f.getvalue())
+
+
+def status(page, path, method="GET"):
+    return page.evaluate("async ([p,m])=>(await fetch(p,{method:m})).status", [path, method])
+
+
+def download(page, url):
+    with page.expect_response(lambda r: r.url.endswith(url) and r.status == 200) as response:
+        size = page.evaluate("async p=>(await (await fetch(p)).arrayBuffer()).byteLength", url)
+    data = response.value.body()
+    assert len(data) == size
+    return data
+
+
+def close(ctx):
+    ctx.unroute_all(behavior="ignoreErrors")
+    ctx.close()
+
+
+def run(browser):
+    admin = context(browser, OWNER)
+    guest = context(browser)
+    member = context(browser, OTHER, 375)
+    a, g, m = [c.new_page() for c in (admin, guest, member)]
+    errors = []
+    for page in [a, g, m]:
+        page.set_default_timeout(10000)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+    a.goto(ORIGIN + "/en/music")
+    expect(a.locator(".win.focus .beatmaker [data-beat=play]")).to_be_visible()
+    expect(a.locator(".win.focus [data-editgo]")).to_have_count(0)
+    a.locator('.win.focus a[href="/en/admin/studio"]').click()
+    g.goto(ORIGIN + "/en/music")
+    assert m.goto(ORIGIN + "/en/admin/studio").status == 404
+    assert status(m, "/api/admin/studio") == status(g, "/api/admin/studio") == 404
+    assert status(g, "/api/studio", "POST") == 404
+    tools = a.locator(".win.focus [data-studio-admin]")
+
+    def hit(action):
+        tools.locator('[data-sa="' + action + '"]').click()
+
+    def main(file):
+        tools.locator('input[name=main]').set_input_files(file)
+
+    def upload():
+        hit("upload")
+        expect(tools.locator('[data-result]')).to_have_text("Saved privately.")
+
+    def delete():
+        hit("delete")
+        hit("confirm")
+        expect(tools.locator('[data-sa="track"]')).to_be_visible()
+
+    expect(tools.locator('[data-sa="track"]')).to_be_visible()
+    shot(a, "studio-admin")
+    hit("project")
+    project = dict(name=KEY+"-private.flp", mimeType="application/octet-stream", buffer=b"FLhd"+bytes(80))
+    main(project)
+    upload()
+    assert tools.locator("[data-sa=publish]").count() == 0
+    private = "/api/admin/studio/" + KEY + "-private/0"
+    assert download(a, private + "?download") == project["buffer"]
+    assert status(g, private) == status(g, private.replace("/admin", "")) == 404
+    delete()
+    assert status(a, private) == 404
+    print("PASS Studio: private project, owner-only files and removal", flush=True)
+
+    hit("track")
+    mix = audio(KEY+"-track")
+    main(mix)
+    drums, bass = audio("Drums", 110), audio("Bass", 220)
+    stems = tools.locator("input[name=stems]")
+    stems.set_input_files([drums, audio("Bad", 90, 2)])
+    hit("upload")
+    expect(tools.locator("[data-result]")).to_contain_text("sample counts")
+    stems.set_input_files([drums, bass])
+    tools.locator("input[name=bpm]").fill("120")
+    tools.locator("input[name=key]").fill("Am")
+    tools.locator("input[name=tags]").fill("disco, bright")
+    shot(a, "studio-track-upload")
+    upload()
+    t = "/api/studio/" + KEY + "-track"
+    private_audio = tools.locator(".sa-preview audio")
+    if a.evaluate("!!(window.AudioContext || window.webkitAudioContext)") or private_audio.count():
+        expect(private_audio).to_have_count(3)
+        assert private_audio.first.evaluate("""async el=>{
+          await el.play();
+          const played = !el.paused && el.readyState>=2 && el.duration===4;
+          el.pause();
+          return played;
+        }""")
+    else:
+        expect(tools.locator(".sa-preview")).to_contain_text("Download the private file")
+    assert download(a, "/api/admin/studio/"+KEY+"-track/0?download") == mix["buffer"]
+    expect(tools.locator(".sa-archive")).to_have_count(0)
+    assert status(g, t+"/0") == 404
+    assert KEY not in g.evaluate("async()=>await (await fetch('/api/studio')).text()")
+    hit("publish")
+    expect(tools.locator("[data-result]")).to_contain_text("cleared")
+    tools.locator("input[name=cleared]").check()
+    hit("publish")
+    expect(tools.locator("[data-result]")).to_contain_text("terms")
+    terms = "Automated local test only. No redistribution."
+    tools.locator("textarea[name=terms]").fill(terms)
+    hit("publish")
+    expect(tools.locator("[data-result]")).to_have_text("Published.")
+    assert status(g, t+"/0?download") == 404
+    assert status(g, t+"/0", "HEAD") == 200
+    assert g.evaluate("""async p=>{
+      const r=await fetch(p,{headers:{Range:'bytes=44-83'}});
+      return [r.status,r.headers.get('Content-Range'),(await r.arrayBuffer()).byteLength];
+    }""", t+"/0") == [206, "bytes 44-83/"+str(len(mix["buffer"])), 40]
+    assert download(g, t+"/1?download") == drums["buffer"]
+    tools.locator(".sa-archive summary").click()
+    expect(tools.locator(".sa-archive input[name=tag]")).to_have_value(KEY+"-track-v1")
+    expect(tools.locator("[data-sa=archive]")).to_have_count(0)
+    expect(tools.locator("[data-sa=check_archive]")).to_be_visible()
+    pack = download(g, t+"/stems.zip")
+    with zipfile.ZipFile(io.BytesIO(pack)) as z:
+        assert not z.testzip() and len(z.namelist()) == 3
+        assert terms in z.read("README.txt").decode() and "120 BPM" in z.read("README.txt").decode()
+        for filename, stem in zip(z.namelist()[1:], [drums, bass]):
+            assert z.read(filename) == stem["buffer"]
+            with wave.open(io.BytesIO(z.read(filename))) as w:
+                assert (w.getframerate(), w.getnframes()) == (16000, 64000)
+    print("PASS Studio: alignment, private draft, release consent, ranges, byte-for-byte WAV and exact ZIP content", flush=True)
+    hit("back")
+    hit("loop")
+    main(audio(KEY+"-loop", 330))
+    tools.locator("input[name=bpm]").fill("120")
+    tools.locator("input[name=key]").fill("Am")
+    tools.locator("input[name=instrument]").fill("Keys")
+    tools.locator("input[name=tags]").fill("disco, bright")
+    tools.locator("select[name=parent]").select_option(KEY+"-track")
+    tools.locator("textarea[name=terms]").fill(terms)
+    upload()
+    tools.locator("input[name=cleared]").check()
+    hit("publish")
+    expect(tools.locator("[data-result]")).to_have_text("Published.")
+    assert status(g, "/api/studio/"+KEY+"-loop/0?download") == 200
+    check_player(browser, a, g)
+    check_native(browser)
+    tools.locator('a[href*="?loop="]').click()
+    expect(a.locator(".win.focus .ml-detail h2")).to_have_text(KEY+"-loop")
+    owner_play = a.locator(".win.focus .ml-detail [data-listen]")
+    owner_play.click()
+    expect(owner_play).to_have_class(re.compile("running"))
+    a.locator(".win.focus .x").click()
+    expect(tools.locator('[data-sa="withdraw"]')).to_be_visible()
+    hit("withdraw")
+    expect(tools.locator("[data-sa=publish]")).to_be_visible()
+    delete()
+    tools.locator('[data-item="'+KEY+'-track"]').click()
+    hit("withdraw")
+    expect(tools.locator("[data-sa=publish]")).to_be_visible()
+    assert status(g, t+"/0") == status(g,t+"/stems.zip") == 404
+    delete()
+    assert not errors, errors
+    for ctx in (admin, member, guest):
+        close(ctx)
+    print("PASS Studio: loop link, withdrawal and deletion", flush=True)
+
+
+def check_player(browser, a, g):
+    g.goto(ORIGIN+"/en/music")
+    root = g.locator(".win.focus .ml")
+    expect(root.locator('[data-row="'+KEY+'-track"]')).to_be_visible()
+    root.locator('[data-tab="loop"]').click()
+    root.locator('[name=instrument]').select_option("Keys")
+    root.locator('[name=min]').fill("130")
+    expect(root.locator("[data-result-count]")).to_contain_text("No matches")
+    root.locator('[name=min]').fill("90")
+    root.locator('[name=max]').fill("130")
+    root.locator('[name=key]').select_option("Am")
+    root.locator('[name=q]').fill(KEY)
+    expect(root.locator("[data-row]:visible")).to_have_count(1)
+    g.reload()
+    expect(root.locator("[name=q]")).to_have_value(KEY)
+    play = root.locator("[data-row]:visible [data-listen]")
+    play.click()
+    expect(play).to_have_class(re.compile("running"))
+    expect(root.locator("[data-row]:visible time")).to_contain_text("0:01")
+    root.locator("[name=q]").fill("no-such-loop-"+KEY)
+    expect(root.locator("[data-row]:visible")).to_have_count(0)
+    expect(root.locator(".running")).to_have_count(0)
+    root.locator("[name=q]").fill(KEY)
+    expect(play).to_have_attribute("aria-label", re.compile("^Play"))
+    play.click()
+    expect(play).to_have_class(re.compile("running"))
+    play.click()
+    shot(g,"studio-loops")
+    root.locator("[data-row]:visible [data-show]").first.click()
+    assert "loop="+KEY+"-loop" in g.url
+    root.locator(".ml-related").click()
+    assert "track="+KEY+"-track" in g.url
+    expect(root.locator(".ml-terms")).to_contain_text("Automated local test only")
+    terms = root.locator(".ml-terms summary")
+    terms.press("Space")
+    expect(root.locator(".ml-terms p")).to_be_hidden()
+    expect(root.locator(".running")).to_have_count(0)
+    terms.press("Space")
+    expect(root.locator(".ml-terms p")).to_be_visible()
+    main = root.locator("[data-listen]:not([data-mix])")
+    mix = root.locator("[data-listen][data-mix]")
+    assert not root.locator(".running").count()
+    main.click()
+    expect(main).to_have_class(re.compile("running"))
+    seek = root.locator("[data-wave]:not([data-mix]) input")
+    seek.evaluate("e=>{e.value=2;e.dispatchEvent(new Event('input',{bubbles:true}))}")
+    expect(root.locator(".ml-player:not(.ml-mixer *) time").first).to_contain_text("0:02")
+    mix.click()
+    expect(mix).to_have_class(re.compile("running"))
+    expect(root.locator(".running")).to_have_count(1)
+    vol = root.locator("[data-stem] input").first
+    vol.press("ArrowLeft")
+    assert float(vol.input_value()) < 1
+    root.locator('[data-ml=solo]').first.click()
+    expect(root.locator(".ml-lane.quiet")).to_have_count(1)
+    root.locator('[data-ml=mute]').first.click()
+    expect(root.locator(".ml-lane.quiet")).to_have_count(2)
+    shot(g, "studio-track")
+    root.locator('[data-file="stems.zip"]').click()
+    expect(root.locator("dialog")).to_contain_text("No redistribution")
+    expect(root.locator("dialog a")).to_have_attribute("download",KEY+"-track-Stems.zip")
+    root.locator('[data-ml=dismiss]').click()
+    g.go_back()
+    expect(root.locator(".ml-related")).to_be_visible()
+    g.go_back()
+    expect(root.locator("[name=q]")).to_have_value(KEY)
+    phone = context(browser, width=375)
+    pg=phone.new_page()
+    pg.goto(ORIGIN+"/de/music?track="+KEY+"-track")
+    expect(pg.locator(".ml-mixer")).to_be_visible()
+    pg.locator(".ml-mixer [data-listen]").tap()
+    expect(pg.locator(".ml-mixer .running")).to_be_visible()
+    assert pg.locator(".win.focus .ml").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    pg.locator('[data-stem="0"] [data-ml=mute]').tap()
+    expect(pg.locator('[data-stem="0"] [data-ml=mute]')).to_have_attribute("aria-pressed","true")
+    shot(pg,"studio-track-mobile")
+    pg.locator('[data-stem="1"] [data-ml=download]').tap()
+    expect(pg.locator("dialog")).to_contain_text("Bass.wav")
+    pg.locator("[data-ml=dismiss]").tap()
+    pg.locator('[data-tab=beat]').tap()
+    beat(pg)
+    close(phone)
+    print("PASS Studio: filter links, single playback, seek, stem mixer, keyboard, touch and usage dialog",flush=True)
+
+
+def check_native(browser):
+    # Some engines can play native HTTP media without AudioContext or blob: playback.
+    ctx = context(browser, width=375)
+    ctx.add_init_script("""(() => {
+        for (const key of ["AudioContext","webkitAudioContext"]) Object.defineProperty(window,key,{value:undefined});
+        window.heard = new Set();
+        window.waitForAudio = predicate => new Promise((resolve, reject) => {
+            const start = performance.now();
+            function poll() {
+                if (predicate([...heard])) return resolve(true);
+                if (performance.now() - start > 8000) return reject(new Error("Native playback timed out"));
+                requestAnimationFrame(poll);
+            }
+            poll();
+        });
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function() {
+            this.addEventListener("playing", () => heard.add(this), {once:true});
+            return play.call(this);
+        };
+    })()""")
+    page = ctx.new_page()
+    page.goto(ORIGIN+"/en/music?loop="+KEY+"-loop")
+    page.locator(".win.focus [data-listen]").first.click()
+    expect(page.locator(".ml-player time").first).to_contain_text("0:01")
+    page.locator(".ml-related").click()
+    page.locator(".ml-mixer [data-listen]").click()
+    expect(page.locator(".ml-mixer .running")).to_be_visible()
+    page.evaluate("() => waitForAudio(list => list.filter(a=>!a.paused && a.src.endsWith('?preview') && a.currentTime>0).length===2)")
+    page.locator('[data-stem="0"] [data-ml=solo]').click()
+    assert page.evaluate("[...heard].filter(a=>!a.paused && a.muted).length") == 1
+    page.locator('[data-mix] input').evaluate("e=>{e.value=2;e.dispatchEvent(new Event('input',{bubbles:true}))}")
+    page.evaluate("() => waitForAudio(list => list.filter(a=>!a.paused && a.currentTime>=1.9).length===2)")
+    page.locator("[data-tab=beat]").click()
+    page.locator("[data-beat=play]").click()
+    page.evaluate("() => waitForAudio(list => list.some(a=>a.src.includes('/design/kit/') && a.currentTime>0))")
+    page.locator("[data-beat=play]").click()
+    assert page.evaluate("[...heard].every(a=>a.paused)")
+    close(ctx)
+    print("PASS Studio: native loop, two audible previews, solo, seek, Beat Maker and transport cleanup", flush=True)
+
+
+def beat(page):
+    seq = page.locator(".win.focus .beatmaker")
+    pad = seq.locator("[data-lane='0'][data-step='0']")
+    expect(pad).to_be_visible()
+    pad.click()
+    expect(pad).to_have_attribute("aria-pressed", "false")
+    seq.locator("[data-beat=play]").click()
+    expect(seq.locator(".beat-lcd.playing")).to_be_visible()
+    seq.locator("input").fill("120")
+    seq.locator("input").press("Tab")
+    expect(seq.locator("[data-beat=wav]")).to_be_enabled()
+    with page.expect_download() as save:
+        seq.locator("[data-beat=wav]").click()
+    with wave.open(str(save.value.path())) as w:
+        assert w.getframerate() == 44100 and w.getnframes() == 88200
+    assert seq.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    shot(page,"studio-beat-"+str(page.viewport_size["width"]))
+    page.reload()
+    expect(page.locator(".win.focus .beatmaker input")).to_have_value("120")
+    expect(page.locator(".win.focus .beat-lcd.playing")).to_have_count(0)
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        run(browser)
+        browser.close()

@@ -1,5 +1,4 @@
 ﻿import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { sign } from "../src/discord-session.js";
 import { hashIp } from "../src/ip-hash.js";
 import { placeEligiblePixel } from "../src/pixelwand-eligibility.js";
@@ -11,8 +10,6 @@ const DAY = 86_400_000;
 const snowflake = (created, serial) => String(((BigInt(created) - 1_420_070_400_000n) << 22n) | BigInt(serial));
 
 export async function checkPlacementEligibility(db) {
-  const schema = readFileSync(new URL("./fixtures/pixelwand-eligibility-schema.sql", import.meta.url), "utf8");
-  await db.batch(schema.split(";").filter((sql) => sql.trim()).map((sql) => db.prepare(sql)));
 
   const env = {
     DB: db, SESSION_SECRET: "fixture-signing-value", DISCORD_CLIENT_ID: "fixture-client",

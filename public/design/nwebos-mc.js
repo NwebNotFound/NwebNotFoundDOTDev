@@ -21,11 +21,18 @@
   window.NwebOSSwitch = osSwitch;
   var dot = document.querySelector("[data-srv]");
   if (!dot) return;
-  fetch("/api/mc-status", { credentials: "omit" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (!d) return;
-    var on = !!d.online, n = d.players ? (d.players.online || 0) + "/" + (d.players.max || 0) : "";
-    dot.hidden = false; dot.classList.toggle("off", !on); dot.title = on ? "Server online" : "Server offline";
-    var t = dot.querySelector("[data-srv-n]"); if (t) t.textContent = on ? n : "offline";
-    var line = document.querySelector("[data-srv-line]"); if (line) line.textContent = on ? "Server online · " + n.replace("/", " / ") + " Spieler" : "Server offline";
-  }).catch(function () {});
+  function updateTray(d) {
+    var known = d && !d.error && typeof d.online === "boolean", on = known && d.online;
+    var n = on && Number.isFinite(d.players?.online) ? String(d.players.online) + (d.players.max > 0 ? "/" + d.players.max : "") : "";
+    dot.hidden = false;
+    dot.classList.toggle("off", !on);
+    dot.title = !known ? "Status nicht verfügbar" : on ? "Server online" : "Server offline";
+    var t = dot.querySelector("[data-srv-n]");
+    if (t) t.textContent = !known ? "?" : on ? n || "online" : "offline";
+    var line = document.querySelector("[data-srv-line]");
+    if (line) line.textContent = dot.title + (n ? " · " + n.replace("/", " / ") + " Spieler" : "");
+  }
+  // On the status page the panel and tray share one answer, including every refresh.
+  if (document.getElementById("hs")) document.addEventListener("nwebos:mc-status", function (e) { updateTray(e.detail); });
+  else fetch("/api/mc-status", { credentials: "omit" }).then(function (r) { return r.ok ? r.json() : null; }).then(updateTray).catch(function () { updateTray(null); });
 })();

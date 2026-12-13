@@ -20,8 +20,10 @@ import { cleanParkour, parkourStatements, parkourApi, parkourBody } from "./mc-p
 import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
+import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
 import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
+import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
 import { publishedWriting, chaptersOf, findWriting } from "./content.js";
 import { makeBlog } from "./blog.js";
@@ -436,7 +438,9 @@ async function profileDelete(req, env) {
   // Explicit confirmation from the UI; the target is ALWAYS the session owner, never anything from the request.
   const b = await req.json().catch(() => null);
   if (!b || b.confirm !== "delete") return json({ error: "confirmation required" }, 400);
+  const pixelTable = await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pixelwand_members'").first();
   await env.DB.batch([
+    ...(pixelTable ? forgetPixelMember(env.DB, u.id) : []),
     env.DB.prepare("DELETE FROM entries WHERE discord_id = ?").bind(u.id),
     env.DB.prepare("DELETE FROM sessions WHERE discord_id = ?").bind(u.id),
     // reading progress and reactions from the NwebOS blog/reader (Gatekeeper #115)
@@ -952,7 +956,7 @@ async function mcMarketItem(env, raw) {
 // ohne Verstoß gegen diese Liste. Inline-Skripte/-Styles und Inline-Handler (onerror=…) sind noch
 // nötig, daher 'unsafe-inline' (Nonces wären ein größerer Umbau). Kein report-uri → keine IP-Logs.
 // form-action: Logout ist ein POST an die Hauptdomain, auch von mc. aus, und leitet auf beide Hosts weiter.
-const CSP = `default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mc-heads.net https://cdn.jsdelivr.net https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://${MAIN} https://${MCD} https://discord.com; object-src 'none'`;
+const CSP = `default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mc-heads.net https://cdn.jsdelivr.net https://cdn.discordapp.com; font-src 'self'; media-src 'self' blob:; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://${MAIN} https://${MCD} https://discord.com; object-src 'none'`;
 // HSTS: .dev steht ohnehin auf der HSTS-Preload-Liste; der Header deckt zusätzlich Clients ohne diese Liste ab.
 const HSTS = "max-age=31536000; includeSubDomains";
 const SEC_HEADERS = { "content-security-policy": CSP, "strict-transport-security": HSTS, "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN", "permissions-policy": "camera=(), microphone=(), geolocation=()" };
@@ -1033,17 +1037,21 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   // session cookie costs the check (no cookie: no D1 read).
   const adm = k === "admin" || /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await ADMIN().isAdmin(req, env).catch(() => ({ err: 500 })) : { err: 401 };
   if (k === "admin") {
-    if (adm.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + route.path)}`, "cache-control": "no-store" } });
-    if (adm.err) k = "notfound";
+    if (adm.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + url.pathname)}`, "cache-control": "no-store" } });
+    if (adm.err || (route.m?.[1] === "studio" && (!isSiteOwner(adm.user, env) || route.m[2]))) k = "notfound";
     else { priv = true; content.admin = `<p class="pad">${de ? "Die Verwaltung braucht JavaScript." : "The admin needs JavaScript."}</p>`; }
   }
   if (k === "blog-edit") {
     // admin only (server-side, as the #106 page): guests sign in first, everyone else gets the 404 window
     const a = await BLOG().admin(req, env).catch(() => ({ err: 500 }));
-    if (a.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + route.path)}`, "cache-control": "no-store" } });
+    if (a.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + url.pathname)}`, "cache-control": "no-store" } });
     if (a.err) k = "notfound";
     else { priv = true; content["blog-edit"] = `<p>${de ? "Der Editor braucht JavaScript." : "The editor needs JavaScript."}</p>`; }
-  } else if (k === "music") content.music = osMusic(lang, await studioCatalog(env.ASSETS, url.origin));
+  } else if (k === "music") {
+    const items = await releases(env).catch(() => null);
+    const legacy = items?.length ? {} : await studioCatalog(env.ASSETS, url.origin);
+    content.music = osMusic(lang, { ...legacy, items: items || [], owner: isSiteOwner(adm.user, env), unavailable: !items || legacy.unavailable });
+  }
   else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
@@ -1086,7 +1094,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
   const [entries, site, projects] = await Promise.all([guestEntries(env).catch(() => []), siteData(env), publicProjects(env)]);
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, site: { ...site, projects }, admin: !!adm.user, pixelwand });
+  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, site: { ...site, projects }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
@@ -1109,8 +1117,8 @@ async function guestbookApi(req, env) {
     if (!(await verifyTurnstile(env, b?.token, { ip: req.headers.get("CF-Connecting-IP") || "", hosts: [MAIN, MCD] }))) return json({ error: "Captcha fehlgeschlagen" }, 403);
     const row = await env.DB.prepare("SELECT avatar FROM sessions WHERE id = ?").bind(user.sid).first();
     await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar) VALUES (?, ?, ?, ?)").bind(user.name.slice(0, 50), message, user.id, row?.avatar || null).run();
-    await P3().award(env, user.id, "gruss");   // profile v3 badge "Erster Gruß"
-    return json({ ok: true }, 201);
+    const first = await P3().award(env, user.id, "gruss");
+    return json({ ok: true, ...(first ? { unlocked: ["gruss"] } : {}) }, 201);
   }
   return json({ error: "Method not allowed" }, 405);
 }
@@ -1219,6 +1227,7 @@ async function route(req, env, ctx) {
       return pixelwandResponse(req, env, url, p);
     }
     if (p === "/api/guestbook") return guestbookApi(req, env);
+    if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
     if (p === "/api/blog" || p.startsWith("/api/blog/")) { const r = await BLOG().api(p, req, env, url); if (r) return r; }
@@ -1246,7 +1255,7 @@ async function route(req, env, ctx) {
       const route = old ? old.route : nwebosRoute(pre.path);   // the blog editor too (#119): every page is a window
       if (route) {
         const lang = pre.lang || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]);
-        const res = await osResponse(req, env, url, lang, route, pixelMode !== "disabled");
+        const res = await osResponse(req, env, url, lang, route, pixelMode === "disabled" ? false : pixelMode);
         if (pre.lang) res.headers.append("set-cookie", langCookie(pre.lang));
         return req.method === "HEAD" ? new Response(null, res) : res;
       }
@@ -1267,7 +1276,12 @@ async function route(req, env, ctx) {
 export default {
   fetch: (req, env, ctx) => handle(req, env, ctx),
   async scheduled(event, env, ctx) {
-    try { console.log("purge", JSON.stringify(await purge(env))); }
+    try {
+      console.log("purge", JSON.stringify(await purge(env)));
+      if (await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pixelwand_board'").first()) {
+        await maintainPixelwand(env.DB);
+      }
+    }
     catch (e) { console.error("purge failed", e && e.stack || e); throw e; }
   },
 };

@@ -9,7 +9,9 @@ export const sqliteAvailable = !!DatabaseSync;
 export function makeD1({ schema = true } = {}) {
   const db = new DatabaseSync(":memory:");
   if (schema) db.exec(fs.readFileSync(ROOT + "schema.sql", "utf8"));
-  const norm = (v) => (v === undefined ? null : typeof v === "boolean" ? (v ? 1 : 0) : v);
+  // D1 accepts ArrayBuffer blobs. node:sqlite expects a view of the same bytes.
+  const norm = (v) => v instanceof ArrayBuffer ? new Uint8Array(v) :
+    (v === undefined ? null : typeof v === "boolean" ? (v ? 1 : 0) : v);
   const stmt = (sql, params = []) => ({
     sql, params,
     bind: (...p) => stmt(sql, p.map(norm)),

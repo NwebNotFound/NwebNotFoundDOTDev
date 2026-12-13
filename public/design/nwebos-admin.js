@@ -7,6 +7,7 @@
    "changed in another tab" banner instead of overwriting. Markdown previews use the server's sanitised renderer. */
 (function () {
   "use strict";
+  var stamp = new URL(document.currentScript.src).search;
   var API = "/api/admin";
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   function call(method, path, body) {
@@ -26,17 +27,20 @@
     var go = function (url) { if (window.NwebOS && NwebOS.open) NwebOS.open(url); else location.href = url; };
     var base = en ? "/en/admin" : "/admin";
     var SEC = {
-      home: { icon: "about", t: T("Startseite & Über mich", "Home & About me") },
+      home: { icon: "about", t: T("Über mich", "About me") },
       projects: { icon: "portfolio", t: T("Projekte", "Projects") },
       blog: { icon: "blog", t: "Blog", url: (en ? "/en" : "") + "/blog/admin" },
       writing: { icon: "writing", t: T("Texte & Kapitel", "Writing & chapters") },
-      studio: { icon: "music", t: "Studio", soon: T("kommt mit dem Studio", "comes with the Studio") },
+      studio: { icon: "music", t: "Studio" },
       changelog: { icon: "changelog", t: T("Neuigkeiten", "What's new") },
       guestbook: { icon: "guestbook", t: T("Gästebuch", "Guestbook") },
-      pixelwand: { icon: "soon", t: "Pixelwand", soon: T("kommt mit der Pixelwand", "comes with the pixel wall") },
-      mc: { icon: "minecraft", t: T("Minecraft-Admin", "Minecraft admin"), out: "https://mc.nwebnotfound.dev/vip" },
+      pixelwand: { icon: "soon", t: T("Pixelwand", "Pixel wall"), url: (en ? "/en" : "") + "/pixelwand" },
+      mc: { icon: "minecraft", t: "Minecraft VIP", out: "https://mc.nwebnotfound.dev/vip" },
     };
     var ORDER = ["home", "projects", "blog", "writing", "studio", "changelog", "guestbook", "pixelwand", "mc"];
+    const owner = document.querySelector("#app-admin[data-owner]");
+    if (!owner) ORDER = ORDER.filter(k => k !== "studio" && k !== "pixelwand");
+    else if (!owner.hasAttribute("data-pixel-admin")) ORDER = ORDER.filter(k => k !== "pixelwand");
     var counts = null, countsAt = 0, cur = null;
     var stale = function () { countsAt = 0; };   // after a write the tiles/badges are refetched on the next overview
     function loadCounts(then) {
@@ -52,8 +56,9 @@
     }
     function badge(k) { if (!counts) return 0; if (k === "blog") return counts.blog.drafts; if (k === "guestbook") return counts.guestbook.new + counts.guestbook.reported; return 0; }
     function sub(k) {
-      var c = counts, s = SEC[k]; if (s.soon) return s.soon; if (s.out) return "mc.nwebnotfound.dev/vip"; if (!c) return "";
-      if (k === "home") return T("Texte, Steckbrief, XP", "texts, profile card, XP");
+      if (k === "pixelwand") return T("Meldungen und Moderation", "Reports and moderation");
+      var c = counts, s = SEC[k]; if (k === "studio") return T("Tracks, Loops und FLP-Projekte", "Tracks, loops and FL projects"); if (s.soon) return s.soon; if (s.out) return T("VIP-Bereich öffnen", "Open VIP panel"); if (!c) return "";
+      if (k === "home") return T("Name, Steckbrief und Text", "Name, profile and bio");
       if (k === "projects") return c.projects + T(c.projects === 1 ? " Projekt" : " Projekte", c.projects === 1 ? " project" : " projects");
       if (k === "blog") return c.blog.drafts + T(c.blog.drafts === 1 ? " Entwurf" : " Entwürfe", c.blog.drafts === 1 ? " draft" : " drafts") + " · " + c.blog.live + " live";
       if (k === "changelog") return c.changelog.all + T(" Einträge", " entries") + (c.changelog.drafts ? " · " + c.changelog.drafts + T(" Entwurf", " draft") : "");
@@ -83,10 +88,20 @@
       fn();
     }
     function open(p) {
-      var m = /^(home|projects|changelog|guestbook|writing|series)(?:\/(\d{1,9}|new))?$/.exec(p || "");
+      var m = /^(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?$/.exec(p || "");
       leave(function () {
         setAddr(m ? p : "");
         if (!m) return overview();
+        if (m[1] === "studio" && owner) {
+          frame("studio", '<div class="ad-scroll studio-admin">' + head("Studio", "") + '<div data-studio-admin role="region" aria-label="Studio">…</div></div>');
+          const root = $("[data-studio-admin]");
+          const life = new AbortController();
+          cur = { stop: () => life.abort() };
+          import("/design/studio-admin.js" + stamp).then(module => {
+            if (!life.signal.aborted) return module.mountStudioAdmin(root, { lang: ctx.lang, signal: life.signal, stamp });
+          }).catch(() => { root.textContent = T("Studio konnte nicht geladen werden.", "Could not load Studio."); });
+          return;
+        }
         if (m[1] === "home") return editHome();
         if (m[1] === "guestbook") return guestbook("new");
         if (m[1] === "writing" || m[1] === "series") return m[2] ? editText(m[1], m[2]) : writingList();
@@ -268,18 +283,17 @@
         set: function (data) { ctx.store.set("draft." + key, JSON.stringify({ at: Date.now(), data: data })); }, clear: function () { ctx.store.set("draft." + key, null); } };
     }
 
-    /* Startseite & Über mich: six text blocks (hero/facts/about per language, XP for both) */
+    /* About uses only the profile, introduction and body. Preserve legacy metadata on edit. */
     function editHome() {
-      frame("home", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Aktualisieren", "Update"), pv: true }) + '<div class="ad-scroll">' + tabs() + '<div class="ad-f"><p class="ad-sec" style="margin:0">' + T("Startseite", "Home") + "</p>" +
-        '<div class="ad-2">' + fl(T("Überzeile", "Eyebrow"), '<input class="ad-in" name="eyebrow" maxlength="80">') + fl("Name", '<input class="ad-in" name="name" maxlength="40">') + "</div>" +
-        md("lead", T("Einleitung", "Lead"), true) +
+      frame("home", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Aktualisieren", "Update"), pv: true }) + '<div class="ad-scroll">' + tabs() + '<div class="ad-f"><p class="ad-sec" style="margin:0">' + T("Über mich", "About me") + "</p>" +
+        fl("Name", '<input class="ad-in" name="name" maxlength="40">') +
+        fl(T("Einleitung", "Introduction"), '<textarea class="ad-ta" name="lead" rows="4" maxlength="600"></textarea>') +
         '<div class="ad-fl"><span>' + T("Steckbrief", "Profile card") + " <em>· " + T("max. 8 Zeilen", "max 8 rows") + '</em></span><ul class="ad-list ad-facts" data-facts></ul><button type="button" class="xpbtn" style="justify-self:start" data-addfact>' + spr("c-plus", 16) + " " + T("Zeile", "Row") + "</button></div>" +
-        fl(T("XP bis zum nächsten Projekt", "XP to the next project"), '<input class="ad-rng" type="range" min="0" max="100" name="xp" style="--v:64">', "", ' data-xpl') +
-        '<p class="ad-sec">' + T("Über mich (Fenster)", "About me (window)") + "</p>" + md("about", T("Über mich", "About me"), false) + "</div></div>");
+        md("about", T("Mehr über mich", "More about me"), false) + "</div></div>");
       var L = "de", srv = null, data = {}, ver = {}, store = local("home"), dirty = {};
-      var KEYS = [["home.hero", "de"], ["home.hero", "en"], ["home.facts", "de"], ["home.facts", "en"], ["home.xp", "*"], ["about.text", "de"], ["about.text", "en"]];
+      var KEYS = [["home.hero", "de"], ["home.hero", "en"], ["home.facts", "de"], ["home.facts", "en"], ["about.text", "de"], ["about.text", "en"]];
       var id = function (k, l) { return k + ":" + l; };
-      var lead = wireMd($('[data-md="lead"]'), function () { grab(); }), about = wireMd($('[data-md="about"]'), function () { grab(); });
+      var lead = $('[name="lead"]'), about = wireMd($('[data-md="about"]'), function () { grab(); });
       var facts = function (rows) {
         $("[data-facts]").innerHTML = rows.map(function (r, i) { return '<li class="ad-row" data-fi="' + i + '"><input class="ad-in" data-fk value="' + esc(r.k) + '" maxlength="24" aria-label="' + T("Begriff", "Term") + '"><input class="ad-in" data-fv value="' + esc(r.v) + '" maxlength="80" aria-label="' + T("Text", "Text") + '"><span class="end">' + ib("c-up", T("Nach oben", "Move up"), ' data-fup' + (i ? "" : " disabled")) + ib("c-del", T("Zeile löschen", "Delete row"), " data-fdel", "dz") + "</span></li>"; }).join("");
         $$("[data-fi] input").forEach(function (x) { x.addEventListener("input", grab); });
@@ -289,23 +303,22 @@
       };
       var readFacts = function () { return $$("[data-fi]").map(function (li, i) { var old = (data[id("home.facts", L)] || { rows: [] }).rows[i] || {}; return { icon: old.icon || "heart", k: $("[data-fk]", li).value, v: $("[data-fv]", li).value }; }); };
       var show = function () {   // fill the form for language L
-        var h = data[id("home.hero", L)] || {}, f = data[id("home.facts", L)] || { rows: [] }, a = data[id("about.text", L)] || {}, x = data["home.xp:*"] || { value: 0 };
-        $('[name="eyebrow"]').value = h.eyebrow || ""; $('[name="name"]').value = h.name || ""; lead.set(h.lead || ""); about.set(a.md || "");
-        facts(f.rows || []); var rng = $('[name="xp"]'); rng.value = Math.round((x.value || 0) * 100); rng.style.setProperty("--v", rng.value); $("[data-xpl] em").textContent = "· " + rng.value + " %";
+        var h = data[id("home.hero", L)] || {}, f = data[id("home.facts", L)] || { rows: [] }, a = data[id("about.text", L)] || {};
+        $('[name="name"]').value = h.name || ""; lead.value = h.lead || ""; about.set(a.md || "");
+        facts(f.rows || []);
         $("[data-enmiss]").hidden = !!(data[id("home.hero", "en")] && data[id("home.hero", "en")].lead);
       };
       var grab = function () {   // form -> data for language L; mark what changed
-        data[id("home.hero", L)] = { eyebrow: $('[name="eyebrow"]').value, name: $('[name="name"]').value, lead: lead.get() };
+        data[id("home.hero", L)] = { eyebrow: data[id("home.hero", L)]?.eyebrow || "", name: $('[name="name"]').value, lead: lead.value };
         data[id("home.facts", L)] = { rows: readFacts() };
-        data["home.xp:*"] = { value: +$('[name="xp"]').value / 100 };
         data[id("about.text", L)] = { md: about.get() };
         KEYS.forEach(function (k) { var i = id(k[0], k[1]); dirty[i] = JSON.stringify(data[i] || null) !== JSON.stringify(srv[i] || null); });
         store.set(data);
         saveState(isDirty() ? "dirty" : "saved");
       };
       var isDirty = function () { return KEYS.some(function (k) { return dirty[id(k[0], k[1])]; }); };
-      $('[name="xp"]').addEventListener("input", function (e) { e.target.style.setProperty("--v", e.target.value); $("[data-xpl] em").textContent = "· " + e.target.value + " %"; grab(); });
-      $$('[name="eyebrow"],[name="name"]').forEach(function (x) { x.addEventListener("input", grab); });
+      $('[name="name"]').addEventListener("input", grab);
+      lead.addEventListener("input", grab);
       $("[data-addfact]").onclick = function () { var rs = readFacts(); if (rs.length >= 8) return; rs.push({ icon: "heart", k: "", v: "" }); facts(rs); var last = $$("[data-fk]").pop(); if (last) last.focus(); };
       $$("[data-lt]").forEach(function (b) { b.onclick = function () { grab(); L = b.getAttribute("data-lt"); $$("[data-lt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); show(); }; });
       var save = function () {
@@ -319,7 +332,7 @@
           saveState("err"); fieldErr(r.j.error === "invalid" ? [k[0] === "home.hero" ? "lead" : k[0]] : null); return false;
         }); }); }, Promise.resolve(true)).then(function (ok) { if (ok) { store.clear(); saveState("saved"); toast("ok", T("Aktualisiert", "Updated"), T("Die Texte sind jetzt live.", "The texts are live now.")); } return ok; });
       };
-      $("[data-primary]").onclick = save; $("[data-back]").onclick = function () { open(""); }; $("[data-pv]").onclick = function () { go((en ? "/en" : "") + "/about"); };
+      $("[data-primary]").onclick = save; $("[data-back]").onclick = function () { open(""); }; $("[data-pv]").onclick = function () { NwebOS.open((en ? "/en" : "") + "/about", { fresh: true }); };
       cur = { dirty: isDirty, save: save, publish: save, back: function () { open(""); }, localOnly: true };
       call("GET", "/home").then(function (r) {
         if (r.s !== 200) { fieldErr(null); $(".ad-scroll").insertAdjacentHTML("afterbegin", '<p class="ad-err">' + T("Konnte nicht laden", "Could not load") + "</p>"); return; }

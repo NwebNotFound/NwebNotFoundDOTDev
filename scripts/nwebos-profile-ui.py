@@ -57,6 +57,11 @@ with sync_playwright() as p:
         c = ctx_for(br, width, night); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(f"https://{H}/profile", wait_until="load"); pg.locator(".win.focus [data-p3]").wait_for(); pg.wait_for_timeout(500)
         nm = f"profile3-{width}-{'night' if night else 'day'}"
+        # An existing account setting may supersede local storage. Verify the
+        # palette actually under test without persisting any theme change.
+        pg.evaluate("night=>{document.documentElement.dataset.theme=night?'summer-night':'summer-day'}", night)
+        assert pg.locator(".win.focus #p3-over [data-open=guestbook]").count() == 1, (nm, "duplicate guestbook action")
+        assert pg.locator(".win.focus .p3-tag").evaluate("e=>getComputedStyle(e).transform==='none'"), (nm, "account heading")
         assert pg.evaluate("document.documentElement.scrollWidth") <= width, (nm, "horizontal scroll")
         assert pg.locator(".win.focus .p3-stat").count() == 4 and pg.locator(".win.focus .p3-tabs [role=tab]").count() == 4, nm
         low = pg.evaluate(CONTRAST, [[".win.focus .p3-stat b", 7], [".win.focus .p3-stat", 4.5], [".win.focus .p3-card h3", 4.5], [".win.focus .p3-tabs button", 4.5], [".win.focus .p3-priv", 4.5]])
@@ -143,6 +148,35 @@ with sync_playwright() as p:
     assert pg.evaluate("[localStorage.getItem('nwebos.mines.stats.guest'), localStorage.getItem('nwebos.five.stats.guest')]") == [None, None], ("guest stats kept", st)
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print(f"PASS guest stats: merge card with the count, Verwerfen removes them, Übernehmen ({st}) clears them and the card stays away after a reload")
+
+    # Settings keep the selected tab across language changes. Each feed opens its own sheet.
+    c = ctx_for(br, 375)
+    pg = c.new_page()
+    pg.set_default_timeout(12000)
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(f"https://{H}/de/profile?tab=settings")
+    pg.locator(".win.focus #p3-set").wait_for()
+    assert not pg.locator(".win.focus [data-p3-pref=boot]").count()
+    pg.locator(".win.focus [data-p3-lang=en]").tap()
+    pg.wait_for_url(f"https://{H}/en/profile?tab=settings")
+    pg.locator(".win.focus #p3-set").wait_for()
+    assert pg.locator(".win.focus [data-pane=p3-set]").inner_text() == "Settings"
+    for feed, path in (("changelog", "/en/changelog/feed.xml"), ("writing", "/writing/feed.xml"), ("blog", "/blog/feed.xml")):
+        rss = pg.locator(f".win.focus .p3-row[data-sub={feed}]")
+        assert rss.get_attribute("href") == path
+        rss.tap()
+        pg.locator(".shx.sub").wait_for()
+        assert path in pg.locator(".shx.sub").inner_html()
+        pg.keyboard.press("Escape")
+        pg.locator(".shx.sub").wait_for(state="hidden")
+    tab(pg, "games")
+    assert urlsplit(pg.url).query == "tab=games"
+    for game, selector in (("mines", ".g-mines .mngrid"), ("five", ".g-five .kb")):
+        pg.goto(f"https://{H}/en/profile?tab=games")
+        pg.locator(f".win.focus #p3-games [data-open={game}]").tap()
+        pg.locator(".win.focus "+selector).wait_for()
+    c.unroute_all(behavior="ignoreErrors"); c.close()
+    print("PASS profile: language preserves settings, three distinct feeds and two playable game links")
 
     # the guestbook paper's date stamp never covers the message (short + long text, 375/390), ink >= 4.5:1
     for width in (375, 390):

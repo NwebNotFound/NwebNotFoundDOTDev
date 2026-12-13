@@ -177,6 +177,194 @@ def guarded_routes(browser):
     print("PASS Pixelwand website routes: disabled, read-only and frozen, write denial, live diff, stale resync and localized desktop/phone canvas")
 
 
+def public_routes(browser):
+    """Use the production source, account, challenge lifecycle and owner controls against local D1."""
+    root = "/api/pixelwand"
+    posts, failures = [], []
+    drop_once = True
+
+    def proxy(route):
+        nonlocal drop_once
+        url = urlsplit(route.request.url)
+        if url.path == "/mc-icon/v2/grass_block":
+            return route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg"/>')
+        if drop_once and url.path == root:
+            drop_once = False
+            return route.fulfill(status=503, json={"status": "unavailable"})
+        headers = {key: value for key, value in route.request.all_headers().items()
+                   if key in {"cookie", "content-type", "origin", "accept-language"}}
+        headers.update({"X-Pixelwand-Fixture-Key": os.environ["PIXELWAND_FIXTURE_KEY"], "X-Pixelwand-Fixture-Mode": "public"})
+        if route.request.method == "POST":
+            posts.append(url.path)
+        response = route.fetch(url=FIXTURE_BASE + url.path + ("?" + url.query if url.query else ""),
+                               headers=headers, max_redirects=0, timeout=10000)
+        if 300 <= response.status < 400:
+            return route.abort()
+        route.fulfill(response=response)
+
+    def visit(role=None, mobile=False):
+        ctx = context(browser, 375 if mobile else 1280, 812 if mobile else 800, touch=mobile, night=mobile)
+        ctx.route(ORIGIN + "/**", proxy)
+        if role:
+            ctx.add_cookies([dict(name="nnf_session", value=os.environ[f"PIXELWAND_{role}_COOKIE"], url=ORIGIN)])
+        ctx.add_init_script("""window.turnstile = {
+          render(host, settings) {
+            if (settings.action !== "pixelwand" || !settings.sitekey) throw Error("Bad widget options");
+            const b = document.createElement('button'); b.textContent = 'Local challenge';
+            b.onclick = () => settings.callback(sessionStorage.getItem('mock-token') || 'fixture-pass-public');
+            host.append(b); return "fixture";
+          },
+          remove() {},
+        };""")
+        page = ctx.new_page()
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        page.goto(ORIGIN + ("/de/pixelwand" if mobile else "/en/pixelwand"))
+        expect(page.locator(".pw-stage")).to_be_visible()
+        return ctx, page
+
+    guest, page = visit(mobile=True)
+    expect(page.locator(".pw-hint")).to_have_text("Die Wand ist nicht erreichbar.")
+    page.locator('[data-pw="retry"]').tap()
+    expect(page.locator(".pw-login")).to_have_attribute("href", "/auth/discord/login?next=%2Fde%2Fpixelwand")
+    expect(page.locator(".pw-hint")).to_contain_text("Noch leer")
+    assert page.locator(".pw").evaluate("root => root.closest('.wc').scrollWidth <= root.closest('.wc').clientWidth + 1")
+    assert page.locator(".pw-owner").count() == 0
+    shared["shot"](page, "pixelwand-public-375-de")
+    page.locator('[data-pw="sketch"]').tap()
+    page.get_by_role("button", name="Rot", exact=True).tap()
+    stage = page.locator(".pw-stage")
+    stage.press("ArrowRight")
+    stage.press("Enter")
+    wait_for_pixel(page, 65, 64, RED)
+    stage.press("c")
+    stage.press("Control+z")
+    wait_for_pixel(page, 65, 64, RED)
+    page.locator('[data-pw="panel"]').tap()
+    with page.expect_download() as downloaded:
+        page.locator('[data-pw="save"]').tap()
+    assert downloaded.value.suggested_filename == "NwebOS-sketch.png"
+    assert downloaded.value.path().read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    page.reload()
+    page.locator('[data-pw="sketch"]').tap()
+    wait_for_pixel(page, 65, 64, RED)
+    page.set_viewport_size(dict(width=320, height=660))
+    assert page.locator(".pw").evaluate("root => root.closest('.wc').scrollWidth <= root.closest('.wc').clientWidth + 1")
+    shared["shot"](page, "pixelwand-sketch-320-de")
+    page.set_viewport_size(dict(width=375, height=812))
+    page.locator('[data-pw="public"]').tap()
+    wait_for_pixel(page, 65, 64, EMPTY)
+    assert posts == [], "a private sketch must never write to the server"
+    expect(page.locator(".dicons [data-open=soon]")).to_have_count(1)
+    expect(page.locator(".progs [data-open=soon]")).to_have_count(1)
+    assert page.evaluate("""() => JSON.parse(document.getElementById('os-l').textContent).idx.some(
+      x => x.p?.endsWith('/pixelwand') && x.kw.includes('draw'))""")
+
+    author, writer = visit("PUBLIC")
+    stage = writer.locator(".pw-stage")
+    stage.press("ArrowRight")
+    writer.get_by_role("button", name="Red", exact=True).click()
+    expect(writer.locator('[data-pw="place"]')).to_have_attribute("aria-disabled", "false")
+    shared["shot"](writer, "pixelwand-public-ready-1280-en")
+    writer.evaluate("sessionStorage.setItem('mock-token','fixture-denied')")
+    stage.press("Enter")
+    with writer.expect_response("**" + root + "/place") as denied:
+        writer.get_by_role("button", name="Local challenge").click()
+    assert denied.value.status == 403
+    expect(writer.locator(".pw-feedback")).to_contain_text("Verification failed")
+    writer.evaluate("sessionStorage.removeItem('mock-token')")
+    phone_ctx, phone = visit("PUBLIC", mobile=True)
+    expect(phone.locator('[data-pw="place"]')).to_be_visible()
+    phone.get_by_role("button", name="Rot", exact=True).tap()
+    rect = phone.locator(".pw-stage canvas").bounding_box()
+    count = len(posts)
+    phone.touchscreen.tap(round(rect["x"] + 65.5 * rect["width"] / 128), round(rect["y"] + 64.5 * rect["height"] / 128))
+    expect(phone.locator(".pw-coords")).to_contain_text("x 65 · y 64")
+    expect(phone.get_by_role("slider")).to_have_value("10")
+    assert len(posts) == count, "touch selection must never publish"
+    phone.locator('[data-pw="place"]').tap()
+    with phone.expect_response("**" + root + "/place") as accepted:
+        phone.get_by_role("button", name="Local challenge").tap()
+    assert accepted.value.status == 200 and accepted.value.json()["status"] == "placed"
+    wait_for_pixel(phone, 65, 64, RED)
+    expect(phone.locator(".pw-cooldown")).to_be_visible()
+    shared["shot"](phone, "pixelwand-public-placed-375-de")
+    close(phone_ctx)
+    wait_for_pixel(writer, 65, 64, RED)
+    writer.reload()
+    wait_for_pixel(writer, 65, 64, RED)
+    expect(writer.locator(".pw-cooldown")).to_be_visible()
+    shared["shot"](writer, "pixelwand-public-placed-1280-en")
+    # Real launch paths must remount the app with its server-backed cooldown.
+    def close_wall():
+        writer.locator(".win.focus:has(.pw) .wb.x").click()
+        expect(writer.locator(".pw")).to_have_count(0)
+    close_wall()
+    writer.locator('.dicon[data-open="soon"]').click()
+    wait_for_pixel(writer, 65, 64, RED)
+    close_wall()
+    writer.locator("#startb").click()
+    writer.locator('#smq').fill("pixel wall")
+    writer.locator("#smres button", has_text="Pixel wall").first.click()
+    wait_for_pixel(writer, 65, 64, RED)
+    close_wall()
+    writer.locator("#startb").click()
+    writer.locator('.progs [data-open="soon"]').click()
+    wait_for_pixel(writer, 65, 64, RED)
+    expect(writer.locator(".pw-cooldown")).to_be_visible()
+    wait_for_pixel(page, 65, 64, RED)
+    code, board = request_path(page, root)
+    assert code == 200 and board["pixels"] == [dict(x=65, y=64, c=4)]
+    assert not any(word in str(board) for word in ("discord", "private", "user_id", "session", "requestId", "actor"))
+    assert request_path(page, root + "/me") == [200, {"signed": False}]
+    assert request_path(writer, root + "/admin/review")[0] == 403
+
+    member, flagger = visit("MEMBER")
+    flagger.locator(".pw-stage").press("ArrowRight")
+    flagger.get_by_role("button", name="Report pixel").click()
+    with flagger.expect_response("**" + root + "/report") as flagged:
+        flagger.locator("dialog.pw-dialog").get_by_role("button", name="Report pixel").click()
+    assert flagged.value.status == 200
+    code, own_export = request_path(writer, "/api/profile/export?discord_id=100000000000000092")
+    wall = own_export["pixelwand"]
+    assert code == 200 and set(wall) == {"total", "blocked_until", "placements", "reports"}
+    assert wall["total"] == 1 and wall["reports"] == []
+    assert len(wall["placements"]) == 1 and set(wall["placements"][0]) == {"x", "y", "color", "placed_at"}
+    assert wall["placements"][0]["x"] == 65 and wall["placements"][0]["color"] == 4
+    code, flag_export = request_path(flagger, "/api/profile/export")
+    assert code == 200 and len(flag_export["pixelwand"]["reports"]) == 1
+    assert set(flag_export["pixelwand"]["reports"][0]) == {"x", "y", "reported_at", "reviewed"}
+    assert request_path(page, "/api/profile/export")[0] == 401
+    owner, admin = visit("OWNER")
+    admin.goto(ORIGIN + "/en/admin")
+    expect(admin.locator(".win.focus .ad-tile")).to_have_count(9)
+    admin.locator('.win.focus .ad-tile[data-url="/en/pixelwand"]').click()
+    expect(admin.locator(".win.focus .pw-stage")).to_be_visible()
+    expect(admin.locator(".pw-owner summary")).to_have_text("Moderation (1)")
+    admin.locator(".pw-owner summary").click()
+    admin.locator(".pw-owner").get_by_role("button", name="x 65 · y 64 (1)", exact=True).click()
+    expect(admin.locator(".pw-owner").get_by_role("button", name="Undo pixel")).to_be_visible()
+    shared["shot"](admin, "pixelwand-public-owner-1280-en")
+
+    def decide(label, route="manage"):
+        admin.locator(".pw-owner").get_by_role("button", name=label, exact=True).click()
+        with admin.expect_response("**" + root + "/admin/" + route) as response:
+            admin.locator("dialog.pw-dialog").get_by_role("button", name=label, exact=True).click()
+        assert response.value.status == 200, (label, response.value.json())
+    decide("Pause wall")
+    expect(page.locator(".pw-link")).to_have_text("Pause", timeout=15000)
+    decide("Undo pixel", "correct")
+    wait_for_pixel(page, 65, 64, EMPTY)
+    decide("Resume wall")
+    expect(admin.locator(".pw-owner summary")).to_have_text("Moderation (0)")
+    assert request_path(writer, "/api/profile/delete", {"confirm": "delete"})[0] == 200
+    assert request_path(writer, root + "/me") == [200, {"signed": False}]
+    assert not failures, failures
+    for ctx in (owner, member, author, guest):
+        close(ctx)
+    print("PASS Pixel Wall public UI: guest and private drawing, PNG, verified placement, reload, report, freeze, correction and deletion")
+
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
 
@@ -267,5 +455,6 @@ with sync_playwright() as pw:
     for ctx in (owner, member, guest):
         close(ctx)
     guarded_routes(browser)
+    public_routes(browser)
     browser.close()
     print("PASS Pixelwand integration: real NwebOS canvas and local Worker/D1, signed fixture sessions, challenge, cooldown, privacy and owner correction resync")

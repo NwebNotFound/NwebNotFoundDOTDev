@@ -171,6 +171,8 @@ else {
     assert.deepEqual((await DB.prepare("SELECT id FROM sessions").all()).results.map((x) => x.id), ["s-new"], "abgelaufene Session gelöscht");
     assert.equal(typeof worker.scheduled, "function", "Worker hat einen scheduled-Handler");
     await worker.scheduled({}, env, { waitUntil() {} });
+    const copy = await DB.prepare("SELECT typeof(pixels) AS format, length(pixels) AS size FROM pixelwand_backups").first();
+    assert.deepEqual(copy, { format: "blob", size: 128 * 128 }, "Stündliche Sicherung speichert die ganze Wand als Binärdaten");
   }
   console.log("queue-unit: alle Tests grün");
 }

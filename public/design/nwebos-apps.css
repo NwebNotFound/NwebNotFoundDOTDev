@@ -207,6 +207,7 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 .tl,.tl ul{list-style:none;margin:0;padding:0}
 .tl:empty{border:0}
 .tl h3{border-bottom:1px solid var(--pub-rule)}
+.cl2 .tl h3:target{background:var(--pub-selected);color:var(--txt);box-shadow:inset 3px 0 var(--pub-focus)}
 .tl>li+li,.tl ul li+li{border-top:1px solid var(--pub-rule)}
 .today{margin-left:6px;padding:0 6px;background:#a83027;color:#fff;font:700 10px/16px var(--f);font-style:normal}
 .tl ul li{padding:6px 8px}

@@ -75,6 +75,7 @@ def changelog_filters(win, *, en=False, touch=False):
             button.click()
         expect(filters.locator(".on")).to_have_attribute("data-clf", category)
         expect(filters.locator('[aria-pressed="true"]')).to_have_attribute("data-clf", category)
+        assert button.evaluate("e => location.search") == ("?area=" + category if category else "")
 
     for category in ("website", "server", "blog"):
         select(category)
@@ -123,7 +124,11 @@ with sync_playwright() as p:
     qb = pg.locator("[data-quick]"); qb.click()
     qs = pg.locator(".shx.qs"); qs.wait_for()
     rows = qs.locator("ul.rows > li > a, ul.rows > li > button")
-    assert rows.count() == 3 and all(rows.nth(i).bounding_box()["height"] >= 48 for i in range(3)), "quick-sheet rows are a styled list (>= 48px each)"
+    expect(rows).to_have_count(4)
+    for selector in ('a[href="/changelog"]','a[data-awards][href="/profile?tab=badges"]','button[data-qabout]','a[href="https://github.com/NwebNotFound"]'):
+        action = qs.locator("ul.rows > li > " + selector)
+        expect(action).to_be_visible()
+        assert action.bounding_box()["height"] >= 48, f"quick-sheet action {selector} must be at least 48px high"
     t0 = pg.evaluate("document.documentElement.dataset.theme || ''")
     qs.locator("[data-qtheme]").click(); pg.wait_for_timeout(150)
     assert pg.evaluate("document.documentElement.dataset.theme || ''") != t0, "A2: Tag/Nacht switches the theme"
@@ -284,6 +289,19 @@ with sync_playwright() as p:
     expect(s).to_have_count(0)
     expect(file_menu).to_be_focused()
     expect(cl.locator('.clf [data-clf="server"]')).to_have_attribute("aria-pressed", "true")
+    pg.reload(wait_until="load")
+    expect(cl.locator('.clf [data-clf="server"]')).to_have_attribute("aria-pressed", "true")
+    cl.locator('[data-clf="website"]').click()
+    pg.go_back()
+    expect(cl.locator('[data-clf="server"]')).to_have_attribute("aria-pressed", "true")
+    day = cl.locator(".tl h3").last.get_attribute("id")
+    pg.goto(f"https://{H}/en/changelog#{day}")
+    expect(cl.locator(".tl h3:target")).to_be_in_viewport()
+    pg.set_viewport_size({"width": 812, "height": 375})
+    pg.wait_for_function("""() => {
+        const w = document.querySelector(".win.focus").getBoundingClientRect();
+        return w.left >= 0 && w.right <= innerWidth && w.bottom <= document.querySelector("#wins").getBoundingClientRect().bottom;
+    }""")
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS Changelog: selected categories, exact filtered entries, hidden empty dates, localized empty message, All reset and RSS")
 

@@ -57,8 +57,17 @@ const localDb = async () => {
   try {
     const { DatabaseSync } = await import("node:sqlite");
     const dir = path.join(PERSIST, "v3", "d1", "miniflare-D1DatabaseObject");
-    const file = fs.readdirSync(dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite");
-    sqliteDb = file ? new DatabaseSync(path.join(dir, file)) : false;
+    // Several bindings live here. Directory order cannot identify the site's database.
+    sqliteDb = false;
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith(".sqlite") || file === "metadata.sqlite") continue;
+      const candidate = new DatabaseSync(path.join(dir, file));
+      if (candidate.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").get()) {
+        sqliteDb = candidate;
+        break;
+      }
+      candidate.close();
+    }
   } catch { sqliteDb = false; }
   return sqliteDb;
 };
@@ -103,7 +112,7 @@ if (await globalThis.fetch(BASE + "/", { headers: { host: HOST }, signal: AbortS
 }
 fs.rmSync(PERSIST, { recursive: true, force: true });
 const hadDV = fs.existsSync(DV); if (hadDV) fs.copyFileSync(DV, DV + ".e2e-bak");
-fs.writeFileSync(DV, `MC_INGEST_TOKEN=${TOK}\nSESSION_SECRET=${SECRET}\nDISCORD_CLIENT_ID=1\nDISCORD_CLIENT_SECRET=x\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\nFEEDBACK_ADMIN_TOKEN=e2e-admin\nCHANGELOG_TOKEN=e2e-changelog\nPRICE_RESET_AT=${RESET}\n`);
+fs.writeFileSync(DV, `MC_INGEST_TOKEN=${TOK}\nSESSION_SECRET=${SECRET}\nPIXELWAND_OWNER_DISCORD_ID=${D1}\nDISCORD_CLIENT_ID=1\nDISCORD_CLIENT_SECRET=x\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\nFEEDBACK_ADMIN_TOKEN=e2e-admin\nCHANGELOG_TOKEN=e2e-changelog\nPRICE_RESET_AT=${RESET}\n`);
 console.log("Schema …"); execSync(`npx wrangler d1 execute DB --local --persist-to ${PERSIST} --file schema.sql`, { cwd: ROOT, stdio: "ignore" });
 { let okS = true; try { execSync(`bash scripts/schema-check.sh --local --persist-to ${PERSIST}`, { cwd: ROOT, stdio: "ignore" }); } catch { okS = false; } ok(okS, "schema.sql erfüllt scripts/schema-check.sh (deploy.sh-Vorabprüfung)"); }
 console.log((await localDb()) ? "Fixture-SQL: node:sqlite direkt auf die lokale D1" : "Fixture-SQL: wrangler d1 execute (node:sqlite fehlt)");
@@ -112,7 +121,7 @@ console.log((await localDb()) ? "Fixture-SQL: node:sqlite direkt auf die lokale 
 // browser tests had logged ~64 KB (CI: "fetch failed" right after the long admin UI run).
 fs.mkdirSync(ROOT + ".wrangler", { recursive: true });
 const WD_LOG = ROOT + ".wrangler/e2e-wrangler.log", wdFd = fs.openSync(WD_LOG, "w");
-const wd = spawn(NPX.cmd, [...NPX.args, "wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--local-upstream", HOST, "--persist-to", PERSIST], { cwd: ROOT, stdio: ["ignore", wdFd, wdFd], detached: process.platform !== "win32", ...NPX.opts });
+const wd = spawn(NPX.cmd, [...NPX.args, "wrangler", "dev", "--var", "PIXELWAND_MODE:disabled", "--port", String(PORT), "--ip", "127.0.0.1", "--local-upstream", HOST, "--persist-to", PERSIST], { cwd: ROOT, stdio: ["ignore", wdFd, wdFd], detached: process.platform !== "win32", ...NPX.opts });
 const wdTail = () => { try { return fs.readFileSync(WD_LOG, "utf8").slice(-2000); } catch { return ""; } };
 // Writing fixtures (phase 3a/3b): the committed src/generated/{content,feeds}.js carry Nils' real
 // content (currently none). For the e2e run we build the index *and* the feeds from
@@ -153,7 +162,7 @@ try {
       req("/api/pixelwand/place", { method: "POST", testHost: "nwebnotfound.dev", body: { x: 0, y: 0, c: 0 } }),
     ]);
     ok(de.s === 200 && en.s === 200 && de.t.includes('class="nf soonw"') && en.t.includes('class="nf soonw"') &&
-      [snapshot, diff, pixel, write].every((r) => r.s === 404), "Pixelwand: DE/EN-Platzhalter bleibt, keine Lese- oder Schreibrouten",
+      [snapshot, diff, pixel, write].every((r) => r.s === 404), "Pixelwand im abgeschalteten Modus: DE/EN-Platzhalter, keine Lese- oder Schreibrouten",
       `${de.s} ${en.s} ${snapshot.s} ${diff.s} ${pixel.s} ${write.s}`);
   }
   { const g = fs.readFileSync(ROOT + "src/generated/changelog.js", "utf8"); ok(g.includes("Für Spieler") && !/## Admin|creepy_ro|PR #\d|v_economy_daily|--profile/.test(g), "Gebündelter Changelog enthält nur den Spieler-Teil"); }
@@ -358,8 +367,9 @@ try {
       ok(bd.filter((b) => b !== "gruss").join(",") === "fuenf5,minen,wordsmith" &&
         JSON.stringify(five[4].j?.badges) === '["fuenf5"]' && [mine, mine2].every((r) => JSON.stringify(r.j?.badges) === '["minen"]'),
       "Profil v3: Wortschmied sowie bestehende Fünf- und Pixelminen-Abzeichen", bd.join(","));
-      ok(JSON.stringify(five[0].j?.unlocked) === '["wordsmith"]' && five.slice(1).every((r) => !r.j?.unlocked) && !lost.j?.unlocked && !mine.j?.unlocked,
-        "Wortschmied: Nur der erste gelöste Fünf-Durchgang meldet ein neues Abzeichen");
+      ok(JSON.stringify(five[0].j?.unlocked) === '["wordsmith"]' && five.slice(1, 4).every((r) => !r.j?.unlocked) && !lost.j?.unlocked &&
+        JSON.stringify(five[4].j?.unlocked) === '["fuenf5"]' && JSON.stringify(mine.j?.unlocked) === '["minen"]' && !mine2.j?.unlocked,
+        "Nur der erste Sieg, die erste Fünfer-Serie und der erste Pixelminen-Sieg melden jeweils ihr eigenes Abzeichen");
       ok(bad.s === 400 && noOrigin.s === 403 && anon.s === 401, "Profil v3: falsche Runde 400, ohne Origin 403, ohne Login 401", `${bad.s} ${noOrigin.s} ${anon.s}`);
       const pr = await P("/api/profile/prefs", { theme: "night", sound: false, lang: "xx" }), pr2 = await P("/api/profile/prefs", { reduced_motion: true });
       ok(pr.s === 200 && pr2.j?.prefs?.theme === "night" && pr2.j?.prefs?.sound === 0 && pr2.j?.prefs?.reduced_motion === 1 && pr2.j?.prefs?.lang === null, "Profil v3: Einstellungen gespeichert, ungültige Werte ignoriert, Teil-Updates behalten den Rest", JSON.stringify(pr2.j));
@@ -1546,11 +1556,16 @@ try {
   }
   py("NwebOS-Blog-Editor im Browser fehlgeschlagen", "scripts/nwebos-editor-ui.py", BASE, c1, c2);
   // Verwaltung (still admin here): the browser flows, then the tap guard on its views (signed-in only)
+  const releaseTest = spawnSync(process.execPath, ["scripts/studio-archive-test.mjs"], { cwd: ROOT, stdio: "inherit" });
+  ok(releaseTest.status === 0, "Studio: SHA-256, GitHub-Archiv und Wiederherstellung mit isolierter SQLite-Datenbank");
+  const storageTest = spawnSync(process.execPath, ["scripts/studio-http.mjs", BASE, c1, c2], { cwd: ROOT, stdio: "inherit" });
+  ok(storageTest.status === 0, "Studio: private 20-MiB-Datei, Upload fortsetzen und Bytebereiche");
+  py("Studio: Upload, Mixer und Downloads fehlgeschlagen", "scripts/studio-ui.py", BASE, c1, c2);
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-01', 'website', 'Guard-Neuigkeit', 'x', 'live', 0, 1, 0)");
-  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/about"; process.env.GUARD_WHO = "signed-in";
+  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/about"; process.env.GUARD_WHO = "signed-in";
   py("NwebOS-Stil-Wächter Verwaltung (Tippflächen) fehlgeschlagen", "scripts/nwebos-guard-ui.py", BASE, c1);
   delete process.env.GUARD_ROUTES; delete process.env.GUARD_WHO;
   sql("DELETE FROM projects WHERE title_de = 'Guard-Projekt'"); sql("DELETE FROM changelog WHERE title_de = 'Guard-Neuigkeit'");
@@ -1623,6 +1638,7 @@ try {
     ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
   }
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
+  py("NwebOS: Abzeichen im Browser fehlgeschlagen", "scripts/nwebos-achievements-ui.py", BASE, await cookieFor("swordimport"));
   py("NwebOS-Apps im Browser fehlgeschlagen", "scripts/nwebos-apps-ui.py", BASE, c1);
   py("NwebOS-Handy-Feinschliff im Browser fehlgeschlagen", "scripts/nwebos-phone-ui.py", BASE, c1);
   py("NwebOS-Handy-Sweep (Suche, Sheets, Toasts, Abonnieren) im Browser fehlgeschlagen", "scripts/nwebos-sweep-ui.py", BASE, c1);

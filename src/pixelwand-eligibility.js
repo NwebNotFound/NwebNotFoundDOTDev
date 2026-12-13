@@ -1,6 +1,6 @@
-﻿import { getUser } from "./discord-session.js";
+﻿import { authReady, getUser } from "./discord-session.js";
 import { hashIp } from "./ip-hash.js";
-import { hasVerifiedPixelSession, placePixel, validPixelIntent } from "./pixelwand-store.js";
+import { hasVerifiedPixelSession, LIVE_SESSION, pixelActor, placePixel, validBoardView, validPixelIntent, validPixelRequest } from "./pixelwand-store.js";
 import { verifyTurnstile } from "./turnstile.js";
 
 const HOST = "nwebnotfound.dev";
@@ -19,7 +19,7 @@ function accountIsOldEnough(id) {
 }
 
 function trustedClientIp(req) {
-  // For a future direct Cloudflare route only. Worker subrequests can carry altered addresses.
+  // Direct Cloudflare requests only. Worker subrequests can carry altered addresses.
   if (!req.cf?.colo || req.headers.has("CF-Worker")) return null;
   const value = req.headers.get("CF-Connecting-IP") ?? "";
   if (value.length > 45) return null;
@@ -57,16 +57,36 @@ async function rememberVerification(db, user, token) {
   return hasVerifiedPixelSession(db, user.sid, user.id);
 }
 
-/**
- * Dormant service boundary for a future direct main-site POST. No Worker handler calls it.
- * A release also needs moderation and a reviewed Cloudflare ingress/secret configuration.
- */
-export async function placeEligiblePixel(req, env, body, { fetcher } = {}) {
+export function pixelWritesConfigured(env) {
+  return authReady(env) && !!env.TURNSTILE_SECRET && accountIsOldEnough(env.PIXELWAND_OWNER_DISCORD_ID) &&
+    typeof env.PIXELWAND_NETWORK_PEPPER === "string" && env.PIXELWAND_NETWORK_PEPPER.length >= 32;
+}
+
+// Only the viewer gets this data. It is never joined into a public snapshot or diff.
+export async function pixelAccount(req, env) {
+  const user = await getUser(req, env);
+  if (!user?.sid) return { signed: false };
+  const stats = await env.DB.prepare(`SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER) AS now,
+    COALESCE(m.total, 0) AS total, COALESCE(m.blocked_until, 0) AS blocked_until,
+    EXISTS (SELECT 1 FROM pixelwand_verified_sessions WHERE session_id = ?) AS verified,
+    COALESCE((SELECT MAX(placed_at) FROM pixel_log WHERE user_id = m.actor AND restore_through IS NULL), 0) + 60000 AS next_at
+    FROM (SELECT 1) LEFT JOIN pixelwand_members m ON m.discord_id = ? WHERE ${LIVE_SESSION}`)
+    .bind(user.sid, user.id, user.sid, user.id).first();
+  if (!stats) return { signed: false };
+  return { signed: true, owner: user.id === env.PIXELWAND_OWNER_DISCORD_ID, eligible: accountIsOldEnough(user.id),
+    ...stats, verified: !!stats.verified };
+}
+
+async function admit(req, env, body, { fetcher, report = false } = {}) {
   if (req.method !== "POST" || new URL(req.url).origin !== ORIGIN || req.headers.get("Origin") !== ORIGIN) {
     return { status: "denied" };
   }
   const pixel = { requestId: body?.requestId, x: body?.x, y: body?.y, color: body?.c };
-  if (!validPixelIntent(pixel)) return { status: "invalid" };
+  if (report ? !validPixelRequest(pixel) : !validPixelIntent(pixel)) return { status: "invalid" };
+  if (env.PIXELWAND_MODE === "public" || report) {
+    if (!validBoardView(body)) return { status: "invalid" };
+    pixel.view = { generation: body.generation, cursor: body.cursor };
+  }
 
   try {
     const user = await getUser(req, env);
@@ -84,6 +104,35 @@ export async function placeEligiblePixel(req, env, body, { fetcher } = {}) {
           !(await verifyTurnstile(env, token, { hosts: [HOST], action: "pixelwand", fetcher })) ||
           !(await rememberVerification(env.DB, user, token))) return { status: "challenge" };
     }
+    if (report) return await reportPixel(env.DB, user, pixel);
     return await placePixel(env.DB, { userId: user.id, sessionId: user.sid, networkKey }, pixel);
   } catch { return { status: "unavailable" }; }
+}
+
+export function placeEligiblePixel(req, env, body, options) {
+  return admit(req, env, body, options);
+}
+
+export function reportEligiblePixel(req, env, body, options) {
+  return admit(req, env, body, { ...options, report: true });
+}
+
+async function reportPixel(db, user, { x, y, view }) {
+  const actor = await pixelActor(db, user.id, user.sid);
+  if (!actor) return { status: "unauthorized" };
+  // No free text, public notification or name. One flag per placement per member.
+  const result = await db.prepare(`INSERT OR IGNORE INTO pixelwand_reports (placement_id, actor, sent_at)
+    SELECT p.placement_id, m.actor, unixepoch() FROM pixels p, pixelwand_board b, pixelwand_members m
+    WHERE p.x = ? AND p.y = ? AND p.placement_id <= ? AND ? <= (SELECT MAX(id) FROM pixel_log)
+      AND b.id = 1 AND b.generation = ? AND m.actor = ? AND m.blocked_until <= unixepoch() * 1000
+      AND ${LIVE_SESSION}
+      AND NOT EXISTS (SELECT 1 FROM pixelwand_reports WHERE actor = m.actor AND sent_at > unixepoch() - 60)`)
+    .bind(x, y, view.cursor, view.cursor, view.generation, actor, user.sid, user.id).run();
+  if (result.meta.changes) return { status: "reported" };
+  const existing = await db.prepare(`SELECT 1 FROM pixelwand_reports r JOIN pixels p ON p.placement_id = r.placement_id
+    WHERE p.x = ? AND p.y = ? AND r.actor = ?`).bind(x, y, actor).first();
+  if (existing) return { status: "reported" };
+  const recent = await db.prepare("SELECT 1 FROM pixelwand_reports WHERE actor = ? AND sent_at > unixepoch() - 60")
+    .bind(actor).first();
+  return { status: recent ? "slow_down" : "stale" };
 }

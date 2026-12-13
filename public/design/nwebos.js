@@ -44,6 +44,8 @@
   var MODS = {}, loading = {}, waiting = {};
   window.NwebOS = { register: function (key, mod) { MODS[key] = mod; (waiting[key] || []).forEach(function (f) { f(); }); delete waiting[key]; } };
 
+  if (L.awards && window.initNwebAchievements) window.initNwebAchievements(window.NwebOS, L);
+
   /* ---------- phone audit A3: one bottom sheet for dialogs, confirms and the quick menu; A4: toasts ---------- */
   var sheetOpener = null;
   var sheetKeys = null;
@@ -159,7 +161,7 @@
     e.preventDefault(); e.stopPropagation(); subscribe(b.getAttribute("data-sub"), b.getAttribute("href"));
   }, true);
   window.NwebOS.subscribe = subscribe;
-  window.NwebOS.open = function (url) { return openUrl(url); };   /* modules open other windows by address (the Verwaltung) */
+  window.NwebOS.open = function (url, options) { return openUrl(url, { fresh: !!options?.fresh }); };
   function ctxFor(k, el, keyboardLaunch) { return { key: k, lang: lang, window: el, keyboardLaunch: keyboardLaunch, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
     session: function () { return meP; },
     store: { get: function (x) { return store.get(k + "." + x); }, set: function (x, v) { store.set(k + "." + x, v); } }, close: function () { close(k); } }; }
@@ -167,7 +169,7 @@
     var src = APPS[k], url = src && src.dataset.module; if (!url) return;
     var wc = $(".wc", el);
     var go = function () {
-      if (!open.has(k) || open.get(k).el !== el) return;
+      if (!open.has(k) || open.get(k).el !== el || APPS[k] !== src) return;
       var mod = MODS[k], ctx = ctxFor(k, el, keyboardLaunch);
       try {
         if (mod.enhance) mod.enhance(wc, ctx);
@@ -256,8 +258,12 @@
       var o = open.get(k);
       if (o) {   /* same window, new content */
         var wc = $(".wc", o.el);
-        if (sec.dataset.module) { if (MODS[k] && MODS[k].unmount) { try { MODS[k].unmount(wc); } catch (e) {} } mount(k, o.el); }   /* module: unmount (it keeps unsent text), mount again on the new section */
-        else { wc.replaceChildren(); [].slice.call(sec.cloneNode(true).childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains("nojs-h"))) wc.appendChild(n); }); }
+        // Preserve unsent editor text, then give enhancements a fresh section.
+        // Reusing the previous player's controls loses the new release metadata.
+        if (sec.dataset.module && MODS[k] && MODS[k].unmount) { try { MODS[k].unmount(wc); } catch (e) {} }
+        wc.replaceChildren();
+        [].slice.call(sec.cloneNode(true).childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains("nojs-h"))) wc.appendChild(n); });
+        if (sec.dataset.module) mount(k, o.el);
         if (o.refreshMenus) o.refreshMenus();
         $(".tt", o.el).textContent = title(k); $("span", o.btn).textContent = title(k); o.el.setAttribute("aria-label", title(k));
         document.dispatchEvent(new CustomEvent("nwebos:content", { detail: o.el }));
@@ -404,12 +410,29 @@
     var maxY = workspaceHeight() - h - 10;
     return [Math.max(0, Math.min(x, innerWidth - Math.min(w, innerWidth) - 10)), Math.max(0, Math.min(y, maxY))];
   }
+  // The workspace changes size when a phone rotates, browser zoom changes or the taskbar grows.
+  // Keep the requested window size for a larger screen, but move its controls back into reach.
+  if (window.ResizeObserver) new ResizeObserver(function (entries) {
+    var bounds = entries[0].contentRect;
+    if (PHONE() || !bounds.width || !bounds.height) return;
+    open.forEach(function (o) {
+      var style = o.el.style;
+      var x = parseFloat(style.getPropertyValue("--x")) || 0, y = parseFloat(style.getPropertyValue("--y")) || 0;
+      style.setProperty("--x", Math.max(0, Math.min(x, bounds.width - parseFloat(style.width))) + "px");
+      style.setProperty("--y", Math.max(0, Math.min(y, bounds.height - parseFloat(style.height))) + "px");
+    });
+  }).observe(wins);
+  function realApp(k) { return APPS[k] && k !== "notfound" && k !== "admin" && k !== "blog-edit"; }
+  function windowControl(k) {
+    if (NwebOS.unlock && realApp(k) && Array.from(open.keys()).filter(realApp).length > 1) NwebOS.unlock("manager");
+  }
   function openWin(k, opt) {
     opt = opt || {};
     closeStart();
     if (open.has(k)) {
       var existing = open.get(k);
       restore(k); focus(k, !opt.noPush);
+      if (!opt.noPush && !opt.restore && realApp(k)) NwebOS.unlock?.("boot");
       if (opt.opener) {
         existing.opener = opt.opener;
         existing.el.focus({ preventScroll: true });
@@ -466,7 +489,7 @@
     var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
     $(".mn", el).onclick = function () { minimize(k); };
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
-    function toggleMax() { el.classList.toggle("max"); mxSet(); save(); }
+    function toggleMax() { el.classList.toggle("max"); mxSet(); save(); windowControl(k); }
     mxb.onclick = toggleMax;
     var menuBar = $(".wm", el);
     if (menuBar) {
@@ -494,6 +517,7 @@
     if (!opt.quiet && !opt.min) el.focus({ preventScroll: true });
     if (k === "guestbook") guestbook(el);
     mount(k, el, opt.keyboardLaunch);
+    if (!opt.restore && realApp(k)) NwebOS.unlock?.("boot", { quiet: !!opt.noPush });
     save();
     return rec;
   }
@@ -504,8 +528,13 @@
       var x0 = parseFloat(el.style.getPropertyValue("--x")), y0 = parseFloat(el.style.getPropertyValue("--y")), w0 = el.offsetWidth, h0 = el.offsetHeight, sx = e.clientX, sy = e.clientY;
       var mv = function (ev) {
         var dx = ev.clientX - sx, dy = ev.clientY - sy;
-        if (resize) { el.style.width = Math.max(260, w0 + dx) + "px"; el.style.height = Math.max(160, h0 + dy) + "px"; }
-        else { el.style.setProperty("--x", Math.min(innerWidth - 80, Math.max(-w0 + 80, x0 + dx)) + "px"); el.style.setProperty("--y", Math.min(workspaceHeight() - Math.max(34, el.firstElementChild.offsetHeight), Math.max(0, y0 + dy)) + "px"); }
+        if (resize) {
+          el.style.width = Math.min(wins.clientWidth - x0, Math.max(260, w0 + dx)) + "px";
+          el.style.height = Math.min(wins.clientHeight - y0, Math.max(160, h0 + dy)) + "px";
+        } else {
+          el.style.setProperty("--x", Math.max(0, Math.min(wins.clientWidth - w0, x0 + dx)) + "px");
+          el.style.setProperty("--y", Math.max(0, Math.min(wins.clientHeight - h0, y0 + dy)) + "px");
+        }
       };
       var up = function () { handle.removeEventListener("pointermove", mv); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); save(); };
       handle.addEventListener("pointermove", mv); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
@@ -514,8 +543,9 @@
   // once on animationend, with a timer fallback (background tabs may not paint)
   function after(el, fn) { var d = false; var go = function () { if (!d) { d = true; fn(); } }; el.addEventListener("animationend", go, { once: true }); setTimeout(go, 320); }
   function toBtn(k) { var o = open.get(k), r = o.btn.getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
-  function minimize(k) {
+  function minimize(k, fromHistory) {
     var o = open.get(k); if (!o) return; toBtn(k);
+    if (!fromHistory) windowControl(k);
     if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
     var done = function () {
       o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on");
@@ -533,7 +563,9 @@
   }
   function restore(k) { var o = open.get(k); if (!o || !o.el.classList.contains("min")) return; toBtn(k); o.el.classList.remove("min"); if (!RM) o.el.classList.add("restoring"); save(); }
   function close(k, fromHistory) {
-    var o = open.get(k); if (!o) return; open.delete(k); o.btn.remove(); sound.close();
+    var o = open.get(k); if (!o) return;
+    if (!fromHistory) windowControl(k);
+    open.delete(k); o.btn.remove(); sound.close();
     if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
     if (MODS[k] && MODS[k].unmount) { try { MODS[k].unmount($(".wc", o.el)); } catch (e) {} }
     var done = function () { var s0 = APPS[k]; if (s0 && s0.hasAttribute("data-live")) { var wc0 = $(".wc", o.el); while (wc0 && wc0.firstChild) s0.appendChild(wc0.firstChild); } o.el.remove(); };
@@ -577,8 +609,9 @@
   function playSearchEgg(query) {
     if (!desktopScene || (query !== "barrelroll" && query !== "67")) return false;
     var roll = query === "barrelroll";
+    if (roll) NwebOS.unlock?.("spin");
     if (searchMotion) { searchMotion.cancel(); searchMotion = null; }
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !desktopScene.animate) {
+    if (R.classList.contains("rm") || matchMedia("(prefers-reduced-motion: reduce)").matches || !desktopScene.animate) {
       searchWink.textContent = roll
         ? (lang === "en" ? "One barrel roll, in spirit. ↻" : "Eine Fassrolle in Gedanken. ↻")
         : (lang === "en" ? "6 went up. 7 came down." : "Die 6 ging hoch. Die 7 kam runter.");
@@ -706,6 +739,7 @@
     if (op && !op.classList.contains("dicon") && (op.tagName === "BUTTON" || (!e.ctrlKey && !e.metaKey && !e.shiftKey))) { e.preventDefault(); activateApp(op.dataset.open, op.href, { opener: sb, keyboardLaunch: e.detail === 0 }); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */
     var a = e.target.closest("#desk a[href]");
+    if (a && a.matches("[data-p3-lang]")) { save(); return; }
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
     if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
@@ -732,6 +766,7 @@
       '<button type="button" class="tile2" data-qsound aria-pressed="' + (!muted) + '"><span>' + (muted ? (en ? "Sound off" : "Ton aus") : (en ? "Sound on" : "Ton an")) + "<small>" + (en ? "Clicks and start jingle" : "Klicks und Start-Jingle") + "</small></span></button>" +
       '<div class="seg3"><span>' + (en ? "Language" : "Sprache") + '</span><a href="' + escH(langHref("de")) + '" hreflang="de"' + (en ? "" : ' aria-current="true"') + '>Deutsch</a><a href="' + escH(langHref("en")) + '" hreflang="en"' + (en ? ' aria-current="true"' : "") + ">English</a></div></div>" +
       '<ul class="rows">' + ($("#adm-q") ? $("#adm-q").innerHTML : "") + '<li><a href="' + (en ? "/en" : "") + '/changelog" data-qopen>'  + icon16("changelog") + (en ? "What's new" : "Neuigkeiten") + "<em>›</em></a></li>" +
+      (L.awards ? '<li><a href="' + (en ? "/en" : "") + '/profile?tab=badges" data-qopen data-awards>' + icon16("awards") + (en ? "Achievements" : "Abzeichen") + "<em>›</em></a></li>" : "") +
       '<li><button type="button" data-qabout>' + icon16("about") + (en ? "About NwebOS" : "Über NwebOS") + "<em>›</em></button></li>" +
       '<li><a href="https://github.com/NwebNotFound" rel="noopener" target="_blank">' + icon16("portfolio") + "GitHub<em>↗</em></a></li></ul>" +
       '<div class="bot">' + (useMe ? '<button type="button" class="xpbtn dz" data-qlogout>' + (en ? "Sign out" : "Abmelden") + "</button>" : '<button type="button" class="xpbtn ghost" data-x>' + (en ? "Close" : "Schließen") + "</button>") + '<button type="button" class="xpbtn ghost" data-qoff>' + (en ? "Shut down" : "Ausschalten") + "</button></div>" });
@@ -823,6 +858,16 @@
     img.dataset.avFallback = "1";
     img.addEventListener("error", function () { if (img.src !== GUEST_AV) img.src = GUEST_AV; });
   }
+  // Dynamic Admin, Profile, quick menu and Guestbook images also need a local fallback.
+  document.addEventListener("error", function (event) {
+    var img = event.target;
+    if (MCAV && img.tagName === "IMG" && img.matches("#smav,[data-qav],[data-me-av],.shx .acct img") && img.getAttribute("src") !== "/mc/heads/steve.png") {
+      img.src = "/mc/heads/steve.png";
+      return;
+    }
+    if (!MCAV && img.tagName === "IMG" && img.src !== GUEST_AV &&
+        img.matches(".ad-me img,.ad-msg img,.msg>img,.p3 .dav,.p3 .p3-acc,.shx .acct img,.shx .hero img,[data-me-av]")) img.src = GUEST_AV;
+  }, true);
   function setUser() {
     /* Account chrome (Start bar, phone quick menu, desktop shortcut) follows the confirmed Discord session, even if the shell was last opened as a guest. */
     var useMe = !!me;
@@ -859,6 +904,7 @@
 
     return me;
   }).catch(function () { return null; });
+  window.NwebOS.session = function () { return meP; };
   $("[data-login-link]").href = L.login + encodeURIComponent(location.href);
 
   /* ---------- guestbook window: Discord login, Turnstile on demand, live list ---------- */
@@ -885,6 +931,7 @@
         fetch("/api/guestbook", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: fd.get("message"), token: fd.get("cf-turnstile-response") }) })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
           .then(function (r) {
+            if (r.ok && r.j.unlocked?.includes("gruss")) NwebOS.unlock?.("gruss", { account: true });
             if (r.ok) { st.className = "gb-st ok"; st.textContent = de ? "✓ Danke! Dein Gruß ist drin." : "✓ Thanks! Your note is in."; form.reset(); cnt.textContent = "0 / 500"; sound.open(); toast("ok", de ? "Danke!" : "Thanks!", de ? "Dein Gruß steht jetzt im Gästebuch." : "Your note is in the guestbook now."); }
             else { st.className = "gb-st err"; st.textContent = r.j.error || (de ? "Fehler" : "Error"); }
             try { if (window.turnstile) turnstile.reset(host); } catch (e) {}
@@ -908,9 +955,13 @@
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */
     var k = appOf(location.pathname);
-    if (k) { APPS[k].dataset.q = location.search; openWin(k, { noPush: true }); syncLangLinks(); return; }
+    if (k) {
+      APPS[k].dataset.q = location.search; openWin(k, { noPush: true });
+      if (k === "profile") NwebOS.profileTab?.(open.get(k).el);
+      syncLangLinks(); return;
+    }
     if (bare(location.pathname) !== "/") { openUrl(location.href, { noPush: true }); syncLangLinks(); return; }
-    open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });   // back to the desktop address: show the desktop
+    open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key, true); });   // back to the desktop address: show the desktop
     syncLangLinks();
   });
 
@@ -920,7 +971,7 @@
     toast("err", en0 ? "Sign-in didn't work." : "Anmeldung hat nicht geklappt.", en0 ? "Discord cancelled or the link expired." : "Discord hat abgebrochen oder der Link war alt.", { label: en0 ? "Try again" : "Nochmal", href: L.login + encodeURIComponent(location.origin + location.pathname) });
     var u0 = new URL(location.href); u0.searchParams.delete("login"); history.replaceState(history.state, "", u0.pathname + u0.search + u0.hash);
   }  var deep = appOf(location.pathname);
-  if (deep && (deep === "blog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
+  if (deep && (deep === "profile" || deep === "blog" || deep === "changelog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
   var atDesk = bare(location.pathname) === "/";   /* before restored windows change the address */
   var firstVisit = !store.get("booted");
   // restore the saved windows quietly (no sound, no animation), the deep-linked app goes on top
