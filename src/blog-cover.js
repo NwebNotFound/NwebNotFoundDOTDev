@@ -1,5 +1,8 @@
 // The editor re-encodes photos on a canvas. Check the actual upload independently
 // of the browser's MIME, dimensions and Content-Length before writing to D1.
+export function blogCoverPath(post) {
+  return "/api/blog/cover/" + encodeURIComponent(post.slug) + "?v=" + encodeURIComponent(post.cover.key);
+}
 const MAX_BYTES = 384 * 1024;
 const MAX_WIDTH = 1440, MAX_HEIGHT = 960;
 

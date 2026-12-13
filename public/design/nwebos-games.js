@@ -1,6 +1,6 @@
 /* NwebOS games: Pixelminen ("mines") and Fünf ("five"), mounted by the shell (docs/nwebos-modules.md).
    No canvas, no work while idle: the mines timer ticks only while a game runs and its window is not minimised;
-   Fünf is event driven only. Both are keyboard playable. Stats live in ctx.store ("stats", JSON). */
+   Fünf is event driven only. Both are keyboard playable. Guest scores live in ctx.store. */
 (function () {
   "use strict";
   var me = document.currentScript, ver = (me && /[?&]v=([^&]+)/.exec(me.src) || [0, "0"])[1];
@@ -13,6 +13,7 @@
       won: "Gewonnen!", lost: "Boom! Nochmal?", stats: function (p, w, b) { return "Siege " + w + " von " + p + (b ? " · Bestzeit " + b + " s" : ""); },
       newWord: "Neues Wort", start: "Errate das Wort mit 5 Buchstaben", five: "Bitte fünf Buchstaben", bad: "Kein gültiges Wort", loading: "Wörter laden …", got: "Geschafft!", was: "Das Wort war ",
       right: "richtig", other: "anderer Platz", no: "nicht drin", enter: "Eingabe", back: "Löschen", lang: "Sprache", letter: "Buchstabe", empty5: "leer",
+      score: { loading: "Spielstand laden …", saving: "Speichern …", read: "Spielstand nicht verfügbar.", save: "Speichern nicht bestätigt.", retry: "Neu laden", memory: "Nur in diesem Tab" },
       fstats: function (p, w, s, b) { return "Gespielt " + p + " · Gewonnen " + w + " · Serie " + s + " (Best " + b + ")"; }
     },
     en: {
@@ -22,6 +23,7 @@
       won: "You won!", lost: "Boom! Again?", stats: function (p, w, b) { return "Wins " + w + " of " + p + (b ? " · best " + b + " s" : ""); },
       newWord: "New word", start: "Guess the 5-letter word", five: "Five letters, please", bad: "Not in word list", loading: "Loading words …", got: "Got it!", was: "The word was ",
       right: "right", other: "wrong place", no: "not in word", enter: "Enter", back: "Delete", lang: "Language", letter: "letter", empty5: "empty",
+      score: { loading: "Loading scores …", saving: "Saving …", read: "Scores unavailable.", save: "Save not confirmed.", retry: "Refresh", memory: "This tab only" },
       fstats: function (p, w, s, b) { return "Played " + p + " · Won " + w + " · Streak " + s + " (best " + b + ")"; }
     }
   };
@@ -52,28 +54,108 @@
     l.id = "nwebos-games-css"; l.rel = "stylesheet"; l.href = "/design/nwebos-games.css?v=" + ver;
     document.head.appendChild(l);
   }
-  /* profile v3: a finished game goes to the account when signed in; signed out it is also counted in "stats.guest"
-     (same shape), which the profile offers to merge after the next sign-in */
-  function record(ctx, run, guestAdd) {
-    // The saved desktop mode can still say "gast" after Discord sign-in.
-    ctx.session().then(function (user) {
+  /* A confirmed run has the current totals for ONE language. The initial read and a
+     run can race, so keep the more recent count for each language. Account rows
+     live in this page only. The profile uses the same combined DE and EN totals. */
+  const fiveStats = {
+    rows: new Map(), totals: null, reading: false, saving: 0, error: "",
+    queue: Promise.resolve(), render: () => {}
+  };
+  function updateFiveAccount(games) {
+    for (const key of ["five:de", "five:en"]) {
+      const row = games[key];
+      if (row && row.played >= (fiveStats.rows.get(key)?.played || 0)) fiveStats.rows.set(key, row);
+    }
+    const s = { played: 0, won: 0, streak: 0, best: 0, dist: [0, 0, 0, 0, 0, 0] };
+    for (const row of fiveStats.rows.values()) {
+      s.played += row.played;
+      s.won += row.won;
+      s.streak = Math.max(s.streak, row.streak);
+      s.best = Math.max(s.best, row.best_streak);
+      s.dist.forEach((v, i) => { s.dist[i] = v + (row.dist?.[i] || 0); });
+    }
+    fiveStats.totals = s;
+    NwebOS.progress?.("fuenf5", s.streak, 5, { account: true });
+    const rate = s.played ? Math.round(100 * s.won / s.played) + " %" : "–";
+    document.querySelectorAll("[data-p3] [data-five-stat]").forEach(node => {
+      const key = node.dataset.fiveStat;
+      node.textContent = key === "rate" ? rate : s[key];
+    });
+    const max = Math.max(1, ...s.dist), best = s.dist.indexOf(max);
+    document.querySelectorAll("[data-p3] [data-five-distribution]").forEach(chart => {
+      chart.querySelectorAll("i").forEach((bar, i) => {
+        bar.textContent = s.dist[i];
+        bar.style.setProperty("--w", Math.max(8, Math.round(100 * s.dist[i] / max)) + "%");
+        bar.parentElement.classList.toggle("on", i === best);
+      });
+    });
+  }
+  async function readFive(ctx) {
+    if (fiveStats.reading || fiveStats.error === "memory") return;
+    fiveStats.reading = true;
+    fiveStats.error = "";
+    fiveStats.render();
+    try {
+      const user = await ctx.session();
       if (!user) {
-        var g = load(ctx, "stats.guest", {}); guestAdd(g, run); ctx.store.set("stats.guest", JSON.stringify(g));
-        if (run.game === "five") {
+        fiveStats.totals = load(ctx, "stats.guest", {});
+        return;
+      }
+      const r = await fetch("/api/profile/games/five", {
+        credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10000)
+      });
+      const data = r.ok && await r.json();
+      if (!data.games || data.user?.id !== String(user.id)) throw new Error("scores unavailable");
+      updateFiveAccount(data.games);
+    } catch {
+      if (!fiveStats.error) fiveStats.error = "read";
+    } finally { fiveStats.reading = false; fiveStats.render(); }
+  }
+
+  /* Guest runs can be merged only through the profile's explicit action.
+     A slow Discord check must finish before assigning a round to either player. */
+  function record(ctx, run, guestAdd) {
+    const five = run.game === "five";
+    async function save() {
+      const user = await ctx.session();
+      if (!user) {
+        // The shell's store fails silently if the browser blocks storage or
+        // fills its quota. Keep later guest runs in the same in-memory total.
+        const g = five && fiveStats.error === "memory" ? fiveStats.totals : load(ctx, "stats.guest", {});
+        guestAdd(g, run);
+        const serialized = JSON.stringify(g);
+        ctx.store.set("stats.guest", serialized);
+        if (five) {
+          fiveStats.totals = g;
+          fiveStats.error = ctx.store.get("stats.guest") === serialized ? "" : "memory";
           NwebOS.progress?.("fuenf5", g.streak || 0, 5);
           if (run.won) NwebOS.unlock?.("wordsmith");
           if (g.streak >= 5) NwebOS.unlock?.("fuenf5");
         } else if (run.won) NwebOS.unlock?.("minen");
         return;
       }
-      return fetch("/api/profile/games/run", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(run) }).then(function (response) {
-        return response.ok ? response.json() : null;
-      }).then(function (result) {
-        if (!result) return;
-        if (run.game === "five") NwebOS.progress?.("fuenf5", result.stats.streak, 5, { account: true });
-        (result.unlocked || []).forEach(function (id) { NwebOS.unlock?.(id, { account: true }); });
+      const response = await fetch("/api/profile/games/run", {
+        method: "POST", credentials: "same-origin", keepalive: true,
+        signal: five ? AbortSignal.timeout(15000) : undefined,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(five ? { ...run, player: String(user.id) } : run)
       });
-    }).catch(function () {});
+      if (!response.ok) throw new Error("score not confirmed");
+      const result = await response.json();
+      if (five) {
+        if (!result.stats) throw new Error("missing score");
+        updateFiveAccount({ ["five:" + run.variant]: result.stats });
+      }
+      (result.unlocked || []).forEach(function (id) { NwebOS.unlock?.(id, { account: true }); });
+    }
+    if (!five) { save().catch(() => {}); return; }
+    // Serialize quick rounds even across closing/reopening the game. A POST
+    // whose response was lost might already be recorded. Never replay it.
+    fiveStats.saving++;
+    fiveStats.render();
+    fiveStats.queue = fiveStats.queue.then(save).catch(() => {
+      fiveStats.error = "save";
+    }).finally(() => { fiveStats.saving--; fiveStats.render(); });
   }
   function load(ctx, name, fb) { try { return JSON.parse(ctx.store.get(name)) || fb; } catch (e) { return fb; } }
   function pad3(n) { return String(Math.max(0, Math.min(999, n))).padStart(3, "0"); }
@@ -221,6 +303,7 @@
 
   /* ---------------- Fünf ---------------- */
   var fiveOff = new WeakMap();
+  let pausedFive = null;
   function five(el, ctx) {
     css();
     var L = lang(ctx), t = S[L], win = ctx.window, ans, row, col, done, grid, kmark;
@@ -228,7 +311,7 @@
     el.innerHTML = '<div class="fv"><div class="fvtop"><span class="seg2" role="group" aria-label="' + t.lang + '"><button type="button" data-v="de">DE</button><button type="button" data-v="en">EN</button></span>' +
       '<span class="fvcount"></span><button type="button" class="fvnew"></button></div><span class="fvmsg" role="status"></span><span class="fvscore" role="status"></span>' +
       '<div class="fvgrid" role="group"></div><div class="kb"></div>' +
-      '<p class="fvhelp"><i class="lg t"></i><span data-h1></span><i class="lg o"></i><span data-h2></span><i class="lg s"></i><span data-h3></span></p><p class="mnstat"></p></div>';
+      '<p class="fvhelp"><i class="lg t"></i><span data-h1></span><i class="lg o"></i><span data-h2></span><i class="lg s"></i><span data-h3></span></p><p class="mnstat" role="status"></p></div>';
     var G = el.querySelector(".fvgrid"), K = el.querySelector(".kb"), msg = el.querySelector(".fvmsg"), sl = el.querySelector(".mnstat");
     var day = Math.floor(Date.now() / 864e5), words = null, gen = 0;   // words: null = loading, false = offline (no check), else { sol, ok }
     function say(s, bad) { msg.textContent = s; msg.classList.toggle("err", !!bad); }
@@ -239,25 +322,60 @@
       el.querySelector(".fvcount").textContent = t.guess + " " + Math.min(row + 1, 6) + " / 6";
     }
     function nope(s) { say(s, true); var r = G.children[row]; r.classList.remove("shake"); void r.offsetWidth; r.classList.add("shake"); setTimeout(function () { r.classList.remove("shake"); }, 400); }
-    function showStats() { var s = load(ctx, "stats", {}); sl.textContent = S[L].fstats(s.played || 0, s.won || 0, s.streak || 0, s.best || 0); }
+    function showStats() {
+      const { totals: s, saving, error } = fiveStats, text = S[L].score;
+      if (saving) { sl.textContent = text.saving; return; }
+      if (error === "save" || error === "read") {
+        sl.textContent = text[error] + " ";
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "xpbtn";
+        retry.textContent = text.retry;
+        retry.onclick = () => { win.focus({ preventScroll: true }); readFive(ctx); };
+        sl.appendChild(retry);
+        return;
+      }
+      sl.textContent = s ? S[L].fstats(s.played || 0, s.won || 0, s.streak || 0, s.best || 0) : text.loading;
+      if (error === "memory") sl.append(" · " + text.memory);
+    }
     function tile(y, x) { return G.children[y].children[x]; }
     function tlabel(y, x) { var v = grid[y][x]; return S[L].letter + " " + (x + 1) + (v ? ": " + v : ", " + S[L].empty5); }
-    function start(next) {
+    function start(next, paused) {
+      if (paused) L = paused.lang;
       t = S[L]; row = 0; col = 0; done = false; words = null; var my = ++gen, last = ans;
       function pick(list) {
         if (!next) return list[(day + (L === "en" ? 3 : 0)) % list.length];
         var i = Math.floor(Math.random() * list.length);
         return list[i] !== last ? list[i] : list[(i + 1) % list.length];
       }
-      ans = pick(WORDS[L]);
-      dict(L).then(function (d) { if (my !== gen) return; words = d || false; if (d && !row) ans = pick(d.sol);   /* nothing rated yet: the real list decides */ });
+      ans = paused?.answer || pick(WORDS[L]);
+      if (paused && paused.words !== null) words = paused.words;
+      else dict(L).then(function (d) { if (my !== gen) return; words = d || false; if (d && !row) ans = pick(d.sol);   /* nothing rated yet: the real list decides */ });
       grid = []; for (var y = 0; y < 6; y++) grid.push(["", "", "", "", ""]);
       G.innerHTML = ""; for (y = 0; y < 6; y++) { var r = document.createElement("div"); r.className = "fr"; r.setAttribute("role", "group"); r.setAttribute("aria-label", t.guess + " " + (y + 1)); for (var x = 0; x < 5; x++) { var s = document.createElement("span"); s.className = "ft"; s.setAttribute("role", "img"); r.appendChild(s); } G.appendChild(r); }
       for (y = 0; y < 6; y++) for (x = 0; x < 5; x++) tile(y, x).setAttribute("aria-label", tlabel(y, x));
       var rows = L === "en" ? ["QWERTYUIOP", "ASDFGHJKL", "↵ZXCVBNM⌫"] : (matchMedia("(max-width:700px)").matches ? ["QWERTZUIOP", "ASDFGHJKL", "↵YXCVBNM⌫", "ÄÖÜ"] : ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "↵YXCVBNM⌫"])   /* phone: umlauts in their own row, 10 keys a row at most (#124 QA) */;
       K.innerHTML = rows.map(function (r) { return "<div>" + r.split("").map(function (k) { var w = k === "↵" || k === "⌫"; return '<button type="button" data-k="' + k + '"' + (w ? ' class="wide" aria-label="' + (k === "↵" ? t.enter : t.back) + '"' : "") + ">" + k + "</button>"; }).join("") + "</div>"; }).join("");
       kmark = {}; [].forEach.call(el.querySelectorAll("[data-v]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === L)); b.classList.toggle("on", b.dataset.v === L); });
-      G.setAttribute("aria-label", t.start); el.querySelector(".fvnew").textContent = t.newWord; say(t.start); el.querySelector(".fvscore").textContent = t.start; markGuess();
+      G.setAttribute("aria-label", t.start); el.querySelector(".fvnew").textContent = t.newWord;
+      // Resume within this desktop only. Paint guesses without submitting
+      // them, playing sounds, or persisting what the player typed.
+      if (paused) {
+        ({ grid, row, col, done } = paused);
+        grid.forEach((letters, y) => {
+          letters.forEach((ch, x) => {
+            if (!ch) return;
+            const cell = tile(y, x);
+            cell.textContent = ch;
+            cell.classList.add("in");
+            cell.setAttribute("aria-label", tlabel(y, x));
+          });
+          if (y < row || (done && y === row)) grade(y, false);
+        });
+      }
+      say(paused?.message ?? t.start, paused?.bad);
+      el.querySelector(".fvscore").textContent = paused?.score ?? t.start;
+      markGuess();
       el.querySelector("[data-h1]").textContent = t.right; el.querySelector("[data-h2]").textContent = t.other; el.querySelector("[data-h3]").textContent = t.no; showStats();
     }
     function key(k) {
@@ -268,10 +386,6 @@
     }
     function end(good) {
       done = true; markGuess();
-      var s = load(ctx, "stats", {}); s.played = (s.played || 0) + 1;
-      if (good) { s.won = (s.won || 0) + 1; s.streak = (s.streak || 0) + 1; if (s.streak > (s.best || 0)) s.best = s.streak; } else s.streak = 0;
-      if (good) { s.dist = (s.dist || [0, 0, 0, 0, 0, 0]).slice(0, 6); s.dist[row] = (s.dist[row] || 0) + 1; }   /* guesses to solve (profile v3) */
-      ctx.store.set("stats", JSON.stringify(s)); showStats();
       record(ctx, { game: "five", variant: L, won: good, guesses: good ? row + 1 : null }, function (g, result) {
         g.played = (g.played || 0) + 1;
         if (result.won) {
@@ -289,18 +403,10 @@
       if (done) return;
       if (col < 5) return nope(t.five);
       if (words === null) { say(t.loading); var my = gen; dict(L).then(function () { if (my === gen && !done) submit(); }); return; }   // first Enter before the list arrived
-      var g = grid[row], i;
+      var g = grid[row];
       if (words && !words.ok.has(g.join(""))) return nope(t.bad);   // not a word: the row stays, nothing is used up
-      var a = ans.split(""), res = ["s", "s", "s", "s", "s"];
       say("");
-      for (i = 0; i < 5; i++) if (g[i] === a[i]) { res[i] = "t"; a[i] = null; }
-      for (i = 0; i < 5; i++) if (res[i] !== "t") { var j = a.indexOf(g[i]); if (j > -1) { res[i] = "o"; a[j] = null; } }
-      for (i = 0; i < 5; i++) {
-        var c = tile(row, i); c.style.animationDelay = i * 90 + "ms"; c.classList.add("flip", res[i]);
-        c.setAttribute("aria-label", tlabel(row, i) + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no));
-        var kb = K.querySelector('[data-k="' + g[i] + '"]'), rank = { s: 1, o: 2, t: 3 };
-        if (kb && (kmark[g[i]] || 0) < rank[res[i]]) { kmark[g[i]] = rank[res[i]]; kb.classList.remove("o", "s", "t"); kb.classList.add(res[i]); kb.setAttribute("aria-label", g[i] + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no)); }
-      }
+      const res = grade(row, true);
       if (res.every(function (x) { return x === "t"; })) return end(true);
       row++; col = 0;
       if (row === 6) return end(false);
@@ -308,6 +414,20 @@
       var misplaced = res.filter(function (x) { return x === "o"; }).length;
       el.querySelector(".fvscore").textContent = g.join("") + " · " + right + " " + t.right + " · " + misplaced + " " + t.other;
       markGuess();
+    }
+    function grade(y, animate) {
+      var g = grid[y], i, a = ans.split(""), res = ["s", "s", "s", "s", "s"];
+      for (i = 0; i < 5; i++) if (g[i] === a[i]) { res[i] = "t"; a[i] = null; }
+      for (i = 0; i < 5; i++) if (res[i] !== "t") { var j = a.indexOf(g[i]); if (j > -1) { res[i] = "o"; a[j] = null; } }
+      for (i = 0; i < 5; i++) {
+        var c = tile(y, i);
+        c.classList.add(res[i]);
+        if (animate) { c.style.animationDelay = i * 90 + "ms"; c.classList.add("flip"); }
+        c.setAttribute("aria-label", tlabel(y, i) + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no));
+        var kb = K.querySelector('[data-k="' + g[i] + '"]'), rank = { s: 1, o: 2, t: 3 };
+        if (kb && (kmark[g[i]] || 0) < rank[res[i]]) { kmark[g[i]] = rank[res[i]]; kb.classList.remove("o", "s", "t"); kb.classList.add(res[i]); kb.setAttribute("aria-label", g[i] + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no)); }
+      }
+      return res;
     }
     function onkey(e) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea,.wm")) return;
@@ -319,8 +439,20 @@
     win.addEventListener("keydown", onkey);
     el.querySelector(".seg2").onclick = function (e) { var b = e.target.closest("button"); if (b && b.dataset.v !== L) { L = b.dataset.v; start(); } win.focus({ preventScroll: true }); };
     el.querySelector(".fvnew").onclick = function () { start(true); win.focus({ preventScroll: true }); };   // typing + Enter work right away
-    fiveOff.set(el, function () { win.removeEventListener("keydown", onkey); });
-    start();
+    fiveOff.set(el, function () {
+      gen++; // Ignore a word list arriving after close.
+      pausedFive = {
+        day, lang: L, answer: ans, words, row, col, done, grid: grid.map(letters => letters.slice()),
+        message: words === null ? t.start : msg.textContent, bad: msg.classList.contains("err"),
+        score: el.querySelector(".fvscore").textContent
+      };
+      win.removeEventListener("keydown", onkey);
+      if (fiveStats.render === showStats) fiveStats.render = () => {};
+    });
+    fiveStats.render = showStats;
+    start(false, pausedFive?.day === day ? pausedFive : null);
+    pausedFive = null;
+    readFive(ctx);
   }
 
   NwebOS.register("mines", { mount: mines, unmount: function (el) { var f = minesOff.get(el); if (f) f(); } });

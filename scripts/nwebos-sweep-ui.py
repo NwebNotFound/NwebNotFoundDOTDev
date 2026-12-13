@@ -307,7 +307,7 @@ with sync_playwright() as p:
 
     c = ctx_for(br, 375, javascript=False)
     pg = c.new_page()
-    for path, app, feed_path in (("/blog", "blog", "/blog/feed.xml"), ("/en/changelog", "changelog", "/en/changelog/feed.xml")):
+    for path, app, feed_path in (("/blog", "blog", "/blog/feed.xml"), ("/en/blog", "blog", "/en/blog/feed.xml"), ("/en/changelog", "changelog", "/en/changelog/feed.xml")):
         pg.goto(f"https://{H}{path}")
         link = pg.locator(f'#app-{app} a[data-sub="{app}"]')
         expect(link).to_be_visible()

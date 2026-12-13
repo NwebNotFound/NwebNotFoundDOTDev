@@ -11,10 +11,10 @@
 //     Post data is JSON, the optional cover is a bounded JPEG (migration 0028).
 //   - Drafts are only readable by the admin or with the post's secret preview token.
 import { renderMarkdown, escapeHtml as esc, htmlToText } from "./markdown.js";
-import { xmlEscape, cdata, rfc822 } from "./feed.js";
+import { xmlEscape, cdata, rfc822, feedEtag, matchesEtag } from "./feed.js";
 import { AV } from "./asset-version.js";
 import { isAdmin } from "./admin.js";
-import { changeCover } from "./blog-cover.js";
+import { changeCover, blogCoverPath } from "./blog-cover.js";
 
 export const CATEGORIES = ["bauen", "server", "musik", "notizen"];
 export const STATUSES = ["draft", "published", "withdrawn"];
@@ -320,15 +320,15 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const u = (l) => `${SITE}${l === "en" ? "/en" : ""}${bare}`;
     return { canonicalTo: u(lang), hreflangs: both ? [{ hreflang: "de", href: u("de") }, { hreflang: "en", href: u("en") }, { hreflang: "x-default", href: u("de") }] : [] };
   };
-  const rssLink = `<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="/blog/feed.xml">`;
+  const rssLink = lang => `<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${href(lang, "/blog/feed.xml")}">`;
 
   async function listPage(req, env, url, lang) {
     const t = T(lang), q = String(url.searchParams.get("q") || "").slice(0, LIMITS.query), cat = url.searchParams.get("cat") || "";
     const rows = await listPublished(env, { q, cat });
     const cats = [["", t.all], ...CATEGORIES.map((c) => [c, catLabel(c, lang)])].map(([c, l]) => `<a href="${href(lang, "/blog")}${c ? "?cat=" + c : ""}"${c === cat || (!c && !CATEGORIES.includes(cat)) ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join(" · ");
     const items = rows.map((r) => localized({ ...r, body_de: "" }, lang)).map((p) => `<li><article><h2><a href="${href(lang, "/blog/" + p.slug)}">${esc(p.title)}</a></h2><p><small>${esc(catLabel(p.category, lang))} · <time datetime="${new Date(p.published_at).toISOString()}">${esc(fmtDate(p.published_at, lang))}</time>${p.tags.length ? " · " + p.tags.map(esc).join(", ") : ""}</small></p>${p.summary ? `<p>${esc(p.summary)}</p>` : ""}</article></li>`).join("");
-    const body = `<div class="blog"><h1>${t.list}</h1><form role="search" method="get" action="${href(lang, "/blog")}"><label>${t.searchLabel} <input type="search" name="q" value="${esc(q)}" maxlength="${LIMITS.query}"></label>${CATEGORIES.includes(cat) ? `<input type="hidden" name="cat" value="${cat}">` : ""} <button type="submit">${t.search}</button></form><nav aria-label="${t.cats}"><p>${cats}</p></nav>${items ? `<ul class="blog-list">${items}</ul>` : `<p>${q || CATEGORIES.includes(cat) ? t.noHits : t.none}</p>`}<p><a href="/blog/feed.xml">${t.rss}</a></p></div>`;
-    return html(sitePage({ lang, bare: "/blog", title: "Blog · NwebNotFound", desc: lang === "en" ? "Posts by Nils." : "Beiträge von Nils.", body, head: rssLink, ...langMeta("/blog", lang, true) }));
+    const body = `<div class="blog"><h1>${t.list}</h1><form role="search" method="get" action="${href(lang, "/blog")}"><label>${t.searchLabel} <input type="search" name="q" value="${esc(q)}" maxlength="${LIMITS.query}"></label>${CATEGORIES.includes(cat) ? `<input type="hidden" name="cat" value="${cat}">` : ""} <button type="submit">${t.search}</button></form><nav aria-label="${t.cats}"><p>${cats}</p></nav>${items ? `<ul class="blog-list">${items}</ul>` : `<p>${q || CATEGORIES.includes(cat) ? t.noHits : t.none}</p>`}<p><a href="${href(lang, "/blog/feed.xml")}">${t.rss}</a></p></div>`;
+    return html(sitePage({ lang, bare: "/blog", title: "Blog · NwebNotFound", desc: lang === "en" ? "Posts by Nils." : "Beiträge von Nils.", body, head: rssLink(lang), ...langMeta("/blog", lang, true) }));
   }
 
   async function postPage(req, env, url, lang, slug) {
@@ -340,28 +340,43 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const other = p.has_en ? `<p><a href="${p.lang === "en" ? "/de/blog/" + p.slug : "/en/blog/" + p.slug}${keep}" hreflang="${p.lang === "en" ? "de" : "en"}">${p.lang === "en" ? "Deutsch" : "English"}</a></p>` : "";
     const when = p.published_at ? `<time datetime="${new Date(p.published_at).toISOString()}">${esc(fmtDate(p.published_at, p.lang))}</time> · ` : "";
     const body = `<div class="blog"><article class="blog-post" lang="${p.lang}">${got.priv && p.status !== "published" ? `<p role="status"><strong>${t.draft}</strong></p>` : ""}<p><a href="${href(lang, "/blog")}">← ${t.back}</a></p><h1>${esc(p.title)}</h1><p><small>${when}${esc(catLabel(p.category, p.lang))}${p.tags.length ? " · " + p.tags.map(esc).join(", ") : ""}</small></p>${other}${toc}<div class="blog-body">${p.html}</div><p><a href="/guestbook">${t.reply}</a></p></article></div>`;
-    const head = (got.priv ? `<meta name="robots" content="noindex">` : "") + rssLink;
+    const head = (got.priv ? `<meta name="robots" content="noindex">` : "") + rssLink(lang);
     return html(sitePage({ lang: p.lang, bare: "/blog/" + p.slug, title: `${p.title} · Blog · NwebNotFound`, desc: p.summary || htmlToText(p.html).slice(0, 160), body, head, ...langMeta("/blog/" + p.slug, p.lang, p.has_en && !got.priv) }), 200, got.priv ? { "cache-control": "private, no-store" } : {});
   }
 
-  async function feed(env) {
-    const full = (await env.DB.prepare("SELECT slug, title_de, body_de, tags, category, published_at FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 30").all().catch(() => null))?.results || [];
-    const lines = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
-      "<title>Blog · NwebNotFound</title>", `<link>${SITE}/blog</link>`, "<description>Beiträge von Nils.</description>", "<language>de</language>",
-      `<atom:link href="${SITE}/blog/feed.xml" rel="self" type="application/rss+xml"/>`];
-    for (const r of full) {
-      const u = `${SITE}/blog/${r.slug}`, iso = new Date(r.published_at).toISOString();
-      lines.push("<item>", `<title>${xmlEscape(r.title_de)}</title>`, `<link>${xmlEscape(u)}</link>`, `<guid isPermaLink="true">${xmlEscape(u)}</guid>`, `<pubDate>${rfc822(iso)}</pubDate>`,
-        `<description>${cdata(renderBody(r.body_de).html)}</description>`, r.category === "notizen" ? "" : `<category>${xmlEscape(CAT_LABEL[r.category] || r.category)}</category>`, ...parseTags(r.tags).map((x) => `<category>${xmlEscape(x)}</category>`), "</item>");
+  // The unprefixed subscription always stays German, regardless of the reader's
+  // cookies. Keep its original GUIDs. Only public, current assets enter RSS.
+  async function feed(req, env, lang) {
+    if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status: 405, headers: { Allow: "GET, HEAD" }});
+    const { results } = await env.DB.prepare(`SELECT p.slug, p.title_de, p.title_en, p.body_de, p.body_en,
+      p.tags, p.category, p.published_at, ${COVER_COLS} FROM ${POST_ROWS}
+      WHERE p.status='published' ORDER BY p.published_at DESC, p.id DESC LIMIT 30`).all();
+    const base = SITE + href(lang, "/blog");
+    const lines = ['<?xml version="1.0" encoding="utf-8"?>',
+      '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">', "<channel>",
+      "<title>Blog · NwebNotFound</title>", `<link>${base}</link>`,
+      `<description>${lang === "en" ? "Posts by Nils." : "Beiträge von Nils."}</description>`, `<language>${lang}</language>`,
+      `<atom:link href="${base}/feed.xml" rel="self" type="application/rss+xml"/>`];
+    for (const row of results) {
+      const p = localized(withCover(row), lang);
+      const u = xmlEscape(base + "/" + p.slug);
+      const picture = p.cover ? `<p><img src="${esc(SITE + blogCoverPath(p))}" alt="${esc(p.cover.alt)}"></p>` : "";
+      lines.push("<item>", `<title>${xmlEscape(p.title)}</title>`, `<link>${u}</link>`, `<guid isPermaLink="true">${u}</guid>`,
+        `<pubDate>${rfc822(new Date(p.published_at).toISOString())}</pubDate>`, "<dc:creator>Nils</dc:creator>", `<dc:language>${p.lang}</dc:language>`,
+        `<description>${cdata(picture + renderBody(p.body).html)}</description>`,
+        ...[...(p.category === "notizen" ? [] : [catLabel(p.category, p.lang)]), ...p.tags].map(tag => `<category>${xmlEscape(tag)}</category>`), "</item>");
     }
-    lines.push("</channel>", "</rss>");
-    return new Response(lines.join("\n") + "\n", { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=300" } });
+    const xml = [...lines, "</channel>", "</rss>", ""].join("\n");
+    const etag = feedEtag(xml);
+    const headers = { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, no-cache", etag };
+    if (matchesEtag(req.headers.get("if-none-match"), etag)) return new Response(null, { status: 304, headers });
+    return new Response(req.method === "HEAD" ? null : xml, { headers });
   }
 
   /** Pages under /blog (bare path, language already split off). Returns null for other paths. */
   async function page(bare, req, env, url, lang) {
     if (bare === "/blog") return listPage(req, env, url, lang);
-    if (bare === "/blog/feed.xml") return feed(env);
+    if (bare === "/blog/feed.xml") return feed(req, env, url.pathname.startsWith("/en/") ? "en" : "de");
     if (bare === "/blog/admin" || bare.startsWith("/blog/admin/")) return notFound(false, req);   // the editor is the NwebOS window (src/worker.js); a non-GET or an unknown id ends here
     if (bare.startsWith("/blog/")) return postPage(req, env, url, lang, bare.slice(6));
     return null;

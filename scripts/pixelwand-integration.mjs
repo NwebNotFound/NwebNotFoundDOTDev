@@ -41,7 +41,7 @@ try {
   platform = await proxy();
   const websiteSchema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8").replace(/--[^\n]*/g, "");
   const existing = ["sessions", "user_badges", "entries", "blog_reads", "blog_reactions", "user_prefs", "game_stats",
-    "mc_links", "mc_player_ranks", "projects", "blog_posts", "site_blocks", "changelog"]
+    "mc_links", "mc_player_ranks", "projects", "blog_posts", "blog_covers", "site_blocks", "changelog"]
     .map(name => websiteSchema.match(new RegExp("CREATE TABLE IF NOT EXISTS " + name + " \\([^;]+;"))[0]).join("\n");
   const schema = existing + "\nALTER TABLE entries ADD COLUMN discord_id TEXT;\nALTER TABLE entries ADD COLUMN avatar TEXT;\n" +
     "ALTER TABLE entries ADD COLUMN hidden INTEGER DEFAULT 0;\nALTER TABLE entries ADD COLUMN reported INTEGER DEFAULT 0;\n" +

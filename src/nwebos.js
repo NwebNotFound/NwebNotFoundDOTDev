@@ -10,7 +10,8 @@
 import { AV } from "./asset-version.js";
 import { renderMarkdown } from "./markdown.js";
 import { WIKI } from "./mc-hub.js";
-import { badgeNames, blogCoverPath, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
+import { blogCoverPath } from "./blog-cover.js";
+import { badgeNames, FEED_URL, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
 import { isProjectHref } from "./admin.js";
 
 export const MAIN_HOST = "nwebnotfound.dev";
@@ -289,7 +290,7 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(post?.title || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
-<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="/blog/feed.xml"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What's new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
+<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What's new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
 <meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : title)}"><meta property="og:description" content="${esc(desc)}">

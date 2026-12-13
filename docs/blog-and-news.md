@@ -1,5 +1,9 @@
 # Blog and What’s New
 
+The Blog editor and Writing both accept [Markdown files](markdown-files.md). Review the file, then choose **Create draft**. Publishing is a separate step.
+
+English readers can subscribe to [Blog in English](https://nwebnotfound.dev/en/blog/feed.xml). [The original subscription](https://nwebnotfound.dev/blog/feed.xml) keeps its existing German links. The English feed falls back to the original for posts without an English body. Both use the current published cover, if any, and support conditional requests.
+
 ## Adding a picture
 
 Open the [blog editor](https://nwebnotfound.dev/en/blog/admin) and open a post. Choose **Cover** next to Summary. On a phone, open **Details → Cover**. Drop a JPEG, PNG or WebP into the dialog or use **Choose picture**.

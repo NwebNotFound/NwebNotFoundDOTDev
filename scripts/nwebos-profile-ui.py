@@ -161,7 +161,7 @@ with sync_playwright() as p:
     pg.wait_for_url(f"https://{H}/en/profile?tab=settings")
     pg.locator(".win.focus #p3-set").wait_for()
     assert pg.locator(".win.focus [data-pane=p3-set]").inner_text() == "Settings"
-    for feed, path in (("changelog", "/en/changelog/feed.xml"), ("writing", "/writing/feed.xml"), ("blog", "/blog/feed.xml")):
+    for feed, path in (("changelog", "/en/changelog/feed.xml"), ("writing", "/writing/feed.xml"), ("blog", "/en/blog/feed.xml")):
         rss = pg.locator(f".win.focus .p3-row[data-sub={feed}]")
         assert rss.get_attribute("href") == path
         rss.tap()

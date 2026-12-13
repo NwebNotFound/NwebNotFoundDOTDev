@@ -196,6 +196,27 @@ async function sqliteChecks() {
   const { id, endpoint } = await checkBlogCovers(send, async ({ doc, cover, token, published }) => {
     const req = new Request(origin);
     for (const lang of ["de", "en"]) {
+      const address = new URL((lang === "en" ? "/en" : "") + "/blog/feed.xml", origin);
+      const rss = (options = {}) => blog.page("/blog/feed.xml", new Request(address, options), env, address, lang);
+      const response = await rss(), xml = await response.text(), etag = response.headers.get("etag");
+      assert.ok(etag);
+      assert.equal((await rss({headers: {"if-none-match": "W/" + etag}})).status, 304);
+      const head = await rss({method: "HEAD"});
+      assert.equal(head.status, 200);
+      assert.equal(head.headers.get("etag"), etag);
+      assert.equal(await head.text(), "");
+      assert.ok(xml.includes(`<language>${lang}</language>`));
+      assert.ok(!xml.includes(token) && !xml.includes("preview="));
+      assert.equal(xml.includes(doc.slug), published);
+      assert.equal(xml.includes(cover.key), published);
+      if (published) {
+        const base = lang === "en" ? origin + "/en" : origin;
+        assert.ok(xml.includes(`<title>${doc["title_" + lang]}</title>`));
+        assert.ok(xml.includes(`<guid isPermaLink="true">${base}/blog/${doc.slug}</guid>`));
+        assert.ok(xml.includes(`<img src="${origin}/api/blog/cover/${doc.slug}?v=${cover.key}"`));
+        assert.ok(xml.includes(doc["body_" + lang]));
+        assert.ok(!xml.includes(doc["body_" + (lang === "de" ? "en" : "de")]));
+      }
       const rows = await blog.os.list(env, lang);
       assert.equal(rows.length, published ? 1 : 0);
       if (published) {

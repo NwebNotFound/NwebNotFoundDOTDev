@@ -18,6 +18,7 @@ import "./queue-unit.mjs";
 import "./nwebos-unit.mjs";
 import "./blog-unit.mjs";
 import { checkBlogCovers } from "./blog-cover-test.mjs";
+import "./draft-file-test.mjs";
 import "./admin-unit.mjs";
 import "./writing-unit.mjs";
 import "./changelog-unit.mjs";
@@ -362,6 +363,15 @@ try {
       const lost = await P("/api/profile/games/run", { game: "five", variant: "de", won: false });
       const mine = await P("/api/profile/games/run", { game: "mines", variant: "9x9", won: true, time_s: 95 }), mine2 = await P("/api/profile/games/run", { game: "mines", variant: "9x9", won: true, time_s: 120 });
       const bad = await P("/api/profile/games/run", { game: "five", variant: "fr", won: true }), noOrigin = await P("/api/profile/games/run", { game: "five", variant: "de", won: true, guesses: 1 }, { origin: null }), anon = await req("/api/profile/games/run", { method: "POST", testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { game: "five", variant: "de", won: true, guesses: 1 } });
+      const score = (cookie) => req("/api/profile/games/five", { cookie, testHost: "nwebnotfound.dev" });
+      const stale = await P("/api/profile/games/run", { game: "five", variant: "de", won: true, player: D2, guesses: 4 });
+      const runs = await score(cd), personal = runs.j?.games?.["five:de"];
+      ok(stale.s === 409 && runs.s === 200 && runs.j.user.id === DD && personal?.played === 6 && personal.won === 5 &&
+        personal.streak === 0 && personal.best_streak === 5 && personal.dist.join() === "1,1,1,1,1,0" &&
+        Object.keys(runs.j.games).length === 1 && runs.h.get("cache-control")?.includes("no-store"),
+        "Five restores the signed-in score without accepting a game played on a different account");
+      ok((await score()).s === 401 && (await score(c2)).j?.user?.id === D2 &&
+        (await P("/api/profile/games/five", {})).s === 405, "Five stats require a session and stay within the current account");
       const st = sqlRows(`SELECT game, variant, played, won, best, streak, best_streak, dist FROM game_stats WHERE discord_id='${DD}' ORDER BY game`);
       const bd = sqlRows(`SELECT badge FROM user_badges WHERE discord_id='${DD}' ORDER BY badge`).map((r) => r.badge);
       ok(five.every((r) => r.s === 200) && lost.s === 200 && mine.s === 200 && st.length === 2 && st[0].game === "five" && st[0].played === 6 && st[0].won === 5 && st[0].streak === 0 && st[0].best_streak === 5 && st[0].dist === "[1,1,1,1,1,0]"
@@ -1549,8 +1559,14 @@ try {
     ok(sv.s === 200 && pb.s === 200 && pg.s === 200 && pg.t.includes('<h2 id="h-teil">Teil</h2>') && !pg.t.includes("<script>alert(1)") && ls.j?.posts?.length === 1, "Blog: speichern, veröffentlichen, Seite sanitisiert, Suche findet Tag", `${sv.s} ${pb.s} ${pg.s}`);
     const rss = await b("/blog/feed.xml");
     ok(rss.s === 200 && /application\/rss\+xml/.test(rss.h.get("content-type") || "") && rss.t.includes("<title>E2E Beitrag</title>"), "Blog: RSS-Feed");
+    const enRss = await b("/en/blog/feed.xml"), deRss = await b("/de/blog/feed.xml");
+    const fresh = await b("/en/blog/feed.xml", { headers: { "if-none-match": enRss.h.get("etag") } });
+    ok(enRss.s === 200 && enRss.t.includes("<language>en</language>") && enRss.t.includes("<dc:language>de</dc:language>") &&
+      enRss.t.includes("/en/blog/e2e-beitrag</link>") && !enRss.t.includes("<script>alert(1)") && !enRss.t.includes("<img") &&
+      deRss.t === rss.t && fresh.s === 304 && !fresh.t, "Blog RSS uses English routes, falls back per post, omits generic covers and revalidates");
     // #110/#111: self-referencing canonical + hreflang per language on the index, English category strings on /en/blog.
     const bd = await b("/blog"), be = await b("/en/blog"), bp = await b("/en/blog/e2e-beitrag");
+    ok(be.t.includes('title="Blog · NwebNotFound" href="/en/blog/feed.xml"'), "English Blog advertises English RSS");
     const can = (t) => (/<link rel="canonical" href="([^"]+)"/.exec(t) || [])[1], hl = (t) => [...t.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => m[1] + " " + m[2]).sort().join("|");
     ok(can(bd.t) === "https://nwebnotfound.dev/blog" && can(be.t) === "https://nwebnotfound.dev/en/blog" && hl(bd.t) === hl(be.t) && hl(be.t) === ["de https://nwebnotfound.dev/blog", "en https://nwebnotfound.dev/en/blog", "x-default https://nwebnotfound.dev/blog"].sort().join("|"), "Blog: canonical je Sprache selbstreferenzierend, hreflang de/en/x-default", `${can(bd.t)} ${can(be.t)} ${hl(be.t)}`);
     ok(be.t.includes('<nav class="cats" aria-label="Topics">') && !be.t.includes('aria-label="Themen"') && bd.t.includes('<nav class="cats" aria-label="Themen">'), "Blog: /en/blog hat englische Themen + aria-label, /blog deutsche");
@@ -1586,6 +1602,11 @@ try {
   py("Studio: Upload, Mixer und Downloads fehlgeschlagen", "scripts/studio-ui.py", BASE, c1, c2);
   py("About page and app recovery failed", "scripts/nwebos-startup-ui.py", BASE, c1);
   py("Mobile Admin panels and recovery failed", "scripts/nwebos-admin-mobile-ui.py", BASE, c1);
+  {
+    const token = C.randomUUID().slice(0, 8);
+    try { py("Markdown drafts failed", "scripts/draft-import-ui.py", BASE, c1, c2, token); }
+    finally { sql(`DELETE FROM blog_posts WHERE status='draft' AND slug IN ('import-${token}-de','import-${token}-en')`); }
+  }
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
@@ -1670,7 +1691,7 @@ try {
   py("NwebOS-Handy-Sweep (Suche, Sheets, Toasts, Abonnieren) im Browser fehlgeschlagen", "scripts/nwebos-sweep-ui.py", BASE, c1);
   py("Mein Profil v3 (Tabs, Einstellungen, Spiele, Abzeichen, Einstiege) im Browser fehlgeschlagen", "scripts/nwebos-profile-ui.py", BASE, c1);
   py("NwebOS-Stil-Wächter (Tippflächen, Browser-Look, alte Leiste, Überlauf) fehlgeschlagen", "scripts/nwebos-guard-ui.py", BASE, c1);
-  py("Fünf-Wortprüfung (DE/EN, ungültige Wörter, Umlaute) im Browser fehlgeschlagen", "scripts/fuenf-ui.py", BASE);
+  py("Fünf-Wortprüfung (DE/EN, ungültige Wörter, Umlaute) im Browser fehlgeschlagen", "scripts/fuenf-ui.py", BASE, c1);
   py("Wechsel Block Edition ⇄ Hauptseite fehlgeschlagen", "scripts/site-switch-ui.py", BASE);
   py("NwebOS Block Edition (Fenster, Shell-Look, kein Überlauf, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-mc-ui.py", BASE);
   py("3D-Viewer: Pause/Fortsetzen fehlgeschlagen", "scripts/player3d-ui.py", BASE);

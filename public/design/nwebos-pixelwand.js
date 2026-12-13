@@ -147,6 +147,12 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
   const { signal } = lifetime;
   const listen = (element, type, listener, options) => element.addEventListener(type, listener, { ...options, signal });
 
+  const hostWindow = root.closest(".win");
+  const phone = matchMedia("(max-width:700px)");
+  // On phones, only the front window is visible. A restored wall behind a
+  // different app should not start a second request for the user's account.
+  const behind = () => hostWindow && (hostWindow.classList.contains("min") ||
+    (phone.matches && !hostWindow.classList.contains("focus")));
   const prompts = controls?.pixelPrompts(root, T, signal);
   let guiding = false;
   const notify = text => { guiding = false; feedback.textContent = text; };
@@ -544,7 +550,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       const snapshot = await source.load(local);
       if (local.aborted) return;
       applyBoard({ ...snapshot, reset: true });
-      source.watch?.(snapshot, applyBoard, local, () => root.closest(".win")?.classList.contains("min") || privateMode);
+      source.watch?.(snapshot, applyBoard, local, () => behind() || privateMode);
       if (controls && mode === "public") await account(local);
     } catch {
       if (local.aborted) return;
@@ -820,7 +826,19 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     else { limitPan(); renderView(); }
   });
   resize.observe(stage);
-  load();
+  if (behind()) {
+    // Defer both initial reads until the user actually opens the wall.
+    const start = () => {
+      if (behind() || signal.aborted) return;
+      visibility.disconnect();
+      phone.removeEventListener("change", start);
+      load();
+    };
+    const visibility = new MutationObserver(start);
+    visibility.observe(hostWindow, { attributes: true, attributeFilter: ["class"] });
+    listen(phone, "change", start);
+    signal.addEventListener("abort", () => visibility.disconnect(), { once: true });
+  } else load();
   if (keyboardLaunch) stage.focus({ preventScroll: true });
 
   return () => {
