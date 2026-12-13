@@ -57,8 +57,17 @@ const localDb = async () => {
   try {
     const { DatabaseSync } = await import("node:sqlite");
     const dir = path.join(PERSIST, "v3", "d1", "miniflare-D1DatabaseObject");
-    const file = fs.readdirSync(dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite");
-    sqliteDb = file ? new DatabaseSync(path.join(dir, file)) : false;
+    // Several bindings live here. Directory order cannot identify the site's database.
+    sqliteDb = false;
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith(".sqlite") || file === "metadata.sqlite") continue;
+      const candidate = new DatabaseSync(path.join(dir, file));
+      if (candidate.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").get()) {
+        sqliteDb = candidate;
+        break;
+      }
+      candidate.close();
+    }
   } catch { sqliteDb = false; }
   return sqliteDb;
 };
