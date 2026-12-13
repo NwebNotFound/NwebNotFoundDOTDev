@@ -102,25 +102,23 @@ function changelogDays(lang, today, rows = null) {
   const add = (iso, t, title, text) => { if (!groups.has(iso)) groups.set(iso, []); const g = groups.get(iso); if (g.some((x) => key(x.title) === key(title))) return; g.push({ t, title, text }); };
   if (rows) for (const r of rows) add(r.day, r.area, de ? r.title_de : r.title_en || r.title_de, de ? r.text_de : r.title_en ? r.text_en || "" : r.text_de);   // EN title without subline: no German subline under it   // D1 (Verwaltung), live rows
   else for (const [iso, t, tde, ten, xde, xen] of SITE_LOG) add(iso, t, de ? tde : ten, de ? xde : xen);
-  const year = today.getUTCFullYear();
-  for (const e of latestEntries(24, undefined, lang)) {   // the CHANGELOG.md history next to the D1 server rows; add() drops a same-day same-title double
+  for (const e of latestEntries(24, undefined, lang, { isoDates: true })) {
     if (!e.date) continue;
-    const [dd, mm] = e.date.split(".");
-    const iso = `${year}-${mm}-${dd}`;
-    add(iso, /\b(?:website|webseite)\b/i.test(e.title + " " + e.sub) ? "website" : "server", e.title, e.sub);
+    add(e.date, /\b(?:website|webseite)\b/i.test(e.title + " " + e.sub) ? "website" : "server", e.title, e.sub);
   }
   return { groups };
 }
 export function changelog(lang, today = new Date(), rows = null) {
   const de = lang !== "en";
   const { groups } = changelogDays(lang, today, rows);
-  const todayIso = new Date(today.getTime() + 3600e3).toISOString().slice(0, 10);
-  const days = [...groups.keys()].sort().reverse().slice(0, 8);
+  const todayIso = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(today);
+  // Keep the entire published timeline addressable, including dates linked from the feed.
+  const days = [...groups.keys()].sort().reverse();
   const fmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
   return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
 <div>${subb("changelog", lang)}</div>
 <div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-clf="">${de ? "Alle" : "All"}</button><button type="button" aria-pressed="false" data-clf="website">Website</button><button type="button" aria-pressed="false" data-clf="server">Server</button><button type="button" aria-pressed="false" data-clf="blog">Blog</button></div>
-<ol class="tl">${days.map((iso) => `<li><h3><time datetime="${iso}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map((x) => `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`).join("")}</ul></li>`).join("")}</ol>
+<ol class="tl">${days.map((iso) => `<li><h3 id="${esc(iso)}"><time datetime="${esc(iso)}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map((x) => `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`).join("")}</ul></li>`).join("")}</ol>
 <p class="cl-empty" role="status" data-message="${de ? "Keine Einträge in dieser Kategorie." : "No entries in this category."}"></p>
 <p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
 }
@@ -299,17 +297,52 @@ const ART = {
   mc: R3(1, 1, 14, 5, "#5fbf4f") + R3(1, 6, 14, 9, "#8a5a2b") + R3(3, 8, 2, 2, "#6b4520") + R3(9, 10, 2, 2, "#6b4520") + R3(12, 7, 2, 2, "#6b4520") + R3(1, 5, 3, 2, "#5fbf4f") + R3(8, 5, 2, 2, "#5fbf4f"),
 };
 const DISCORD_W = '<svg viewBox="0 0 71 55" width="40" height="40" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>';
-/* badge set 1: id, art, sticker colour, DE/EN name, DE/EN condition */
+// One catalog for Start, the guest and signed-in profile, and local notifications.
+// The last column gives a clue in place of the exact trigger until discovery.
 const BADGE_SET = [
-  ["gruss", "heart", "#ff9ec7", ["Erster Gruß", "First hello"], ["ins Gästebuch geschrieben", "signed the guestbook"]],
-  ["leseratte", "book", "#b9a8ff", ["Leseratte", "Bookworm"], ["einen Beitrag bis zum Ende gelesen", "read a post to the end"]],
-  ["wordsmith", "five", "#ffd08d", ["Wortschmied", "Wordsmith"], ["eine Runde Fünf gelöst", "solved a round of Five"]],
-  ["fuenf5", "five", "#7fe0d3", ["Fünf am Stück", "Five in a row"], ["Fünf-Serie von 5", "a Fünf streak of 5"]],
-  ["minen", "mine", "#ffd23f", ["Minenräumer", "Minesweeper"], ["Pixelminen gewonnen", "won Pixel Mines"]],
-  ["pixel", "pixel", "#7ad3ff", ["Pixelkünstler", "Pixel artist"], ["10 Pixel auf der Pixelwand", "10 pixels on the pixel wall"], ["kommt mit der Pixelwand", "comes with the pixel wall"]],
-  ["ohrwurm", "note", "#ffe27a", ["Ohrwurm", "Earworm"], ["einen Loop geladen", "downloaded a loop"], ["kommt mit dem Studio", "comes with the Studio"]],
-  ["nacht", "sun", "#ffd23f", ["???", "???"], ["geheim", "secret"]],
+  ["boot", "pc", "#aad5ff", ["Erster Start", "First Boot"], ["Eine App auf dem Desktop öffnen.", "Open a desktop app."]],
+  ["manager", "windows", "#94c9ff", ["Fenstermanager", "Window Manager"], ["Bei zwei offenen Apps ein Fenster minimieren, vergrößern oder schließen.", "With two apps open, minimize, maximize or close a window."]],
+  ["manual", "prompt", "#83e1c0", ["Handbuch gelesen", "Read the Manual"], ["Im Terminal die Hilfe aufrufen.", "Ask Terminal for help."]],
+  ["leseratte", "book", "#b9a8ff", ["Leseratte", "Bookworm"], ["Einen Beitrag bis zum Ende lesen.", "Read a post to the end."]],
+  ["gruss", "heart", "#ff9ec7", ["Erster Gruß", "First hello"], ["Mit Discord ins Gästebuch schreiben.", "Sign the guestbook with Discord."]],
+  ["wordsmith", "five", "#ffd08d", ["Wortschmied", "Wordsmith"], ["Eine Runde Fünf lösen.", "Solve a round of Five."]],
+  ["fuenf5", "cup", "#7fe0d3", ["Fünf am Stück", "Five in a row"], ["Fünf Runden in Folge lösen.", "Solve five rounds in a row."]],
+  ["minen", "mine", "#ffd23f", ["Minenräumer", "Minesweeper"], ["Pixelminen gewinnen.", "Win a round of Pixel Mines."]],
+  ["pixel", "pixel", "#7ad3ff", ["Pixelkünstler", "Pixel artist"], ["Zehn Pixel auf die Pixelwand setzen.", "Place ten pixels on the Pixel Wall."]],
+  ["crate", "disc", "#f7b990", ["Plattenstöberer", "Crate Digger"], ["In Musik einen Loop anhören.", "Preview a loop in Music."]],
+  ["ohrwurm", "note", "#ffe27a", ["Ohrwurm", "Earworm"], ["Einen Loop herunterladen.", "Download a loop."]],
+  ["producer", "mixer", "#98d2ff", ["Produzent", "Producer"], ["Einen eigenen Beat exportieren.", "Export a beat you made."]],
+  ["rabbit", "folder", "#ffdc8d", ["Kaninchenbau", "Rabbit Hole"], ["Sechs Ebenen tief im Infinite Folder.", "Six levels into Infinite Folder."], ["Im Archiv des Terminals führt ein Ordner immer weiter.", "One folder in the Terminal archive keeps going."]],
+  ["cake", "cake", "#ffb5cd", ["Kuchenkontrolleur", "Cake Inspector"], ["cake.txt gelesen.", "Read cake.txt."], ["Im Terminal liegt ein verdächtiges Stück Kuchen.", "Inspect a suspicious dessert in Terminal."]],
+  ["spin", "spin", "#aad5ff", ["Schleudergang", "Spin Cycle"], ["In der Suche eine Fassrolle ausgelöst.", "Sent Search into a barrel roll."], ["Was passiert, wenn man in der Suche eine Flugfigur eingibt?", "Search might know an aerobatic trick."]],
+  ["rainbow", "cat", "#b6c1ff", ["Regenbogenspur", "Rainbow trail"], ["Im Terminal die fliegende Katze gerufen.", "Called the flying cat in Terminal."], ["Beim Leuchtturm wurde eine Katze gesichtet.", "A cat flew past the lighthouse."]],
+  ["signal", "radio", "#81dfc7", ["Piratenfunk", "Pirate radio"], ["Radio 404 auf 104.7 empfangen.", "Picked up Radio 404 on 104.7."], ["Im Terminal liegen versteckte Notizen zum Empfang.", "Check the hidden notes in Terminal for a frequency."]],
+  ["proof", "paper", "#f8dfa3", ["Beweisstück", "Exhibit P"], ["Den vermeintlichen Beweis für P = NP gelesen.", "Read the alleged proof of P = NP."], ["Jemand hat in den Terminal-Notizen ein Matheproblem gelöst. Angeblich.", "Someone solved a maths problem in the Terminal notes. Allegedly."]],
+  ["hope", "calendar", "#ffc699", ["Endlose Wartezeit", "Still Waiting"], ["Im Archiv die Nachricht zu Half-Life 3 gelesen.", "Read the archive’s Half-Life 3 note."], ["Im Terminal-Archiv wartet eine Fortsetzung auf ihren großen Tag.", "A long-awaited sequel is hiding in the Terminal archive."]],
+  ["nacht", "moon", "#9aa9ed", ["Nachteule", "Night owl"], ["Das Profil nachts im Nachtmodus geöffnet.", "Opened your profile at night in dark mode."], ["In Berlin ist es dunkel. Im Profil auch?", "It’s dark in Berlin. Is your profile dark too?"]],
 ];
+
+export const badgeNames = (lang) => Object.fromEntries(BADGE_SET.map(([id,,, names]) => [id, names[lang === "en" ? 1 : 0]]));
+
+// Original 16 × 16 pixel icons. Short single-colour paths keep the sheet light.
+const shape = (d, fill = "#172546") => `<path fill="${fill}" d="${d}"/>`;
+Object.assign(ART, {
+  pc: shape("M1 1h14v11H9v1h3v2H4v-2h3v-1H1Z") + shape("M2 2h12v8H2Z", "#548adb") + shape("M3 9V8h2V7h5v1h3v1Z", "#b6f180") + shape("M4 4h3v1H4Z", "#fff"),
+  windows: shape("M1 1h11v9H1Z") + shape("M2 4h9v5H2Z", "#fff") + shape("M4 5h11v9H4Z") + shape("M5 6h9v2H5Z", "#2774d8") + shape("M5 8h9v5H5Z", "#fff") + shape("M12 6h2v2h-2Z", "#d24427"),
+  prompt: shape("M1 2h14v12H1Z") + shape("M2 3h12v2H2Z", "#6d9cd6") + shape("M3 6h2v1H3Zm2 1h1v1H5Zm1 1h1v1H6Zm-1 1h1v1H5Zm-2 1h2v1H3Zm5 0h4v1H8Z", "#f0ffd7"),
+  cup: shape("M3 1h10v2h2v5h-2v1h-2v1H9v2h3v3H4v-3h3v-2H5V9H3V8H1V3h2Z") + shape("M4 2h8v5h-1v1h-1v1H6V8H5V7H4ZM2 4h1v3H2Zm11 0h1v3h-1ZM5 13h6v1H5Z", "#ffc12e") + shape("M5 3h2v4H6V6H5Z", "#fff9c1"),
+  disc: shape("M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2Z") + shape("M6 5h4v1h1v4h-1v1H6v-1H5V6h1Z", "#69dece") + shape("M7 7h2v2H7Z") + shape("M4 3h2v1H4ZM3 4h1v2H3Zm9 6h1v2h-1Zm-2 2h2v1h-2Z", "#b0c9df"),
+  mixer: shape("M1 1h14v14H1Z") + shape("M3 3h2v10H3Zm4 0h2v10H7Zm4 0h2v10h-2Z", "#8ba6d7") + shape("M2 4h4v3H2Zm4 5h4v3H6Zm4-3h4v3h-4Z", "#ffbc42"),
+  folder: shape("M1 2h6v2h8v10H1Z") + shape("M2 3h4v2h8v8H2Z", "#ffa72b") + shape("M2 6h12v6H2Z", "#ffe073") + shape("M2 6h12v1H2Z", "#fffbd0"),
+  cake: shape("M2 6h5V3h2v3h5v7h1v1H1v-1h1Z") + shape("M3 7h10v6H3Z", "#923f35") + shape("M3 7h10v2H3Zm0 4h10v1H3Z", "#fffbe7") + shape("M7 2h2v2H7Zm1-1h1v1H8Z", "#ff7135"),
+  spin: shape("M5 1h6v1h2V1h2v6H9V5h2V4H5v1H4v2H1V5h1V3h1V2h2ZM1 9h6v2H5v1h6v-1h1V9h3v2h-1v2h-1v1h-2v1H5v-1H3v1H1Z", "#1a559a"),
+  cat: shape("M2 2h2v1h2v2h4V3h2V2h2v10h-2v2H4v-2H2Z") + shape("M3 7h10v5H3Zm2 5h6v1H5Z", "#fff7e2") + shape("M5 8h1v2H5Zm5 0h1v2h-1Z") + shape("M7 10h2v1H7Z", "#ec5d7b"),
+  radio: shape("M11 1h2v1h-2ZM9 2h2v1H9ZM7 3h2v1H7ZM5 4h2v1H5ZM1 5h14v9H1Z") + shape("M2 6h12v2H2Z", "#fff6ac") + shape("M10 6h1v2h-1Z", "#fb4a19") + shape("M3 9h4v1H3Zm0 2h4v1H3Zm7-2h3v3h-3Z", "#acc1e6"),
+  paper: shape("M2 1h9v2h2v2h1v10H2Z") + shape("M3 2h7v4h3v8H3Z", "#fff") + shape("M5 5h3v1H5Zm0 3h6v1H5Zm0 3h5v1H5Z", "#4a68af"),
+  calendar: shape("M1 3h3V1h2v2h4V1h2v2h3v12H1Z") + shape("M2 4h12v2H2Z", "#e54a36") + shape("M2 6h12v8H2Z", "#fff") + shape("M6 7h4v6H6v-1h3v-1H7v-1h2V8H6Z"),
+  moon: shape("M6 1h3v2H7v5h1v1h1v1h5v2h-2v2H5v-1H3v-2H2V5h1V3h1V2h2Z", "#fff3ac") + shape("M11 2h1v2h2v1h-2v2h-1V5H9V4h2Z", "#fff")
+});
+export const trophy = (size = 16) => PX(ART.cup, size);
 const day = (ms, de) => { const d = new Date(Number(ms) || 0); return de ? `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}.` : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" }); };
 const mmss = (s) => (s == null ? "–" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "–");
@@ -319,31 +352,44 @@ const pctOf = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "–");
  *  badges: [{ badge, earned_at }], session: { created_at, expires_at } } — or null for guests. */
 export function profile(lang, d) {
   const de = lang !== "en", L = (pair) => pair[de ? 0 : 1], T = (a, b) => (de ? a : b);
+  const got = new Map((d?.badges || []).map((b) => [b.badge, b.earned_at]));
+  const nGot = BADGE_SET.filter((b) => got.has(b[0])).length;
+  const total = BADGE_SET.length;
+  const badgeTab = ["badges", T("Abzeichen", "Achievements"), `${nGot}/${total}`];
+  const nav = (tabs) => `<nav class="p3-tabs" role="tablist" aria-label="${T("Profil", "Profile")}">${tabs.map(([k, t, em], i) => `<button type="button" role="tab" data-pane="p3-${k}" aria-selected="${i === 0}"${i === 0 ? ' class="on"' : ""}>${t}${em ? `<em>${em}</em>` : ""}</button>`).join("")}</nav>`;
+  const panel = (k, html, on) => `<section class="p3-pane" data-panel="p3-${k}" id="p3-${k}" role="tabpanel"${on ? "" : " hidden"}>${html}</section>`;
+  const sticker = (b, small, streak = 0) => {
+    const [id, art, col, name, cond, hint] = b, at = got.get(id);
+    const icon = `<span class="st">${PX(ART[art], 34)}</span>`;
+    if (small) return `<div class="p3-bdg" style="--c:${col}">${icon}<b>${L(name)}</b></div>`;
+    const goal = id === "pixel" ? 10 : id === "fuenf5" ? 5 : 0;
+    const value = id === "fuenf5" ? Math.min(streak, goal) : id === "pixel" ? Math.min(d?.pixelCount || 0, goal) : 0;
+    const bar = goal && !at ? `<span class="p3-goal"><progress max="${goal}" value="${value}" aria-label="${L(name)}"></progress><small>${value} / ${goal}</small></span>` : "";
+    const status = at ? T("Erhalten am ", "Earned ") + day(at, de) : T("Gesperrt", "Locked");
+    return `<div class="p3-bdg${at ? "" : " lock"}" style="--c:${col}" data-badge="${id}"${at ? ` data-account-date="${Number(at)}"` : ""}>${icon}<div><b>${id === "nacht" && !at ? "???" : L(name)}</b><small data-task="${esc(L(cond))}">${L(at ? cond : hint || cond)}</small>${bar}<small class="p3-earned${at ? "" : " vh"}">${status}</small></div></div>`;
+  };
+  const album = (streak = 0) => `<header class="p3-album">${trophy(34)}<div><h3>${T("Abzeichen", "Achievements")} <span class="p3-cnt">${nGot} / ${total}</span></h3>
+  <progress max="${total}" value="${nGot}" aria-label="${T("Abzeichen", "Achievements")}"></progress></div></header>
+  <p class="p3-mut" data-badge-note>${d ? T("Lokale Abzeichen bleiben in diesem Browser. Konto-Abzeichen sind auf allen Geräten verfügbar.", "Local badges stay in this browser. Account badges sync across devices.") : T("Als Gast sammelst du Abzeichen in diesem Browser.", "Guest achievements are saved in this browser.")}</p>
+  <div class="p3-badges">${BADGE_SET.map((b) => sticker(b, false, streak)).join("")}</div>`;
   if (!d) {
-    return `<div class="pf p3"><div class="p3-out"><span class="big">${DISCORD_W}</span><h2>${T("Dein Profil", "Your profile")}</h2><p>${T("Mit Discord anmelden, und NwebOS merkt sich ein paar Dinge für dich:", "Sign in with Discord and NwebOS remembers a few things for you:")}</p>
-<ul><li>${ic("blog", 22)}${T("wo du beim Lesen warst", "where you stopped reading")}</li><li>${PX(ART.five, 22)}${T("deine Spiele-Bestwerte, auf jedem Gerät", "your game records, on every device")}</li><li>${PX(ART.sun, 22)}${T("Abzeichen für kleine Erfolge", "badges for small wins")}</li><li>${ic("guestbook", 22)}${T("deinen Gästebuch-Eintrag", "your guestbook entry")}</li></ul>
-<a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(href(lang, "/profile"))}">${T("Mit Discord anmelden", "Sign in with Discord")}</a><p class="small">${T("Nur Name und Bild. Keine E-Mail, kein Tracking.", "Name and picture only. No email, no tracking.")}</p></div></div>`;
+    const login = `<div class="p3-out"><span class="big">${DISCORD_W}</span><h2>${T("Dein Profil", "Your profile")}</h2><p>${T("Mit Discord anmelden, und NwebOS merkt sich ein paar Dinge für dich:", "Sign in with Discord and NwebOS remembers a few things for you:")}</p>
+<ul><li>${ic("blog", 22)}${T("wo du beim Lesen warst", "where you stopped reading")}</li><li>${PX(ART.five, 22)}${T("deine Spiele-Bestwerte, auf jedem Gerät", "your game records, on every device")}</li><li>${PX(ART.sun, 22)}${T("Konto-Abzeichen aus Spielen und Gästebuch", "badges from games and the guestbook")}</li><li>${ic("guestbook", 22)}${T("deinen Gästebuch-Eintrag", "your guestbook entry")}</li></ul>
+<a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(href(lang, "/profile"))}">${T("Mit Discord anmelden", "Sign in with Discord")}</a><p class="small">${T("Nur Name und Bild. Keine E-Mail, kein Tracking.", "Name and picture only. No email, no tracking.")}</p></div>`;
+    return `<div class="pf p3" data-p3 data-guest>${nav([["over", T("Profil", "Profile")], badgeTab])}${panel("over", login, 1)}${panel("badges", album())}</div>`;
   }
   const av = /^https:\/\//.test(d.user.avatar || "") ? d.user.avatar : "";
   const avImg = (cls, n) => (av ? `<img class="${cls}" src="${esc(av)}" width="${n}" height="${n}" alt="">` : ic("cat", n, "ic " + cls));
   const games = d.games || {}, mines = games["mines:9x9"] || null;
   const fv = ["five:de", "five:en"].map((k) => games[k]).filter(Boolean);
   const five = fv.length ? fv.reduce((a, r) => ({ played: a.played + r.played, won: a.won + r.won, streak: Math.max(a.streak, r.streak), best_streak: Math.max(a.best_streak, r.best_streak), dist: [0, 1, 2, 3, 4, 5].map((i) => (a.dist[i] || 0) + ((r.dist || [])[i] || 0)) }), { played: 0, won: 0, streak: 0, best_streak: 0, dist: [0, 0, 0, 0, 0, 0] }) : null;
-  const got = new Map((d.badges || []).map((b) => [b.badge, b.earned_at]));
-  const nGot = BADGE_SET.filter((b) => got.has(b[0])).length;
   const readDone = (d.reads || []).filter((r) => r.pct >= 100).length;
-  const progress = { leseratte: [readDone, 1], fuenf5: [Math.min(5, five ? five.streak : 0), 5], minen: [mines && mines.won ? 1 : 0, 1], gruss: [d.gbCount ? 1 : 0, 1] };
-  const sticker = (b, small) => {
-    const [id, art, col, name, cond, later] = b, at = got.get(id), secret = id === "nacht" && !at, pr = progress[id];
-    const bar = !at && pr && pr[1] > 1 ? `<span class="bar" style="--p:${Math.round((pr[0] / pr[1]) * 100)}%"></span><small>${pr[0]} / ${pr[1]}</small>` : "";
-    return `<div class="p3-bdg${at ? "" : " lock"}${secret ? " secret" : ""}" style="--c:${col}"><span class="st">${secret ? "?" : PX(ART[art], 34)}</span><b>${secret ? "???" : L(name)}</b>${small ? "" : `<small>${at ? T("bekommen am ", "earned ") + day(at, de) : later ? L(later) : L(cond)}</small>${bar}`}</div>`;
-  };
   const newest = [...BADGE_SET].filter((b) => got.has(b[0])).sort((a, b) => got.get(b[0]) - got.get(a[0])).slice(0, 3);
   const stat = (n, label) => `<span class="p3-stat"><b>${n}</b>${label}</span>`;
+  const badgeStat = stat(`<span data-badge-count>${nGot}</span> / ${total}`, T("Abzeichen", "badges"));
   const head = `<header class="p3-hd"><div class="tagst p3-tag"><span class="hi top">${T("HALLO, ICH BIN", "HELLO, MY NAME IS")}</span><span class="nm mid">${avImg("dav", 40)}<b>${esc(d.user.name)}</b></span></div>
-<div><div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${stat(nGot, `/ ${BADGE_SET.length} ${T("Abzeichen", "badges")}`)}${stat(five ? five.streak : 0, T("Fünf-Serie", "Fünf streak"))}</div><p class="p3-priv"><i aria-hidden="true"></i>${T("Nur du siehst diese Seite.", "Only you can see this page.")}</p></div></header>`;
-  const tabs = [["over", T("Übersicht", "Overview")], ["games", T("Spiele", "Games")], ["badges", T("Abzeichen", "Badges"), `${nGot}/${BADGE_SET.length}`], ["set", T("Einstellungen", "Settings")]];
-  const tabBar = `<nav class="p3-tabs" role="tablist" aria-label="${T("Profil", "Profile")}">${tabs.map(([k, t, em], i) => `<button type="button" role="tab" data-pane="p3-${k}" aria-selected="${i === 0}"${i === 0 ? ' class="on"' : ""}>${t}${em ? `<em>${em}</em>` : ""}</button>`).join("")}</nav>`;
+<div><div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(five ? five.streak : 0, T("Fünf-Serie", "Five streak"))}</div><p class="p3-priv"><i aria-hidden="true"></i>${T("Nur du siehst diese Seite.", "Only you can see this page.")}</p></div></header>`;
+  const tabBar = nav([["over", T("Übersicht", "Overview")], ["games", T("Spiele", "Games")], badgeTab, ["set", T("Einstellungen", "Settings")]]);
   const r0 = (d.reads || [])[0];   /* the last post or chapter (newest first) */
   const readCard = r0 ? `<a class="p3-row p3-read" href="${esc(r0.href)}">${ic("blog", 28)}<span><b>${esc(r0.title)}</b><small>${esc(r0.kind)} · ${r0.pct} % ${T("gelesen", "read")}</small><span class="bar" style="--p:${Math.max(0, Math.min(100, r0.pct))}%"></span></span><em>›</em></a>`
     : `<div class="p3-empty">${PX(ART.book, 40)}${T("Noch nichts angefangen.", "Nothing started yet.")}<a class="xpbtn" href="${href(lang, "/blog")}" data-open="blog">${T("Zum Blog", "Go to the blog")}</a></div>`;
@@ -355,18 +401,18 @@ export function profile(lang, d) {
     : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗", "Link on mc ↗")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
 <section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}<a href="${href(lang, "/guestbook")}" data-open="guestbook">${T("schreiben", "write")}</a></h3>${gbCard}</section>
-<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b>${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Fünf streak")}</small></div><div><b>${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Fünf won")}</small></div></div></section>
-<section class="p3-card"><h3>${PX(ART.sun, 22)}${T("Abzeichen", "Badges")} <span class="p3-cnt">${nGot} / ${BADGE_SET.length}</span><a href="#p3-badges" data-p3-tab="badges">${T("alle ansehen", "see all")}</a></h3><div class="p3-strip">${newest.length ? newest.map((b) => sticker(b, 1)).join("") : `<p class="p3-mut">${T("Noch keine – schau mal in den Abzeichen-Tab.", "None yet – have a look at the badges tab.")}</p>`}</div></section>
+<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b>${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b>${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
+<section class="p3-card"><h3>${trophy(22)}${T("Abzeichen", "Achievements")} <span class="p3-cnt">${nGot} / ${BADGE_SET.length}</span><a href="#p3-badges" data-p3-tab="badges">${T("alle ansehen", "see all")}</a></h3><div class="p3-strip">${newest.length ? newest.map((b) => sticker(b, 1)).join("") : `<p class="p3-mut">${T("Noch keine – schau mal in den Abzeichen-Tab.", "None yet – have a look at the badges tab.")}</p>`}</div></section>
 <section class="p3-card wide"><h3>${PX(ART.mc, 22)}Minecraft</h3>${mcCard}</section></div>`;
   const dist = five ? five.dist : [0, 0, 0, 0, 0, 0], dmax = Math.max(1, ...dist), dtop = dist.indexOf(Math.max(...dist));
   const sync = (t) => `<span class="p3-sync"><i aria-hidden="true"></i>${t}</span>`;
   const gm = (cells) => `<div class="p3-gm">${cells.map(([n, l]) => `<div><b>${n}</b><small>${l}</small></div>`).join("")}</div>`;
-  const gamesV = `<div class="p3-grid"><section class="p3-card"><h3>${ic("mines", 22)}Pixelminen${sync(T("mit Konto synchronisiert", "synced to your account"))}</h3>${gm([[mines ? mines.played : 0, T("gespielt", "played")], [mines ? mines.won : 0, T("gewonnen", "won")], [mines ? pctOf(mines.won, mines.played) : "–", T("Quote", "win rate")], [mmss(mines ? mines.best : null), T("Bestzeit", "best time")]])}
+  const gamesV = `<div class="p3-grid"><section class="p3-card"><h3>${ic("mines", 22)}${T("Pixelminen", "Pixel Mines")}${sync(T("mit Konto synchronisiert", "synced to your account"))}</h3>${gm([[mines ? mines.played : 0, T("gespielt", "played")], [mines ? mines.won : 0, T("gewonnen", "won")], [mines ? pctOf(mines.won, mines.played) : "–", T("Quote", "win rate")], [mmss(mines ? mines.best : null), T("Bestzeit", "best time")]])}
 <div class="p3-sizes"><div><span>9 × 9 · 10 ${T("Minen", "mines")}</span><b>${mmss(mines ? mines.best : null)}</b></div><div class="soon"><span>16 × 16 · 40 ${T("Minen", "mines")}</span><b>–</b><small>${T("kommt", "soon")}</small></div></div></section>
-<section class="p3-card"><h3>${ic("five", 22)}Fünf${sync(T("synchronisiert", "synced"))}</h3>${gm([[five ? five.played : 0, T("gespielt", "played")], [five ? pctOf(five.won, five.played) : "–", T("gewonnen", "won")], [five ? five.streak : 0, T("Serie", "streak")], [five ? five.best_streak : 0, T("beste Serie", "best streak")]])}
+<section class="p3-card"><h3>${ic("five", 22)}${T("Fünf", "Five")}${sync(T("synchronisiert", "synced"))}</h3>${gm([[five ? five.played : 0, T("gespielt", "played")], [five ? pctOf(five.won, five.played) : "–", T("gewonnen", "won")], [five ? five.streak : 0, T("Serie", "streak")], [five ? five.best_streak : 0, T("beste Serie", "best streak")]])}
 <p class="p3-cap">${T("Versuche bis zum Wort", "Guesses to solve")}</p><div class="p3-dist">${dist.map((n, i) => `<div${n && i === dtop ? ' class="on"' : ""}><span>${i + 1}</span><i style="--w:${Math.max(8, Math.round((n / dmax) * 100))}%">${n}</i></div>`).join("")}</div></section>
 <section class="p3-card wide p3-merge" data-p3-merge hidden><h3>${T("Auf diesem Gerät gespeichert", "Saved on this device")}</h3><p class="p3-mut" data-p3-merge-text></p><div class="p3-acts"><button type="button" class="xpbtn go" data-p3-merge-yes>${T("Übernehmen", "Add them")}</button><button type="button" class="xpbtn" data-p3-merge-no>${T("Verwerfen", "Discard")}</button></div></section></div>`;
-  const badgesV = `<p class="p3-mut">${T("Kleine Sticker für Dinge, die du auf der Seite machst. Graue fehlen noch.", "Little stickers for things you do on the site. Grey ones are still missing.")}</p><div class="p3-badges">${BADGE_SET.map((b) => sticker(b)).join("")}</div>`;
+  const badgesV = album(five?.streak || 0);
   const p = d.prefs || {};
   const sw = (key, on, label) => `<button type="button" class="p3s" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-p3-pref="${key}"></button>`;
   const row = (icon, t, sub, end, opt = {}) => { const tag = opt.href ? "a" : "div"; return `<li><${tag} class="p3-row${opt.cls ? " " + opt.cls : ""}"${opt.href ? ` href="${esc(opt.href)}"` : ""}${opt.attrs || ""}><span class="ri">${icon}</span><span><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</span>${end}</${tag}></li>`; };
@@ -389,6 +435,5 @@ ${grp(T("Deine Daten", "Your data"), [
     row(ic("writing", 24), T("Meine Daten herunterladen", "Download my data"), T("alles, was wir über dich speichern, als JSON", "everything we store about you, as JSON"), "<em>↓</em>", { href: "/api/profile/export", attrs: " download" }),
     `<li><button type="button" class="p3-row dz" data-pf-delete><span class="ri">${PX(ART.lock, 24)}</span><span><b>${T("Daten löschen", "Delete my data")}</b><small>${T("Gästebuch, Lesefortschritt, Reaktionen, Spiele, Abzeichen, Sitzungen", "guestbook, reading progress, reactions, games, badges, sessions")}</small></span><em>›</em></button></li>`,
   ])}</div>`;
-  const panel = (k, html, on) => `<section class="p3-pane" data-panel="p3-${k}" id="p3-${k}" role="tabpanel"${on ? "" : " hidden"}>${html}</section>`;
   return `<div class="pf p3" data-p3>${head}${tabBar}${panel("over", over, 1)}${panel("games", gamesV)}${panel("badges", badgesV)}${panel("set", setV)}</div>`;
 }

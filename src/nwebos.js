@@ -10,7 +10,7 @@
 import { AV } from "./asset-version.js";
 import { renderMarkdown } from "./markdown.js";
 import { WIKI } from "./mc-hub.js";
-import { music, trash, soon, ic2 } from "./nwebos-apps.js";
+import { badgeNames, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
 import { isProjectHref } from "./admin.js";
 
 export const MAIN_HOST = "nwebnotfound.dev";
@@ -21,7 +21,7 @@ const X = "https://x.com/NwebNotFound";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-${k}"/></svg>`;
-const mcIcon = (size) => `<img src="/mc-icon/v2/grass_block" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`;
+const mcIcon = (size) => `<img src="/design/server-block.svg?v=${AV}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`;
 const icon = (k, size) => (k === "minecraft" ? mcIcon(size) : ic(k, size));
 
 /**
@@ -58,7 +58,7 @@ export const EXTRA = [
   { k: "changelog", icon: "changelog", path: "/changelog", de: "Neuigkeiten", en: "What's new", w: 560, h: 520, x: 420, y: 40 },
   { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 580, x: 340, y: 20, menu: "no" },
   { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 580, x: 340, y: 20, menu: "no" },   // /writing/<slug> (not a chapter): routed by the worker
-  { k: "soon", icon: "soon", path: "/pixelwand", de: "Pixelwand", en: "Pixel wall", w: 460, h: 250, x: 460, y: 200, menu: "no", inline: true },
+  { k: "soon", icon: "soon", path: "/pixelwand", de: "Pixelwand", en: "Pixel wall", keywords: "pixelwand pixel wall canvas malen zeichnen draw paint", w: 460, h: 250, x: 460, y: 200, menu: "no", inline: true },
   { k: "notfound", icon: "warn", de: "Nicht gefunden", en: "Not found", w: 470, h: 250, x: 420, y: 180, menu: "no" },
 ];
 const ADMIN_ONLY = new Set(["admin", "blog-edit"]);
@@ -108,7 +108,7 @@ const PROJ = {
 };
 /* Edit opens the Verwaltung at the window's content (admins only). */
 const EDIT_AT = { about: "/admin/home", portfolio: "/admin/projects", changelog: "/admin/changelog", guestbook: "/admin/guestbook", blog: "/blog/admin" };
-const STATE_CLASS = { live: "live", neu: "neu", bald: "bald", idee: "Idee" };
+const STATE_CLASS = { live: "live", neu: "neu", bald: "bald", idee: "Idee", paused: "paused", open: "open" };
 
 /* The Über-mich texts, Steckbrief and XP: D1 site_blocks (Verwaltung) when a row exists, else these (today's texts). */
 export const DEFAULT_BLOCKS = {
@@ -135,18 +135,41 @@ function about(lang, site) {
 }
 
 /* The public rows come from D1. PROJ is used on a fresh, unseeded database. */
-const STATUS_LABEL = { live: ["Live", "Live"], neu: ["In Arbeit", "WIP"], bald: ["Geplant", "Planned"], idee: ["Geplant", "Planned"] };
-const projectRows = (rows, lang) => rows.map((r) => { const de = lang !== "en"; return [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href]; });
-function portfolio(lang, site) {
-  const de = lang !== "en", list = site?.projects ? projectRows(site.projects, lang) : PROJ[de ? "de" : "en"];
+const STATUS_LABEL = { live: ["Live", "Live"], neu: ["In Arbeit", "WIP"], bald: ["Geplant", "Planned"], idee: ["Geplant", "Planned"], paused: ["Pausiert", "Paused"], open: ["Geöffnet", "Open"] };
+function projectRows(rows, lang, pixelwand) {
+  const de = lang !== "en", seed = PROJ[de ? "de" : "en"];
+  // The game gets a public listing once its project has a destination. Other notes remain readable.
+  const items = rows ? rows.filter((r) => isProjectHref(r.href) || !/^cardbound$/i.test(String(r.title_de || r.title_en).trim()))
+    .map((r) => [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href]) : seed;
+  return items.map(([icon, title, status, progress, text, url]) => {
+    // Keep editorial changes. Only update obsolete seed descriptions and availability of known apps.
+    const original = seed.find((p) => p[5] === url);
+    if (!original) return [icon, title, status, progress, text, url];
+    if (url === `https://${MC_HOST}/`) {
+      status = "paused";
+      if (text === original[4]) text = de ? "Unser Survival-Server pausiert. Status und Wiki sind weiter erreichbar." : "Our survival server is paused. Check its status or browse the wiki.";
+    } else if (url === "/pixelwand" && pixelwand) {
+      icon = "soon";
+      status = "live";
+    } else if (status === original[2] && url === "/music") {
+      status = "open";
+      if (text === original[4]) text = de ? "Musikbibliothek für Tracks, Loops und Stems aus FL Studio." : "Music library for tracks, loops and stems from FL Studio.";
+    } else if (status === original[2] && url === "/writing") {
+      status = "neu";
+    }
+    return [icon, title, status, status === original[2] ? progress : null, text, url];
+  });
+}
+function portfolio(lang, site, pixelwand) {
+  const de = lang !== "en", list = projectRows(site?.projects, lang, pixelwand);
   const live = list.filter((p) => p[2] === "live").length;
   const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"} · ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"} · ${live} live`;
   return `<div class="explorer projects">
 <header class="project-intro"><h1>${de ? "Projekte" : "Projects"}</h1><p>${de ? "Websites, Spiele und laufende Arbeiten." : "Sites, games and work in progress."}</p></header>
-<aside class="tasks"><div class="tp"><b>${de ? "Projektlinks" : "Project links"}</b><a href="${href(lang, "/blog")}">${ic("blog", 16)}${de ? "Blog öffnen" : "Open the blog"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div></aside>
+<aside class="tasks"><div class="tp"><b>${de ? "Projektlinks" : "Project links"}</b><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten" : "What's new"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div></aside>
 <div class="project-catalog"><div class="project-columns" aria-hidden="true"><span>Name</span><span>Status</span></div>
 <ul class="files">${list.map(([k, t, s, n, d, target]) => {
-    const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}" title="${Number(n) * 10}%">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
+    const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}"${n == null ? "" : ` title="${Number(n) * 10}%"`}>${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
     if (!isProjectHref(target)) return `<li><div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
     return `<li><a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
@@ -177,10 +200,11 @@ const langHref = (lang, path) => `/${lang === "en" ? "en" : "de"}${path === "/" 
  * guestbook entries; `sitekey` the Turnstile site key for the guestbook form.
  */
 /** Search index without the blog (the shell loads /api/blog on the first search): windows, mc wiki, links. */
-function searchIndex(lang, admin = false) {
+function searchIndex(lang, admin = false, pixelwand = false) {
   const t = T[lang], mc = `https://${MC_HOST}`;
-  const apps = ALL.filter((a) => (a.path || a.module) && a.k !== "soon" && (admin || !ADMIN_ONLY.has(a.k)))   /* admin-only windows leave no trace for guests */.map((a) => ({ t: a[lang], d: "App", p: a.path ? href(lang, a.path) : "", ic: a.icon || a.k, kw: a.keywords || a.k, ...(a.path ? {} : { k: a.k }) }));
+  const apps = ALL.filter((a) => (a.path || a.module) && (pixelwand || a.k !== "soon") && (admin || !ADMIN_ONLY.has(a.k)))   /* admin-only windows leave no trace for guests */.map((a) => ({ t: a[lang], d: "App", p: a.path ? href(lang, a.path) : "", ic: a.icon || a.k, kw: a.keywords || a.k, ...(a.path ? {} : { k: a.k }) }));
   return [...apps,
+    { t: lang === "en" ? "Achievements" : "Abzeichen", d: "App", p: href(lang, "/profile") + "?tab=badges", ic: "awards", kw: "achievements badges abzeichen erfolge" },
     { t: "Minecraft-Server", d: `${MC_HOST} · ${t.newTab}`, url: `${mc}/`, ic: "minecraft", kw: "minecraft server mc" },
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
@@ -198,17 +222,17 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const musicContent = app === "music" ? music(lang) :
     `<p class="pad" data-studio-load><a href="${langHref(lang, "/music")}">${lang === "en" ? "Open Music" : "Musik öffnen"}</a></p>`;
   const pixelContent = pixelwand ? game("Die Pixelwand braucht JavaScript.", "The pixel wall needs JavaScript.") : soon(lang);
-  const content = { about: about(lang, site), portfolio: portfolio(lang, site), guestbook: guestbook(lang, entries), music: musicContent, trash: trash(lang), soon: pixelContent,
+  const content = { about: about(lang, site), portfolio: portfolio(lang, site, pixelwand), guestbook: guestbook(lang, entries), music: musicContent, trash: trash(lang), soon: pixelContent,
     mines: game("Pixelminen: ein kleines Minensuch-Spiel. Es braucht JavaScript.", "Pixel Mines: a small minesweeper game. It needs JavaScript."),
     five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."),
     terminal: game("Terminal: eine Browser-Simulation mit erfundenen Dateien. Sie braucht JavaScript.", "Terminal: a browser simulation with fictional files. It needs JavaScript."), ...extra };
   const inl = ALL.filter((a) => a.inline && content[a.k] !== undefined);
   const ordered = cur ? [cur, ...inl.filter((a) => a !== cur)] : inl;
   const sec = (a) => { const isCur = a === cur; const p = isCur ? path : a.path || ""; const tt = isCur ? curTitle : a[lang];
-    const edit = owner && a.k === "music" ? "/admin/studio" : admin && EDIT_AT[a.k];
+    const edit = admin && EDIT_AT[a.k];
     const { module, w, h, x, y } = pixelwand && a.k === "soon"
       ? { module: "/design/nwebos-pixelwand-mount.js", w: 1000, h: 640, x: 140, y: 40 } : a;
-    return `<section class="app"${a.k === "admin" && owner ? " data-owner" : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}">${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
+    return `<section class="app"${a.k === "admin" && owner ? " data-owner" + (pixelwand === "public" ? " data-pixel-admin" : "") : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}">${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
   const sections = ordered.filter((a) => content[a.k] !== undefined).map(sec).join("\n");
   // routes the shell may open without a full page load (fetches their section from the address)
   const routes = ALL.filter((a) => a.path).map((a) => [a.k, a.path]);
@@ -218,18 +242,19 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   /* profile v3 (row 56): the first home icon is the profile — Discord tile "Anmelden" until the client knows the user */
   const p3i = `<li><a class="dicon p3i" href="${esc(href(lang, "/profile"))}" data-open="profile" data-p3i><span class="dsc">${'<svg viewBox="0 0 71 55" width="30" height="30" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>'}</span><span>${lang === "en" ? "Sign in" : "Anmelden"}</span></a></li>`;
   const terminalButton = (a, size, attrs = "") => `<li><button type="button"${attrs}${opens(a)}>${icon(a.k, size)}<span>${esc(a[lang])}</span></button></li>`;
-  const dicons = APPS.map((a) => a.k === "terminal" ? terminalButton(a, 40, ' class="dicon" data-de="Terminal" data-en="Terminal"') :
+  const desktop = pixelwand ? [...APPS, { ...EXTRA.find((a) => a.k === "soon"), win: true }] : APPS;
+  const dicons = desktop.map((a) => a.k === "terminal" ? terminalButton(a, 40, ' class="dicon" data-de="Terminal" data-en="Terminal"') :
     `<li><a class="dicon" href="${esc(iconHref(a))}"${opens(a)} data-de="${esc(a.de)}" data-en="${esc(a.en)}">${icon(a.k, 40)}<span>${esc(a[lang])}</span></a></li>`).join("")
     + p3i + (admin ? `<li><a class="dicon adm" href="${esc(href(lang, "/admin"))}" data-open="admin" data-de="Verwaltung" data-en="Admin">${icon("admin", 40)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : "");
   // the phone quick sheet (built by the shell) takes this row first when it exists: admins only
   const admQ = admin ? `<template id="adm-q"><li class="adm-q"><a href="${esc(href(lang, "/admin"))}" data-qopen>${ic("admin", 16)}<b>${lang === "en" ? "Admin" : "Verwaltung"}</b><span class="ad-tag-adm">ADMIN</span><em>›</em></a></li></template>` : "";
-  const progs = APPS.map((a) => a.k === "terminal" ? terminalButton(a, 24) :
+  const progs = desktop.map((a) => a.k === "terminal" ? terminalButton(a, 24) :
     `<li><a href="${esc(iconHref(a))}"${opens(a)}>${icon(a.k, 24)}<span>${esc(a[lang])}</span></a></li>`).join("");
   const tpl = [...APPS.map((a) => [a.k, a.k]), ...EXTRA.map((a) => [a.k, a.icon])].filter(([k]) => admin || !ADMIN_ONLY.has(k)).map(([k, i]) => `<template id="ic-${k}">${icon(i, 16)}</template>`).join("");
   const other = lang === "en" ? "de" : "en";
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
   const DISCORD = '<svg viewBox="0 0 71 55" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>';
-  const L = { ...t, lang, path, sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
+  const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title><meta name="description" content="${esc(t.desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
@@ -238,7 +263,7 @@ ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><
 <meta name="theme-color" content="#2463d6"><link rel="icon" href="/favicon.ico">
 ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}">` : ""}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-library.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-admin.css?v=${AV}">` : ""}<link rel="stylesheet" href="/design/nwebos-profile.css?v=${AV}"><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
+<link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-library.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-admin.css?v=${AV}">` : ""}<link rel="stylesheet" href="/design/nwebos-profile.css?v=${AV}"><script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
 <a class="skip" href="#apps">${t.skip}</a>
 <div id="boot" class="scr" hidden><div class="bootin"><div class="blogo">${ic("cat", 72)}<span><b>Nweb</b>OS</span></div><div class="bbar"><i></i><i></i><i></i></div><p>${t.boot}</p></div><span class="bcopy">© {{Y}} Nils Weberruß</span></div>
 <div id="login" class="scr" hidden role="dialog" aria-modal="true" aria-label="NwebOS"><div class="lgtop"></div><div class="lgmid"><div class="lgl">${ic("cat", 64)}<b><span>Nweb</span>OS</b><p><span class="ptr-m">${t.loginHint}</span><span class="ptr-t">${t.loginHintT}</span></p></div>
@@ -248,16 +273,16 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <div class="lgbot"><span>NwebOS</span><span>${t.loginFoot}</span></div></div>
 <div id="off" class="scr" hidden><div class="offin">${ic("cat", 56)}<p>${t.offText}</p><small><span class="ptr-m">${t.offSub}</span><span class="ptr-t">${t.offSubT}</span></small></div></div>
 <div id="desk" hidden><form class="hsearch" role="search"><div class="fld"><input id="hq" type="search" placeholder="${t.search} …" aria-label="${t.search}" autocomplete="off" enterkeyhint="go" autocapitalize="off" spellcheck="false"><button type="button" class="clr" aria-label="${lang === "en" ? "Clear search" : "Suche leeren"}"><i></i></button></div><button type="button" class="cnl">${lang === "en" ? "Cancel" : "Abbrechen"}</button><ul class="results" id="hres" hidden></ul></form><div class="desktop-scene"><ul class="dicons" aria-label="${t.desktop}">${dicons}</ul></div><div id="wins"></div><p class="search-wink" role="status"></p>
-<div id="startm" hidden role="menu" aria-label="${t.start}"><div class="smtop" data-open="profile" title="${lang === "en" ? "My profile" : "Mein Profil"}"><img id="smav" src="data:," width="44" height="44" alt=""><b id="smname">${t.guest}</b><span class="p3sub" data-p3sub>${lang === "en" ? "Sign in ›" : "Anmelden ›"}</span></div>
+<div id="startm" hidden role="menu" aria-label="${t.start}"><a class="smtop" href="${href(lang, "/profile")}" data-open="profile" title="${lang === "en" ? "My profile" : "Mein Profil"}"><img id="smav" src="data:," width="44" height="44" alt=""><b id="smname">${t.guest}</b><span class="p3sub" data-p3sub>${lang === "en" ? "Sign in ›" : "Anmelden ›"}</span></a>
 <div class="smsearch"><input id="smq" type="search" placeholder="${t.searchPh}" aria-label="${t.search}" autocomplete="off"></div><ul class="results" id="smres" hidden></ul>
-<div class="smmid"><ul class="progs">${progs}</ul><ul class="side">${admin ? `<li class="adm-sm"><a href="${href(lang, "/admin")}" data-open="admin">${ic("admin", 20)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : ""}<li><a href="${href(lang, "/profile")}" data-open="profile">${ic("profile", 20)}<span>${lang === "en" ? "My profile" : "Mein Profil"}</span></a></li><li><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 20)}<span>${lang === "en" ? "What's new" : "Neuigkeiten"}</span></a></li><li><a href="${GITHUB}" rel="noopener"><span>GitHub</span></a></li><li><button type="button" data-egg="about-os"><span>${t.aboutOs}</span></button></li></ul></div>
+<div class="smmid"><ul class="progs">${progs}</ul><ul class="side">${admin ? `<li class="adm-sm"><a href="${href(lang, "/admin")}" data-open="admin">${ic("admin", 20)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : ""}<li><a href="${href(lang, "/profile")}?tab=badges" data-awards>${trophy(20)}<span>${lang === "en" ? "Achievements" : "Abzeichen"}</span></a></li><li><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 20)}<span>${lang === "en" ? "What's new" : "Neuigkeiten"}</span></a></li><li><a href="${GITHUB}" rel="noopener"><span>GitHub</span></a></li><li><button type="button" data-egg="about-os"><span>${t.aboutOs}</span></button></li></ul></div>
 <div class="smbot"><button type="button" data-egg="logout">${t.logout}</button><button type="button" data-egg="shutdown" class="sd">${t.shutdown}</button></div></div>
 <footer class="task"><button id="startb" type="button" aria-expanded="false" aria-controls="startm" aria-label="${t.start}">${ic("cat", 22)}<span>NwebOS</span></button><div id="tbtns" role="tablist" aria-label="${t.openWins}"></div>
 <div class="tray"><nav class="lang" data-lang="${lang}" aria-label="${t.lang}"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${lang === "de" ? ' aria-current="true"' : ""}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a></nav>
 
 <button id="thm" type="button" aria-label="${t.theme}" aria-pressed="false"><i></i></button><button id="snd" type="button" aria-pressed="true" aria-label="${t.sound}"><svg viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="4" width="3" height="4" fill="#fff"/><rect x="4" y="3" width="1" height="6" fill="#fff"/><rect x="5" y="2" width="1" height="8" fill="#fff"/><rect class="w1" x="8" y="4" width="1" height="4" fill="#fff"/><rect class="w2" x="10" y="3" width="1" height="6" fill="#fff"/><rect class="mx" x="7" y="3" width="5" height="1" fill="#ff8a6b" transform="rotate(45 9 6)"/></svg></button><time id="clock"></time></div>
 <nav class="mbar" aria-label="NwebOS"><button type="button" data-home aria-label="${t.home}">${ic("cat", 22)}</button><span id="mtitle">NwebOS</span><button type="button" class="msrch" data-msearch aria-label="${t.search}">${ic2("search")}</button><button type="button" class="mme" data-quick aria-haspopup="dialog" aria-label="${lang === "en" ? "Quick menu: account, day/night, language" : "Schnellmenü: Konto, Tag/Nacht, Sprache"}"><i class="mi" aria-hidden="true"></i><time data-qclock></time><img alt="" src="data:," width="30" height="30" data-qav></button><time id="mclock"></time></nav></footer></div>
-<main id="apps">${sections}</main>${tpl}${admQ}
+<main id="apps">${sections}</main>${tpl}<template id="ic-awards">${trophy()}</template>${admQ}
 <script type="application/json" id="os-l">${JSON.stringify(L).replace(/</g, "\\u003c")}</script>
 <noscript><p class="nojs-note">${t.nojs}</p></noscript>
 </body></html>`;

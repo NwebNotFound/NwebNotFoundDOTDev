@@ -88,20 +88,22 @@ export function makeProfile({ json, getUser, MAIN }) {
     /** Award a badge from another handler (guestbook POST, reading 100 %); never throws. */
     async award(env, discordId, badge) {
       if (!BADGES.includes(badge)) return;
-      await awardSt(env, String(discordId), badge, Date.now()).run().catch(() => {});
+      const result = await awardSt(env, String(discordId), badge, Date.now()).run().catch(() => null);
+      return !!result?.meta?.changes;
     },
 
     /** Everything the profile window and /api/profile need (signed in). */
     async data(env, u) {
       const id = String(u.id);
-      const [prefs, games, badges, sess] = await Promise.all([
+      const [prefs, games, badges, sess, wall] = await Promise.all([
         env.DB.prepare("SELECT lang, theme, sound, boot, reduced_motion, updated_at FROM user_prefs WHERE discord_id = ?").bind(id).first().catch(() => null),
         env.DB.prepare("SELECT game, variant, played, won, best, streak, best_streak, dist, updated_at FROM game_stats WHERE discord_id = ?").bind(id).all().then((x) => x.results || []).catch(() => []),
         env.DB.prepare("SELECT badge, earned_at FROM user_badges WHERE discord_id = ? AND substr(badge, 1, 1) <> '_' ORDER BY earned_at").bind(id).all().then((x) => x.results || []).catch(() => []),
         u.sid ? env.DB.prepare("SELECT created_at, expires_at FROM sessions WHERE id = ?").bind(u.sid).first().catch(() => null) : null,
+        env.DB.prepare("SELECT total FROM pixelwand_members WHERE discord_id = ?").bind(id).first().catch(() => null),
       ]);
       const g = {}; for (const r of games) g[r.game + ":" + r.variant] = rowOf(r);
-      return { prefs, games: g, badges, session: sess || null };
+      return { prefs, games: g, badges, pixelCount: wall?.total || 0, session: sess || null };
     },
 
     async prefs(req, env) {
@@ -122,13 +124,12 @@ export function makeProfile({ json, getUser, MAIN }) {
       const cur = await env.DB.prepare("SELECT played, won, best, streak, best_streak, dist FROM game_stats WHERE discord_id = ? AND game = ? AND variant = ?").bind(o.id, run.game, run.variant).first();
       const { row, award } = applyRun(rowOf(cur), run), now = Date.now();
       const wordsmith = run.game === "five" && run.won && run.guesses != null;
-      const statements = [put(env, o.id, run.game, run.variant, row, now), ...award.map((b) => awardSt(env, o.id, b, now))];
-      if (wordsmith) statements.push(awardSt(env, o.id, "wordsmith", now));
-      const results = await env.DB.batch(statements);
-      // Only the request that inserted the badge can announce it. The legacy
-      // badges list still describes the streak and Mines awards as before.
-      const unlocked = wordsmith && results.at(-1)?.meta?.changes ? { unlocked: ["wordsmith"] } : {};
-      return json({ ok: true, stats: row, badges: award, ...unlocked });
+      const candidates = wordsmith ? [...award, "wordsmith"] : award;
+      const results = await env.DB.batch([put(env, o.id, run.game, run.variant, row, now), ...candidates.map((b) => awardSt(env, o.id, b, now))]);
+      // Preserve the legacy badges list. Only successful INSERTs trigger a notice,
+      // including two sessions finishing the same achievement simultaneously.
+      const unlocked = candidates.filter((_, i) => results[i + 1]?.meta?.changes);
+      return json({ ok: true, stats: row, badges: award, ...(unlocked.length ? { unlocked } : {}) });
     },
 
     async merge(req, env) {
@@ -157,14 +158,14 @@ export function makeProfile({ json, getUser, MAIN }) {
     async night(req, env) {
       const o = await own(req, env); if (o.err) return o.err;
       if (!berlinNight()) return json({ ok: false, error: "not night" }, 409);
-      await awardSt(env, o.id, "nacht", Date.now()).run();
-      return json({ ok: true, badge: "nacht" });
+      const result = await awardSt(env, o.id, "nacht", Date.now()).run();
+      return json({ ok: true, badge: "nacht", ...(result.meta?.changes ? { unlocked: ["nacht"] } : {}) });
     },
 
     async exportData(req, env) {
       const o = await own(req, env, "GET"); if (o.err) return o.err;
       const q = (sql) => env.DB.prepare(sql).bind(o.id).all().then((x) => x.results || []).catch(() => []);
-      const [entries, reads, reactions, prefs, games, badges, sessions, link] = await Promise.all([
+      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports] = await Promise.all([
         q("SELECT name, message, created_at FROM entries WHERE discord_id = ? ORDER BY id"),
         q("SELECT post_id, pct, updated_at FROM blog_reads WHERE discord_id = ?"),
         q("SELECT post_id, kind, created_at FROM blog_reactions WHERE discord_id = ?"),
@@ -173,8 +174,16 @@ export function makeProfile({ json, getUser, MAIN }) {
         q("SELECT badge, earned_at FROM user_badges WHERE discord_id = ? AND substr(badge, 1, 1) <> '_'"),
         q("SELECT created_at, expires_at FROM sessions WHERE discord_id = ?"),   // never the session id
         q("SELECT mc_name, verified, has_role, updated_at FROM mc_links WHERE discord_id = ?"),
+        q("SELECT total, blocked_until FROM pixelwand_members WHERE discord_id = ?"),
+        // Seven days at one action per minute. Do not export actor keys, session grants or network digests.
+        q(`SELECT x, y, color, placed_at FROM pixel_log WHERE user_id = (SELECT actor FROM pixelwand_members WHERE discord_id = ?)
+          AND restore_through IS NULL AND placed_at >= (unixepoch() - 604800) * 1000 ORDER BY placed_at DESC LIMIT 10081`),
+        q(`SELECT l.x, l.y, r.sent_at * 1000 AS reported_at, r.reviewed FROM pixelwand_reports r
+          JOIN pixel_log l ON l.id = r.placement_id WHERE r.actor = (SELECT actor FROM pixelwand_members WHERE discord_id = ?)
+          AND r.sent_at >= unixepoch() - 604800 ORDER BY r.sent_at DESC LIMIT 10081`),
       ]);
-      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, reading: reads, reactions, prefs: prefs[0] || null, games, badges, sessions, minecraft: link[0] || null };
+      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, reading: reads, reactions, prefs: prefs[0] || null, games, badges, sessions, minecraft: link[0] || null,
+        pixelwand: wall[0] ? { ...wall[0], placements, reports } : null };
       return new Response(JSON.stringify(body, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="nwebnotfound-meine-daten.json"', "cache-control": "private, no-store" } });
     },
   };

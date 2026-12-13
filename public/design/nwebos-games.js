@@ -52,35 +52,24 @@
   }
   /* profile v3: a finished game goes to the account when signed in; signed out it is also counted in "stats.guest"
      (same shape), which the profile offers to merge after the next sign-in */
-  function showWordsmith(ctx) {
-    var en = ctx.lang === "en";
-    NwebOS.toast("ok", en ? "Achievement unlocked" : "Abzeichen freigeschaltet", en ? "Wordsmith" : "Wortschmied")
-      .classList.add("wordsmith-notice");
-  }
-  function guestWordsmith(ctx) {
-    var notify = function () {
-      if (ctx.store.get("wordsmith")) return;
-      ctx.store.set("wordsmith", "1");
-      if (ctx.store.get("wordsmith")) showWordsmith(ctx);
-    };
-    // Both language variants share this key. Serialize the first win across
-    // browser tabs where Web Locks are available.
-    if (navigator.locks) navigator.locks.request("nwebos.five.wordsmith", notify).catch(function () {});
-    else notify();
-  }
   function record(ctx, run, guestAdd) {
-    var wordsmith = run.game === "five" && run.won;
     // The saved desktop mode can still say "gast" after Discord sign-in.
     ctx.session().then(function (user) {
       if (!user) {
         var g = load(ctx, "stats.guest", {}); guestAdd(g, run); ctx.store.set("stats.guest", JSON.stringify(g));
-        if (wordsmith) guestWordsmith(ctx);
+        if (run.game === "five") {
+          NwebOS.progress?.("fuenf5", g.streak || 0, 5);
+          if (run.won) NwebOS.unlock?.("wordsmith");
+          if (g.streak >= 5) NwebOS.unlock?.("fuenf5");
+        } else if (run.won) NwebOS.unlock?.("minen");
         return;
       }
       return fetch("/api/profile/games/run", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(run) }).then(function (response) {
-        return wordsmith && response.ok ? response.json() : null;
+        return response.ok ? response.json() : null;
       }).then(function (result) {
-        if (result && result.unlocked && result.unlocked.includes("wordsmith")) showWordsmith(ctx);
+        if (!result) return;
+        if (run.game === "five") NwebOS.progress?.("fuenf5", result.stats.streak, 5, { account: true });
+        (result.unlocked || []).forEach(function (id) { NwebOS.unlock?.(id, { account: true }); });
       });
     }).catch(function () {});
   }

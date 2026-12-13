@@ -75,6 +75,7 @@ def changelog_filters(win, *, en=False, touch=False):
             button.click()
         expect(filters.locator(".on")).to_have_attribute("data-clf", category)
         expect(filters.locator('[aria-pressed="true"]')).to_have_attribute("data-clf", category)
+        assert button.evaluate("e => location.search") == ("?area=" + category if category else "")
 
     for category in ("website", "server", "blog"):
         select(category)
@@ -284,6 +285,19 @@ with sync_playwright() as p:
     expect(s).to_have_count(0)
     expect(file_menu).to_be_focused()
     expect(cl.locator('.clf [data-clf="server"]')).to_have_attribute("aria-pressed", "true")
+    pg.reload(wait_until="load")
+    expect(cl.locator('.clf [data-clf="server"]')).to_have_attribute("aria-pressed", "true")
+    cl.locator('[data-clf="website"]').click()
+    pg.go_back()
+    expect(cl.locator('[data-clf="server"]')).to_have_attribute("aria-pressed", "true")
+    day = cl.locator(".tl h3").last.get_attribute("id")
+    pg.goto(f"https://{H}/en/changelog#{day}")
+    expect(cl.locator(".tl h3:target")).to_be_in_viewport()
+    pg.set_viewport_size({"width": 812, "height": 375})
+    pg.wait_for_function("""() => {
+        const w = document.querySelector(".win.focus").getBoundingClientRect();
+        return w.left >= 0 && w.right <= innerWidth && w.bottom <= document.querySelector("#wins").getBoundingClientRect().bottom;
+    }""")
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS Changelog: selected categories, exact filtered entries, hidden empty dates, localized empty message, All reset and RSS")
 

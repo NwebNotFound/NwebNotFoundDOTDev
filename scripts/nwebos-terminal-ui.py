@@ -6,6 +6,7 @@ import sys
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from browser_routes import close_routed_context
 
 HOST = "nwebnotfound.dev"
 BASE = sys.argv[1]
@@ -138,6 +139,26 @@ def exercise(browser, width, height, lang, night, restored=False):
     send("cat cake.txt", "the cake is a lie.")
     send("systeminfo", "Intel 4004")
     expect(replies.last).to_contain_text("RTX 6090")
+    expect(replies.last).to_contain_text("2 TB")
+    expect(replies.last).to_contain_text("67 TB")
+    if not restored and not night and height >= 800:
+        send("ls -a", ".cat")
+        send("cat .cat", "boop")
+        send("boop", "boop!")
+        send("whoami", "guest")
+        send("history", "systeminfo")
+        send("cat notes/p-vs-np.txt", "P vs")
+        assert len(replies.last.inner_text()) > 1000
+        assert replies.last.bounding_box()["y"] >= output.bounding_box()["y"]
+        send("cat notes/.dial", "104.7")
+        send("tune 104.7", "Radio 404")
+        send("echo <b>hello</b>", "<b>hello</b>")
+        expect(replies.last.locator("b")).to_have_count(0)
+        command.fill("cat cak")
+        command.press("Tab")
+        expect(command).to_have_value("cat cake.txt")
+        command.press("Enter")
+        expect(replies.last).to_have_text("the cake is a lie.")
     send("sudo rm -rf /", "fuck you too")
     command.fill("nyan")
     command.press("Enter")
@@ -211,7 +232,7 @@ def exercise(browser, width, height, lang, night, restored=False):
     command.press("ArrowUp")
     expect(command).to_have_value("")
     assert not errors, errors
-    ctx.close()
+    close_routed_context(ctx)
     print(f"PASS Terminal {size}x{height} {lang} {theme}: commands, history, focus, wrapping and session isolation")
 
 
@@ -254,7 +275,7 @@ def launchers(browser):
             expect(win.locator("input")).to_be_focused()
         win.locator(".wb.x").press("Enter")
         expect(trigger).to_be_focused()
-        ctx.close()
+        close_routed_context(ctx)
     print("PASS Terminal launchers: Desktop, Start, Search alias, no hits and focus return")
 
 

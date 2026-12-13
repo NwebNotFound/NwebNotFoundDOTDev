@@ -89,20 +89,22 @@ export const homeBody = (HOST) => `
 <section class="hero hero-scene"><div class="pixbg"></div>${HSCENE}<div class="hub-wrap">
 <div class="hcopy">
 <p class="eyb">Java Edition · Vanilla+</p>
-<h1 class="hub-h">Dein Server.<br><span style="color:var(--acc)">Alles an einem Ort.</span></h1>
-<p class="sub">Status, Profil, Bestenlisten, Markt und Wiki für unseren Survival-Server unter Freunden.</p>
-<p class="hero-cta"><a class="btn" href="#join">So kommst du drauf <span class="arrow" aria-hidden="true">→</span></a><a class="btn sec" href="/wiki">Zum Wiki</a></p>
+<h1 class="hub-h">Survival<br><span style="color:var(--acc)">unter Freunden.</span></h1>
+<p class="sub">Unser Minecraft-Projekt mit eigenen Shops, Parkour und einer gemeinsamen Survival-Welt.</p>
+<p class="hero-cta"><a class="btn" href="#join" data-online-only hidden>So kommst du drauf <span class="arrow" aria-hidden="true">→</span></a><a class="btn sec" href="/wiki">Zum Wiki</a></p>
 </div>
 <div class="g pad" style="margin-top:1.8rem;display:grid;gap:1.2rem;grid-template-columns:1fr" id="hs">
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.4rem;justify-content:space-between">
-<p class="status" style="justify-content:flex-start;margin:0"><span id="dot" class="dot"></span><span id="state">Prüfe Status…</span></p>
-<div class="addr" style="margin:0"><code class="px">${HOST}</code><button class="btn sm" id="cp">Kopieren</button></div></div>
-<div class="stats" style="margin:0"><div class="card stat"><div class="k">Spieler online</div><div class="v px tnum" id="pl">–</div><div class="bar"><i id="bar"></i></div></div>
-<div class="card stat"><div class="k">Version</div><div class="v px" id="ver">–</div></div><div class="card stat"><div class="k">Server online</div><div class="v px" id="srvn">–</div></div></div>
-<p id="names" class="mut" style="margin:0;font-size:.9rem;min-height:1.2em"></p><div id="onl" class="onl" aria-label="Gerade online" hidden></div></div>
+<p class="status" role="status" style="justify-content:flex-start;margin:0"><span id="dot" class="dot"></span><span id="state">Prüfe Serverstatus…</span></p>
+<p id="availability">Der Spielserver pausiert. Das Wiki und die Bestenlisten bleiben verfügbar.</p>
+<small id="checked" class="mut"></small>
+<div class="addr" data-online-only hidden style="margin:0"><code class="px">${HOST}</code><button class="btn sm" id="cp">Kopieren</button></div></div>
+<div class="stats" data-online-only hidden style="margin:0"><div class="card stat"><div class="k">Spieler online</div><div class="v px tnum" id="pl">–</div><div class="bar"><i id="bar"></i></div></div>
+<div class="card stat"><div class="k">Version</div><div class="v px" id="ver">–</div></div><div class="card stat"><div class="k">Welten online</div><div class="v px" id="srvn">–</div></div></div>
+<p id="names" class="mut" style="margin:0;font-size:.9rem"></p><div id="onl" class="onl" aria-label="Gerade online" hidden></div></div>
 </div></section>
 <section class="sec" style="padding-top:1rem"><div class="hub-wrap"><div class="qgrid q6">
-<a class="g q" href="/#srv-sec"><div class="qi">${MI("grass_block", 40)}</div><div class="qt"><b>Status</b><span>Wer online ist</span></div></a>
+<a class="g q" href="#hs"><div class="qi">${MI("grass_block", 40)}</div><div class="qt"><b>Serverstatus</b><span>Verfügbarkeit</span></div></a>
 <a class="g q" href="/markt"><div class="qi">${MI("emerald", 40)}</div><div class="qt"><b>Wirtschaft</b><span>Markt, Shops, Auktionen</span></div></a>
 <a class="g q" href="/pvp"><div class="qi">${MI("iron_sword", 40)}</div><div class="qt"><b>Minispiele</b><span>PvP</span><span>Parkour</span></div></a>
 <a class="g q" href="/spieler"><div class="qi">${MI("name_tag", 40)}</div><div class="qt"><b>Community</b><span>Spieler und Bestenlisten</span></div></a>
@@ -112,9 +114,9 @@ export const homeBody = (HOST) => `
 <section class="sec" id="srv-sec" hidden><div class="hub-wrap"><h2 class="hub-h2">Welten.</h2><div class="qgrid" id="srv" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))"></div></div></section>
 <section class="sec"><div class="hub-wrap" style="display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">
 <div class="g pad"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:1rem"><h2 class="hub-h2" style="font-size:1.35rem">Top-Spieler</h2><a class="nw" href="/leaderboards">Alle ›</a></div><div id="tops" class="mut">Lade…</div></div>
-<div class="g pad"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:1rem"><h2 class="hub-h2" style="font-size:1.35rem">Markt heute</h2><a class="nw" href="/markt">Zum Markt ›</a></div><div id="mk" class="mut">Lade…</div></div>
+<div class="g pad"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:1rem"><h2 class="hub-h2" style="font-size:1.35rem">Marktübersicht</h2><a class="nw" href="/markt">Zum Markt ›</a></div><div id="mk" class="mut">Lade…</div></div>
 </div></section>
-<section class="sec" id="join"><div class="hub-wrap"><h2 class="hub-h2">So kommst du drauf.</h2>
+<section class="sec" id="join" data-online-only hidden><div class="hub-wrap"><h2 class="hub-h2">So kommst du drauf.</h2>
 <ol class="steps"><li><h3>Starten</h3><p class="mut">Minecraft <b>Java Edition</b> öffnen, <b>Mehrspieler</b> wählen.</p></li>
 <li><h3>Hinzufügen</h3><p class="mut"><b>Server hinzufügen</b> mit der Adresse <code class="px">${HOST}</code>.</p></li>
 <li><h3>Freischalten</h3><p class="mut">Im Discord mit <code class="px">/link</code> verknüpfen und den Code im Spiel bestätigen. <a class="nw" href="/wiki/erste-schritte">Anleitung ›</a></p></li></ol>

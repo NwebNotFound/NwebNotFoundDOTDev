@@ -205,3 +205,32 @@
 .ad-f,.ad-fl,.ad-2>*{min-width:0}
 @media (max-width:700px){.ad-seg{display:inline-flex;flex-wrap:wrap;width:auto;max-width:100%}.ad-seg button{flex:1 0 auto}}
 @media (max-width:700px){.ad-seg button{min-height:44px}.ad-seg button::after{display:none}}   /* wrapped picker rows: real 44px buttons, no overlapping hit areas */
+
+/* Use the desktop's task pane, selection and field styles in the management window. */
+.ad-nav{padding:9px 7px;background:var(--start-side);border-right:1px solid var(--menu-line)}
+.ad-me{border-bottom:1px solid var(--menu-line);color:var(--start-text)}
+.ad-me img{border-radius:3px;border:1px solid var(--menu-line);image-rendering:auto}
+.ad :is(.ad-tag-adm,.ad-me small,.ad-nav .n,.ad-tile .n,.ad-pill,.ad-tags span){border-radius:2px}
+.ad-nav a{color:var(--start-text);font-size:13px;border:1px solid transparent;border-radius:2px;min-height:36px}
+.ad-nav a:is([aria-current],:hover){background:var(--pn);border-color:var(--menu-line);box-shadow:none}
+.ad-nav .sep{border-top:1px solid var(--menu-line)}
+.ad-tile{min-height:76px;padding:10px;border:1px solid var(--menu-line);border-radius:3px;box-shadow:inset 1px 1px 0 #fff4,inset -1px -1px 0 #0001}
+.ad-tile:is(:hover,:focus-visible){background:var(--menu-hover);border-color:var(--chrome-line)}
+.ad-tile:active{transform:none;box-shadow:inset 1px 1px 0 #0003}
+.ad-tile :is(svg,img){grid-row:1/3;width:36px;height:36px;image-rendering:pixelated}
+.ad-tile small{line-height:1.35;overflow-wrap:anywhere}
+.ad :is(.ad-tools input,.ad-chip,.ad-tabs,.ad-tabs button,.ad-seg,.ad-seg button,.ad-back,.ad-list,.ad-in,.ad-ta,.ad-pv,.ad-md .tb button,.ad-msg .bub,.ad-tags,.ad-file,.ad-banner,.ad-ib){
+ border-radius:3px;border-width:1px;box-shadow:none
+}
+.ad :is(.ad-chip,.ad-tabs button,.ad-seg button,.ad-ib,.ad-md .tb button){border:1px solid var(--menu-line);background:var(--menu-fill);color:var(--txt)}
+.ad :is(.ad-chip,.ad-tabs button,.ad-seg button,.ad-md .tb button)[aria-pressed=true]{background:var(--task-selected);color:#fff;border-color:var(--chrome-edge);box-shadow:inset 1px 1px 2px #0003}
+.ad :is(.ad-in,.ad-ta,.ad-tags,.ad-tools input){border-color:var(--menu-line);box-shadow:inset 1px 1px 2px #0002}
+.ad :is(a,button,input,textarea,select):focus-visible{outline:2px solid var(--chrome-line);outline-offset:1px}
+.ad button:disabled{opacity:.5;cursor:default}
+.ad :is(.ad-nav .sep,.ad-row+.ad-row){border-top-style:solid}
+@media(max-width:700px){
+ .ad-tile :is(svg,img){grid-row:auto;width:32px;height:32px}
+ .ad-tile{min-height:104px}
+ .ad-h .xpbtn{margin-left:0}
+ .ad-nav a{min-height:44px}
+}

@@ -34,14 +34,35 @@ assert.ok(d1.includes("Hi, ich bin Nils &lt;b&gt;.") && d1.includes("<p>Ich baue
 assert.ok(d1.includes("<strong>fett</strong>") && !d1.includes("<script>x"), "about.text Markdown sanitised");
 assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee" title="20%">Geplant</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
 assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee" title="20%">Planned</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
-const withoutLink = pageOf({ projects: [{ ...site.projects[0], title_de: "CardBound", href: "" }] });
-assert.match(withoutLink, /<li><div class="project-note">.*?<b>CardBound<\/b>/);
+const withoutLink = pageOf({ projects: [{ ...site.projects[0], title_de: "Prototyp", href: "" }] });
+assert.match(withoutLink, /<li><div class="project-note">.*?<b>Prototyp<\/b>/);
+const game = { ...site.projects[0], title_de: "CardBound", href: "" };
+assert.doesNotMatch(pageOf({ projects: [game] }), /<b>CardBound<\/b>/, "no placeholder card for the unreleased game");
+assert.match(pageOf({ projects: [{ ...game, href: "/play" }] }), /<b>CardBound<\/b>/, "a public game with a link can appear");
+for (const lang of ["de", "en"]) {
+  const project = nwebosPage({ lang, pixelwand: true, site: { projects: [
+    { ...site.projects[0], title_de: "Minecraft", text_de: "Eigener Text", href: "https://mc.nwebnotfound.dev/", status: "live" },
+    { ...site.projects[0], title_de: "Pixelwand", href: "/pixelwand", status: "idee" },
+    { ...site.projects[0], title_de: "Musik", href: "/music", status: "bald" }
+  ] } });
+  assert.match(project, /Eigener Text<\/small><\/span><em class="st paused">/);
+  assert.match(project, /Pixelwand<\/b>.*?<em class="st live">Live/);
+  assert.match(project, /Musik<\/b>.*?<em class="st open">/);
+  assert.match(project, /3 (Projekte|projects) · 1 live/);
+}
 assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));
 assert.ok(!pageOf({ projects: [] }).includes("Diese Website"), "an empty published catalog is not the seed");
 const day = new Date("2026-11-08T10:00:00Z");
 const rows = [{ day: "2026-11-08", area: "blog", title_de: "D1-Neuigkeit", title_en: "D1 news", text_de: "Satz.", text_en: null, status: "live" }];
 assert.ok(changelog("de", day, rows).includes("D1-Neuigkeit") && !changelog("de", day, rows).includes("Blog mit Editor"), "news from D1 replace SITE_LOG");
 assert.ok(changelog("de", day).includes("Blog mit Editor"), "fallback SITE_LOG");
+const dates = Array.from({ length: 14 }, (_, i) => ({ ...rows[0], day: "2026-12-" + String(i + 1).padStart(2, "0"), title_de: "News " + i }));
+for (const lang of ["de", "en"]) {
+  const timeline = changelog(lang, day, dates);
+  const anchors = [...changelogFeed(lang, day, dates).matchAll(/changelog#([\d-]+)<\/link>/g)];
+  assert.ok(anchors.length >= 14);
+  for (const [, anchor] of anchors) assert.ok(timeline.includes('id="' + anchor + '"'), "feed date is on the timeline");
+}
 // #143 review: an English title never gets the German subline; a row without any English shows the German one
 assert.ok(changelogFeed("en", day, rows).includes("D1 news") && !changelogFeed("en", day, rows).includes("Satz."), "feed from D1, EN title without the German subline");
 assert.ok(changelogFeed("en", day, [{ ...rows[0], title_en: null }]).includes("Satz."), "feed from D1, no English at all: the German row");

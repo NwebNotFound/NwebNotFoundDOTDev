@@ -78,6 +78,7 @@ test("latestEntries gives date, title and subline for the start page", () => {
     { date: "04.11.", text: "Nur ein Satz ohne Unterzeile.", title: "Nur ein Satz ohne Unterzeile", sub: "" },
   ]);
   assert.equal(latestEntries(2, md).length, 2);
+  assert.equal(latestEntries(1, md, "de", { isoDates: true })[0].date, "2026-11-06");
 });
 
 test("English title and subline come from the en: comment, fall back to German, and never show on the page", () => {

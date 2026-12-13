@@ -64,11 +64,11 @@ function renderEntry(text) {
 
 /** Latest player-facing entries for the start page: [{ date: "06.11." | "", title, sub, text }], newest first.
  *  An entry is "Title sentence. Optional second sentence as subline." under a dated `### dd.mm.yyyy` heading. */
-export function latestEntries(limit = 4, md = CHANGELOG_MD, lang = "de") {
+export function latestEntries(limit = 4, md = CHANGELOG_MD, lang = "de", { isoDates = false } = {}) {
   const out = [];
   for (const section of rawSections(md)) {
     const d = sectionDate(section.title);
-    const date = d ? `${d.iso.slice(8, 10)}.${d.iso.slice(5, 7)}.` : "";
+    const date = !d ? "" : isoDates ? d.iso : `${d.iso.slice(8, 10)}.${d.iso.slice(5, 7)}.`;
     for (const item of section.items) {
       const enM = EN_RE.exec(item);
       const raw = lang === "en" && enM ? enM[1] : stripEn(item);

@@ -393,7 +393,7 @@ def placeholder(browser):
         status = page.evaluate("async path => (await fetch(path, {method: path.endsWith('place') ? 'POST' : 'GET'})).status", path)
         assert status == 404, (path, status)
     close(ctx)
-    print("PASS unmodified Worker: public DE/EN placeholder remains and no Pixelwand API or fixture handler is reachable")
+    print("PASS disabled Worker mode: DE/EN fallback remains and no Pixelwand API or fixture handler is reachable")
 
 
 if __name__ == "__main__":

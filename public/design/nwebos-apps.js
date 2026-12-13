@@ -48,8 +48,9 @@
   }
   window.addEventListener("popstate", function () {
     if (/\/blog$/.test(location.pathname)) $$("#wins .bl").forEach(restoreBlog);
+    if (/\/changelog$/.test(location.pathname)) $$("#wins .cl2").forEach(restoreChangelog);
   });
-  function filterChangelog(button) {
+  function filterChangelog(button, restoring) {
     var changelog = button.closest(".cl2"), category = button.dataset.clf;
     $$("[data-clf]", button.parentElement).forEach(function (item) {
       var selected = item === button;
@@ -70,6 +71,21 @@
     timeline.hidden = !hasEntries;
     var status = $(".cl-empty", changelog);
     status.textContent = hasEntries ? "" : status.dataset.message;
+    if (!restoring) document.dispatchEvent(new CustomEvent("nwebos:query", {
+      detail: { key: "changelog", params: category ? { area: category } : {} }
+    }));
+  }
+  function restoreChangelog(changelog) {
+    var here = /\/changelog$/.test(location.pathname);
+    var area = new URLSearchParams(here ? location.search : $("#app-changelog")?.dataset.q).get("area");
+    var filters = $$("[data-clf]", changelog);
+    filterChangelog(filters.find(function (b) { return b.dataset.clf === area; }) || filters[0], true);
+    // Keep the fragment target in the visible window, never in the hidden source section.
+    $$("#app-changelog .tl h3[id]").forEach(function (h) { h.removeAttribute("id"); });
+    $$(".tl h3", changelog).forEach(function (h) {
+      h.id = $("time", h).dateTime;
+      if (here && !h.parentElement.hidden && location.hash === "#" + h.id) h.scrollIntoView({ block: "start" });
+    });
   }
   // reader: progress bar (CSS scroll timeline where supported, else this passive listener), TOC, saved progress
   function initReader(rd) {
@@ -80,18 +96,53 @@
       var max = sc.scrollHeight - sc.clientHeight, p = max > 0 ? Math.min(1, sc.scrollTop / max) : 0;
       if (!CSS_PROGRESS && bar) bar.style.setProperty("--p", p);
       if (toc.length) { var cur = toc[0]; toc.forEach(function (b) { var h = rd.querySelector("#" + CSS.escape(b.dataset.jump)); if (h && h.offsetTop - sc.offsetTop - 40 <= sc.scrollTop) cur = b; }); if (max > 0 && sc.scrollTop >= max - 2) cur = toc[toc.length - 1];   /* at the end: the last section, even when it can't reach the top */ toc.forEach(function (b) { b.classList.toggle("on", b === cur); }); }
-      var pct = Math.round(p * 100);
-      if (k && window.__me && window.__me.user && pct >= sent + 10) { best = Math.max(best, pct); clearTimeout(sendT); sendT = setTimeout(function () { sent = best; post("/api/blog/progress", { key: k, pct: best }); }, 2500); }
+      // Save the last few percent even when the previous update was over 90%.
+      // Only a scroll to the end of real content counts, never opening a window.
+      var pct = max > 0 && sc.scrollTop > 0 && sc.scrollTop >= max - 1 ? 100 : Math.min(99, Math.round(p * 100));
+      if (!k || sent === 100) return;
+      if (pct === 100) {
+        clearTimeout(sendT);
+        sent = 100;
+        NwebOS.session().then(function (user) {
+          if (!user) return NwebOS.unlock?.("leseratte");
+          return post("/api/blog/progress", { key: k, pct: 100 }).then(function (r) {
+            if (r.j.unlocked?.includes("leseratte")) NwebOS.unlock?.("leseratte", { account: true });
+            if (r.s !== 200) sent = 0;
+          });
+        }).catch(function () { sent = 0; });
+      } else if (window.__me?.user && pct >= sent + 10) {
+        best = Math.max(best, pct); clearTimeout(sendT);
+        sendT = setTimeout(function () { sent = best; post("/api/blog/progress", { key: k, pct: best }).catch(function () {}); }, 2500);
+      }
     };
     sc.addEventListener("scroll", upd, { passive: true }); upd();
     if (rd.classList.contains("rbook") && document.documentElement.hasAttribute("data-night")) { rd.classList.add("npaper"); var pb = $("[data-paper]", rd); if (pb) pb.setAttribute("aria-pressed", "true"); }
   }
-  function initWin(w) { $$(".bl", w).forEach(restoreBlog); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
+  function initWin(w) { $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
 
   /* ---------- Mein Profil v3: switches show this device's settings, the guest-stats card, the secret badge ---------- */
   var GUEST = [["mines", "nwebos.mines.stats.guest"], ["five", "nwebos.five.stats.guest"]];
   function guestStats() { var o = {}; GUEST.forEach(function (g) { try { var v = JSON.parse(localStorage.getItem(g[1])); if (v && v.played > 0) o[g[0]] = v; } catch (e) {} }); return o; }
   function initProfile(root) {
+    const tabs = $$(".p3-tabs [role=tab]", root);
+    for (const tab of tabs) {
+      tab.id = tab.dataset.pane + "-tab";
+      tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+      tab.setAttribute("aria-controls", tab.dataset.pane);
+      const panel = $("#" + tab.dataset.pane, root);
+      panel.setAttribute("aria-labelledby", tab.id);
+      if (tab.dataset.pane === "p3-badges") panel.tabIndex = 0;
+    }
+    $(".p3-tabs", root).addEventListener("keydown", function (event) {
+      const current = tabs.indexOf(event.target);
+      if (current < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+      const next = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      const tab = tabs[(next + tabs.length) % tabs.length];
+      tab.focus({ preventScroll: true });
+      tab.click();
+    });
     var pr = window.NwebOS && NwebOS.prefs ? NwebOS.prefs() : null;
     if (pr) {
       $$("[data-p3-pref]", root).forEach(function (s) { s.setAttribute("aria-checked", String(!!pr[s.dataset.p3Pref])); });
@@ -99,16 +150,22 @@
     }
     var gs = guestStats(), card = $("[data-p3-merge]", root);
     if (card && (gs.mines || gs.five)) {
-      var parts = []; if (gs.five) parts.push(gs.five.played + T(gs.five.played === 1 ? " Runde Fünf" : " Runden Fünf", gs.five.played === 1 ? " round of Fünf" : " rounds of Fünf"));
+      var parts = []; if (gs.five) parts.push(gs.five.played + T(gs.five.played === 1 ? " Runde Fünf" : " Runden Fünf", gs.five.played === 1 ? " round of Five" : " rounds of Five"));
       if (gs.mines) parts.push(gs.mines.played + T(gs.mines.played === 1 ? " Runde Pixelminen" : " Runden Pixelminen", gs.mines.played === 1 ? " round of Pixel Mines" : " rounds of Pixel Mines"));
       $("[data-p3-merge-text]", card).textContent = T("Du hast vor dem Anmelden ", "Before signing in you played ") + parts.join(T(" und ", " and ")) + T(" gespielt. Sollen sie zu deinem Konto?", ". Add them to your account?");
       card.hidden = false;
     }
-    /* the secret badge: night theme on, signed in; the server checks the Berlin clock (once per device and night) */
-    try {
-      var k = "nwebos.p3night." + new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());   /* Berlin date */
-      if (document.documentElement.dataset.theme === "summer-night" && !localStorage.getItem(k)) post("/api/profile/badges/night", {}).then(function (r) { if (r.s === 200) localStorage.setItem(k, "1"); });
-    } catch (e) {}
+    NwebOS.showAchievements?.(root);
+    // Signed accounts use the server clock. A guest gets the same Berlin hours
+    // locally, without sending a request. Don't award restored hidden windows.
+    if (document.documentElement.dataset.theme !== "summer-night" || !root.closest(".win.focus") ||
+        root.querySelector('[data-badge="nacht"][data-account-date]')) return;
+    var hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Europe/Berlin" }).format(new Date()));
+    if (hour >= 6 && hour < 22) return;
+    if (root.hasAttribute("data-guest")) NwebOS.unlock?.("nacht");
+    else post("/api/profile/badges/night", {}).then(function (r) {
+      if (r.s === 200) NwebOS.unlock?.("nacht", { account: true, quiet: !r.j.unlocked });
+    }).catch(function () {});
   }
   new MutationObserver(function (ms) { ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.classList && n.classList.contains("win")) initWin(n); }); }); }).observe($("#wins"), { childList: true });
   document.addEventListener("nwebos:content", function (e) { initWin(e.detail); });   /* a window got new content (another post) */
@@ -120,9 +177,15 @@
       $$("[data-pane]", grp).forEach(function (x) { x.classList.toggle("on", x === b); if (x.getAttribute("role") === "tab") x.setAttribute("aria-selected", String(x === b)); });
       if (b.getAttribute("role") === "tab" && b.scrollIntoView) b.scrollIntoView({ block: "nearest", inline: "nearest" });
       $$("[data-panel]", scope).filter(function (s) { return names.indexOf(s.dataset.panel) >= 0; }).forEach(function (s) { s.hidden = s.dataset.panel !== b.dataset.pane; });
+      if (b.closest(".p3-tabs")) {
+        $$("[role=tab]", grp).forEach(function (tab) { tab.tabIndex = tab === b ? 0 : -1; });
+        document.dispatchEvent(new CustomEvent("nwebos:query", {
+          detail: { key: "profile", params: b.dataset.pane === "p3-badges" ? { tab: "badges" } : {}, replace: true }
+        }));
+      }
       return;
     }
-    if ((b = t.closest("[data-p3-tab]"))) { e.preventDefault(); var tb = $('.p3-tabs [data-pane="p3-' + b.dataset.p3Tab + '"]', b.closest("[data-p3]")); if (tb) tb.click(); return; }
+    if ((b = t.closest("[data-p3-tab]"))) { e.preventDefault(); var tb = $('.p3-tabs [data-pane="p3-' + b.dataset.p3Tab + '"]', b.closest("[data-p3]")); if (tb) { tb.focus({ preventScroll: true }); tb.click(); } return; }
     if ((b = t.closest("[data-p3-pref]"))) {
       var on = b.getAttribute("aria-checked") !== "true", pr = {}; pr[b.dataset.p3Pref] = on; b.setAttribute("aria-checked", String(on));
       if (window.NwebOS && NwebOS.setPref) NwebOS.setPref(pr);

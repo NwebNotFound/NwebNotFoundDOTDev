@@ -57,7 +57,9 @@ with sync_playwright() as p:
     assert len(ov) == 1, ("overview fetched once on mount", len(ov))
     pg.locator('.win.focus .ad-tile[data-go="guestbook"]').click(); pg.locator(".win.focus [data-gf]").first.wait_for(); pg.locator('.win.focus .ad-back').click(); pg.locator(".win.focus .ad-tiles").wait_for(); pg.wait_for_timeout(300)
     assert len(ov) == 1, ("Übersicht again reuses the counts", len(ov))
-    assert pg.locator(".win.focus .ad-tile").count() == 9 and pg.locator(".win.focus .wt .ad-tag-adm").count() == 1, "overview: 9 tiles, ADMIN tag in the title"
+    # The main E2E preview pins Pixel Wall off. The signed Pixel Wall suite checks the ninth tile and launches it.
+    assert pg.locator(".win.focus .ad-tile").count() == 8 and pg.locator(".win.focus .wt .ad-tag-adm").count() == 1, "disabled wall: eight tiles and ADMIN tag"
+    assert pg.locator('.win.focus .ad-tile[href$="/pixelwand"], .win.focus .ad-tile.soon').count() == 0
     assert pg.locator('.win.focus .ad-tile[data-go="studio"]').is_visible(), "Owner can manage Studio"
     shot(pg, "admin-1280-overview.png")
 
