@@ -5,7 +5,7 @@ site; on the main site the Minecraft-Server icon shows the green bar and loads m
 Optional second argument: a folder for screenshots of the switch bar."""
 import os
 import sys
-from urllib.parse import urlsplit
+from mc_fixtures import local_mc_routes
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1]
@@ -31,20 +31,7 @@ with sync_playwright() as p:
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
 
-            def intercept(route):
-                url = urlsplit(route.request.url)
-                if url.netloc not in (MC, MAIN):
-                    route.abort()
-                    return
-                headers = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
-                headers["host"] = url.netloc
-                headers["x-nnf-test-host"] = url.netloc
-                try:
-                    route.fulfill(response=route.fetch(url=BASE + url.path + ("?" + url.query if url.query else ""), headers=headers, max_redirects=0))
-                except Exception:  # the switch navigates away while the old page's /api/mc-status is still in flight
-                    pass
-
-            page.route("**/*", intercept)
+            local_mc_routes(ctx, BASE, MC, MAIN)
             tag = f"{width}px {host}{path}"
             page.goto(f"https://{host}{path}", wait_until="load")
             page.wait_for_selector("#desk:not([hidden])", timeout=8000)
@@ -68,28 +55,19 @@ with sync_playwright() as p:
             assert page.locator("html.nwebos").count() == 1, f"{tag}: the target edition loaded"
             assert (page.locator("html.edb").count() == 1) == (target == MC), f"{tag}: the right edition"
             assert not errors, f"{tag}: page errors {errors}"
-            ctx.unroute_all(behavior="ignoreErrors"); ctx.close()   # in-flight requests (/api/mc-status) may still be routed
+            ctx.unroute_all(behavior="wait"); ctx.close()
             print(f"PASS {tag}: switch bar ({text}) then {target}")
     # reduced motion: the target loads at once (no 0.7 s bar)
     ctx = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
     ctx.add_init_script("try{localStorage.setItem('nwebos-mc.booted','1');localStorage.setItem('nwebos-mc.user','gast')}catch(e){}")
     ctx.add_cookies([{"name": "nnf_os", "value": "1", "domain": MC, "path": "/"}])
     page = ctx.new_page()
-    def rm_route(r):
-        u = urlsplit(r.request.url)
-        if u.netloc not in (MC, MAIN):
-            r.abort()
-            return
-        try:
-            r.fulfill(response=r.fetch(url=BASE + u.path, headers={**{k: v for k, v in r.request.all_headers().items() if not k.startswith(":")}, "host": u.netloc, "x-nnf-test-host": u.netloc}, max_redirects=0))
-        except Exception:
-            pass
-    page.route("**/*", rm_route)
+    local_mc_routes(ctx, BASE, MC, MAIN)
     page.goto(f"https://{MC}/wiki", wait_until="load")
     page.wait_for_selector("#desk:not([hidden])", timeout=8000)
     page.locator(".dicon.home").click()
     page.wait_for_url(f"https://{MAIN}/", timeout=600)
-    ctx.unroute_all(behavior="ignoreErrors"); ctx.close()   # in-flight requests (/api/mc-status) may still be routed
+    ctx.unroute_all(behavior="wait"); ctx.close()
     print("PASS reduced motion: switch without delay")
     browser.close()
 print("site-switch-ui ok")

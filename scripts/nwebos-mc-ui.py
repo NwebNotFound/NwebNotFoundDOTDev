@@ -5,7 +5,7 @@ the mc CSS (taskbar, window title), page errors none; without JS the page body i
 Optional second argument: a folder for screenshots."""
 import os
 import sys
-from urllib.parse import urlsplit
+from mc_fixtures import local_mc_routes
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1]
@@ -17,19 +17,6 @@ CR = r"""(sel) => { const L = (c) => { const m = c.match(/[\d.]+/g).map(Number);
   const e = document.querySelector(sel); if (!e) return 0; const a = L(getComputedStyle(e).color), b = L(bg(e)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }"""
 
 
-def route_for(ctx):
-    def intercept(route):
-        u = urlsplit(route.request.url)
-        if u.netloc != H:
-            route.abort()
-            return
-        h = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
-        h["host"] = H
-        h["x-nnf-test-host"] = H
-        route.fulfill(response=route.fetch(url=BASE + u.path + ("?" + u.query if u.query else ""), headers=h, max_redirects=0))
-    ctx.route("**/*", intercept)
-
-
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
     br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
@@ -38,15 +25,29 @@ with sync_playwright() as p:
         ctx = br.new_context(viewport={"width": width, "height": 812 if phone else 800}, has_touch=phone, is_mobile=phone, color_scheme="dark" if night else "light")
         ctx.add_init_script("try{localStorage.setItem('nwebos-mc.booted','1');localStorage.setItem('nwebos-mc.user','gast')}catch(e){}")
         ctx.add_cookies([{"name": "nnf_os", "value": "1", "domain": H, "path": "/"}])
-        route_for(ctx)
+        local_mc_routes(ctx, BASE, H)
         pg = ctx.new_page()
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         tag = f"{width}-{'night' if night else 'day'}"
         for path, key in PAGES:
-            pg.goto(f"https://{H}{path}", wait_until="load")
+            if key == "leaderboards":
+                # Wait for the real seeded Worker result even if the request
+                # finishes after the load event, then verify the podium.
+                with pg.expect_response(f"https://{H}/api/mc-leaderboards") as response:
+                    pg.goto(f"https://{H}{path}", wait_until="load")
+                assert response.value.ok, f"{tag}: leaderboard request failed"
+                total = response.value.json().get("total") or {}
+                rows = total.get("lists", {}).get("money", [])
+                if rows:
+                    first = pg.locator("#out .pod .p1 a")
+                    first.wait_for()
+                    assert first.inner_text() == rows[0]["name"], f"{tag}: wrong first place"
+                else:
+                    pg.locator("#out .dc").wait_for()
+            else:
+                pg.goto(f"https://{H}{path}", wait_until="load")
             pg.locator(".win.live").wait_for(timeout=10000)
-            pg.wait_for_timeout(500)
             t = f"{tag} {path}"
             assert pg.locator(".win").count() == 1, f"{t}: one window"
             assert pg.locator(f'#app-{key}').count() == 1 and pg.locator(".win.live .wc > *").count() > 0, f"{t}: the page body is in the window"
@@ -134,11 +135,11 @@ with sync_playwright() as p:
         pg.goto(f"https://{H}/parkour?course=test", wait_until="load"); pg.wait_for_timeout(1500)
         assert pg.url.endswith("/parkour?course=test") and pg.locator(".win.live").count() == 1, f"{tag}: /parkour?course=test stays, one window"
         assert not errors, f"{tag}: page errors {errors[:3]}"
-        ctx.unroute_all(behavior="ignoreErrors"); ctx.close()   # in-flight requests (/api/mc-status) may still be routed
+        ctx.unroute_all(behavior="wait"); ctx.close()
         print(f"PASS {tag}: Block Edition windows, shell look kept, no overflow")
     # no JS: the page body is a plain dark page, text readable
     ctx = br.new_context(viewport={"width": 375, "height": 812}, java_script_enabled=False)
-    route_for(ctx)
+    local_mc_routes(ctx, BASE, H)
     pg = ctx.new_page()
     pg.goto(f"https://{H}/vip", wait_until="load")
     assert pg.locator("#apps h1").first.is_visible(), "no-JS: the page body shows"
@@ -147,7 +148,7 @@ with sync_playwright() as p:
     assert pg.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, "no-JS: no horizontal scroll"
     if SHOTS:
         pg.screenshot(path=os.path.join(SHOTS, "mc-vip-nojs-375.png"))
-    ctx.unroute_all(behavior="ignoreErrors"); ctx.close()   # in-flight requests (/api/mc-status) may still be routed
+    ctx.unroute_all(behavior="wait"); ctx.close()
     print(f"PASS no-JS: dark readable page (h1 {c:.1f}:1)")
     br.close()
 print("nwebos-mc-ui ok")

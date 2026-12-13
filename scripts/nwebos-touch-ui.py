@@ -42,7 +42,7 @@ def new_page(browser, width, height, *, touch=False, stored=None, motion="reduce
 
 
 def close(ctx):
-    ctx.unroute_all(behavior="ignoreErrors")
+    ctx.unroute_all(behavior="wait")
     ctx.close()
 
 
