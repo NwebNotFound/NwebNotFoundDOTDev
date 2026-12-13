@@ -1448,7 +1448,9 @@ try {
   { const WA = (method, path, body) => req(path, { method, cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body });
     const W = (path) => req(path, { testHost: "nwebnotfound.dev", os: true });
     const sec = (t, k) => { const a = t.indexOf(`id="app-${k}"`), b = t.indexOf('<section class="app"', a + 1); return a < 0 ? "" : t.slice(a, b < 0 ? undefined : b); };
-    const series = (t) => sec(t, "writing").split("<h3>Kurztexte")[0];   // only the series is mirrored; D1 replaces the whole index, the built short texts are not copied
+    // D1 mirrors all chapters, but the short stories only exist in the build. Omit just
+    // their heading and list so we compare the full window, including all closing tags.
+    const series = (t) => sec(t, "writing").replace(/<h3>Kurztexte<\/h3><ul class="dash">[\s\S]*?<\/ul>/, "");
     const art = (t) => (t.match(/<article[\s\S]*?<\/article>/) || [""])[0].replace(/\n?<p class="rexpb">[\s\S]*?<\/aside>/, "").replace(/\n+/g, "\n");   // EPUBs exist only for built texts
     const md = (f) => fs.readFileSync(ROOT + "scripts/fixtures/content/" + f, "utf8").split(/^---$/m).slice(2).join("---").trim();
     const before = { list: series((await W("/writing")).t), ch1: art((await W("/writing/test-fixture-serie/1")).t), ch3: (await W("/writing/test-fixture-serie/3")).s, feed: (await req("/writing/feed.xml", { testHost: "nwebnotfound.dev" })).t };
@@ -1464,7 +1466,7 @@ try {
     const after = { list: series((await W("/writing")).t), ch1: art((await W("/writing/test-fixture-serie/1")).t), ch3: (await W("/writing/test-fixture-serie/3")).s, feed: (await req("/writing/feed.xml", { testHost: "nwebnotfound.dev" })).t };
     const diff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= a.length && a.length === b.length ? "=" : JSON.stringify([a.slice(Math.max(0, i - 80), i + 80), b.slice(Math.max(0, i - 80), i + 80)]); };
     const titles = (x) => [...x.matchAll(/<title>(?:<!\[CDATA\[)?([^<\]]*)/g)].map((m) => m[1]).filter((x) => /Chapter/.test(x)).join("|");   // the chapters (the built feed also carries the short-text fixtures)
-    ok(after.list === before.list && after.ch1 === before.ch1 && after.ch3 === 200 && before.ch3 === 200 && titles(after.feed) === titles(before.feed), "Texte (D1): Fenster, Kapiteltext, archiviertes Kapitel und Feed wie aus dem Build", [diff(before.list, after.list), diff(before.ch1, after.ch1), after.ch3, titles(after.feed)].join(" "));
+    ok(before.list.includes('href="/writing/test-fixture-serie/3"') && after.list === before.list && before.ch1.length > 0 && after.ch1 === before.ch1 && after.ch3 === 200 && before.ch3 === 200 && titles(after.feed) === titles(before.feed), "Texte (D1): Fenster, Kapiteltext, archiviertes Kapitel und Feed wie aus dem Build", [diff(before.list, after.list), diff(before.ch1, after.ch1), after.ch3, titles(after.feed)].join(" "));
     const ed = await WA("PATCH", `/api/admin/writing/${c1r.j.item.id}`, { title_de: "TEST FIXTURE Kapitel eins (neu)", version: 1 });
     const ch1b = await W("/writing/test-fixture-serie/1");
     const dr = await WA("POST", "/api/admin/writing", { series_id: se.j.item.id, kind: "story", chapter: 4, slug: "test-fixture-chapter-4", title_de: "Vier", body_de: "Viertes Kapitel." });
@@ -1629,6 +1631,7 @@ try {
   const clo = await cookieFor("slo");
   process.env.NWEBOS_LOGOUT_COOKIE = clo;   // py() hands process.env to the browser scripts
   py("NwebOS im Browser fehlgeschlagen", "scripts/nwebos-ui.py", BASE, c1);
+  py("NwebOS discoveries failed", "scripts/nwebos-secrets-ui.py", BASE, c1);
   py("NwebOS: Projects-Fenster und Touch-Bedienung fehlgeschlagen", "scripts/nwebos-touch-ui.py", BASE);
   py("NwebOS: isolierte Pixelwand-Vorschau fehlgeschlagen", "scripts/pixelwand-ui.py", BASE);
   if (BROWSER) {

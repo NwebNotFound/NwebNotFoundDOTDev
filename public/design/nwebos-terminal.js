@@ -4,7 +4,13 @@
 
   const COPY = {
     en: {
+      tape: "04:07 · Nils left the recorder on. Three tracks survived.\nThe door is in the Recycle Bin. The cat has the bass. The melody is somewhere between 88 and 108 MHz.\nTry rewind, defrag or fm.",
+      recovered: "Side B · Type rewind to load the tape.",
+      repair: "Recovering the door kick from Tuesday’s tape.",
+      dialOpen: "FM 88–108 MHz",
       intro: "Type help for commands.", stop: "Stop", path: "Current folder", command: "Command",
+      ready: "Local shell", count: "Commands", root: "Archive", items: "items", item: "item",
+      folder: "Folder", file: "Text file", program: "Program", drive: "Floppy (A:)",
       unknown: "Unknown command. Run help for available commands.", usage: "Use",
       missingDir: "Directory not found. Run ls to see available names.",
       missingFile: "File not found. Run ls to see available names.",
@@ -17,6 +23,8 @@ cat <file>   Read a file
 explorer     Open the archive
 systeminfo   Virtual hardware
 history      Recent commands
+whoami       Current user
+echo <text>  Print text
 clear        Clear the screen
 exit         Close Terminal
 
@@ -73,7 +81,13 @@ source code. I am now trying to reproduce the cat.
 04:08  P vs NP remains open. The door does not.`
     },
     de: {
+      tape: "04:07 · Nils hat die Aufnahme laufen lassen. Drei Spuren sind übrig.\nDie Tür liegt im Papierkorb. Die Katze hat den Bass. Die Melodie liegt irgendwo zwischen 88 und 108 MHz.\nProbiere rewind, defrag oder fm.",
+      recovered: "Seite B · Gib rewind ein, um das Band zu laden.",
+      repair: "Die Tür-Kick vom Dienstag wird wiederhergestellt.",
+      dialOpen: "UKW 88–108 MHz",
       intro: "Gib help für die Befehlsliste ein.", stop: "Stopp", path: "Aktueller Ordner", command: "Befehl",
+      ready: "Lokale Shell", count: "Befehle", root: "Archiv", items: "Objekte", item: "Objekt",
+      folder: "Ordner", file: "Textdatei", program: "Programm", drive: "Diskette (A:)",
       unknown: "Unbekannter Befehl. help zeigt die verfügbaren Befehle.", usage: "Beispiel",
       missingDir: "Ordner nicht gefunden. ls zeigt die verfügbaren Namen.",
       missingFile: "Datei nicht gefunden. ls zeigt die verfügbaren Namen.",
@@ -86,6 +100,8 @@ cat <datei>  Datei lesen
 explorer     Archiv öffnen
 systeminfo   Hardware anzeigen
 history      Letzte Befehle
+whoami       Benutzername
+echo <text>  Text ausgeben
 clear        Anzeige leeren
 exit         Terminal schließen
 
@@ -149,7 +165,7 @@ die Katze zu reproduzieren.
   const NOTES = "~/notes/";
   const FILES = new Map([
     ["readme.txt", "readme"], ["notes/lighthouse.txt", "lighthouse"], ["cake.txt", "cake"],
-    ["notes/p-vs-np.txt", "proof"], ["notes/flight.txt", "flight"], [".cat", "cat"], ["notes/.dial", "dial"]
+    ["notes/p-vs-np.txt", "proof"], ["notes/flight.txt", "flight"], [".cat", "cat"], ["notes/.dial", "dial"], ["notes/.tuesday", "tape"]
   ]);
   const USAGE = new Map([
     ["help", "help"], ["ls", "ls -a"], ["pwd", "pwd"], ["cd", "cd notes"],
@@ -157,7 +173,7 @@ die Katze zu reproduzieren.
     ["history", "history"], ["whoami", "whoami"], ["echo", "echo hello"],
     ["explorer", "explorer"], ["exit", "exit"]
   ]);
-  const HIDDEN = new Map([["nyan", "nyan"], ["boop", "boop"], ["tune", "tune 104.7"]]);
+  const HIDDEN = new Map([["nyan", "nyan"], ["boop", "boop"], ["tune", "tune 104.7"], ["rewind","rewind"], ["defrag","defrag"], ["fm","fm"]]);
   const ALIASES = new Map([["dir", "ls"], ["type", "cat"], ["cls", "clear"], ["ver", "systeminfo"]]);
   const FILE_BADGES = new Map([["cake", "cake"], ["proof", "proof"]]);
 
@@ -180,11 +196,44 @@ die Katze zu reproduzieren.
     return folder.slice(2) + path.replace(/^\.\//, "");
   }
 
+  // Local pixel icons only. Even opening a pretend executable never loads an asset.
+  const PIXELS = {
+    cat: '<path fill="#9ad6ff" d="M1 2h3v2h2v1h4V4h2V2h3v11H1z"/><path fill="#2b435e" d="M2 4h1v1h2v1h6V5h2V4h1v8H2z"/><path fill="#fff" d="M4 8h2v2H4zM10 8h2v2h-2z"/><path fill="#ffbc86" d="M7 10h2v1H7zM2 10h2v1H2zM12 10h2v1h-2z"/>',
+    drive: '<path fill="#101c37" d="M1 1h12v1h2v13H1z"/><path fill="#3162bd" d="M2 2h11v1h1v11H2z"/><path fill="#c6d6ef" d="M4 2h7v5H4z"/><path fill="#102c61" d="M5 2h2v4H5z"/><path fill="#fff" d="M4 9h8v5H4z"/><path fill="#f17458" d="M4 9h8v2H4z"/>',
+    folder: '<path fill="#8d5508" d="M0 2h7v1h1v1h7v2h1v8H0z"/><path fill="#eaa136" d="M1 3h5v1h1v1h7v2H1z"/><path fill="#fff7c0" d="M1 6h14v7H1z"/><path fill="#ffcf4d" d="M1 7h14v6H1z"/><path fill="#ffde7a" d="M2 7h13v3H2z"/><path fill="#e6a034" d="M1 12h14v1H1z"/>',
+    file: '<path fill="#364972" d="M2 0h8v1h1v1h1v1h1v1h1v12H2z"/><path fill="#fff" d="M3 1h6v4h4v10H3z"/><path fill="#84a7d6" d="M4 7h8v1H4zM4 9h8v1H4zM4 11h6v1H4zM10 2h1v1h1v1h-2z"/>',
+    program: '<path fill="#17336b" d="M0 1h16v14H0z"/><path fill="#4482ed" d="M1 2h14v12H1z"/><path fill="#fff" d="M1 5h14v9H1zM11 3h1v1h-1zM13 3h1v1h-1z"/><path fill="#189959" d="M5 6h2v1h2v1h2v3H9v1H7v1H5z"/>',
+    up: '<path fill="#23661f" d="M1 7h2V5h2V3h2V1h2v2h2v2h2v2h2v2h-5v6H6V9H1z"/><path fill="#50ab32" d="M3 7h1V6h2V4h1V3h2v1h1v2h2v1h1v1H9v6H7V8H3z"/><path fill="#e3ffb5" d="M7 4h1v3H7z"/>'
+  };
+  function icon(name) {
+    return `<svg class="term-ic" aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges">${PIXELS[name]}</svg>`;
+  }
+
+  // Color fixed columns only. Command input and replies always enter the DOM as text.
+  function writeReply(node, name, reply) {
+    if (name !== "help" && name !== "systeminfo") { node.textContent = reply; return; }
+    let table = true;
+    reply.split("\n").forEach((line, i) => {
+      if (i) node.append("\n");
+      if (!line) table = false;
+      const match = table && line.match(/^(.+?) {2,}/);
+      if (!match || (name === "systeminfo" && !i)) {
+        node.append(line);
+        return;
+      }
+      const label = document.createElement("span");
+      label.className = "term-label";
+      label.textContent = match[1];
+      node.append(label, line.slice(match[1].length));
+    });
+  }
+
   function mount(content, ctx) {
     const text = COPY[ctx.lang];
+    const de = ctx.lang === "de";
     content.innerHTML = `<div class="terminal">
       <div class="term-output" tabindex="0" role="region" aria-label="Terminal">
-        <div class="term-welcome">NwebOS [Version 5.1.2600]<br>${text.intro}</div>
+        <div class="term-welcome">${icon("cat")}<span><b>NwebOS</b> [Version 5.1.2600]<br>${text.intro}</span></div>
         <div class="term-entries"></div>
         <form class="term-prompt" aria-label="${text.command}">
           <span aria-hidden="true">guest@nweb:<span class="term-path"></span>$</span>
@@ -192,11 +241,27 @@ die Katze zu reproduzieren.
             autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="160">
         </form>
       </div>
-      <section class="term-archive" hidden>
-        <header><button type="button" data-up>${ctx.lang === "de" ? "Zurück" : "Back"}</button>
-          <strong></strong><button type="button" data-leave>${ctx.lang === "de" ? "Beenden" : "Exit"}</button></header>
-        <div class="archive-files"></div>
-        <p role="status"></p>
+      <div class="term-status">
+        <span>${icon("drive")} ${text.ready}</span>
+        <span data-shell-path></span>
+        <span>${text.count} <b data-issued>0</b></span>
+      </div>
+      <section class="term-archive" hidden aria-label="${text.root}">
+        <header><button type="button" data-up>${icon("up")}${de ? "Zurück" : "Back"}</button>
+          <div class="archive-address">${icon("folder")}<strong></strong></div>
+          <button type="button" data-leave>${de ? "Beenden" : "Exit"}</button></header>
+        <div class="archive-main">
+          <aside><div>${icon("drive")} ${text.drive}</div><span class="archive-tree"></span></aside>
+          <div class="archive-body">
+            <div class="archive-columns" aria-hidden="true"><span>Name</span><span>${de ? "Typ" : "Type"}</span></div>
+            <div class="archive-files"></div>
+            <p role="status"></p>
+          </div>
+        </div>
+        <div class="term-status">
+          <span data-files></span>
+          <span class="archive-hint">${de ? "↑ ↓ Auswählen · Eingabe Öffnen · Esc Beenden" : "↑ ↓ Select · Enter Open · Esc Exit"}</span>
+        </div>
       </section>
       <div class="term-show" hidden>
         <div aria-hidden="true"><i></i><b> /\\_/\\<br>( o.o )<br> &gt; ^ &lt;</b></div>
@@ -222,27 +287,54 @@ die Katze zu reproduzieren.
     const fileList = find(".archive-files");
     const up = find("[data-up]");
     const note = find(".term-archive p");
-    const de = ctx.lang === "de";
+    let issued = 0;
     const trail = ["yes really", "why are you still searching?", "can you please stop", "there is nothing", "why are you doing this", "please man"];
     let location = "Archive";
     let depth = 0;
     let boops = 0;
 
     // Fixed labels and callbacks only. Never resolve a path or launch a real file.
-    function browse(next, level = 0) {
+    function lineage(next, level) {
+      // Cap the tree at three rows even if somebody opens 2,000 nested folders.
+      if (level) return [text.root, "Infinite Folder", level > 1 ? "… / " + level : null].filter(Boolean);
+      return next === "Archive" ? [text.root] : next === "Steam" ? [text.root, next] : [text.root, "Steam", next];
+    }
+    function browse(next, level = 0, selected) {
       location = next;
       depth = level;
       output.inert = true;
       archive.hidden = false;
-      up.disabled = next === "Archive";
-      find(".term-archive strong").textContent = level ? "Infinite Folder / " + level : next;
+      up.hidden = next === "Archive";
+      const tree = find(".archive-tree");
+      tree.replaceChildren();
+      const names = lineage(next, level);
+      names.forEach((name, i) => {
+        const last = i === names.length - 1;
+        const entry = document.createElement(last ? "span" : "button");
+        if (!last) {
+          entry.type = "button";
+          entry.onclick = () => i === 0 ? browse("Archive", 0, level ? "Infinite Folder" : "Steam") : browse(names[1], level ? 1 : 0, next);
+        }
+        entry.innerHTML = icon("folder");
+        entry.append(name);
+        tree.append(entry);
+      });
+      const address = find(".term-archive strong");
+      address.textContent = level ? "Infinite Folder / " + level : names.at(-1);
+      address.title = "A:\\" + names.join("\\");
       fileList.replaceChildren();
       note.textContent = "";
       function item(label, action, kind = "folder") {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "archive-" + kind;
-        button.textContent = label;
+        button.dataset.name = label;
+        button.innerHTML = icon(kind);
+        const title = document.createElement("span");
+        const detail = document.createElement("small");
+        title.textContent = label;
+        detail.textContent = text[kind];
+        button.append(title, detail);
         // WebKit can leave focus on the document after a tap. Keep Escape
         // inside the archive so it returns to the prompt instead of closing Terminal.
         button.onclick = (event) => {
@@ -254,6 +346,10 @@ die Katze zu reproduzieren.
       if (next === "Archive") {
         item("Infinite Folder", () => browse("Infinite Folder", 1));
         item("Steam", () => browse("Steam"));
+        if (window.NwebSecret) {
+          item("TUESDAY.EXE", event=>NwebSecret.open("deck",event.currentTarget),"program");
+          item("DEFRAG.EXE", event=>NwebSecret.open("repair",event.currentTarget),"program");
+        }
       } else if (level) {
         if (level === trail.length) NwebOS.unlock?.("rabbit");
         item(trail[(level - 1) % trail.length], () => browse(next, level + 1));
@@ -274,16 +370,38 @@ die Katze zu reproduzieren.
       } else {
         note.textContent = de ? "Hier gibt es wirklich nichts zu sehen." : "There is literally nothing to see here.";
       }
-      (fileList.firstElementChild || up).focus({ preventScroll: true });
+      const count = fileList.childElementCount;
+      find("[data-files]").textContent = count + " " + (count === 1 ? text.item : text.items);
+      const target = Array.from(fileList.children).find(button => button.dataset.name === selected);
+      fileList.scrollTop = 0;
+      (target || fileList.firstElementChild || up).focus({ preventScroll: true });
+      if (target) target.scrollIntoView({ block: "nearest" });
     }
     up.onclick = () => {
       if (depth > 1) browse(location, depth - 1);
-      else browse(depth || location === "Steam" ? "Archive" : "Steam");
+      else browse(depth || location === "Steam" ? "Archive" : "Steam", 0, location);
     };
+    archive.addEventListener("keydown", (event) => {
+      const { key } = event;
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (key === "Backspace" || (event.altKey && key === "ArrowLeft")) {
+        event.preventDefault();
+        if (!up.hidden) up.click();
+        return;
+      }
+      if (event.altKey || !fileList.contains(event.target)) return;
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return;
+      event.preventDefault();
+      const index = Array.prototype.indexOf.call(fileList.children, event.target);
+      const last = fileList.childElementCount - 1;
+      const next = key === "Home" ? 0 : key === "End" ? last : index + (key === "ArrowDown" ? 1 : -1);
+      fileList.children[Math.max(0, Math.min(last, next))].focus();
+    });
     find("[data-leave]").onclick = stopShow;
 
     function updatePath() {
       path.textContent = folder;
+      find("[data-shell-path]").textContent = folder;
       path.setAttribute("aria-label", text.path + ": " + folder);
     }
 
@@ -298,9 +416,10 @@ die Katze zu reproduzieren.
         : !argument);
       const issuedFrom = folder;
       let reply;
-      let failed = false;
+      let failed = false, sideB = false;
 
       if (!name) return;
+      find("[data-issued]").textContent = String(++issued);
       if (/^(?:sudo\s+)?rm\s+-(?:rf|fr)\s+\/(?:\*)?(?:\s+--no-preserve-root)?$/.test(command)) {
         reply = "fuck you too";
       } else if (!USAGE.has(name) && !HIDDEN.has(name)) {
@@ -312,6 +431,14 @@ die Katze zu reproduzieren.
       } else {
         switch (name) {
           case "exit": ctx.close(); return;
+          case "rewind":
+          case "defrag":
+          case "fm": {
+            const mode=name==="rewind"?"deck":name==="fm"?"dial":"repair";
+            reply=mode==="deck"?text.tape:mode==="dial"?text.dialOpen:text.repair;
+            window.NwebSecret?.open(mode,input);
+            break;
+          }
           case "systeminfo":
             reply = `NwebOS 5.1.2600  [${de ? "virtuell" : "virtual"}]
 CPU    Intel 4004
@@ -324,6 +451,8 @@ Boot   1 × 3.5" floppy`;
           case "whoami": reply = "guest"; break;
           case "echo": reply = command.slice(4).trimStart(); break;
           case "boop":
+            window.NwebSecret?.foundBass();
+            sideB=true;
             reply = ["boop!", "boop!\n /\\_/\\\n( o.o )", "mrrp!\n /\\_/\\\n( ^.^ )"][boops++ % 3];
             break;
           case "tune":
@@ -335,6 +464,8 @@ Boot   1 × 3.5" floppy`;
               reply += "\n♪ ♫ ♪";
               [392, 523, 659, 587, 784].forEach((hz, index) => ctx.sound.tone(hz, index * .12, .17, "triangle", .035));
             }
+            window.NwebSecret?.foundRadio();
+            sideB=true;
             NwebOS.unlock?.("signal");
             break;
           case "explorer": browse("Archive"); reply = "Archive"; break;
@@ -357,6 +488,7 @@ Boot   1 × 3.5" floppy`;
             break;
           case "cat": {
             const file = FILES.get(relative(folder, argument));
+            if (file==="tape" || file==="proof") sideB=true;
             if (FILE_BADGES.has(file)) NwebOS.unlock?.(FILE_BADGES.get(file));
             failed = !file;
             reply = file === "cake" ? "the cake is a lie." : file ? text[file] : text.missingFile;
@@ -375,9 +507,25 @@ Boot   1 × 3.5" floppy`;
       const response = document.createElement("pre");
       echo.className = "term-echo";
       response.className = failed ? "term-error" : "";
-      echo.textContent = "guest@nweb:" + issuedFrom + "$" + (raw ? " " + raw : "");
-      response.textContent = reply;
+      const source = document.createElement("span");
+      source.textContent = issuedFrom;
+      echo.append("guest@nweb:", source, "$ ", document.createElement("span"));
+      echo.lastChild.textContent = raw;
+      if (sideB && window.NwebSecret) reply+="\n"+text.recovered;
+      writeReply(response, failed ? "" : name, reply);
       row.append(echo, response);
+      if (sideB && window.NwebSecret) {
+        const opener=document.createElement("button");
+        opener.type="button";
+        opener.className="b-load";
+        opener.innerHTML=icon("drive");
+        opener.append(de?"Studio B öffnen":"Open Studio B");
+        opener.onclick=event=>{
+          event.stopPropagation();
+          NwebSecret.open("deck",input);
+        };
+        row.append(opener);
+      }
       if (entries.childElementCount >= 48) entries.firstElementChild.remove();
       entries.append(row);
       output.scrollTop = output.scrollHeight;
@@ -399,6 +547,8 @@ Boot   1 × 3.5" floppy`;
       run(raw);
     });
     input.addEventListener("keydown", (event) => {
+      // Bring the prompt back after a long file without stealing scroll while reading.
+      if (event.key.length === 1 || ["ArrowUp", "ArrowDown", "Backspace"].includes(event.key)) output.scrollTop = output.scrollHeight;
       if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key === "Tab") {
         // Never capture Tab on an empty line or when no further completion is possible.
@@ -426,6 +576,7 @@ Boot   1 × 3.5" floppy`;
       show.hidden = true;
       output.inert = false;
       input.focus({ preventScroll: true });
+      output.scrollTop = output.scrollHeight;
     }
     find(".term-show button").onclick = stopShow;
     content.addEventListener("keydown", (event) => {

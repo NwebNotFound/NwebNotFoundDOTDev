@@ -14,6 +14,13 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
   const decimal = new Intl.NumberFormat(lang === "en" ? "en" : "de", { maximumFractionDigits: 2 });
   const canvasLabel = T("Pixelwand: Pfeiltasten wählen einen Pixel, Eingabe setzt ihn, Plus und Minus zoomen.",
     "Pixel wall: use arrow keys to select a pixel, Enter to place it, and plus and minus to zoom.");
+  const sketchLabel = T("Skizzenblock: Pfeiltasten bewegen den Stift, Eingabe zeichnet, C stempelt eine Katze, Strg+Z macht den letzten Strich rückgängig.",
+    "Sketchpad: use arrow keys to move, Enter to draw, C to stamp a cat, and Ctrl+Z to undo.");
+  // Both axes inherit the same origin and size as the checkerboard, including
+  // during a pinch. Keep them outside the pointer and keyboard surface.
+  const ruler = axis => `<div class="pw-scale pw-${axis}" aria-hidden="true"><div>${
+    Array.from({ length: 8 }, (_, i) => `<span>${i * 16}</span>`).join("")
+  }</div></div>`;
   root.innerHTML = `
     <div class="pw-tools">
       ${controls ? `<div class="pw-tabs">
@@ -26,9 +33,11 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       <input type="range" min="1" max="32" step="0.01" aria-label="${T("Zoomstufe", "Zoom level")}">
       <output class="pw-zoom" aria-hidden="true"></output>
       <button type="button" class="xpbtn" data-pw="in" aria-label="${T("Vergrößern", "Zoom in")}">+</button>
-      <button type="button" class="xpbtn" data-pw="fit">${T("Ganz", "Fit")}</button>
-      <button type="button" class="xpbtn" data-pw="grid" aria-pressed="false">${T("Raster", "Grid")}</button>
+      <button type="button" class="xpbtn" data-pw="fit" title="${T("Ganze Leinwand zeigen", "Fit canvas to window")}">${T("Ganz", "Fit")}</button>
+      <button type="button" class="xpbtn" data-pw="grid" title="${T("Pixelraster ab 6×", "Pixel grid at 6× or higher")}" aria-pressed="false">${T("Raster", "Grid")}</button>
     </div>
+    ${controls ? `<div class="pw-bench">
+      <span class="pw-unit" aria-hidden="true">px</span>${ruler("x")}${ruler("y")}` : ""}
     <div class="pw-stage" role="group" tabindex="0" aria-label="${canvasLabel}">
       <canvas width="${SIZE}" height="${SIZE}" aria-hidden="true"></canvas>
       <span class="pw-grid" aria-hidden="true" hidden></span>
@@ -37,16 +46,16 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       ${controls ? `<span class="pw-hint" role="status">${T("Verbinde …", "Connecting…")}</span>
         <span class="pw-hover" hidden></span>` : ""}
     </div>
-    ${controls ? `<aside class="pw-panel" aria-label="${T("Details", "Details")}">
+    ${controls ? `</div>
+    <aside class="pw-panel" aria-label="${T("Details", "Details")}">
       <button type="button" class="xpbtn" data-pw="close">${T("Zurück zur Leinwand", "Back to canvas")}</button>
       <div class="pw-public-info">
         <section>
-          <h3>${T("Gemeinsame Wand", "Shared canvas")}</h3>
-          <p class="pw-guide"></p>
-          <p class="pw-stats"></p>
+          <h3 class="pw-stats"></h3>
           <p class="pw-personal"></p>
+          <p class="pw-guide"></p>
         </section>
-        <section>
+        <section hidden>
           <h3>${T("Zuletzt gesetzt", "Recent pixels")}</h3>
           <div class="pw-recent"></div>
         </section>
@@ -54,22 +63,35 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
           <h3>${T("Spielregeln", "House rules")}</h3>
           <p>${T("Keine Hassbotschaften oder privaten Daten. Andere können deinen Pixel übermalen.",
             "No hate or personal information. Others can paint over your pixel.")}</p>
-          <p>${T("Dein Name bleibt privat. Nach sieben Tagen entfernt die stündliche Bereinigung die Zuordnung zu deinem Konto. Deine Anzahl bleibt gespeichert.",
-            "Your name stays private. Hourly cleanup unlinks pixels after seven days. Your total stays on your account.")}</p>
-          <button type="button" class="xpbtn" data-pw="report" hidden>${T("Pixel melden", "Report pixel")}</button>
+          <details class="pw-privacy">
+            <summary>${T("Was wird gespeichert?", "What gets saved?")}</summary>
+            <p>${T("Dein Name bleibt privat. Nach sieben Tagen entfernt die stündliche Bereinigung die Zuordnung zu deinem Konto. Deine Anzahl bleibt gespeichert.",
+              "Your name stays private. Hourly cleanup unlinks pixels after seven days. Your total stays on your account.")}</p>
+          </details>
         </section>
+        <button type="button" class="xpbtn" data-pw="report" hidden>${T("Pixel melden", "Report pixel")}</button>
       </div>
       <div class="pw-private-info" hidden>
-        <section><h3>${T("Deine Skizze", "Private sketch")}</h3>
-        <p>${T("Nur in diesem Browser gespeichert. Mit Stift und Radierer direkt auf der Leinwand zeichnen.",
-          "Saved in this browser only. Draw directly on the canvas with the pen or eraser.")}</p>
-        <p>${T("Verschiebe die Ansicht mit der Hand. Zoome mit zwei Fingern oder dem Mausrad.",
-          "Use Pan to move around. Pinch or use the mouse wheel to zoom.")}</p>
-        <p>${T("Drücke C auf der Leinwand für einen kleinen Besucher.", "Press C on the canvas for a little visitor.")}</p></section>
+        <section>
+          <h3>${T("Deine Skizze", "Private sketch")}</h3>
+          <p>${T("Die Skizze bleibt in diesem Browser. Sie erscheint nie auf der Pixelwand.",
+            "Your sketch stays in this browser. It never appears on the shared wall.")}</p>
+          <p>${T("Mit der Hand verschiebst du die Ansicht. Zum Zoomen nimm zwei Finger oder das Mausrad.",
+            "Use Pan to move around. Pinch or use the mouse wheel to zoom.")}</p>
+        </section>
+        <section>
+          <h3>${T("Nils’ Katzenstempel", "Nils’ cat stamp")}</h3>
+          <p>${T("Setzt eine Katze am letzten Strich oder in der Mitte ab.", "Adds a cat at the last point you drew, or in the center.")}</p>
+          <button type="button" class="xpbtn" data-pw="cat" aria-keyshortcuts="C">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="/design/nwebos-icons.svg#i-cat"/></svg>
+            ${T("Katze stempeln", "Stamp a cat")} <kbd aria-hidden="true">C</kbd>
+          </button>
+        </section>
       </div>
       <button type="button" class="xpbtn" data-pw="save">${T("Als PNG speichern", "Save as PNG")}</button>
     </aside>` : ""}
     <div class="pw-dock">
+      ${controls ? `<div class="pw-brush" aria-hidden="true"></div>` : ""}
       <div class="pw-palette" role="group" aria-label="${T("Palette", "Palette")}"></div>
       <div class="pw-action">
         ${controls ? `<a class="xpbtn discord pw-login" hidden href="/auth/discord/login?next=${encodeURIComponent("/" + lang + "/pixelwand")}">${T("Mit Discord anmelden", "Sign in with Discord")}</a>
@@ -83,16 +105,19 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     ${controls ? `<div class="pw-status">
       <span class="pw-link" role="status"></span>
       <button class="xpbtn" type="button" data-pw="retry" hidden>${T("Erneut versuchen", "Retry")}</button>
-      <span class="pw-detail"></span><span class="pw-dims">128 × 128</span>
+      <span class="pw-location" aria-hidden="true"></span><span class="pw-detail"></span><span class="pw-dims">128 × 128</span>
     </div>` : ""}`;
   const select = (s) => root.querySelector(s);
   const stage = select(".pw-stage");
+  const bench = select(".pw-bench") || stage;
+  const brush = select(".pw-brush");
   const canvas = select("canvas");
   const ink = canvas.getContext("2d");
   const grid = select(".pw-grid");
   const gridButton = select('[data-pw="grid"]');
   const cursor = select(".pw-cursor");
   const coords = select(".pw-coords");
+  const locationLabel = select(".pw-location");
   const slider = select("input");
   const zoomLabel = select(".pw-zoom");
   const placeButton = select('[data-pw="place"]');
@@ -123,7 +148,8 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
   const listen = (element, type, listener, options) => element.addEventListener(type, listener, { ...options, signal });
 
   const prompts = controls?.pixelPrompts(root, T, signal);
-  const notify = text => { feedback.textContent = text; };
+  let guiding = false;
+  const notify = text => { guiding = false; feedback.textContent = text; };
   const sketch = controls?.pixelSketch({ root, store, T, prompts, notify, render: paintSketch });
   const palette = select(".pw-palette");
   const names = NAMES[lang] || NAMES.de;
@@ -132,6 +158,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     button.type = "button";
     button.style.setProperty("--pw-swatch", value);
     button.setAttribute("aria-label", names[i]);
+    button.title = names[i];
     button.setAttribute("aria-pressed", String(i === color));
     palette.append(button);
     listen(button, "click", () => {
@@ -149,18 +176,39 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       cursor.style.translate = `${left + picked.x * zoom}px ${top + picked.y * zoom}px`;
       cursor.style.width = cursor.style.height = `${zoom}px`;
       cursor.style.setProperty("--pw-swatch", COLORS[color]);
-      coords.style.setProperty("--pw-swatch", COLORS[color]);
+      locationLabel?.style.setProperty("--pw-swatch", COLORS[at(picked)] || "transparent");
     }
-    const label = picked ? `x ${picked.x} · y ${picked.y} · ${controls ? T("Stift ", "Brush ") : ""}${names[color]}` : "";
-    if (coords.textContent !== label) coords.textContent = label;
-    if (controls) status();
+    // Keep an atomic announcement on the focused stage. The status bar
+    // separates the location, existing pixel color and time visually.
+    const point = picked ? pointText(picked) : "";
+    const sample = controls && picked ? label(at(picked)) + " · " + T("Stift ", "Brush ") : "";
+    const description = picked ? point + " · " + sample + names[color] : "";
+    if (coords.textContent !== description) coords.textContent = description;
+    if (controls) {
+      if (locationLabel.textContent !== point) locationLabel.textContent = point;
+      if (brush.textContent !== names[color]) {
+        brush.textContent = names[color];
+        brush.style.setProperty("--pw-swatch", COLORS[color]);
+      }
+      brush.style.setProperty("--pw-sample", picked ? COLORS[at(picked)] || "transparent" : "transparent");
+      bench.classList.toggle("pw-picked", !!picked);
+      if (picked) {
+        bench.style.setProperty("--pw-mark-x", (left + (picked.x + .5) * zoom) + "px");
+        bench.style.setProperty("--pw-mark-y", (top + (picked.y + .5) * zoom) + "px");
+      }
+      status();
+    }
     renderPlace();
   }
   function renderView() {
     const size = SIZE * zoom;
-    stage.style.setProperty("--pw-dim", size + "px");
-    stage.style.setProperty("--pw-x", left + "px");
-    stage.style.setProperty("--pw-y", top + "px");
+    bench.style.setProperty("--pw-dim", size + "px");
+    bench.style.setProperty("--pw-x", left + "px");
+    bench.style.setProperty("--pw-y", top + "px");
+    if (controls) {
+      bench.classList.toggle("pw-small", zoom < 2);
+      if (zoom < 6) gridButton.setAttribute("aria-pressed", "false");
+    }
     canvas.style.transform = `translate(${left}px, ${top}px) scale(${zoom})`;
     grid.hidden = zoom < 6 || gridButton.getAttribute("aria-pressed") !== "true";
     grid.style.translate = `${left}px ${top}px`;
@@ -181,7 +229,10 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
   function fit() {
     fitted = true;
     const available = Math.min(stage.clientWidth, stage.clientHeight);
-    zoom = clamp(Math.floor((controls ? available - 16 : available * .92) / SIZE), 1, 32);
+    // Favor integer pixels. In a short phone window 2× may be just too tall,
+    // so let the drawing use the space between 1× and 2× in quarter steps.
+    const scale = (controls ? available - 16 : available * .92) / SIZE;
+    zoom = clamp(controls && scale < 2 ? Math.floor(scale * 4) / 4 : Math.floor(scale), 1, 32);
     left = Math.floor((stage.clientWidth - SIZE * zoom) / 2);
     top = Math.floor((stage.clientHeight - SIZE * zoom) / 2);
     renderView();
@@ -196,6 +247,15 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     renderView();
   }
   const center = () => ({ x: stage.clientWidth / 2, y: stage.clientHeight / 2 });
+  function zoomFocus(value) {
+    if (controls && picked) {
+      const p = { x: left + (picked.x + .5) * zoom, y: top + (picked.y + .5) * zoom };
+      if (p.x >= 0 && p.y >= 0 && p.x < stage.clientWidth && p.y < stage.clientHeight) {
+        return zoomAt(value, p, center());
+      }
+    }
+    zoomAt(value, center());
+  }
   function keepSelectedVisible() {
     const x = left + (picked.x + .5) * zoom;
     const y = top + (picked.y + .5) * zoom;
@@ -255,14 +315,16 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     if (hint.textContent !== note) hint.textContent = note;
     hint.hidden = !note;
     const details = select(".pw-detail");
-    const text = picked ? pointText(picked) + " · " + label(at(picked)) + inspectedAt :
-      privateMode ? T("In diesem Browser gespeichert", "Saved in this browser") :
+    const text = picked ? label(at(picked)) + inspectedAt :
+      privateMode ? (matchMedia("(pointer: coarse)").matches
+        ? T("Zwei Finger zum Zoomen", "Pinch to zoom")
+        : T("Pfeiltasten · Eingabe zeichnet · Strg+Z", "Arrow keys · Enter to draw · Ctrl+Z to undo")) :
       T("Ziehen · Zoomen mit zwei Fingern", "Drag to pan · Pinch or scroll to zoom");
     if (details.textContent !== text) details.textContent = text;
     el("retry").hidden = privateMode || !(disconnected || accountError || mode === "disabled");
     el("report").hidden = privateMode || !canWrite() || !picked || at(picked) === 255;
     el("report").disabled = !!(saving || disconnected || viewing);
-    el("save").disabled = privateMode ? sketch.pixels.every(c => c === 255) : !filled;
+    el("save").hidden = privateMode ? sketch.pixels.every(c => c === 255) : !filled;
     el("in").disabled = zoom >= 32;
     el("out").disabled = zoom <= 1;
   }
@@ -272,10 +334,18 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     if (paused) return notify(modeText.frozen);
     if (accountError) return notify(T("Anmeldung konnte nicht geprüft werden.", "Could not check your sign-in."));
     if (!user) return notify(T("Prüfe Anmeldung …", "Checking sign-in…"));
-    if (!user.signed) return notify(T("Zum Setzen anmelden. Zuschauen geht ohne.", "Watch as a guest. Sign in to paint."));
+    if (!user.signed) return notify(T("Ein Pixel pro Minute.", "One pixel per minute."));
     if (!user.eligible) return notify(T("Das Discord-Konto muss sieben Tage alt sein.", "Your Discord account must be seven days old."));
     if (!canWrite()) return notify(T("Moderationspause bis ", "A moderator paused your access until ") + new Date(user.blocked_until).toLocaleString(lang));
-    notify(T("Farbe und Feld wählen. Ein Pixel pro Minute.", "Pick a color and a square. One pixel per minute."));
+    guiding = true;
+    guidePlacement();
+  }
+  function guidePlacement() {
+    if (!guiding || privateMode) return;
+    const hint = !picked ? T("Farbe und Feld wählen. Ein Pixel pro Minute.", "Pick a color and a square. One pixel per minute.")
+      : at(picked) === color ? T("Wähle eine andere Farbe oder ein anderes Feld.", "Pick another color or square.")
+      : T("Neue Farbe", "New color") + " · " + names[color] + T(" · Ein Pixel pro Minute.", " · One pixel per minute.");
+    if (feedback.textContent !== hint) feedback.textContent = hint;
   }
   function renderPlace() {
     clearTimeout(timer);
@@ -284,6 +354,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     const live = controls && mode === "public";
     const denied = live ? !canWrite() || paused || disconnected || viewing || (picked && at(picked) === color) : source.readOnly || mode !== undefined;
     if (controls) {
+      guidePlacement();
       login.hidden = privateMode || !live || !user || user.signed;
       placeButton.hidden = privateMode || (live && (!canWrite() || remaining > 0));
       select(".pw-sketch-tools").hidden = !privateMode;
@@ -344,18 +415,17 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     list.replaceChildren();
     const guide = select(".pw-guide");
     guide.textContent = modeText[mode] || (paused ? modeText.frozen :
-      user?.signed ? T("Wähle ein Feld und eine Farbe. Bestätige mit Eingabe oder „Pixel setzen“.",
-        "Pick a square and a color. Press Enter or choose Place pixel to confirm.")
-        : T("Alle können zusehen. Mit Discord setzt du einen Pixel pro Minute.",
-          "Anyone can watch. Sign in to place one pixel per minute."));
+      user?.signed ? (matchMedia("(pointer: coarse)").matches
+        ? T("Tippe auf ein Feld zum Vergrößern. Halte es gedrückt, um es zu melden.",
+          "Tap a square to zoom in. Press and hold to report it.")
+        : T("Mit den Pfeiltasten wählst du ein Feld. Eingabe setzt den Pixel.",
+          "Use the arrow keys to select a square and Enter to place your pixel."))
+        : T("Eine Wand für alle, die auf meinem Desktop landen.",
+          "One canvas for everyone who lands on my desktop."));
     select(".pw-stats").textContent = filled === 1 ? T("1 Feld belegt", "1 square filled") :
       T(`${filled.toLocaleString(lang)} Felder belegt`, `${filled.toLocaleString(lang)} squares filled`);
     select(".pw-personal").textContent = user?.signed ? T(`${user.total} von dir gesetzt`, `You've placed ${user.total}`) : "";
-    if (!recent.length) {
-      const p = document.createElement("p");
-      p.textContent = T("Hier erscheinen die letzten Pixel.", "The latest pixels will appear here.");
-      list.append(p);
-    }
+    list.parentElement.hidden = !recent.length;
     for (const p of recent) {
       const b = document.createElement("button");
       b.type = "button";
@@ -363,7 +433,8 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       b.textContent = pointText(p);
       const time = document.createElement("span");
       time.textContent = p.placed_at ? new Date(p.placed_at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) : T("neu", "new");
-      b.setAttribute("aria-label", label(p.c) + " · " + b.textContent + " · " + time.textContent);
+      b.title = T("Zum Pixel springen", "Go to pixel");
+      b.setAttribute("aria-label", b.title + " · " + label(p.c) + " · " + b.textContent + " · " + time.textContent);
       b.append(time);
       b.addEventListener("click", () => jump(p));
       list.append(b);
@@ -538,7 +609,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     }
   }
   function place() {
-    if (privateMode && picked) { sketch.stroke(picked, color); sketch.finish(); return; }
+    if (privateMode && picked && sketch.tool !== "pan") { sketch.stroke(picked, color); sketch.finish(); return; }
     return write();
   }
   function closePanel() {
@@ -554,6 +625,12 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     });
     listen(el("retry"), "click", load);
     listen(el("report"), "click", () => write(true));
+    listen(el("cat"), "click", () => {
+      if (!privateMode) return;
+      closePanel();
+      stage.focus({ preventScroll: true });
+      sketch.cat(picked);
+    });
     listen(el("save"), "click", () => {
       const a = document.createElement("a");
       a.download = privateMode ? "NwebOS-sketch.png" : "NwebOS-pixelwall.png";
@@ -566,6 +643,10 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       if (opened) el("close").focus();
     });
     listen(el("close"), "click", () => { closePanel(); stage.focus(); });
+    listen(root, "focusin", event => {
+      if (root.classList.contains("pw-show") && !panel.contains(event.target) &&
+          !event.target.closest(".pw-dialog") && event.target !== el("panel")) closePanel();
+    });
     listen(panel, "keydown", event => {
       if (event.key === "Escape" && root.classList.contains("pw-show")) {
         event.stopPropagation();
@@ -580,6 +661,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       picked = null;
       hover.hidden = true;
       root.classList.toggle("pw-private", privateMode);
+      stage.setAttribute("aria-label", privateMode ? sketchLabel : canvasLabel);
       select(".pw-public-info").hidden = privateMode;
       select(".pw-private-info").hidden = !privateMode;
       el("public").setAttribute("aria-pressed", String(!privateMode));
@@ -587,7 +669,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       redraw(privateMode ? sketch.pixels : cells);
       fit();
       if (privateMode) notify(T("Privat · Nur in diesem Browser.", "Private · Saved in this browser only."));
-      else if (loaded) load();
+      else { authNotice(); load(); }
       stage.focus({ preventScroll: true });
     }
     listen(el("sketch"), "click", () => switchMode(true));
@@ -714,20 +796,20 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       keepSelectedVisible();
     } else if (event.key === "+" || event.key === "-" || event.key === "=") {
       event.preventDefault();
-      zoomAt(zoom + (event.key === "-" ? -1 : 1), center());
+      zoomFocus(zoom + (event.key === "-" ? -1 : 1));
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (!event.repeat) place();
     }
   });
-  listen(slider, "input", () => zoomAt(+slider.value, center()));
-  listen(select('[data-pw="out"]'), "click", () => zoomAt(zoom - 1, center()));
-  listen(select('[data-pw="in"]'), "click", () => zoomAt(zoom + 1, center()));
+  listen(slider, "input", () => zoomFocus(+slider.value));
+  listen(select('[data-pw="out"]'), "click", () => zoomFocus(zoom - 1));
+  listen(select('[data-pw="in"]'), "click", () => zoomFocus(zoom + 1));
   listen(select('[data-pw="fit"]'), "click", fit);
   listen(gridButton, "click", () => {
     const enabled = gridButton.getAttribute("aria-pressed") !== "true";
     gridButton.setAttribute("aria-pressed", String(enabled));
-    if (controls && enabled && zoom < 6) zoomAt(6, center());
+    if (controls && enabled && zoom < 6) zoomFocus(6);
     else renderView();
   });
   listen(placeButton, "click", place);

@@ -26,7 +26,7 @@ assert.equal(cleanNews({ day: "2026-11-08", area: "blog", title_de: "x" }).val.s
 // ---- render: fallback = today's texts; D1 rows win ----
 const pageOf = (site, lang = "de") => nwebosPage({ lang, app: "about", path: "/about", site });
 const fb = pageOf(null);
-assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes('<em class="st live" title="100%">Live</em>'), "fallback about + projects");
+assert.ok(fb.includes("<h1>Hi, ich bin Nils.</h1>") && fb.includes("<dt>Mag</dt><dd>Pixel-Art, gemütliche Spiele, Sommer</dd>") && fb.includes('<em class="st live">Live</em>') && !fb.includes('title="100%"'), "fallback bio and app status without invented progress");
 const site = { blocks: { "home.hero": { de: { name: "Nils <b>", lead: "Ich [[baue|1]] Dinge." } }, "home.facts": { de: { rows: [{ icon: "site", k: "Baut", v: "Neues" }] } }, "about.text": { de: { md: "**fett** <script>x</script>" } } },
   projects: [{ icon: "blog", title_de: "Neu-Projekt", title_en: null, status: "idee", progress: 2, text_de: "t", text_en: null, href: "javascript:x" }], changelog: null };
 const d1 = pageOf(site), d1en = pageOf(site, "en");

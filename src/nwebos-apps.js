@@ -39,12 +39,12 @@ export function blogList(lang, posts = []) {
   const [feat, ...rest] = posts;
   const featHtml = feat ? `<article class="feat" data-cat="${esc(topic(feat))}" data-tags="${esc(JSON.stringify(feat.tags))}" data-m="${mk(feat)}" data-q="${q(feat)}"><a class="cover" href="${link(feat)}" aria-label="${esc(feat.title)} ${de ? "lesen" : "read"}"><span class="sky"></span>${ic("blog", 64)}<i class="new">${de ? "Neu" : "New"}</i></a>
 <div class="fbody">${chip(feat, lang)}<h3><a href="${link(feat)}">${esc(feat.title)}</a></h3><p>${esc(feat.summary)}</p><p class="meta">${dateLong(feat.published_at)} · ${minutes(feat.body_len)} ${de ? "Min. Lesezeit" : "min read"} · ${rxc(feat.hearts)}</p></div></article>` : "";
-  const rows = rest.map((p) => { const b = berlin(p.published_at); return `<li data-cat="${esc(topic(p))}" data-tags="${esc(JSON.stringify(p.tags))}" data-m="${mk(p)}" data-q="${q(p)}"><a href="${link(p)}"><span class="dblk"><b>${b.d}</b>${MONTHS[de ? "de" : "en"][b.m - 1]}</span><span class="bt">${chip(p, lang)}<b>${esc(p.title)}</b><small>${esc(p.summary)}</small></span><span class="bm">${minutes(p.body_len)} Min.<br>${rxc(p.hearts)}</span></a></li>`; }).join("");
+  const rows = rest.map((p) => { const b = berlin(p.published_at); return `<li data-cat="${esc(topic(p))}" data-tags="${esc(JSON.stringify(p.tags))}" data-m="${mk(p)}" data-q="${q(p)}"><a href="${link(p)}"><span class="dblk"><b>${b.d}</b>${MONTHS[de ? "de" : "en"][b.m - 1]}</span><span class="bt">${chip(p, lang)}<b>${esc(p.title)}</b><small>${esc(p.summary)}</small></span><span class="bm">${minutes(p.body_len)} ${de ? "Min." : "min"}<br>${rxc(p.hearts)}</span></a></li>`; }).join("");
   if (!posts.length) return `<div class="bl bl-empty">
     <div class="bl-main">
-      <header>${ic("blog", 32)}<h1>Blog</h1></header>
+      <header><h1>${de ? "Noch keine Beiträge" : "No posts yet"}</h1></header>
       ${subb("blog", lang)}
-      <p>${de ? "Noch keine Beiträge veröffentlicht." : "No posts have been published yet."}</p>
+      <p>${de ? "Hier schreibe ich darüber, was ich baue, was schiefgeht und was ich dabei lerne." : "I’ll write here about what I build, what breaks and what I learn along the way."}</p>
       <a class="xpbtn" href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten lesen" : "See what’s new"}</a>
     </div>
   </div>`;
@@ -77,8 +77,8 @@ export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, 
   return `<div class="rd" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" data-blog-back href="${href(lang, "/blog")}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
 <button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}<button type="button" class="tbtn" data-copy="${esc(url)}">${de ? "Link kopieren" : "Copy link"}</button></div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><div class="rgrid">${toc}
-<article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2">Blog › ${esc(catName(post.category, lang))}</p><h1>${esc(post.title)}</h1>
-<p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${chip(post, lang)}${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
+<article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2">Blog${post.category && post.category !== "notizen" ? " › " + esc(catName(post.category, lang)) : ""}</p><h1>${esc(post.title)}</h1>
+<p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
 ${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}<div class="pbody">${post.html}</div>
 ${preview ? "" : react}${preview ? "" : pn}</article></div></div></div>`;
 }
@@ -187,7 +187,7 @@ export function music(lang, { loops = [], items = [], unavailable = false, owner
   if (loops.length && !items.length) return loopLibrary(lang, loops);
   const title = de ? "Musikbibliothek" : "Music Library";
   const error = de ? "Die Bibliothek konnte nicht geladen werden." : "The library could not be loaded.";
-  const empty = de ? "Noch keine Tracks oder Loops veröffentlicht." : "No tracks or loops have been released yet.";
+  const empty = de ? "Noch keine Tracks oder Loops von mir. Bis dahin gehört die Drum Machine dir." : "I haven’t released any tracks or loops yet. The drum machine is yours to play.";
   const upload = owner ? `<a class="xpbtn go" href="${href(lang, "/admin/studio")}">${ic("admin", 16)}${de ? "Studio öffnen" : "Open Studio"}</a>` : "";
   const routes = ["track", "loop"].map(type => {
     const rows = items.filter(item => item.kind === type);
@@ -216,21 +216,29 @@ export function filterTexte(series, shorts, f = {}) {
 }
 export function writing(lang, allSeries = [], allShorts = [], f = {}) {
   const de = lang !== "en";
-  const { series, shorts } = filterTexte(allSeries, allShorts, f);
+  const { series, shorts } = filterTexte(allSeries.filter(s => s.chapters.length), allShorts, f);
   const fs = f.series && allSeries.find((x) => x.slug === f.series);
   const chip = f.series || f.tag ? `<p class="fchip" role="status"><span>${f.series ? `${de ? "Serie" : "Series"}: ${esc(fs ? fs.title : f.series)}` : `#${esc(f.tag)}`}</span><a href="${href(lang, "/writing")}" data-fresh aria-label="${de ? "Filter entfernen" : "Clear filter"}">×</a></p>` : "";
-  const s = series[0];
-  const head = s ? `<header class="libh"><div class="bkc">${ic("writing", 48)}<span>${de ? "ROMAN" : "NOVEL"}</span></div><div><small>${de ? "Roman" : "Novel"}</small><b>${esc(s.title)}</b>
-<p>${de ? "Eine Geschichte in Kapiteln." : "A story in chapters."}</p><p class="btns"><a class="xpbtn go" href="${href(lang, `/writing/${s.slug}/${s.chapters[0].n}`)}">${de ? "Von vorn lesen" : "Start reading"}</a></p></div></header>
-<h3>${de ? "Kapitel" : "Chapters"}</h3><ol class="chs">${s.chapters.map((c) => `<li><a href="${href(lang, `/writing/${s.slug}/${c.n}`)}"><span class="n">${c.n}</span><b>${esc(c.title)}</b><span class="pg"><i style="width:0%"></i></span><em></em></a></li>`).join("")}</ol>`
-    : `<header class="libh"><div class="bkc">${ic("writing", 48)}<span>${de ? "ROMAN" : "NOVEL"}</span></div><div><small>${de ? "Roman · in Arbeit" : "Novel · in progress"}</small><b>${de ? "Der Roman entsteht gerade" : "The novel is being written"}</b><p>${de ? "Eine Geschichte in Kapiteln. Das erste Kapitel erscheint hier, sobald es fertig ist." : "A story in chapters. The first chapter appears here once it's done."}</p></div></header>`;
-  const sh = shorts.length ? `<ul class="dash">${shorts.map((x) => `<li><a href="${href(lang, "/writing/" + x.slug)}"><b>${esc(x.title)}</b></a></li>`).join("")}</ul>` : `<p class="empty">${de ? "Noch keine Kurztexte." : "No short texts yet."}</p>`;
+  const books = series.map(s => {
+    const link = chapter => href(lang, `/writing/${s.slug}/${chapter.n}`);
+    const first = s.chapters[0];
+    const start = f.tag ? (de ? `Kapitel ${first.n} lesen` : `Read chapter ${first.n}`) : (de ? "Von vorn lesen" : "Start reading");
+    const rows = s.chapters.map(c => `<li><a href="${link(c)}"><span class="n">${c.n}</span><b>${esc(c.title)}</b></a></li>`).join("");
+    return `<section class="book-entry" aria-label="${esc(s.title)}">
+      <header class="libh"><div class="bkc" aria-hidden="true"></div><div>
+        <small>${de ? "Roman" : "Novel"}</small><h2>${esc(s.title)}</h2>
+        <p class="btns"><a class="xpbtn go" href="${link(first)}">${start}</a></p>
+      </div></header>
+      <h3>${de ? "Kapitel" : "Chapters"}</h3><ol class="chs">${rows}</ol>
+    </section>`;
+  }).join("");
+  const sh = shorts.length ? `<h3>${de ? "Kurztexte" : "Short texts"}</h3><ul class="dash">${shorts.map((x) => `<li><a href="${href(lang, "/writing/" + x.slug)}"><b>${esc(x.title)}</b></a></li>`).join("")}</ul>` : "";
   const none = f.tag && !series.length && !shorts.length ? `<p class="empty">${de ? "Nichts mit diesem Stichwort." : "Nothing with this tag."}</p>` : "";
   if (!f.tag && !f.series && !series.length && !shorts.length) return `<div class="lib lib-empty">
-    <header>${ic("writing", 32)}<h1>${de ? "Texte" : "Writing"}</h1></header>
-    <p>${de ? "Ich schreibe gerade an einem Roman. Sobald das erste Kapitel erscheint, findest du es hier und im RSS-Feed." : "I’m writing a novel. The first chapter will appear here and in the RSS feed when it’s ready."}</p>
+    <header><h1>${de ? "Mein Roman" : "My novel"}</h1></header>
+    <p>${de ? "Noch ist kein Kapitel öffentlich. Geschichten, die ich hier veröffentliche, erscheinen auch im RSS-Feed." : "No chapters are public yet. Stories I publish here will also appear in the RSS feed."}</p>
     ${subb("writing", lang)}</div>`;
-  return `<div class="lib"><div>${subb("writing", lang)}</div>${chip}${none}${f.tag && !series.length ? "" : head}${f.series ? "" : `<h3>${de ? "Kurztexte" : "Short texts"}</h3>${sh}`}</div>`;
+  return `<div class="lib"><div>${subb("writing", lang)}</div>${chip}${none}${books}${sh}</div>`;
 }
 /* A text from Texte that is not a chapter (/writing/<slug>): the chapter reader without series navigation. item: the
    content index entry ({ title, date, lang, archived, readingMinutes, tags }). Written in another language than the
@@ -258,20 +266,34 @@ ${x.epub && !x.archived ? `<p class="rexpb"><button type="button" class="xpbtn" 
 }
 
 // ---------------- Trash, 404, coming soon ----------------
-const TRASH = [["blog", "alte-startseite.html", "06.11.2026", "ersetzt durch NwebOS", "replaced by NwebOS"], ["about", "riesiges-minecraft-banner.png", "06.11.2026", "die Seite soll um Nils gehen", "the site should be about Nils"], ["writing", "lorem-ipsum.txt", "01.11.2026", "war nie echt", "was never real"], ["music", "loop-final-final-2.flp", "21.10.2026", "„final“ war gelogen", "“final” was a lie"]];
+const TRASH = [
+  ["blog", "alte-startseite.html", "06.11.2026", "ersetzt durch NwebOS", "replaced by NwebOS",
+    "Der Besucherzähler hing drei Jahre bei 67. Gib die Zahl mal in die Desktop-Suche ein.",
+    "The visitor counter was stuck at 67 for three years. Try that number in desktop search."],
+  ["about", "riesiges-minecraft-banner.png", "06.11.2026", "die Seite soll um Nils gehen", "the site should be about Nils",
+    "Ich musste einen zweiten Monitor anschließen, um den rechten Rand zu finden.",
+    "Had to plug in a second monitor to find the right edge."],
+  ["writing", "lorem-ipsum.txt", "01.11.2026", "war nie echt", "was never real",
+    "Mein Latein ist eingerostet. Aber „cat cake.txt“ klingt nach einem Terminal-Befehl.",
+    "My Latin’s rusty, but “cat cake.txt” sounds like a Terminal command."],
+  ["music", "loop-final-final-2.flp", "21.10.2026", "„final“ war gelogen", "“final” was a lie",
+    "Im Outro hört man das Radio aus dem Papierkorb. Mein Terminal empfängt es mit „tune 104.7“.",
+    "You can hear the bin’s radio in the outro. Type “tune 104.7” in Terminal to listen."]
+];
 export function trash(lang) {
   const de = lang !== "en";
-  return `<div class="explorer trw"><aside class="tasks"><div class="tp"><b>${de ? "Papierkorb-Aufgaben" : "Recycle bin tasks"}</b><button type="button" class="lnk" data-trash-empty>${de ? "Papierkorb leeren" : "Empty the recycle bin"}</button></div>
+  return `<div class="explorer trw"><aside class="tasks"><div class="tp"><b>${de ? "Papierkorb-Aufgaben" : "Recycle bin tasks"}</b><button type="button" class="lnk" data-trash-empty>${ic("trash")}${de ? "Papierkorb leeren" : "Empty the recycle bin"}</button></div>
 <div class="tp"><b>Details</b><span data-trash-count>${TRASH.length} ${de ? "Objekte" : "items"}</span></div></aside><div class="trm"><table class="xtbl trt"><thead><tr><th>Name</th><th>${de ? "Gelöscht am" : "Deleted on"}</th><th>${de ? "Grund" : "Reason"}</th></tr></thead><tbody>
-${TRASH.map(([k, n, d, gde, gen]) => `<tr tabindex="0"><td>${ic(k, 16)} ${esc(n)}</td><td>${d}</td><td>${esc(de ? gde : gen)}</td></tr>`).join("")}</tbody></table>
+${TRASH.map(([k, n, d, gde, gen, noteDE, noteEN]) => `<tr><td><button type="button" data-trash-file="${esc(de ? noteDE : noteEN)}" aria-pressed="false">${ic(k)}${esc(n)}</button></td><td>${d}</td><td>${esc(de ? gde : gen)}</td></tr>`).join("")}</tbody></table>
+<div class="trnote"><b>${de ? "Notiz von Nils" : "Note from Nils"}</b><span role="status">${de ? "Wähle eine Datei aus, um die Notiz zu lesen." : "Select a file to read its note."}</span></div>
 <div class="tempty" tabindex="-1" hidden>${ic("cat", 48)}<p><b>${de ? "Der Papierkorb ist leer." : "The recycle bin is empty."}</b><br>${de ? "Sauber. Fast zu sauber." : "Clean. Almost too clean."}</p></div>
-<div class="trq" hidden role="alertdialog" aria-label="${de ? "Papierkorb leeren" : "Empty the recycle bin"}">${ic("warn", 32)}<p>${de ? `Sollen wirklich alle ${TRASH.length} Objekte endgültig gelöscht werden?` : `Really delete all ${TRASH.length} items for good?`}</p><p class="btns"><button type="button" class="xpbtn go" data-trash-yes>${de ? "Ja" : "Yes"}</button><button type="button" class="xpbtn" data-trash-no>${de ? "Nein" : "No"}</button></p></div></div></div>`;
+<div class="trq" hidden role="alertdialog" aria-label="${de ? "Papierkorb leeren" : "Empty the recycle bin"}">${ic("warn", 32)}<p>${de ? `Alle ${TRASH.length} Beispieldateien bis zum nächsten Öffnen ausblenden?` : `Hide all ${TRASH.length} sample files until you reopen the bin?`}</p><p class="btns"><button type="button" class="xpbtn go" data-trash-yes>${de ? "Ja" : "Yes"}</button><button type="button" class="xpbtn" data-trash-no>${de ? "Nein" : "No"}</button></p></div></div></div>`;
 }
 export function notfound(lang, path) {
   const de = lang !== "en";
   return `<div class="nf">${ic("warn", 48)}<div><b>${de ? "Diese Seite gibt es nicht." : "This page doesn't exist."}</b><p><code>nwebnotfound.dev${esc(path)}</code> ${de ? "wurde nicht gefunden. Passt ja irgendwie zum Namen." : "was not found. Fitting, given the name."}</p>
 <p>${de ? "Vielleicht meintest du:" : "Maybe you meant:"}</p><ul class="sug"><li><a href="${href(lang, "/blog")}" data-open="blog">${ic("blog", 16)} Blog</a></li><li><a href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)} ${de ? "Projekte" : "Projects"}</a></li><li><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)} ${de ? "Gästebuch" : "Guestbook"}</a></li></ul>
-<p class="btns"><a class="xpbtn go" href="${href(lang, "/")}" data-close>${de ? "Zum Desktop" : "To the desktop"}</a><button type="button" class="xpbtn" data-focus-search>${de ? "Suchen …" : "Search …"}</button></p><p class="hint">${de ? "Fehler 404 · die Adresse bleibt so stehen, damit du sie prüfen kannst." : "Error 404 · the address stays as it is so you can check it."}</p></div></div>`;
+<p class="btns"><a class="xpbtn go" href="${href(lang, "/")}" data-close>${de ? "Zum Desktop" : "To the desktop"}</a><button type="button" class="xpbtn" data-focus-search>${de ? "Suchen …" : "Search …"}</button></p><p class="hint">${de ? "Fehler 404" : "Error 404"}</p></div></div>`;
 }
 export function soon(lang) {
   const de = lang !== "en";
@@ -374,7 +396,7 @@ export function profile(lang, d) {
   <div class="p3-badges">${BADGE_SET.map((b) => sticker(b, false, streak)).join("")}</div>`;
   if (!d) {
     const login = `<div class="p3-out"><span class="big">${DISCORD_W}</span><h2>${T("Dein Profil", "Your profile")}</h2><p>${T("Mit Discord kannst du deinen Fortschritt auf anderen Geräten fortsetzen.", "Sign in with Discord to pick up where you left off on another device.")}</p>
-<ul><li>${ic("blog", 22)}${T("wo du beim Lesen warst", "where you stopped reading")}</li><li>${PX(ART.five, 22)}${T("deine Spiele-Bestwerte, auf jedem Gerät", "your game records, on every device")}</li><li>${PX(ART.sun, 22)}${T("Konto-Abzeichen aus Spielen und Gästebuch", "badges from games and the guestbook")}</li><li>${ic("guestbook", 22)}${T("deinen Gästebuch-Eintrag", "your guestbook entry")}</li></ul>
+<ul><li>${ic("writing", 22)}${T("Lesefortschritt", "Reading progress")}</li><li>${ic("five", 22)}${T("Spielrekorde", "Game records")}</li><li>${trophy(22)}${T("Konto-Abzeichen aus Spielen und Gästebuch", "Game and Guestbook badges")}</li><li>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your Guestbook entry")}</li></ul>
 <a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(href(lang, "/profile"))}">${T("Mit Discord anmelden", "Sign in with Discord")}</a><p class="small">${T("Discord teilt deine ID, deinen Namen und dein Profilbild. Deine E-Mail bleibt privat.", "Discord shares your ID, name and profile picture. Your email stays private.")}</p></div>`;
     return `<div class="pf p3" data-p3 data-guest>${nav([["over", T("Profil", "Profile")], badgeTab])}${panel("over", login, 1)}${panel("badges", album())}</div>`;
   }

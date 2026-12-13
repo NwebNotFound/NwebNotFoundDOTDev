@@ -7,11 +7,13 @@
 @media (prefers-color-scheme:dark){html.edb:not([data-theme=summer-day]){--tb1:#2d4a2a;--tb2:#1f3a1d;--tb3:#142a13;--start1:#6b4524;--start2:#4a2f18;--frame:#2a4a26;--frame2:#4f7a44;--tray:#1f3a1d;--win:#a8a8a8;--wall:url(/design/nwebos-mc-sky-night.svg)}}
 /* wallpaper: own sky + a row of real grass/dirt/stone textures */
 .edb #desk{background:url(/mc-icon/v2/grass_block) 0 calc(100% - 100px)/64px 64px repeat-x,url(/mc-icon/v2/dirt) 0 calc(100% - 36px)/64px 64px repeat-x,url(/mc-icon/v2/stone) 0 100%/64px 64px repeat-x,var(--wall) center top/cover;image-rendering:pixelated}
-.edb .wt{font-family:var(--px);font-size:12px;letter-spacing:.02em}
+.edb .wt{font:700 14px var(--f);text-shadow:1px 1px 1px #0e310e;background:linear-gradient(var(--frame2),var(--frame) 30%,var(--frame) 80%,var(--tb3))}
+.edb .task{border-top-color:var(--frame2)}
+.edb #wins .win{--scroll-thumb:var(--frame);--scroll-track:var(--panel)}
+.edb[data-theme=summer-night] #wins .win{--scroll-thumb:#769980;--scroll-track:#122c1a}
 .edb .win{border-color:var(--frame)}
 .edb .wc{background:var(--panel)}
-/* a live window holds an existing mc page body, which is styled for the dark mc theme (ds.css / theme-v2.css) */
-.edb .win.live .wc{background:var(--c-bg);color:var(--c-fg)}
+/* Live windows inherit the site palette below. Leave the standalone no-script page alone. */
 /* ds.css styles mc tooltips as .tt, which is also the shell's window title */
 .edb .win .wt .tt{background:none;border:0;border-radius:0;box-shadow:none}
 /* without JS the page body is shown as a plain page (nwebos.css .no-js #apps): keep the dark mc look, mc pages are wider */
@@ -26,10 +28,15 @@
 .edb .lgl b span{color:#8fe36a}.edb .users img,.edb .users .guest{border-radius:2px;image-rendering:pixelated;background:#8b8b8b}
 .edb .blogo b{color:#8fe36a}.edb .blogo img{image-rendering:pixelated}
 .edb .dicon img{image-rendering:pixelated}
+.edb #desk .dicon,.edb #desk .dicon span{font:13px/1.18 var(--f);text-decoration:none;color:white;text-shadow:1px 1px 1px #15243b,0 0 3px #122137,-1px -1px 1px #17314c}
+.edb #desk .dicon span{border-radius:2px;padding:1px 3px;text-shadow:1px 0 #1c3449,-1px 0 #1c3449,0 -1px #1c3449,0 1px #1c3449,1px 2px 2px #1c3449}
+.edb #desk .dicon:is(:hover,:focus-visible) span{background:var(--frame)}
 .edb .dicon.home{text-decoration:none;color:#fff}.edb .dicon.home svg{width:40px;height:40px}
 .edb .tbb{background:linear-gradient(#6fbf4a,#3f8a2a)}.edb .tbb.on{background:linear-gradient(#2a6a1c,#3d7a2a)}
 .edb .results button.on,.edb .results button:hover{background:var(--sel)}
-.srv{display:inline-flex;align-items:center;gap:5px;font:400 10px var(--px)}.srv i{width:8px;height:8px;background:#7cff6b;box-shadow:0 0 0 1px #1f3a1d}
+.edb .tray{background:linear-gradient(var(--tray),var(--tb3));border-left-color:#173918}
+.srv{display:inline-flex;align-items:center;gap:5px;font:700 12px var(--f)}.srv i{width:8px;height:8px;background:#7cff6b;box-shadow:0 0 0 1px #1f3a1d}
+.srv.off i{background:#ffafa2}
 img.hd{image-rendering:pixelated;border-radius:2px}
 /* ---------- shared MC GUI bits ---------- */
 .mcbtn{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 12px;border:2px solid #000;background:#6f6f6f;color:#fff;font:400 10px var(--px);text-decoration:none;text-shadow:1px 1px 0 #3f3f3f;box-shadow:inset 2px 2px 0 #aaa,inset -2px -2px 0 #3a3a3a;cursor:pointer}
@@ -99,4 +106,187 @@ img.hd{image-rendering:pixelated;border-radius:2px}
  .wiki{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.wiki>*{min-width:0}.edb .dicon span{text-shadow:1px 1px 0 #000,0 0 4px #000}.wiki .tasks{display:block;padding:6px}.wiki .tp:last-child{display:none}.wiki .tree{display:flex;overflow-x:auto;gap:4px}.wiki .tree button{white-space:nowrap}
  .vwb{grid-template-columns:1fr}.vwb section+section{border-left:0;border-top:1px solid #e0ddd0}.lb .lbcols{grid-template-columns:1fr}.grid9{grid-template-columns:repeat(9,34px)}.sl{width:34px;height:34px}.sl img{width:26px;height:26px}
  .vw header{grid-template-columns:40px 1fr}.vw header .btns{grid-column:1/-1}
+}
+
+/* The live MC pages use their own colour names. Resolve them inside the window,
+   including the old aliases, so a change of theme also reaches existing panels. */
+html.edb .live .wc{
+ color-scheme:light dark;container:mc-panel / inline-size;
+ --bg:light-dark(#edf0e6,#14251f);--bg-2:light-dark(#dce7d7,#1c3127);
+ --surface:light-dark(#fff,#20362c);--surface-2:light-dark(#f5f8ee,#273f34);--surface-3:light-dark(#e2f1d9,#325240);
+ --ink:light-dark(#1d321e,#f2f7ec);--muted:light-dark(#435b4e,#c0d3ca);
+ --line:light-dark(#bcceaf,#466758);--line-strong:light-dark(#889e7d,#6e9280);
+ --act:light-dark(#286420,#97e891);--act-edge:light-dark(#20521d,#7ed577);--act-ink:light-dark(#fff,#112811);
+ --link:light-dark(#165d34,#a9ed9b);--up:var(--link);--down:light-dark(#aa2821,#ffad9e);
+ --sun:light-dark(#86580f,#ffcf82);--ramune:light-dark(#077065,#97e6e3);--lavender:light-dark(#684593,#d8bbff);
+ --focus:var(--act);--fg:var(--ink);--mut:var(--muted);--c-bg:var(--bg);--c-fg:var(--ink);--c-dim:var(--muted);--c-mut:var(--muted);
+ --c-line:var(--line);--c-line2:var(--line-strong);--c-s1:var(--surface);--c-s2:var(--surface-2);--c-s3:var(--surface-3);--c-s4:var(--surface-3);
+ --c-acc:var(--act);--c-acc-d:var(--act-edge);--c-red:var(--down);--c-gold:var(--sun);--c-dia:var(--ramune);--c-purple:var(--lavender);
+ --gold:var(--sun);--card:var(--surface);--field:var(--surface);--acc:var(--act);--accfg:var(--act-ink);--acc2:var(--act);
+ --f-body:var(--f);--r:3px;--r-md:3px;--r-sm:2px;--b:1px;
+ --shadow:0 1px 0 #0001;--shadow-lift:none;--bevel:inset 0 0 0 1px var(--line);--bevel-2:inset 0 0 0 1px var(--line-strong);
+ --hl-bg:var(--surface-3);--hl-fg:var(--ink);--hl-ring:inset 0 0 0 1px var(--act);
+ --inset:clamp(10px,2.4cqi,20px);--target:32px;
+ display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.45 var(--f);
+}
+html.edb .live .wc>*{flex:none;min-width:0}
+.edb[data-theme=summer-day] .live .wc{color-scheme:light}
+.edb[data-theme=summer-night] .live .wc{color-scheme:dark}
+@media(pointer:coarse),(max-width:700px){html.edb .live .wc{--target:44px}}
+html.edb .live .wc :focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+html.edb .live .wc :is(.hub-wrap,.wrap){margin-inline:auto;padding-inline:0;width:100%;min-width:0}
+html.edb .live .wc>section{padding:var(--inset)!important}
+html.edb .live .wc>section.sec:not([hidden])+section.sec{padding-top:0!important}
+html.edb .live .wc>section.hero{
+ text-align:left;background:linear-gradient(var(--surface),var(--bg-2));border-bottom:1px solid var(--line-strong)
+}
+html.edb .live .hero>.pixbg{display:none!important}
+html.edb .live .hero:not(.hero-scene) :is(.eyb,.eyebrow),html.edb .live .wc>.sec .eyebrow{display:none}
+html.edb .live .wc :is(.hub-h,.h-l,.h-xl){font:700 clamp(20px,4cqi,24px)/1.22 var(--f);margin:0;letter-spacing:0;color:var(--ink);text-align:left}
+html.edb .live .wc .vip-hero .hub-h{font-family:var(--f-px)}
+html.edb .live .wc :is(.sub,.lead){margin:4px 0 0;max-width:72ch;font:14px/1.45 var(--f);color:var(--muted);text-align:left}
+html.edb .live .wc :is(.hub-h2,.empty-st h2,.wk h2){margin:0 0 8px;font:700 17px/1.3 var(--f);letter-spacing:0}
+html.edb .live .wc :is(.g,.dc,.card,.panel,.empty-st,.stat,.steps li,.wside,.addr,.pod>div,.pf-meta div,.pf-tile,.vip-stat){
+ border-radius:3px;box-shadow:var(--bevel),var(--shadow);background:var(--surface);color:var(--ink)
+}
+/* Profile detail cards own their responsive spacing in mc/profile.css. */
+html.edb .live .wc :is(.g.pad,.dc,.card,.panel,.stat):not(.dcard){padding:14px}
+html.edb .live .wc :is(.empty-st,.dc:has(>div>img:only-child):has(>p.mut)){padding:clamp(16px,3cqi,28px)!important;margin:0!important}
+html.edb .live .wc .empty-st .big{margin:0 0 10px}
+html.edb .live .wc .empty-st .big img{width:40px;height:40px}
+html.edb .live .wc :is(.btn,.btn.sm):not(.ghost){
+ min-height:var(--target);padding:4px 12px;border-radius:3px;font:700 13px/1.3 var(--f);
+ box-shadow:inset 0 1px 1px #ffffff73,inset 0 -2px 2px #0002,0 0 0 1px var(--line-strong);transform:none
+}
+html.edb .live .wc .btn.sec:hover{background:var(--hl-bg)}
+html.edb .live .wc .btn:not(.ghost):enabled:hover,html.edb .live .wc a.btn:hover{box-shadow:var(--hl-ring),inset 0 1px 1px #fff7}
+html.edb .live .wc .srch{margin-top:12px!important}
+/* A filter cannot help an empty catalogue. Preserve typed queries and focused fields. */
+html.edb .live .wc .hero:has(+section :is(#mroot,#root)>.empty-st) .srch:has(>#q:placeholder-shown:not(:focus)){display:none}
+html.edb .live .wc #mroot .empty-st a{display:flex;align-items:center;justify-content:center;min-height:var(--target)}
+html.edb .live .wc .srch .inp{
+ appearance:none;height:auto;min-height:var(--target);border:1px solid var(--line-strong);border-radius:1px;
+ padding:6px 9px 6px 36px;box-shadow:inset 1px 1px 2px #0002;background:var(--surface);color:var(--ink);font:14px/1.3 var(--f)
+}
+html.edb .live .wc .srch>svg{left:10px;color:var(--muted)}
+html.edb .live .wc .srch .inp::placeholder{color:var(--muted);opacity:1}
+html.edb .live .wc :is(.tabs,.seg,.kind){
+ max-width:100%;flex-wrap:wrap;gap:3px;border-radius:3px;background:var(--bg-2);
+ padding:4px;box-shadow:var(--bevel);overflow:visible
+}
+html.edb .live .wc :is(.tabs,.seg,.kind) button{
+ min-height:var(--target);padding:0 10px;border-radius:2px;color:var(--ink);font:700 13px var(--f);background:var(--surface);box-shadow:var(--bevel)
+}
+html.edb .live .wc :is(.tabs,.seg,.kind) button:hover{background:var(--surface-3)}
+html.edb .live .wc :is(.tabs,.seg,.kind) button:is([aria-selected=true],[aria-pressed=true]){
+ color:var(--act-ink);background:var(--act);box-shadow:inset 1px 2px 2px #0003
+}
+html.edb .live .wc>footer{margin-top:auto;padding:0 var(--inset);background:var(--bg-2);border-top:1px solid var(--line-strong)}
+html.edb .live .wc>footer .wrap{padding:8px 0;gap:8px;font:12px/1.4 var(--f);color:var(--muted)}
+html.edb .live .wc>footer .grassline{display:none}
+html.edb .live .wc>footer p{margin:0}
+html.edb .live .wc>footer a{display:inline-flex;align-items:center;min-height:var(--target);color:var(--link)}
+
+/* A landscape band below the copy and status, at the width of the window. */
+html.edb .live .wc>section.hero-scene{
+ --ground-h:clamp(42px,7cqi,64px);padding-bottom:0!important;
+ background:linear-gradient(light-dark(#c6e5ff,#102b38),light-dark(#edf9ff,#264939))
+}
+html.edb .live .hero-scene .hub-wrap{display:grid;grid-template-columns:1fr;gap:14px;align-items:center;padding-bottom:calc(var(--ground-h) + 10px)}
+html.edb .live .hero-scene .hcopy h1{font:700 clamp(22px,4cqi,29px)/1.24 var(--f-px);margin-top:5px}
+html.edb .live .hero-scene .eyb{font:700 12px var(--f);color:var(--muted)}
+html.edb .live .hero-scene .sub{max-width:48ch;color:var(--ink)}
+html.edb .live .hero-scene .hero-cta{margin:12px 0 0}
+html.edb .live .hscene .l-stars{inset:auto 0 0;height:var(--ground-h)}
+html.edb .live .hscene .l-hills svg g:first-child{fill:light-dark(#82b77b,#163326)}
+html.edb .live .hscene .l-mascot .in{width:34px}
+html.edb .live .hero-scene .hub-wrap>#hs{margin:0!important;align-self:center;display:grid;gap:10px;min-width:0;padding:14px}
+html.edb .live .wc #hs:is(:target,:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
+html.edb .live .wc #hs .availability{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
+html.edb .live .wc #hs .status{font:700 18px var(--f)}
+html.edb .live .wc #hs #availability{margin:0;font:14px/1.45 var(--f)}
+html.edb .live .wc #hs #checked{font:12px/1.4 var(--f)}
+html.edb .live .wc #hs :is(.addr,.stats .card){padding:8px;min-width:0;background:var(--surface-2)}
+html.edb .live .wc #hs .stats{gap:4px}
+html.edb .live .wc #hs .stats .card :is(.k,.v){font:13px/1.4 var(--f);letter-spacing:0;text-transform:none;overflow-wrap:anywhere;white-space:normal}
+html.edb .live .wc #hs .stats .card .v{font-weight:700}
+html.edb .live .wc .mc-links{display:block;position:static;padding:6px var(--inset);background:var(--surface);border-bottom:1px solid var(--line)}
+html.edb .live .wc .mc-links .q6{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+html.edb .live .wc .mc-links a.q{min-width:0;min-height:44px;padding:4px;gap:7px;box-shadow:none;background:transparent}
+html.edb .live .wc .mc-links a.q b{font:700 13px var(--f)}
+html.edb .live .wc .mc-links a.q .qi{min-height:0;width:26px;height:26px;padding:0}
+html.edb .live .wc .mc-links a.q .qi img{width:24px;height:24px}
+html.edb .live .wc :is(.wl,.mc-links) a.g:is(:hover,:focus-visible){background:var(--hl-bg);box-shadow:var(--hl-ring);transform:none}
+html.edb .live .wc .mc-overview{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+html.edb .live .wc .mc-overview>.g{padding:1px}
+html.edb .live .wc .mc-overview :is(#tops,#mk){margin-inline:11px}
+html.edb .live .wc .mc-overview h2{margin:0}
+html.edb .live .wc .mc-overview h2 a{
+ display:flex;align-items:center;justify-content:space-between;padding:0 12px;min-height:var(--target);
+ color:var(--link);font:700 14px var(--f);text-decoration:none;background:linear-gradient(var(--surface),var(--bg-2));border-bottom:1px solid var(--line)
+}
+html.edb .live .wc .mc-overview h2 a:hover{text-decoration:underline}
+html.edb .live .wc .mc-overview h2 span{font-size:20px}
+html.edb .live .wc #hs .addr code{font:700 14px Consolas,monospace}
+html.edb .live .wc .steps{padding:0;gap:8px}
+html.edb .live .wc .steps li{position:relative;padding:12px 12px 12px 48px;margin:0;font:14px/1.45 var(--f)}
+html.edb .live .wc .steps li::before{position:absolute;top:11px;left:11px;width:26px;height:26px;border-radius:2px;font:700 14px var(--f)}
+html.edb .live .wc .steps :is(h3,p){font-family:var(--f);margin:0 0 3px}
+html.edb .live .wc :is(.steps .nw,.pod b a){display:inline-flex;align-items:center;min-height:var(--target);max-width:100%}
+html.edb .live .wc .vip-gate+.hub-h2{margin-top:16px}
+html.edb .live .wc :is(.tick,.tick a,.mrow){border-radius:2px}
+html.edb .live .wc .tick a{text-decoration:none}
+html.edb .live .wc .tick a:hover{text-decoration:underline}
+
+/* Wiki and updates use full-width rows, with the date above the entries. */
+html.edb .live .wc .wl{gap:6px}
+html.edb .live .wc .wl a.g{padding:10px;gap:10px;align-items:center;min-width:0}
+html.edb .live .wc .wl .qi .mi{height:30px;width:30px}
+html.edb .live .wc .wl b{font:700 14px/1.3 var(--f);color:var(--link)}
+html.edb .live .wc .wl span{font:13px/1.35 var(--f)}
+html.edb .live .wc .wiki-hero-meta{margin:0;gap:8px;align-items:center}
+html.edb .live .wc .wiki-hero-meta .eyb{display:inline;color:var(--muted);font:700 14px var(--f)}
+html.edb .live .wc .wiki-hero-meta .eyb::before{display:none}
+html.edb .live .wc .wk{font-size:14px}
+html.edb .live .wc .wk :is(h2,h3){margin:1em 0 .4em}
+html.edb .live .wc .wk>:first-child{margin-top:0}
+html.edb .live .wc .wk .wip{color:var(--muted);border:1px solid var(--line);border-radius:1px;background:var(--surface-2)}
+html.edb .live .wc .wk li+li{margin-top:5px}
+html.edb .live .wc .wk :is(code,kbd){font-family:Consolas,monospace;font-size:1em}
+html.edb .live .wc .cl-timeline{padding:0}
+html.edb .live .wc :is(.cl-timeline,.clg)::before{display:none}
+html.edb .live .wc .g.clg{padding:1px 12px;margin:0 0 12px}
+html.edb .live .wc .cl-date{display:block;float:none;background:var(--bg-2);margin:0 -11px;padding:6px 10px;border-radius:0;font:700 13px var(--f);color:var(--ink)}
+html.edb .live .wc .cll li{gap:9px}
+html.edb .live .wc .cll .cl-icon{width:28px;height:28px;background:transparent;box-shadow:none}
+html.edb .live .wc .cl-entry{align-items:baseline;gap:4px 10px}
+html.edb .live .wc .cl-entry .chip{padding:0;font:700 12px/1.4 var(--f);background:transparent;color:var(--muted);box-shadow:none}
+html.edb .live .wc [data-category=other] .cl-entry .chip{display:none}
+@container mc-panel (min-width:760px){
+ html.edb .live .wc>section.hero:not(.hero-scene){background:linear-gradient(90deg,var(--surface) 30%,var(--bg-2) 70%,transparent 94%),var(--wall) right top/360px auto no-repeat}
+}
+@container mc-panel (min-width:480px){html.edb .live .wc .mc-links .q6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container mc-panel (min-width:720px){html.edb .live .hero-scene .hub-wrap{grid-template-columns:1fr 1fr}}
+@container mc-panel (min-width:840px){html.edb .live .wc .mc-links .q6{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container mc-panel (max-width:440px){
+ html.edb .live .hero-scene .hcopy h1{font-size:20px}
+ html.edb .live .wc .srch input.inp{font-size:16px}
+ html.edb .live .wc .cl-copy{flex-basis:100%}
+ html.edb .live .wc #hs .addr{flex-wrap:wrap;gap:6px;justify-content:center}
+ html.edb .live .wc #hs .addr button{flex:1}
+ html.edb .live .wc table.cmd tr{padding-inline:10px}
+ html.edb .live .wc table.cmd td{border-top:0!important}
+}
+/* A landscape phone has room for a desktop taskbar, but still needs touch-sized controls. */
+@media (min-width:701px) and (pointer:coarse){
+ html.edb .skip{display:inline-flex;align-items:center;min-height:44px}
+ html.edb .wt{height:48px;flex-shrink:0;gap:3px}
+ html.edb .wt .wb,html.edb .tray :is(#thm,#snd){width:44px;height:44px}
+ html.edb .tray #thm i{top:calc(50% - 8px)}
+ html.edb .task{height:48px}
+ html.edb #wins{bottom:48px}
+ html.edb #tbtns{padding-block:1px}
+ html.edb #startm{bottom:48px;max-height:calc(100% - 48px);overflow:auto}
+ html.edb #startm :is(a,button,#smq){min-height:44px}
+ html.edb #desk .dicons{height:calc(100% - 48px)}
 }

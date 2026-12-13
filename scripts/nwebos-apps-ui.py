@@ -81,8 +81,16 @@ with sync_playwright() as p:
     pg.locator(".win.focus .rd .post h1").wait_for()
     assert urlsplit(pg.url).path == "/blog/eine-navigation-fuer-zwei-seiten" and pg.evaluate("window.__marker") == 1, "opened without a page load"
     assert pg.locator(".win.focus .toc li").count() >= 2 and pg.locator(".win.focus .post h2[id]").count() >= 2
-    pg.evaluate("document.querySelector('.win.focus .rscroll').scrollTop = 1e6"); pg.wait_for_timeout(300)
-    assert pg.evaluate("(() => { const l = [...document.querySelectorAll('.win.focus .toc a')]; return l[l.length - 1].classList.contains('on'); })()"), "TOC marks the last section at the end"
+    # Smooth scrolling depends on distance and frame rate. Check the real last
+    # position and the active chapter together, even on a busy runner.
+    pg.evaluate("document.querySelector('.win.focus .rscroll').scrollTop = 1e6")
+    pg.wait_for_function("""() => {
+        const pane = document.querySelector('.win.focus .rscroll');
+        const links = [...document.querySelectorAll('.win.focus .toc a')];
+        return pane.scrollHeight > pane.clientHeight &&
+            pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2 &&
+            links.at(-1).classList.contains('on') && links.filter(a => a.classList.contains('on')).length === 1;
+    }""", timeout=5000)
     # guest reaction: refused (needs Discord), count unchanged
     before = pg.locator('.win.focus [data-react="heart"] em').inner_text()
     pg.locator('.win.focus [data-react="heart"]').click(); pg.wait_for_timeout(500)
@@ -209,6 +217,21 @@ with sync_playwright() as p:
             assert pg.locator(".win.focus .lib .fchip").count() == 0, (path, "reload after ✕ shows the full list")
         pg.goto(f"https://{H}/writing/test-fixture-serie/1", wait_until="load"); pg.locator(".win.focus .rtitle").wait_for(timeout=10000)
         r = pg.evaluate(LUM, ".win.focus .rtitle"); assert r >= 4.5, ("night reader title", round(r, 2))
+        page = pg.locator(".win.focus .rbook .page")
+        paper = pg.locator(".win.focus [data-paper]")
+        assert paper.get_attribute("aria-pressed") == "true", "The chapter opens on night paper in Night mode"
+        dark = page.evaluate("el => getComputedStyle(el).backgroundColor")
+        paper.press("Enter")
+        assert paper.get_attribute("aria-pressed") == "false" and page.evaluate("el => getComputedStyle(el).backgroundColor") != dark
+        assert pg.evaluate(LUM, ".win.focus .rbook .page") >= 4.5
+        paper.press("Space")
+        assert paper.get_attribute("aria-pressed") == "true" and page.evaluate("el => getComputedStyle(el).backgroundColor") == dark
+        assert pg.evaluate(LUM, ".win.focus .rbook .page") >= 4.5
+        size = page.evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
+        pg.locator('.win.focus [data-fs="1"]').click()
+        assert page.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") > size
+        pg.locator('.win.focus [data-fs="-1"]').click()
+        assert page.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") == size
         c.unroute_all(behavior="ignoreErrors"); c.close()
     assert not errs, errs
     print("PASS Texte filter chip (series + tag link, ✕ back to all) at 375/1280 night; night reader title >= 4.5:1")

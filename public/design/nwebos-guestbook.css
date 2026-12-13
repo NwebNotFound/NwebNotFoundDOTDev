@@ -1,0 +1,280 @@
+/* NwebOS Guestbook. The reading pane stays separate from the public composer. */
+.nwebos .chat {
+  --mail-ink: #174e94;
+  --mail-muted: #4a576b;
+  --mail-line: #d7e2ee;
+  --mail-ruled: #e9f0f9;
+  --mail-tab: linear-gradient(#f7fbff, #dce9fb);
+  --mail-gutter: #f1f6fc;
+  --mail-ok: #216128;
+  --mail-error: #96391e;
+  --mail-pad: 12px;
+  --mail-avatar: 32px;
+  container-type: inline-size;
+  background: var(--pn);
+  color: var(--txt);
+  min-width: 0;
+  line-height: 1.4;
+}
+.nwebos[data-theme=summer-night] .chat {
+  --mail-ink: #b7d5ff;
+  --mail-muted: #bbc5dc;
+  --mail-line: #3a476b;
+  --mail-ruled: #242f51;
+  --mail-tab: linear-gradient(#303e64, #222d50);
+  --mail-gutter: #202945;
+  --mail-ok: #aae49e;
+  --mail-error: #ffaf9b;
+}
+.nwebos .chat .buddy {
+  flex: none;
+  gap: 8px;
+  min-height: 42px;
+  padding: 6px var(--mail-pad);
+  border: none;
+  border-bottom: 1px solid var(--xp-well);
+  box-shadow: inset 0 1px var(--xp-light);
+  color: var(--txt);
+  background: var(--mail-tab);
+}
+.nwebos .chat .buddy > svg {
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  filter: none;
+}
+.nwebos .chat .buddy b { font: 700 13px/1.3 var(--f); }
+.nwebos .chat .buddy small {
+  margin-left: auto;
+  color: var(--mail-muted);
+  font: 12px/1.3 var(--f);
+  font-variant-numeric: tabular-nums;
+}
+.nwebos .chat .msgs {
+  flex: 1 1 0;
+  gap: 0;
+  min-height: 104px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--txt);
+  background: var(--pn);
+  outline-offset: -2px;
+}
+.nwebos .chat .msgs:focus-visible { outline: 2px solid var(--xp-well); }
+.nwebos .chat .msg {
+  display: grid;
+  grid-template-columns: var(--mail-avatar) minmax(0, 1fr);
+  align-items: start;
+  flex: none;
+  gap: 10px;
+  padding: 10px var(--mail-pad);
+  border: 0;
+  border-bottom: 1px solid var(--mail-line);
+  background: none;
+  animation: none;
+}
+.nwebos .chat .msg.new { border-inline-start: 3px solid var(--mail-ok); background: var(--mail-gutter); }
+.nwebos .chat .msg :is(img,.ini) {
+  display: grid;
+  place-items: center;
+  width: var(--mail-avatar);
+  height: var(--mail-avatar);
+  margin: 1px 0 0;
+  border: 1px solid var(--xp-well);
+  border-radius: 3px;
+  background: var(--mail-gutter);
+  box-shadow: none;
+  color: var(--mail-ink);
+  font: 700 17px/1 var(--f);
+  object-fit: cover;
+}
+.nwebos .chat .msg > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  animation: none;
+  box-shadow: none;
+}
+.nwebos .chat .msg b {
+  font: 700 13px/1.4 var(--f);
+  color: var(--mail-ink);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.nwebos .chat .msg time {
+  margin-left: auto;
+  color: var(--mail-muted);
+  font: 12px/1.4 var(--f);
+  font-variant-numeric: tabular-nums;
+}
+.nwebos .chat .msg p {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 3px 0 0;
+  color: var(--txt);
+  font: 13px/1.45 var(--f);
+  unicode-bidi: plaintext;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.nwebos .chat .msgs:has(> .sys) {
+  background: repeating-linear-gradient(transparent 0 23px, var(--mail-ruled) 23px 24px) var(--pn);
+}
+.nwebos .chat p.sys {
+  padding: 8px 12px;
+  margin: auto;
+  border: 0;
+  border-radius: 0;
+  color: var(--mail-muted);
+  background: none;
+  text-align: center;
+  font: 13px/1.5 var(--f);
+}
+.nwebos .chat .sys strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--mail-ink);
+  font: 700 16px/1.3 var(--f);
+}
+/* A little wax-sealed letter for a blank page. */
+.nwebos .chat .sys::before {
+  display: block;
+  content: "";
+  margin: 0 auto 10px;
+  width: 56px;
+  height: 40px;
+  image-rendering: pixelated;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20' shape-rendering='crispEdges'%3E%3Cpath fill='%231b2238' d='M1 1h25v17H1z'/%3E%3Cpath fill='%23fff3d9' d='M2 2h23v15H2z'/%3E%3Cpath fill='%23d5b38a' d='m2 16 11-9 12 9v1H2z'/%3E%3Cpath fill='%23ffe9bd' d='m3 17 10-8 11 8z'/%3E%3Cpath fill='%238a5a32' d='M2 2h23v2L14 12h-2L2 4z'/%3E%3Cpath fill='%23fff' d='M2 2h23L14 10h-2z'/%3E%3Cpath fill='%231b2238' d='M9 8h1V7h3v1h1V7h3v1h1v3h-1v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1v-1H9z'/%3E%3Cpath fill='%23ee5462' d='M10 8h3v1h1V8h3v3h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23ffbec3' d='M11 8h1v2h-1z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.nwebos .chat .gb-form {
+  flex: none;
+  display: block;
+  padding: 9px var(--mail-pad);
+  border-top: 1px solid var(--xp-well);
+  background: var(--xp-pane);
+  box-shadow: inset 0 1px var(--xp-light);
+}
+.nwebos .chat .say {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--mail-muted);
+  font-size: 12px;
+}
+.nwebos .chat .say .xpbtn { flex: none; }
+.nwebos .wc .chat .gb-form .say .xpbtn.discord {
+  width: auto;
+  padding: 0 14px;
+  min-height: 38px;
+  border: 1px solid #293988;
+  background: linear-gradient(#5361d4,#394eae);
+  color: white;
+  font-weight: 700;
+}
+.nwebos .chat .gb-form form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 7px 10px;
+}
+.nwebos .chat .gb-form .gb-caption {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--mail-muted);
+  font-size: 12px;
+}
+.nwebos .chat .gb-caption label { min-width: 0; overflow-wrap: anywhere; }
+.nwebos .chat .gb-caption b { color: var(--mail-ink); unicode-bidi: isolate; }
+.nwebos .chat .gb-form .cnt {
+  flex: none;
+  margin: 0;
+  color: var(--mail-muted);
+  font: 12px/1.3 var(--f);
+  font-variant-numeric: tabular-nums;
+}
+.nwebos .wc .chat .gb-form textarea {
+  grid-column: 1/-1;
+  width: 100%;
+  min-height: 60px;
+  max-height: 26vh;
+  padding: 6px 8px;
+  border-radius: 1px;
+  font: 13px/1.4 var(--f);
+  color: var(--txt);
+  background: var(--pn);
+  resize: vertical;
+}
+.nwebos .chat .gb-form textarea::placeholder { color: var(--mail-muted); opacity: 1; }
+.nwebos .wc .chat .gb-form textarea:focus { outline: 2px solid var(--xp-well); outline-offset: 1px; }
+.nwebos .chat .gb-form .row { display: contents; }
+.nwebos .chat .gb-form .cf-turnstile {
+  grid-column: 1;
+  justify-self: stretch;
+  min-height: 0;
+  min-width: 0;
+  line-height: 0;
+}
+.nwebos .chat .row .xpbtn { min-width: 96px; min-height: 38px; margin: 0; }
+.nwebos .chat .row .gb-st {
+  grid-column: 1/-1;
+  order: 2;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--mail-muted);
+  font: 12px/1.4 var(--f);
+}
+.nwebos .chat .row .gb-st:empty { display: none; }
+.nwebos .chat .row .gb-st.err { color: var(--mail-error); }
+.nwebos .chat .row .gb-st.ok { color: var(--mail-ok); }
+.nwebos .chat .row [data-gb-retry]:not([hidden]) { grid-column: 1; order: 3; justify-self: start; }
+.nwebos .chat .row:has([data-gb-retry]:not([hidden])) [type=submit] { display: none; }
+.nwebos .chat .row button:disabled { opacity: .7; cursor: wait; }
+@container (max-width: 440px) {
+  .nwebos .chat .gb-form .cf-turnstile {
+    grid-column: 1/-1;
+    width: 100%;
+    text-align: center;
+  }
+  .nwebos .chat .gb-form .row .xpbtn { grid-column: 2; grid-row: 4; }
+  .nwebos .chat .gb-form .row .gb-st { grid-column: 1; grid-row: 4; }
+  .nwebos .chat .row .xpbtn[data-gb-retry]:not([hidden]) { grid-column: 1/-1; grid-row: 5; }
+  .nwebos .chat .row:has([data-gb-retry]:not([hidden])) .gb-st.err { grid-column: 1/-1; }
+  .nwebos .chat .say { flex-direction: column; text-align: center; gap: 6px; }
+  .nwebos .wc .chat .gb-form .say .xpbtn.discord { width: 100%; }
+}
+@container (max-width: 400px) {
+  .nwebos .chat .msg p,.nwebos .chat .msg b { font-size: 14px; }
+}
+@media (max-width: 700px), (pointer: coarse) {
+  .nwebos .chat .msg { padding-block: 12px; }
+  .nwebos .wc .chat .gb-form textarea { min-height: 78px; resize: none; font-size: 16px; }
+  .nwebos .wc .chat .gb-form .say .xpbtn.discord, .nwebos .chat .row .xpbtn { min-height: 46px; }
+  .nwebos .chat .msg time, .nwebos .chat .gb-form :is(.cnt,.gb-caption,.gb-st) { font-size: 13px; }
+  .nwebos .chat .buddy { min-height: 46px; }
+}
+@media (max-height: 470px) {
+  .nwebos .chat .buddy { display: none; }
+  .nwebos .chat .gb-form { padding-block: 6px; }
+  .nwebos .wc .chat .gb-form textarea { min-height: 48px; }
+}
+.no-js .chat { height: auto; }
+.no-js .chat .msgs { flex: none; }

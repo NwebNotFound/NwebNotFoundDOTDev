@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """NwebOS phone polish (mockups/nwebos/phone-polish/notes.md) in a real browser, as a guest, day and night:
-every window at 375 and 390 (Musik also 430) without horizontal scroll, controls at least 40x40, no text glyphs in
+every window at 375 and 390 (Music, Guestbook and Recycle Bin also 430) without horizontal scroll, controls at least 40x40, no text glyphs in
 the player (iOS drew them as emoji), honest Musik empty state, one Discord button in the signed-out guestbook,
 zero category counts hidden, the bottom-bar search goes home and focuses the search field.
 Args: BASE [SHOTS_DIR]."""
@@ -51,13 +51,23 @@ with sync_playwright() as p:
         for night in (False, True):
             c = ctx_for(br, width, night); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
             for path, name in PAGES:
-                if width == 430 and name != "music":
+                if width == 430 and name not in ("music", "guestbook", "trash"):
                     continue
                 pg.goto(f"https://{H}{path}", wait_until="load")
                 if path != "/":
                     pg.locator(".win.focus .wc").wait_for(timeout=10000)
                 pg.wait_for_timeout(250)
                 assert pg.evaluate("document.documentElement.scrollWidth") <= width, (path, width, "horizontal scroll")
+                if name == "guestbook":
+                    login = pg.locator(".win.focus .say a.xpbtn")
+                    login.wait_for()
+                    assert login.evaluate("""a => {
+                        const pane = a.closest('.wc'), b = pane.getBoundingClientRect(), l = a.getBoundingClientRect();
+                        return pane.scrollWidth <= pane.clientWidth + 1 && l.left >= b.left && l.right <= b.right + 1;
+                    }"""), (path, width, "Discord button fits inside the window")
+                if name == "trash":
+                    rows = pg.locator(".win.focus .trt td button")
+                    assert rows.count() and rows.evaluate_all("buttons => buttons.every(b=>b.getBoundingClientRect().height >= 44)"), (path, width, "file tap targets")
                 small = pg.evaluate(SMALL)
                 assert not small, (path, width, "touch targets below 40x36", small)
                 if SHOTS:

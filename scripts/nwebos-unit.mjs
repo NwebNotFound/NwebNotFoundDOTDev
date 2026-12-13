@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS } from "../src/nwebos.js";
-import { blogList, blogPost, notfound, profile, changelog, music } from "../src/nwebos-apps.js";
+import { blogList, blogPost, notfound, profile, changelog, music, writing } from "../src/nwebos-apps.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
 
@@ -36,6 +36,27 @@ const emptyBlog = blogList("en", []);
 assert.doesNotMatch(emptyBlog, /data-bq|data-cat=/);
 assert.match(emptyBlog, /data-open="changelog"/);
 assert.match(emptyBlog, /blog\/feed/);
+{
+  const series = [
+    { title:"One", slug:"one", chapters:[{ n:1, title:"Arrival", item:{ tags:["night"] } }] },
+    { title:"Two & <three>", slug:"two", chapters:[
+      { n:1, title:"Departure", item:{ tags:["day"] } },
+      { n:2, title:"The last train", item:{ tags:["night"] } },
+    ] },
+  ];
+  const shorts = [{ slug:"station", title:"Platform", tags:["night"] }];
+  const all = writing("en", series, shorts);
+  assert.equal((all.match(/class="book-entry"/g) || []).length, 2, "Both published series are listed");
+  assert.match(all, /Two &amp; &lt;three&gt;/);
+  assert.match(all, /href="\/en\/writing\/one\/1".*?Start reading[\s\S]*href="\/en\/writing\/two\/1".*?Start reading/);
+  const night = writing("de", series, shorts, { tag:"night" });
+  assert.match(night, /\/writing\/one\/1[\s\S]*\/writing\/two\/2">Kapitel 2 lesen[\s\S]*\/writing\/station/);
+  assert.doesNotMatch(night, /Departure|\/writing\/two\/1/);
+  const only = writing("de", series, shorts, { series:"two" });
+  assert.match(only, /Departure[\s\S]*The last train/);
+  assert.doesNotMatch(only, /Arrival|Platform/);
+  assert.match(writing("de", [{ ...series[0], chapters:[] }]), /lib-empty/);
+}
 const bl = blogList("de", [{ slug: "a", category: "bauen", tags: ["<b>"], title: "<img src=x>", summary: "s", published_at: 1794059416661, body_len: 900, hearts: 2 }]);
 assert.match(bl, /<button[^>]+data-cat="bauen"/);
 assert.doesNotMatch(bl, /<button[^>]+data-cat="server"/, "Don't offer empty blog categories");

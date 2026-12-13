@@ -143,9 +143,71 @@ def check_desktop_icons(pg):
         }""")
 
 
+def check_desktop_settings(br):
+    for w in (1280, 375):
+        ctx = ctx_for(br, w)
+        pg = ctx.new_page()
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto(f"https://{H}/en")
+        scene = pg.locator(".desktop-scene")
+        cat = scene.locator("[data-hill-cat]")
+        pg.wait_for_selector(".desktop-scene[data-paper=meadow]")
+        assert cat.is_hidden()
+        pg.locator("[data-quick]" if w < 701 else "#startb").click()
+        pg.locator('[data-qabout]' if w < 701 else '[data-egg="about-os"]').click()
+        panel = pg.locator(".shx.display-options")
+        panel.wait_for()
+        assert panel.locator("input:checked").input_value() == "meadow"
+        assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        panel.locator("input[value=studio]").check()
+        assert panel.locator("[data-sample]").get_attribute("data-sample") == "studio"
+        assert scene.get_attribute("data-paper") == "meadow"
+        shot(pg, "display-settings-%d.png" % w)
+        pg.keyboard.press("Shift+Tab")
+        assert panel.locator("[data-x]").evaluate("e=>document.activeElement===e")
+        pg.keyboard.press("Escape")
+        assert scene.get_attribute("data-paper") == "meadow"
+        if w < 701:
+            pg.locator("[data-quick]").click()
+            pg.locator("[data-qabout]").click()
+        else:
+            pg.mouse.click(715, 210, button="right")
+        panel.locator("input[value=studio]").check()
+        panel.locator("[data-save-paper]").click()
+        cat.wait_for(state="visible")
+        assert cat.bounding_box()["width"] >= 44 and cat.bounding_box()["height"] >= 44
+        cat.click()
+        pg.wait_for_selector("[data-cat-talk]:not(:empty)")
+        if w==375:
+            for width,height in ((320,568),(568,320),(667,375),(375,667)):
+                pg.set_viewport_size(dict(width=width,height=height))
+                # Rotation must leave the last row and the cat on the fence above the taskbar.
+                pg.wait_for_function("""() => {
+                  const bar=document.querySelector(".task").getBoundingClientRect();
+                  return [...document.querySelectorAll(".dicon,[data-hill-cat]")].every(i => {
+                    const b=i.getBoundingClientRect();
+                    return b.width>=44 && b.height>=44 && b.bottom<=bar.top+1 &&
+                      i.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+                  });
+                }""",timeout=3000)
+        pg.locator("[data-quick]" if w < 701 else "#startb").click()
+        pg.locator('[data-qabout]' if w < 701 else '[data-egg="about-os"]').click()
+        panel.locator("input[value=solid]").check()
+        panel.locator("[data-save-paper]").click()
+        pg.reload()
+        pg.wait_for_selector(".desktop-scene[data-paper=solid]")
+        assert cat.is_hidden()
+        assert not errors, errors
+        ctx.close()
+        print("PASS %d: accessible studio cat, preview, Tab, cancel and apply wallpaper across reload" % w)
+
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"  # CI container; elsewhere Playwright's own Chromium
     br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
+
+    check_desktop_settings(br)
 
     # 1280: first visit to the desktop -> desktop -> window on its own path, Back/Forward.
     c = ctx_for(br, 1280)
@@ -164,6 +226,17 @@ with sync_playwright() as p:
     pg.wait_for_url(f"https://{H}/portfolio", timeout=10000)
     expect(pg.locator(".win")).to_have_count(2)
     expect(pg.locator(".win.focus .tt")).to_have_text("Projekte")
+    projects = pg.locator(".win.focus .projects")
+    names = projects.locator(".files b")
+    order = names.all_inner_texts()
+    assert len(order) > 1
+    header = projects.locator("[data-sort=name]")
+    header.press("Enter")
+    assert names.all_inner_texts() == sorted(order, key=str.casefold)
+    header.click()
+    assert names.all_inner_texts() == sorted(order, key=str.casefold, reverse=True)
+    header.click()
+    assert names.all_inner_texts() == order
     shot(pg, "windows-1280.png")
     pg.go_back()
     expect(pg.locator(".win.focus .tt")).to_have_text("Über mich")

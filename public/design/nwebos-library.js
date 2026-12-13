@@ -30,7 +30,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     folder.querySelectorAll("h2,ul").forEach(el => el.remove());
     const empty = document.createElement("p");
     empty.className="empty";
-    empty.textContent=T("Noch keine Tracks oder Loops veröffentlicht.", "No tracks or loops have been released yet.");
+    empty.textContent=T("Noch keine Tracks oder Loops von mir. Bis dahin gehört die Drum Machine dir.", "I haven’t released any tracks or loops yet. The drum machine is yours to play.");
     folder.append(empty);
   }
   if (!folder.querySelector('[data-open="portfolio"]')) {
@@ -40,7 +40,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     link.textContent=T("Projekte öffnen","Browse projects");
     folder.append(link);
   }
-  const emptyLabel = T("Noch keine Tracks oder Loops veröffentlicht.", "No tracks or loops have been released yet.");
+  const emptyLabel = T("Noch keine Tracks oder Loops von mir. Bis dahin gehört die Drum Machine dir.", "I haven’t released any tracks or loops yet. The drum machine is yours to play.");
   const fallback = folder.outerHTML;
   let items = JSON.parse(root.dataset.library), state = null, rows = [], pendingSeek = {}, viewLife, current;
   let offline = root.hasAttribute("data-offline"), repeat = false, previous = "", volume = .85;
