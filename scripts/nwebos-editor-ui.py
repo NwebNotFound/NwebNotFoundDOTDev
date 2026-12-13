@@ -6,7 +6,7 @@ Args: BASE ADMIN_COOKIE [OTHER_COOKIE]  (name=value; OTHER = signed in, not admi
 import os
 import sys
 from urllib.parse import unquote, urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 BASE, ADMIN = sys.argv[1], sys.argv[2]
 OTHER = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -15,7 +15,7 @@ SHOTS = os.environ.get("E2E_SCREENS_DIR", "")
 
 
 def ctx_for(br, width, cookie="", night=False):
-    c = br.new_context(viewport={"width": width, "height": 800 if width > 700 else (932 if width > 400 else 812)}, has_touch=width < 700)
+    c = br.new_context(viewport={"width": width, "height": 800 if width > 700 else (932 if width > 400 else 812)}, has_touch=width < 700, color_scheme="dark" if night else "light")
     c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast');%s}catch(e){}" % ("localStorage.setItem('summer-theme','summer-night');" if night else ""))
     if cookie:
         n, v = cookie.split("=", 1)
@@ -36,6 +36,48 @@ def ctx_for(br, width, cookie="", night=False):
 def shot(pg, name):
     if SHOTS:
         pg.wait_for_timeout(300); pg.screenshot(path=os.path.join(SHOTS, name))
+
+
+def watch_changes(pg):
+    pg.evaluate("""() => {
+        window.publicChanges = [];
+        document.addEventListener('nwebos:blog-changed', e => publicChanges.push(e.target === document && e.detail === undefined));
+    }""")
+
+
+def find_and_replace(pg, win):
+    body = win.locator("[name=body]")
+    sample = "Nils.*[] ← nils.*[] → NILS.*[]"
+    body.fill(sample)
+    body.press("Control+f")
+    query = win.locator("[data-query]")
+    expect(query).to_be_focused()
+    query.fill("nils.*[]")
+    expect(win.locator("[data-matches]")).to_have_text("1 von 3")
+    query.press("Enter")
+    selected = "t => t.value.slice(t.selectionStart, t.selectionEnd)"
+    assert body.evaluate(selected) == "nils.*[]"
+    query.press("Shift+Enter")
+    assert body.evaluate(selected) == "Nils.*[]"
+    win.locator("[data-prev]").click()
+    assert body.evaluate(selected) == "NILS.*[]"
+    win.locator("[data-case]").click()
+    expect(win.locator("[data-matches]")).to_have_text("1 von 1")
+    win.locator("[data-case]").click()
+    literal = "$& $1 \\+"
+    win.locator("[data-sub]").fill(literal)
+    win.locator("[data-replace-all]").click()
+    assert body.input_value() == f"{literal} ← {literal} → {literal}"
+    body.press("Control+z")
+    expect(body).to_have_value(sample)
+    win.locator("[data-sub]").fill("")
+    win.locator("[data-replace]").click()
+    assert len(body.input_value()) == len(sample) - len("nils.*[]")
+    win.locator("[data-undo]").click()
+    expect(body).to_have_value(sample)
+    pg.keyboard.press("Escape")
+    expect(win.locator("[data-find-pane]")).to_be_hidden()
+    expect(body).to_be_focused()
 
 
 with sync_playwright() as p:
@@ -69,6 +111,8 @@ with sync_playwright() as p:
     win.locator("[name=title]").wait_for(state="visible")
     pid = urlsplit(pg.url).path.rsplit("/", 1)[-1]
     assert urlsplit(pg.url).path.startswith("/blog/admin/") and len(pid) == 36, pg.url
+    watch_changes(pg)
+    find_and_replace(pg, win)
     win.locator("[name=title]").fill("Editor im Fenster")
     win.locator("[name=slug]").fill("editor-im-fenster")
     win.locator("[name=summary]").fill("Der Editor als NwebOS-Fenster.")
@@ -79,6 +123,13 @@ with sync_playwright() as p:
     assert "Text im **Fenster**." in body.input_value(), "formatting preserves the selection"
     win.locator("[data-tagin]").fill("nwebos"); win.locator("[data-tagin]").press("Enter")
     pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
+    assert pg.evaluate("publicChanges") == [], "saving a draft must not refresh public windows"
+    win.locator("[data-wide]").click()
+    expect(win.locator("[data-reading-title]")).to_have_text("Editor im Fenster")
+    expect(win.locator("[data-rendered] h2").first).to_contain_text("Erster Teil")
+    assert body.is_hidden() and win.locator("[data-rendered] img[onerror]").count() == 0
+    pg.keyboard.press("Escape")
+    expect(body).to_be_focused()
     english = ctx_for(br, 1280, ADMIN)
     en_page = english.new_page()
     en_page.goto(f"https://{H}/en/blog/admin/{pid}")
@@ -102,9 +153,25 @@ with sync_playwright() as p:
     assert "#nwebos" in win.locator("[data-tags]").inner_text()
     assert "Wörter" in win.locator("[data-wc]").inner_text()
     shot(pg, "editor-1280.png")
+    watch_changes(pg)
     win.locator(".edtop [data-publish]").click()
     pg.wait_for_function("() => document.querySelector('[data-pill]').textContent === 'Veröffentlicht'", timeout=10000)
     assert win.locator("[data-status=draft]").is_visible() and win.locator("[data-status=withdrawn]").is_visible(), "published: back to draft / withdraw"
+    expect(win.locator(".edlive")).to_be_visible()
+    assert pg.evaluate("publicChanges") == [True]
+    slug = win.locator("[name=slug]")
+    slug.fill("editor-im-fenster-neu")
+    slug.press("Control+s")
+    pg.wait_for_function("() => publicChanges.length === 2")
+    win.locator("[data-ep=l]").click()
+    live = win.locator("[data-rows] tr", has_text="Editor im Fenster").locator("[data-live]")
+    expect(live).to_have_attribute("href", "/blog/editor-im-fenster-neu")
+    assert live.get_attribute("data-fresh") is not None
+    win.locator("[data-ep=w]").click()
+    slug.fill("editor-im-fenster")
+    slug.press("Control+s")
+    pg.wait_for_function("() => publicChanges.length === 3")
+    assert pg.evaluate("publicChanges") == [True] * 3, "public saves emit a plain notification, no post data"
     # the published post is the reader window
     pub = c.new_page()
     rp = pub.goto(f"https://{H}/blog/editor-im-fenster", wait_until="load")
@@ -119,8 +186,10 @@ with sync_playwright() as p:
     win.locator("[name=body]").fill("## Erster Teil\n\nNeuer Text aus Tab 1.")
     pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('[data-as]').textContent) && !/Ungespeichert/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
     pg.wait_for_timeout(1800)
+    watch_changes(pg2)
     w2.locator("[name=body]").fill("Alter Tab überschreibt?")
     w2.locator("[data-conflict]").wait_for(state="visible", timeout=10000)
+    assert pg2.evaluate("publicChanges") == [], "no public notification for a failed save"
     shot(pg2, "x-editor-conflict-1280.png")
     w2.locator("[data-reload]").click()
     pg2.wait_for_function("() => document.querySelector('[name=body]').value.includes('Neuer Text aus Tab 1')", timeout=10000)
@@ -144,15 +213,27 @@ with sync_playwright() as p:
     # list (feat-blog-editor): status filter with counts, title/tag search, Zurückziehen on a published row
     pg.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")   # fresh base (tab 2 saved meanwhile)
     win = pg.locator('.win[aria-label="Blog-Editor"]'); win.locator("[name=body]").wait_for(state="visible"); win.locator('[data-ep="l"]').click()
+    watch_changes(pg)
+    order = win.locator("[data-order]")
+    order.select_option("az")
+    assert win.locator("[data-rows] td:first-child b").evaluate_all("""rows => {
+        const labels = rows.map(b => b.textContent);
+        return labels.length >= 2 && labels.every((s, i) => !i ||
+          labels[i-1].localeCompare(s, "de", { numeric:true, sensitivity:"base" }) <= 0);
+    }""")
+    order.select_option("recent")
     win.locator('.lfil [data-lf="published"]').click()
     assert all(x.inner_text() == "Veröffentlicht" for x in win.locator("[data-rows] .pill").all()) and int(win.locator('[data-lc="published"]').inner_text()) >= 1
     win.locator("[data-ls]").fill("nwebos")   # the tag of this test's post
     assert win.locator("[data-rows] tr", has_text="Editor im Fenster").count() == 1 and win.locator("[data-rows] tr").count() == 1
     win.locator("[data-rows] tr", has_text="Editor im Fenster").locator('[data-row-status="withdrawn"]').click()
     pg.wait_for_function("() => /Zurückgezogen/.test(document.querySelector('[data-pill]').textContent)", timeout=10000)
+    expect(win.locator("[data-live]")).to_have_count(0)
+    assert pg.evaluate("publicChanges") == [True], "withdrawal refreshes the public list"
     win.locator('[data-ep="l"]').click(); win.locator("[data-ls]").fill(""); win.locator('.lfil [data-lf=""]').click()
     win.locator("[data-rows] tr", has_text="Editor im Fenster").locator('[data-row-status="published"]').click()
     pg.wait_for_function("() => /Veröffentlicht/.test(document.querySelector('[data-pill]').textContent)", timeout=10000)
+    assert pg.evaluate("publicChanges") == [True, True], "republishing refreshes the public list"
     # a failed create says so readably and the button stays usable (Design QA #119 1b)
     pg.route("**/api/blog/admin/posts", lambda r: r.fulfill(status=500, body='{"error":"x"}') if r.request.method == "POST" else r.fallback())
     win.locator("[data-new]").click()
@@ -214,6 +295,10 @@ with sync_playwright() as p:
             c = ctx_for(br, width, ADMIN, night); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")
             win = pg.locator('.win[aria-label="Blog-Editor"]'); win.locator("[name=body]").wait_for(state="visible")
+            # Server preferences win over localStorage for the owner. Apply this
+            # contrast case after /api/me settles, without changing the account.
+            pg.wait_for_function("() => !!window.__me?.user")
+            pg.evaluate("theme => document.documentElement.dataset.theme = theme", "summer-night" if night else "summer-day")
             assert pg.locator(".win.focus").bounding_box()["width"] == width and pg.evaluate("document.documentElement.scrollWidth") <= width, "no horizontal scroll"
             bar = win.locator(".edbar")
             assert bar.is_visible() and bar.locator("[data-publish]").is_visible() and win.locator(".edtop [data-publish]").is_hidden(), "actions in the bottom bar"
@@ -236,13 +321,20 @@ with sync_playwright() as p:
             assert not pg.evaluate(HIT, [".win.focus [data-format]", ".win.focus .edtools button"])
             pg.keyboard.press("Escape")
             assert toggle.is_visible() and toggle.get_attribute("aria-expanded") == "false"
+            win.locator("[data-find]").click()
+            win.locator("[data-query]").fill("Offline")
+            assert win.locator(".edfind").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+            assert not pg.evaluate(HIT, [".win.focus [data-find]", ".win.focus .edfind button", ".win.focus .edfind input"])
+            pg.keyboard.press("Escape")
+            expect(win.locator("[name=body]")).to_be_focused()
             # Design QA r4: white on the green buttons and (night) the footer links >= 4.5:1, day and night
             low = pg.evaluate(CONTRAST, [".win.focus .xpbtn.go"] + ([".win.focus .edfoot .lnk"] if night else []))
             assert not low, ("button/link contrast", width, night, low)
             # Beiträge list: the status filter fits the window (wraps), every label readable
             win.locator('.tabs [data-ep="l"]').click(); win.locator(".edl .lfil button").first.wait_for()
             fit = pg.evaluate("(() => { const w = document.querySelector('.win.focus').getBoundingClientRect(); return [...document.querySelectorAll('.win.focus .edl .lfil button')].filter(b => b.offsetParent).every(b => { const r = b.getBoundingClientRect(); return r.right <= w.right + 0.5 && b.scrollWidth <= b.clientWidth + 1; }); })()")
-            low = pg.evaluate(CONTRAST, [".win.focus .edl .xpbtn.go", ".win.focus .edl .lfil button"])
+            assert not pg.evaluate(HIT, [".win.focus [data-order]", ".win.focus [data-live]"])
+            low = pg.evaluate(CONTRAST, [".win.focus .edl .xpbtn.go", ".win.focus .edl .lfil button", ".win.focus .edl .pill"])
             assert fit and not low, ("list filter fits + contrast", width, night, fit, low)
             if SHOTS: shot(pg, f"editor-list-{'night' if night else 'day'}-{width}.png")
             win.locator('.tabs [data-ep="w"]').click(); win.locator("[name=body]").wait_for(state="visible")
@@ -265,6 +357,7 @@ with sync_playwright() as p:
             shot(pg, name + "-details.png")
             win.locator('[data-edv="pv"]').click()
             assert win.locator("[data-pv]").is_visible() and win.locator("[name=body]").is_hidden(), "phone: preview instead of text"
+            expect(win.locator("[data-reading-title]")).to_have_text("Editor im Fenster")
             shot(pg, name + "-preview.png")
             c.unroute_all(behavior="ignoreErrors"); c.close()
     assert not errs, errs

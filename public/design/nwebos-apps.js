@@ -11,39 +11,53 @@
   function post(url, body) { return fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); }); }
 
   function filter(bl, restoring) {
-    var cat = ($(".cats .on", bl) || {}).dataset ? $(".cats .on", bl).dataset.cat : "", tagB = $(".tagc .on", bl), tag = tagB ? tagB.dataset.tag : "", monB = $(".arch .on", bl), mon = monB ? monB.dataset.month : "", q = (($("[data-bq]", bl) || {}).value || "").trim().toLowerCase();
-    var n = 0;
-    $$("[data-q]", bl).forEach(function (it) { var ok = (!cat || it.dataset.cat === cat) && (!mon || it.dataset.m === mon) && (!tag || JSON.parse(it.dataset.tags || "[]").includes(tag)) && (!q || it.dataset.q.indexOf(q) >= 0); it.hidden = !ok; if (ok) n++; });
-    var nh = $(".nohit", bl); if (nh) nh.hidden = n > 0;
-    var active = $(".cats .on", bl);
+    const active = $(".cats .on", bl);
     if (!active) return;
-    $("[data-blog-heading]", bl).textContent = cat ? active.firstChild.textContent.trim() : T("Alle Beiträge", "All posts");
-    var count = $(".bl-h span", bl);
-    if (count) count.textContent = n + " " + T(n === 1 ? "Beitrag" : "Beiträge", n === 1 ? "post" : "posts");
-    var params = new URLSearchParams();
+    const search = $("[data-bq]", bl), query = search.value.trim();
+    const cat = active.dataset.cat, tags = $("[data-filter-tag]", bl), months = $("[data-month]", bl);
+    const tag = tags.value, month = months.value;
+    const label = value => value.selectedOptions[0]?.dataset.label || "";
+    const names = [month && label(months),cat && active.textContent.trim(),tag && label(tags),query && "“" + query + "”"].filter(Boolean);
+    let count = 0;
+    for (const row of $$("[data-q]", bl)) {
+      const match = (!cat || row.dataset.cat === cat) && (!month || row.dataset.m === month) &&
+        (!tag || JSON.parse(row.dataset.tags).includes(tag)) && (!query || row.dataset.q.includes(query.toLowerCase()));
+      row.hidden = !match;
+      if (match) count++;
+    }
+    const empty = $(".nohit", bl);
+    empty.hidden = count > 0;
+    $(".journal-filter",bl).hidden = !names.length;
+    $("[data-blog-heading]", bl).textContent = names.join(" · ");
+    $("[data-blog-count]", bl).textContent = count + " " + T(count === 1 ? "Beitrag" : "Beiträge", count === 1 ? "post" : "posts");
+    // A one-post blog needs no toolbar. A bookmarked search must still be editable.
+    if (bl.classList.contains("solo")) $(".bl-side",bl).hidden = !query && document.activeElement !== search;
+    if (restoring) return;
+    const params = new URLSearchParams();
     if (cat) params.set("topic", cat);
     if (tag) params.set("tag", tag);
-    if (mon) params.set("month", mon);
-    if (q) params.set("q", q);
-    if (!restoring) document.dispatchEvent(new CustomEvent("nwebos:query", {
-      detail: { key: "blog", params: params, replace: document.activeElement === $("[data-bq]", bl) }
+    if (month) params.set("month", month);
+    if (query) params.set("q", query);
+    document.dispatchEvent(new CustomEvent("nwebos:query", {
+      detail: { key: "blog", params, replace: document.activeElement === search }
     }));
   }
   function restoreBlog(bl) {
-    var search = $("[data-bq]", bl);
+    const search = $("[data-bq]", bl);
     if (!search) return;
-    var qs = new URLSearchParams(/\/blog$/.test(location.pathname) ? location.search : $("#app-blog")?.dataset.q);
+    const qs = new URLSearchParams(/\/blog$/.test(location.pathname) ? location.search : $("#app-blog")?.dataset.q);
     search.value = (qs.get("q") || "").slice(0, 100);
-    [["cat","topic"], ["tag","tag"], ["month","month"]].forEach(function (pair) {
-      var key = pair[0], wanted = qs.get(pair[1]) || "";
-      var buttons = $$("button[data-" + key + "]", bl);
-      if (key === "cat" && !buttons.some(function (item) { return item.dataset.cat === wanted; })) wanted = "";
-      buttons.forEach(function (item) {
-        var selected = item.dataset[key] === wanted;
-        item.classList.toggle("on", selected);
-        item.setAttribute("aria-pressed", String(selected));
-      });
-    });
+    const buttons = $$(".cats button", bl);
+    const wanted = buttons.find(item => item.dataset.cat === qs.get("topic")) || buttons[0];
+    for (const b of buttons) {
+      b.classList.toggle("on", b === wanted);
+      b.setAttribute("aria-pressed", String(b === wanted));
+    }
+    for (const [selector,key] of [["[data-filter-tag]","tag"],["[data-month]","month"]]) {
+      const select = $(selector, bl);
+      select.value = qs.get(key) || "";
+      if (select.selectedIndex < 0) select.value = "";
+    }
     filter(bl, true);
   }
   window.addEventListener("popstate", function () {
@@ -280,9 +294,16 @@
       filter(bl);
       return;
     }
-    if ((b = t.closest(".tagc [data-tag]"))) { var bl2 = b.closest(".bl"), on = !b.classList.contains("on"); $$(".tagc button", bl2).forEach(function (x) { x.classList.remove("on"); }); b.classList.toggle("on", on); $$(".tagc button", bl2).forEach(function (x) { x.setAttribute("aria-pressed", String(x === b && on)); }); filter(bl2); return; }
-    if ((b = t.closest(".arch [data-month]"))) { var bl4 = b.closest(".bl"), on4 = !b.classList.contains("on"); $$(".arch button", bl4).forEach(function (x) { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); }); b.classList.toggle("on", on4); b.setAttribute("aria-pressed", String(on4)); filter(bl4); return; }
-    if ((b = t.closest("[data-clear]"))) { var bl3 = b.closest(".bl"); $("[data-bq]", bl3).value = ""; $$(".tagc .on, .arch .on", bl3).forEach(function (x) { x.classList.remove("on"); x.removeAttribute("aria-pressed"); }); $(".cats [data-cat='']", bl3).click(); return; }
+    if ((b = t.closest(".bl [data-clear]"))) {
+      const blog = b.closest(".bl");
+      $("[data-bq]", blog).value = "";
+      $("[data-filter-tag]", blog).value = "";
+      $("[data-month]", blog).value = "";
+      $(".cats [data-cat='']", blog).click();
+      const target = blog.classList.contains("solo") ? $(".journal-link", blog) : $("[data-bq]", blog);
+      target?.focus({ preventScroll:true });
+      return;
+    }
     if ((b = t.closest("[data-react]"))) {
       var grp2 = b.closest("[data-rx]");
       post("/api/blog/react", { slug: grp2.dataset.rx, kind: b.dataset.react }).then(function (r) {
@@ -351,6 +372,9 @@
     var bq = e.target.closest("[data-bq]"); if (bq) filter(bq.closest(".bl"));
     var r = e.target; if (r.type === "range") r.style.setProperty("--v", (r.value - r.min) / ((r.max - r.min) || 1) * 100);   /* slider fill (phone polish 2) */
   });
+  document.addEventListener("change", function (e) {
+    if (e.target.matches(".journal select[data-month], .journal select[data-filter-tag]")) filter(e.target.closest(".bl"));
+  });
   document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch")) e.preventDefault(); });   /* search filters in place */
   document.addEventListener("keydown", function (e) {
     if (e.target.matches("[data-trash-file]") && !e.altKey && !e.ctrlKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
@@ -360,7 +384,7 @@
       files[Math.max(0, Math.min(last, next))].focus();
       return;
     }
-    if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) { var w = $(".win.focus [data-bq]"); if (w) { e.preventDefault(); w.focus(); } }
+    if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) { var w = $(".win.focus [data-bq]"); if (w && w.getClientRects().length) { e.preventDefault(); w.focus(); } }
   });
   $$("#wins .win").forEach(initWin);
   try { if (sessionStorage.getItem("nwebos.deleted")) { sessionStorage.removeItem("nwebos.deleted"); setTimeout(function () { if (window.NwebOS && NwebOS.toast) NwebOS.toast("ok", T("Deine Daten sind gelöscht.", "Your data is deleted.")); }, 300); } } catch (e) {}

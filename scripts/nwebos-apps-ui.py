@@ -73,10 +73,19 @@ with sync_playwright() as p:
     pg.locator('.win.focus .cats [data-cat="server"]').click()
     assert pg.locator(".win.focus [data-q]:visible").count() == 1
     pg.locator('.win.focus .cats [data-cat=""]').click()
-    mb = pg.locator(".win.focus .arch [data-month]").first
-    n_m = int(mb.locator("em").inner_text()); mb.click()
-    assert mb.get_attribute("aria-pressed") == "true" and pg.locator(".win.focus [data-q]:visible").count() == n_m, "archive month filters in place"
-    mb.click(); assert pg.locator(".win.focus [data-q]:visible").count() == pg.locator(".win.focus [data-q]").count()
+    months = pg.locator(".win.focus select[data-month]")
+    options = months.locator('option[value]:not([value=""])')
+    assert options.count() > 0
+    month = options.first.get_attribute("value")
+    if options.count() > 1:
+        months.select_option(month)
+    else:
+        assert not months.is_visible(), "No archive filter for an index covering a single month"
+        pg.evaluate("m => { history.pushState(null,'','?month='+m);dispatchEvent(new PopStateEvent('popstate')) }", month)
+    assert months.input_value() == month and "month=" + month in pg.url
+    assert pg.locator(".win.focus [data-q]:visible").count() == int(options.first.get_attribute("data-count")), "archive month filters in place"
+    pg.locator(".win.focus [data-clear]").click()
+    assert "month=" not in pg.url and pg.locator(".win.focus [data-q]:visible").count() == pg.locator(".win.focus [data-q]").count()
     pg.locator('.win.focus a[href="/blog/eine-navigation-fuer-zwei-seiten"]').first.click()
     pg.locator(".win.focus .rd .post h1").wait_for()
     assert urlsplit(pg.url).path == "/blog/eine-navigation-fuer-zwei-seiten" and pg.evaluate("window.__marker") == 1, "opened without a page load"

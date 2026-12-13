@@ -2,8 +2,8 @@
 <!-- What changes and why, in 1-3 lines. Fast lane: add "fast lane". -->
 
 ## Changelog
-<!-- Who sees this? "none" for internal changes (CI, docs, refactors, tests). -->
-area: site | mc
+<!-- Publishes only after a successful deployment. Replace this block with "none" for internal changes. Choose one area and write a short line for visitors in each language. -->
+area: site | mc | blog
 de: <kurzer Titel> – <optionale Unterzeile>
 en: <short title> – <optional subline>
 
