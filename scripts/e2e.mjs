@@ -1523,7 +1523,7 @@ try {
     const bd = await b("/blog"), be = await b("/en/blog"), bp = await b("/en/blog/e2e-beitrag");
     const can = (t) => (/<link rel="canonical" href="([^"]+)"/.exec(t) || [])[1], hl = (t) => [...t.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => m[1] + " " + m[2]).sort().join("|");
     ok(can(bd.t) === "https://nwebnotfound.dev/blog" && can(be.t) === "https://nwebnotfound.dev/en/blog" && hl(bd.t) === hl(be.t) && hl(be.t) === ["de https://nwebnotfound.dev/blog", "en https://nwebnotfound.dev/en/blog", "x-default https://nwebnotfound.dev/blog"].sort().join("|"), "Blog: canonical je Sprache selbstreferenzierend, hreflang de/en/x-default", `${can(bd.t)} ${can(be.t)} ${hl(be.t)}`);
-    ok(be.t.includes('<nav class="cats" aria-label="Categories">') && !be.t.includes('aria-label="Kategorien"') && bd.t.includes('<nav class="cats" aria-label="Kategorien">'), "Blog: /en/blog hat englische Kategorien + aria-label, /blog deutsche");
+    ok(be.t.includes('<nav class="cats" aria-label="Topics">') && !be.t.includes('aria-label="Themen"') && bd.t.includes('<nav class="cats" aria-label="Themen">'), "Blog: /en/blog hat englische Themen + aria-label, /blog deutsche");
     ok(bp.s === 200 && can(bp.t) === "https://nwebnotfound.dev/blog/e2e-beitrag" && hl(bp.t) === "", "Blog: Beitrag nur auf Deutsch → canonical auf die deutsche URL, kein hreflang", `${bp.s} ${can(bp.t)}`);
     await b(`/api/blog/admin/posts/${cr.j?.id}/status`, { method: "POST", cookie: c1, origin: MO, body: { status: "withdrawn", base: pb.j?.updated_at } });
     const adm = await b("/blog/admin", { cookie: c1, os: true });
