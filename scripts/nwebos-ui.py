@@ -147,18 +147,13 @@ with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"  # CI container; elsewhere Playwright's own Chromium
     br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
 
-    # 1280: first visit to the desktop -> boot -> login -> desktop -> window on its own path, Back/Forward.
+    # 1280: first visit to the desktop -> desktop -> window on its own path, Back/Forward.
     c = ctx_for(br, 1280)
     pg = c.new_page()
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(f"https://{H}/", wait_until="load")
-    assert pg.locator("#boot").is_visible(), "boot on the first visit"
-    shot(pg, "boot-1280.png")
-    pg.locator("#boot").click()
-    assert pg.locator("#login").is_visible() and pg.locator("[data-login-discord]").is_visible(), "login after the boot"
-    shot(pg, "login-1280.png")
-    pg.locator("[data-user=gast]").click()
+    assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden(), "first visit opens the desktop"
     assert pg.locator("#desk").is_visible() and pg.locator("#smname").inner_text() == "Gast"
     shot(pg, "desktop-1280.png")
     pg.locator('.dicon[data-open="about"]').dblclick()
@@ -204,7 +199,7 @@ with sync_playwright() as p:
     assert pg.locator("#login").is_visible() and pg.locator("#boot").is_hidden(), "after Abmelden: login, no boot"
     assert not errs, errs
     c.unroute_all(behavior="ignoreErrors"); c.close()
-    print("PASS 1280 boot, login, windows on paths, back/forward, restore, esc, tray, logout")
+    print("PASS 1280 direct desktop, windows on paths, back/forward, restore, esc, tray, logout")
 
     # First visit straight to a window's address (Planner 07.11.): no boot, no login, the window is readable at once
     # and the visit counts as seen; signed in with Discord -> own avatar; guestbook form with Turnstile.
@@ -400,16 +395,17 @@ with sync_playwright() as p:
     c = ctx_for(br, 375)
     pg = c.new_page()
     pg.goto(f"https://{H}/", wait_until="load")
-    pg.locator("#boot").click(); pg.locator("[data-user=gast]").click()
+    expect(pg.locator("#desk")).to_be_visible()
     shot(pg, "phone-home-375.png")
-    pg.locator('.dicon[data-open="portfolio"]').click()
-    pg.wait_for_selector(".win.focus")
+    pg.locator('.dicon[data-open="about"]').click()
+    pg.locator(".win.focus .about-projects").click()
+    pg.wait_for_selector(".win.focus .projects")
     box = pg.locator(".win.focus").bounding_box()
     assert box["width"] == 375 and path(pg) == "/portfolio", box
     assert pg.evaluate("document.documentElement.scrollWidth") <= 375
     shot(pg, "phone-projects-375.png")
     pg.locator("[data-home]").click(); pg.wait_for_timeout(300)
-    assert pg.locator(".win.min").count() == 1 and path(pg) == "/"
+    assert pg.locator(".win.min").count() == 2 and path(pg) == "/"
     pg.goto(f"https://{H}/guestbook", wait_until="load"); pg.wait_for_timeout(300)
     shot(pg, "phone-guestbook-375.png")
     # Keyboard: while the app covers the home screen, Tab never lands on a covered home icon; Home stays reachable and restores them.
@@ -440,7 +436,7 @@ with sync_playwright() as p:
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(f"https://{H}/", wait_until="load")
-    pg.locator("#boot").click(); pg.locator("[data-user=gast]").click()
+    expect(pg.locator("#desk")).to_be_visible()
     pg.locator('.dicon[data-open="mines"]').dblclick()
     pg.wait_for_selector(".g-mines .mngrid .c")
     assert pg.locator(".g-mines .mngrid .c").count() == 81 and path(pg) == "/", "mines mounted, no own address"
@@ -498,7 +494,7 @@ with sync_playwright() as p:
     c = ctx_for(br, 375)
     pg = c.new_page()
     pg.goto(f"https://{H}/", wait_until="load")
-    pg.locator("#boot").click(); pg.locator("[data-user=gast]").click()
+    expect(pg.locator("#desk")).to_be_visible()
     for k, sel in (("mines", ".g-mines .mngrid"), ("five", ".g-five .kb")):
         pg.locator(f'.dicon[data-open="{k}"]').click(); pg.wait_for_selector(sel)
         assert pg.evaluate("document.documentElement.scrollWidth") <= 375 and pg.locator(".win.focus").bounding_box()["width"] == 375, k

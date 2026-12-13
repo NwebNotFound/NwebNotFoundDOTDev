@@ -204,3 +204,11 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 .music-folder h1{font:bold 18px var(--f);margin:0}
 .nwebos .wc .music-folder>.empty{margin:0 0 16px;font:16px/1.5 var(--f);color:var(--txt)}
 .nwebos .wc .music-folder .xpbtn{min-height:44px}
+
+.nwebos .wc .about-projects{display:inline-flex;align-items:center;gap:6px;min-height:44px;font:14px var(--f);text-decoration:underline}
+.nwebos .wc :is(.bl-empty,.lib-empty){display:block;min-height:100%;padding:0 16px 16px;color:var(--txt);background:var(--pn);font:16px/1.5 var(--f)}
+.nwebos .wc .bl-empty .bl-main{padding:0}
+.nwebos .wc :is(.bl-empty,.lib-empty) header{display:flex;align-items:center;gap:10px;padding:14px 16px;margin:0 -16px 14px;background:var(--xp-pane);border-bottom:1px solid var(--xp-well)}
+.nwebos .wc :is(.bl-empty,.lib-empty) h1{font:bold 18px var(--f);margin:0}
+.nwebos .wc :is(.bl-empty,.lib-empty) p{max-width:56ch;margin:12px 0}
+.nwebos .wc :is(.bl-empty,.lib-empty) a{min-height:44px}

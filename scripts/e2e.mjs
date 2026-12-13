@@ -805,12 +805,12 @@ try {
   console.log("7c) Hub: Writing (Fixture-Build)");
   {
     const hub = (path, opt = {}) => req(path, { testHost: "nwebnotfound.dev", ...opt });
-    // The committed index (no real content yet) must render the mascot empty state. `CONTENT` was
+    // The committed index (no real content yet) must render the writing empty state. `CONTENT` was
     // imported before the fixture build overwrote the file, so this is the committed state.
     const committed = CONTENT.writing.filter((w) => !w.draft && !w.archived).length;
     if (committed === 0) {   // the Texte window's empty state (no real content yet)
       const empty = osWritingWin("de", [], []);
-      ok(empty.includes("Der Roman entsteht gerade") && empty.includes("Noch keine Kurztexte."), "Leerzustand Texte-Fenster (committed build, kein Inhalt)");
+      ok(empty.includes("lib-empty") && empty.includes("Roman") && empty.includes("/writing/feed.xml") && !empty.includes("class=\"chs\""), "Leerzustand Texte-Fenster (committed build, kein Inhalt)");
     }
     ok((await hub("/writing/does-not-exist")).s === 404, "unbekannter Text → 404-Fenster");
 

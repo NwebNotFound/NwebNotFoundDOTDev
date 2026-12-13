@@ -32,6 +32,10 @@ assert.ok(nf.includes('"status":404') && nf.includes("/sommerfest") && nf.includ
 const idx = JSON.parse(/<script type="application\/json" id="os-l">(.*?)<\/script>/.exec(nwebosPage({}))[1]).idx;
 assert.ok(idx.some((r) => r.t === "Blog" && r.p === "/blog") && idx.some((r) => /^Wiki: /.test(r.t) && r.url.startsWith("https://mc.nwebnotfound.dev/wiki/")) && !idx.some((r) => r.k === "soon"));
 // app markup escapes user and post data
+const emptyBlog = blogList("en", []);
+assert.doesNotMatch(emptyBlog, /data-bq|data-cat=/);
+assert.match(emptyBlog, /data-open="changelog"/);
+assert.match(emptyBlog, /blog\/feed/);
 const bl = blogList("de", [{ slug: "a", category: "bauen", tags: ["<b>"], title: "<img src=x>", summary: "s", published_at: 1794059416661, body_len: 900, hearts: 2 }]);
 assert.match(bl, /<button[^>]+data-cat="bauen"/);
 assert.doesNotMatch(bl, /<button[^>]+data-cat="server"/, "Don't offer empty blog categories");
