@@ -121,7 +121,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
   const spaceLeft = n => n < 1024 ** 3 ? size(n) :
     (n / 1024 ** 2).toLocaleString(lang, { maximumFractionDigits: 1 }) + " MiB";
   const button = (action, text, cls="") => `<button type="button" class="xpbtn ${cls}" data-sa="${action}">${text}</button>`;
-  const scroll = () => { root.closest(".ad-scroll").scrollTop = 0; };
+  const scroll = () => { root.closest(".admin-scroll").scrollTop = 0; };
   async function overview(next, note = "") {
     stop();
     picked = null; stems = [];
@@ -148,7 +148,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         ${add("loop",T("Loop hochladen","Upload loop"),T("WAV bis 90 Sekunden","WAV up to 90 seconds"))}
         ${add("project",T("FLP sichern","Save FLP"),T("Privates FL-Projekt","Private FL project"))}
       </div>
-      <h3 class="ad-sec">${T("Meine Dateien","My files")} (${list.items.length})</h3>
+      <h3 class="admin-sec">${T("Meine Dateien","My files")} (${list.items.length})</h3>
       <div class="sa-list">${list.items.map(item => `<button type="button" data-item="${item.id}">
         ${glyph(item.kind)}<span><b>${esc(item.title)}</b><small>${labels[item.kind]} · ${size(item.bytes)}</small></span>
         <b class="sa-state ${item.state === "live" ? "live" : !item.ready ? "partial" : ""}">${item.state === "live" ? "Live" : !item.ready ? T("Unvollständig","Incomplete") : item.kind === "project" ? T("Privat","Private") : T("Entwurf","Draft")}</b>

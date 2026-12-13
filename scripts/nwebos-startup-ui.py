@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Check the About contact page and recover from blocked, broken and missing app scripts."""
+import os
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit, unquote
+
+from playwright.sync_api import sync_playwright, expect
+from browser_routes import close_routed_context
+
+BASE, OWNER = sys.argv[1:3]
+assert urlsplit(BASE).hostname == "127.0.0.1"
+HOST = "nwebnotfound.dev"
+ORIGIN = "https://" + HOST
+SHOTS = os.environ.get("E2E_SCREENS_DIR")
+PUBLIC = Path(__file__).resolve().parents[1] / "public"
+
+
+def window(browser, width, height, night, signed=False):
+    ctx = browser.new_context(viewport={"width":width,"height":height}, has_touch=width<700,
+                              is_mobile=width<700, reduced_motion="reduce", service_workers="block")
+    theme = "summer-night" if night else "summer-day"
+    ctx.add_init_script("localStorage.setItem('summer-theme', '"+theme+"');localStorage.setItem('nwebos.mute','1')")
+    if signed:
+        name, value = OWNER.split("=", 1)
+        ctx.add_cookies([dict(name=name, value=unquote(value), domain=HOST, path="/", secure=True, httpOnly=True)])
+    fails = {}
+
+    def route(r):
+        u = urlsplit(r.request.url)
+        if u.netloc != HOST or r.request.method != "GET":
+            return r.abort()
+        if u.path.startswith("/design/"):
+            if u.path in fails:
+                issue = fails.pop(u.path)
+                if issue == "offline":
+                    return r.abort()
+                return r.fulfill(content_type="text/javascript", body=issue)
+            path = (PUBLIC / u.path.lstrip("/")).resolve()
+            if path.is_relative_to(PUBLIC) and path.is_file():
+                return r.fulfill(path=path)
+            return r.fulfill(status=404)
+        h = {"host":"mc.nwebnotfound.dev","x-nnf-test-host":HOST}
+        if signed:
+            h["cookie"] = OWNER
+        response = r.fetch(url=BASE+u.path+("?"+u.query if u.query else ""),headers=h,max_redirects=0)
+        return r.fulfill(response=response)
+
+    ctx.route("**/*",route)
+    p = ctx.new_page()
+    p.set_default_timeout(7000)
+    return ctx, p, fails
+
+
+def about(browser):
+    for w,h,lang in [(393,786,"en"),(320,648,"de"),(430,880,"de"),(1280,800,"en")]:
+        ctx,p,_ = window(browser,w,h,w in (393,320),signed=w==393)
+        try:
+            p.goto(ORIGIN+"/"+lang+"/about")
+            body = p.locator(".win.focus .bio")
+            expect(body.locator("h1")).to_be_visible()
+            if w==393:
+                expect(p.locator(".win.focus .wm-trigger").first).to_be_visible()
+            expect(body.locator(".about-links a")).to_have_count(2)
+            expect(body.locator(".about-links svg")).to_have_count(2)
+            expect(body.locator(".about-picture")).to_have_attribute("data-studio-cat","")
+            assert "↗" not in body.inner_text()
+            p.evaluate("document.fonts.ready")
+            if SHOTS:
+                target = p if w<700 else p.locator(".win.focus")
+                target.screenshot(path=str(Path(SHOTS)/("contact-"+browser.browser_type.name+"-"+str(w)+".png")))
+            assert body.evaluate("e=> e.scrollWidth <= e.clientWidth+1")
+            if w < 700:
+                assert body.locator(".about-links a, .about-open a").evaluate_all(
+                    "a=>a.every(b=>b.getBoundingClientRect().height>=44)")
+                assert body.evaluate("""e=> e.querySelector('.about-open').getBoundingClientRect().top
+                    - e.querySelector('.props').getBoundingClientRect().bottom < 30""")
+            body.locator(".about-projects").click()
+            expect(p.locator(".win.focus .project-catalog")).to_be_visible()
+        finally:
+            close_routed_context(ctx)
+    print("PASS About, two languages, phone and desktop, social icons and Projects", flush=True)
+
+
+def recovery(browser):
+    for app,script,ready in [("admin","admin",".admin-tile"),("music","studio",".beatmaker")]:
+        ctx,p,fails = window(browser,393,786,True,app=="admin")
+        errors=[]
+        p.on("pageerror",lambda e: errors.append(str(e)))
+        try:
+            fails["/design/nwebos-"+script+".js"]="offline"
+            p.goto(ORIGIN+"/en/"+app)
+            retry = p.locator(".win.focus .module-error button")
+            expect(retry).to_be_visible()
+            retry.tap()
+            expect(p.locator(".win.focus "+ready).first).to_be_visible()
+            expect(retry).to_have_count(0)
+            assert not fails
+            assert not errors, errors
+        finally:
+            close_routed_context(ctx)
+    ctx,p,fails = window(browser,375,780,False,True)
+    try:
+        # A registered app can also fail while mounting. Its second attempt must
+        # get a fresh copy of the server markup in the same window.
+        fails["/design/nwebos-admin.js"] = """let first=true;
+            NwebOS.register('admin',{async mount(node){
+                if(first){first=false;throw new Error('test failure')}
+                node.innerHTML='<p id="recovered">OK</p>'
+            }})"""
+        p.goto(ORIGIN+"/de/admin")
+        btn=p.locator(".win.focus .module-error button")
+        expect(btn).to_have_text("Erneut versuchen")
+        btn.tap()
+        expect(p.locator(".win.focus #recovered")).to_have_text("OK")
+        expect(p.locator(".win.focus")).to_have_count(1)
+    finally:
+        close_routed_context(ctx)
+    print("PASS failed script and rejected mount, in-window recovery without a reload", flush=True)
+
+
+with sync_playwright() as pw:
+    wk = os.environ.get("WEBKIT_EXECUTABLE_PATH")
+    browser = pw.webkit.launch(executable_path=wk) if wk else pw.chromium.launch()
+    try:
+        about(browser)
+        recovery(browser)
+    finally:
+        browser.close()

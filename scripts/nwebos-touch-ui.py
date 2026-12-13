@@ -91,9 +91,12 @@ def search_eggs(browser, width, reduced, lang):
     desktop.press("Enter")
     terminal = page.locator('.win[aria-label="Terminal"]')
     command = terminal.locator("input")
+    command.press_sequentially("67")
+    command.press("Enter")
+    expect(page.locator(".search-wink")).to_be_empty()
     command.fill("pwd")
     command.press("Enter")
-    expect(terminal.locator(".term-entries pre")).to_have_text("~/")
+    expect(terminal.locator(".term-entries pre").last).to_have_text("~/")
     command.fill("unfinished command")
 
     trigger = page.locator("[data-msearch]" if phone else "#startb")
@@ -116,16 +119,14 @@ def search_eggs(browser, width, reduced, lang):
     window_state = terminal.evaluate("e => [e.classList.contains('min'),e.style.cssText]")
     initial_url = page.url
 
+    counter = results.locator("[data-visitor-counter]")
     for other in ("barrel", "barrelroll ", "Barrelroll", "067", "67x"):
         field.fill(other)
         field.press("Enter")
+        expect(counter).to_have_count(0)
         expect(wink).to_be_empty()
         assert page.evaluate("window.searchMotionCalls.length") == 0
 
-    expected_frames = {
-        "barrelroll": ["rotate(0turn)", "rotate(1turn)"],
-        "67": ["translateY(0)", "translateY(-6px)", "translateY(0)"]
-    }
     for i, query in enumerate(("barrelroll", "67"), 1):
         field.fill(query)
         expect(results).to_be_visible()
@@ -133,6 +134,17 @@ def search_eggs(browser, width, reduced, lang):
         assert page.evaluate("window.searchMotionCalls.length") == (0 if reduced else i - 1)
         search_results = results.inner_text()
         native_submit = phone and query == "67"
+        if query == "67":
+            expect(counter).to_be_visible()
+            expect(results.locator(".none")).to_have_count(0)
+            expect(counter).to_contain_text("000067")
+            field.evaluate("""e => {
+                e.dispatchEvent(new CompositionEvent('compositionstart'));
+                e.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',isComposing:true}));
+                e.dispatchEvent(new Event('search'));
+                e.dispatchEvent(new CompositionEvent('compositionend'));
+            }""")
+            expect(wink).to_be_empty()
         if native_submit:
             field.tap()
         # Desktop Search inherits the Start menu's opening transform.
@@ -140,7 +152,10 @@ def search_eggs(browser, width, reduced, lang):
             .getAnimations({subtree: true}).map(animation => animation.finished))""")
         position = field.bounding_box()
         if native_submit:
-            field.evaluate("e => e.form.requestSubmit()")  # submit-only soft keyboard path
+            field.evaluate("""e => {
+                e.form.requestSubmit();
+                e.dispatchEvent(new Event('search')); // duplicate notification for the same action
+            }""")
         else:
             field.press("Enter")
         expect(field).to_be_focused()
@@ -150,6 +165,25 @@ def search_eggs(browser, width, reduced, lang):
         assert terminal.evaluate("e => [e.classList.contains('min'),e.style.cssText]") == window_state
         actual = field.bounding_box()
         assert all(abs(actual[key] - position[key]) < 1 for key in position), (position, actual)
+        if query == "67":
+            expect(wink).to_be_in_viewport(ratio=1)
+            expect(wink).to_contain_text("67")
+            expect(wink.locator("svg")).to_have_count(2)
+            assert wink.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
+            assert wink.evaluate("""e => [...e.querySelectorAll('svg')].every(paw =>
+                paw.getBoundingClientRect().width > 36 && paw.getBoundingClientRect().height > 56)""")
+            if reduced:
+                assert wink.evaluate("e => e.getAnimations({subtree:true}).length === 0")
+            else:
+                # Sample the actual two poses, including the opposite direction on the right paw.
+                pose = wink.evaluate("""e => {
+                    const paws = [...e.querySelectorAll('svg')];
+                    return [150,450].map(ms => {
+                        for (const paw of paws) paw.getAnimations()[0].currentTime = ms;
+                        return paws[0].getBoundingClientRect().top - paws[1].getBoundingClientRect().top;
+                    });
+                }""")
+                assert pose[0] < -10 and pose[1] > 10, pose
         if reduced:
             expect(wink).not_to_be_empty()
             assert wink.evaluate("e => getComputedStyle(e).animationName") == "none"
@@ -158,20 +192,29 @@ def search_eggs(browser, width, reduced, lang):
                 expect(wink).to_be_empty(timeout=4000)
         else:
             calls = page.evaluate("window.searchMotionCalls")
-            assert len(calls) == i and calls[-1][0] == expected_frames[query], calls
-            assert calls[-1][1]["iterations"] == 1
-            assert calls[-1][1]["duration"] == (700 if query == "barrelroll" else 240)
-            expect(wink).to_be_empty()
+            assert len(calls) == i, calls
+            if query == "barrelroll":
+                assert calls[-1][0] == ["rotate(0turn)", "rotate(1turn)"]
+                assert calls[-1][1]["iterations"] == 1 and calls[-1][1]["duration"] == 700
+                expect(wink).to_be_empty()
+            else:
+                assert calls[-1][1]["iterations"] == 3
             page.wait_for_function("() => !document.querySelector('.desktop-scene').getAnimations().length")
             assert scene.evaluate("e => getComputedStyle(e).transform") == "none"
 
+    expect(wink).to_be_empty(timeout=4000)
+    (counter.tap if phone else counter.click)()
+    expect(wink).to_be_in_viewport()
+    expect(field).to_have_value("67")
+    assert page.url == initial_url
     field.press("Escape")
+    expect(wink).to_be_empty()
     expect(trigger).to_be_focused()
     if phone:
         desktop.tap()
     else:
         desktop.press("Enter")
-    expect(terminal.locator(".term-entries pre")).to_have_text("~/")
+    expect(terminal.locator(".term-entries pre").last).to_have_text("~/")
     expect(command).to_have_value("unfinished command")
     (trigger.tap if phone else trigger.click)()
     field.fill("Projects" if lang == "en" else "Projekte")
@@ -180,7 +223,7 @@ def search_eggs(browser, width, reduced, lang):
     else:
         field.press("Enter")
     expect(page.get_by_role("dialog", name="Projects" if lang == "en" else "Projekte", exact=True)).to_be_visible()
-    assert page.evaluate("window.searchMotionCalls.length") == (0 if reduced else 2)
+    assert page.evaluate("window.searchMotionCalls.length") == (0 if reduced else 3)
     close(ctx)
     print(f"PASS {ENGINE} Search eggs at {width}px {lang}, reduced motion={reduced}: exact submit, work, focus and normal results")
 

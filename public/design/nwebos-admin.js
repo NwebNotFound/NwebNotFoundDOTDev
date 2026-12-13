@@ -7,12 +7,23 @@
    "changed in another tab" banner instead of overwriting. Markdown previews use the server's sanitised renderer. */
 (function () {
   "use strict";
-  var stamp = new URL(document.currentScript.src).search;
+  var stamp = document.currentScript?.src ? new URL(document.currentScript.src).search : "";
   var API = "/api/admin";
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  function call(method, path, body) {
-    return fetch((path.charAt(0) === "/" && path.indexOf("/api/") === 0 ? "" : API) + path, { method: method, credentials: "same-origin", headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); }, function () { return { s: 0, j: {} }; });
+  async function call(method, path, body) {
+    // A read can be retried safely. Never time out or repeat a write that may
+    // already have reached the server.
+    const read = method === "GET" ? new AbortController() : null;
+    const timeout = read && setTimeout(() => read.abort(), 15000);
+    try {
+      const r = await fetch((path.startsWith("/api/") ? "" : API) + path, {
+        method, credentials: "same-origin", signal: read?.signal, cache: read ? "no-store" : "default",
+        headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined
+      });
+      const data = await r.json().catch(() => null);
+      return { s: read && r.ok && !data ? 502 : r.status, j: data || {} };
+    } catch { return { s: 0, j: {} }; }
+    finally { if (read) clearTimeout(timeout); }
   }
   function mountAdmin(el, ctx) {
     var en = ctx.lang === "en", T = function (d, e) { return en ? e : d; };
@@ -42,23 +53,44 @@
     if (!owner) ORDER = ORDER.filter(k => k !== "studio" && k !== "pixelwand");
     else if (!owner.hasAttribute("data-pixel-admin")) ORDER = ORDER.filter(k => k !== "pixelwand");
     var counts = null, countsAt = 0, cur = null;
-    var stale = function () { countsAt = 0; };   // after a write the tiles/badges are refetched on the next overview
+    let pendingCounts, route = "", view = 0, closed = false;
+    function stale() { countsAt = 0; pendingCounts = null; }
     function loadCounts(then) {
-      if (counts && Date.now() - countsAt < 60000) { if (then) then(); return; }
-      call("GET", "/overview").then(function (r) { if (r.s === 200) { counts = r.j; countsAt = Date.now(); } if (then) then(r.s); });
-    }   // cur = the open editor: { dirty(), save(), publish(), back() }
+      if (counts && Date.now() - countsAt < 60000) return then(200);
+      const request = pendingCounts ||= call("GET", "/overview");
+      request.then(({ s, j }) => {
+        if (closed || pendingCounts !== request) return;
+        if (s === 200 && j.blog && j.changelog && j.guestbook && Array.isArray(j.recent) && j.recent.every(Boolean)) {
+          counts = j;
+          countsAt = Date.now();
+          then(200);
+        } else {
+          counts = null;
+          then(s === 200 ? 502 : s);
+        }
+      }).finally(() => { if (pendingCounts === request) pendingCounts = null; });
+    }
     var me = (window.__me && window.__me.user) || {};
 
     function nav(active) {
-      return '<nav class="ad-nav" aria-label="' + T("Verwaltung", "Admin") + '"><div class="ad-me"><img alt="" src="' + esc(/^https:\/\//.test(me.avatar || "") ? me.avatar : "https://cdn.discordapp.com/embed/avatars/0.png") + '"><span><b>' + esc(me.name || "Admin") + "</b><small>nwebnotfound.dev</small></span></div>" +
+      return '<nav class="admin-nav" aria-label="' + T("Verwaltung", "Admin") + '"><div class="admin-me"><img alt="" src="' + esc(/^https:\/\//.test(me.avatar || "") ? me.avatar : "https://cdn.discordapp.com/embed/avatars/0.png") + '"><span><b>' + esc(me.name || "Admin") + "</b><small>nwebnotfound.dev</small></span></div>" +
         '<a href="' + base + '" data-go=""' + (active === "" ? ' aria-current="page"' : "") + ">" + ic("admin", 20) + T("Übersicht", "Overview") + '</a><span class="sep"></span>' +
         ORDER.map(function (k) { var s = SEC[k], n = badge(k); return (k === "mc" ? '<span class="sep"></span>' : "") + '<a href="' + esc(s.out || s.url || base + "/" + k) + '"' + (s.out ? ' target="_blank" rel="noopener"' : s.url ? ' data-url="' + esc(s.url) + '"' : s.soon ? ' class="soon" aria-disabled="true"' : ' data-go="' + k + '"') + (active === k ? ' aria-current="page"' : "") + ">" + ic(s.icon, 20) + esc(s.t) + (n ? '<em class="n">' + n + "</em>" : s.out ? "<em>↗</em>" : "") + "</a>"; }).join("") + "</nav>";
     }
     function badge(k) { if (!counts) return 0; if (k === "blog") return counts.blog.drafts; if (k === "guestbook") return counts.guestbook.new + counts.guestbook.reported; return 0; }
     function sub(k) {
       if (k === "pixelwand") return T("Meldungen und Moderation", "Reports and moderation");
-      var c = counts, s = SEC[k]; if (k === "studio") return T("Tracks, Loops und FLP-Projekte", "Tracks, loops and FL projects"); if (s.soon) return s.soon; if (s.out) return T("VIP-Bereich öffnen", "Open VIP panel"); if (!c) return "";
+      if (k === "studio") return T("Tracks, Loops und FLP-Projekte", "Tracks, loops and FL projects");
+      if (k === "mc") return T("VIP-Bereich öffnen", "Open VIP panel");
       if (k === "home") return T("Name, Steckbrief und Text", "Name, profile and bio");
+      const c = counts;
+      if (!c) return ({
+        projects: T("Projekte verwalten", "Manage projects"),
+        blog: T("Beiträge und Entwürfe", "Posts and drafts"),
+        writing: T("Serien und Texte", "Series and stories"),
+        changelog: T("Änderungen veröffentlichen", "Publish updates"),
+        guestbook: T("Einträge moderieren", "Moderate entries")
+      })[k] || "";
       if (k === "projects") return c.projects + T(c.projects === 1 ? " Projekt" : " Projekte", c.projects === 1 ? " project" : " projects");
       if (k === "blog") return c.blog.drafts + T(c.blog.drafts === 1 ? " Entwurf" : " Entwürfe", c.blog.drafts === 1 ? " draft" : " drafts") + " · " + c.blog.live + " live";
       if (k === "changelog") return c.changelog.all + T(" Einträge", " entries") + (c.changelog.drafts ? " · " + c.changelog.drafts + T(" Entwurf", " draft") : "");
@@ -66,24 +98,58 @@
       if (k === "writing" && c.writing) return c.writing.series + T(c.writing.series === 1 ? " Serie · " : " Serien · ", " series · ") + c.writing.live + T(" live", " live") + (c.writing.drafts ? " · " + c.writing.drafts + T(" Entwurf", " draft") : "");
       return "";
     }
-    function pill(k, label) { return '<span class="ad-pill ' + k + '">' + (label || ({ live: "Live", draft: T("Entwurf", "Draft"), off: T("Zurückgezogen", "Withdrawn"), rep: T("Gemeldet", "Reported"), hid: T("Ausgeblendet", "Hidden") })[k]) + "</span>"; }
+    function pill(k, label) { return '<span class="admin-pill ' + k + '">' + (label || ({ live: "Live", draft: T("Entwurf", "Draft"), off: T("Zurückgezogen", "Withdrawn"), rep: T("Gemeldet", "Reported"), hid: T("Ausgeblendet", "Hidden") })[k]) + "</span>"; }
     function projectVisibility(published) { return published ? pill("live", T("Öffentlich", "Public")) : pill("draft"); }
-    function langs(de, enOk) { return '<span class="ad-lang"><i class="' + (de ? "ok" : "") + '">DE</i><i class="' + (enOk ? "ok" : "") + '">EN</i></span>'; }
+    function langs(de, enOk) { return '<span class="admin-lang"><i class="' + (de ? "ok" : "") + '">DE</i><i class="' + (enOk ? "ok" : "") + '">EN</i></span>'; }
     function row(ico, t, s, end, attrs) {
-      return '<li class="ad-row go"' + attrs + '><span class="ico">' + ico + '</span><button type="button" class="ad-rowname"><b>' +
+      return '<li class="admin-row go"' + attrs + '><span class="ico">' + ico + '</span><button type="button" class="admin-rowname"><b>' +
         esc(t) + "</b><small>" + esc(s) + '</small></button><span class="end">' + (end || "") + "</span></li>";
     }
-    function head(t, n, add) { return '<button type="button" class="ad-back" data-go="">' + spr("c-back", 18) + T("Übersicht", "Overview") + '</button><div class="ad-h"><h2>' + esc(t) + "</h2><small>" + esc(n) + "</small>" + (add ? '<button type="button" class="xpbtn go" data-new>' + spr("c-plus", 16) + " " + esc(add) + "</button>" : "") + "</div>"; }
-    function ib(k, label, attrs, cls) { return '<button type="button" class="ad-ib' + (cls ? " " + cls : "") + '" aria-label="' + esc(label) + '"' + attrs + ">" + spr(k, 20) + "</button>"; }
+    function head(t, n, add) { return '<button type="button" class="admin-back" data-go="">' + spr("c-back", 18) + T("Übersicht", "Overview") + '</button><div class="admin-h"><h2>' + esc(t) + "</h2><small>" + esc(n) + "</small>" + (add ? '<button type="button" class="xpbtn go" data-new>' + spr("c-plus", 16) + " " + esc(add) + "</button>" : "") + "</div>"; }
+    function ib(k, label, attrs, cls) { return '<button type="button" class="admin-ib' + (cls ? " " + cls : "") + '" aria-label="' + esc(label) + '"' + attrs + ">" + spr(k, 20) + "</button>"; }
 
     /* ---------- address + frame ---------- */
     function setAddr(p) {
       var full = base + (p ? "/" + p : ""), sec = document.getElementById("app-admin");
       if (sec) sec.dataset.path = "/admin" + (p ? "/" + p : "");
-      if (location.pathname !== full) history.replaceState(history.state, "", full);
+      if (ctx.window.classList.contains("focus") && location.pathname !== full) history.replaceState(history.state, "", full);
     }
     function frame(active, main) {
-      el.innerHTML = '<div class="ad' + (active ? "" : " ad-overview") + '">' + (active ? nav(active) : "") + '<div class="ad-main">' + main + "</div></div>";
+      el.innerHTML = '<div class="admin-panel' + (active ? "" : " admin-overview") + '">' + (active ? nav(active) : "") + '<div class="admin-main">' + main + "</div></div>";
+    }
+    function needsLogin(status) {
+      // The admin API deliberately also returns 404 for signed-out visitors.
+      return status === 401 || status === 403 || (status === 404 && !/\/\d+$/.test(route));
+    }
+    function recovery(status) {
+      const login = needsLogin(status);
+      const message = login
+        ? T("Bitte melde dich erneut mit deinem Admin-Konto an.", "Sign in again with your admin account.")
+        : status === 404 ? T("Dieser Eintrag ist nicht mehr verfügbar.", "This item is no longer available.")
+        : status === 0 ? T("Keine Verbindung zum Server.", "Couldn’t reach the server.")
+        : T("Die Daten sind gerade nicht verfügbar.", "This information is temporarily unavailable.");
+      const next = location.origin + base + (route ? "/" + route : "");
+      return '<div role="alert" class="admin-recovery"><p>' + message + '</p>' +
+        (login ? '<a class="xpbtn go" href="/auth/discord/login?next=' + encodeURIComponent(next) + '">' + T("Mit Discord anmelden", "Sign in with Discord") + '</a>' : "") +
+        '<button type="button" class="xpbtn" data-retry-admin data-go="' + esc(route) + '">' + T("Erneut versuchen", "Try again") + '</button></div>';
+    }
+    function readView(section, paths, show) {
+      // A late list response must never replace a newer editor, even when
+      // the shell reuses the same content element after a close and reopen.
+      const current = view;
+      Promise.all(paths.map(path => call("GET", path))).then(results => {
+        if (closed || current !== view) return;
+        const failed = results.find(({ s, j }, i) => {
+          if (s !== 200) return true;
+          if (paths[i] === "/home") return !j.blocks || !j.defaults;
+          if (/\/\d+$/.test(paths[i])) return !j.item;
+          return !Array.isArray(j.items) || !j.items.every(item => item && typeof item === "object");
+        });
+        if (!failed) return show(...results.map(r => r.j));
+        cur = null;
+        if (needsLogin(failed.s)) { stale(); counts = null; }
+        frame(section, '<div class="admin-scroll">' + head(SEC[section].t, "") + recovery(failed.s) + '</div>');
+      });
     }
     function leave(fn) {   // live content keeps its local draft; a dirty news draft is saved now (its timer is stopped first)
       var c = cur; cur = null;
@@ -91,18 +157,21 @@
       fn();
     }
     function open(p) {
+      if (closed) return;
       var m = /^(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?$/.exec(p || "");
       leave(function () {
-        setAddr(m ? p : "");
+        view++;
+        route = m ? p : "";
+        setAddr(route);
         if (!m) return overview();
         if (m[1] === "studio" && owner) {
-          frame("studio", '<div class="ad-scroll studio-admin">' + head("Studio", "") + '<div data-studio-admin role="region" aria-label="Studio">…</div></div>');
+          frame("studio", '<div class="admin-scroll studio-admin">' + head("Studio", "") + '<div data-studio-admin role="region" aria-label="Studio">…</div></div>');
           const root = $("[data-studio-admin]");
           const life = new AbortController();
           cur = { stop: () => life.abort() };
           import("/design/studio-admin.js" + stamp).then(module => {
             if (!life.signal.aborted) return module.mountStudioAdmin(root, { lang: ctx.lang, signal: life.signal, stamp });
-          }).catch(() => { root.textContent = T("Studio konnte nicht geladen werden.", "Could not load Studio."); });
+          }).catch(() => { if (!life.signal.aborted) root.innerHTML = recovery(0); });
           return;
         }
         if (m[1] === "home") return editHome();
@@ -112,14 +181,14 @@
         return list(m[1]);
       });
     }
-    el.addEventListener("click", function (e) {
+    function navigate(e) {
       var a = e.target.closest("[data-go],[data-url],[data-open-item]");
       if (!a || !el.contains(a) || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       if (a.hasAttribute("data-url")) return go(a.getAttribute("data-url"));
       if (a.hasAttribute("data-open-item")) return open(a.getAttribute("data-open-item"));
       open(a.getAttribute("data-go"));
-    });
+    }
     /* shortcuts at the window level (Design QA #135): they work wherever focus is while this window is in front, also
        after a clicked button was disabled; Esc in an editor goes back, on a list/overview the shell closes the window */
     var win0 = el.closest(".win");
@@ -131,53 +200,68 @@
       else if (mod && e.key === "Enter" && cur && cur.publish) { e.preventDefault(); e.stopPropagation(); cur.publish(); }
       else if (e.key === "Escape" && cur && cur.back) { e.preventDefault(); e.stopPropagation(); cur.back(); }
     };
-    document.addEventListener("keydown", keys, true);
-
     /* ---------- overview ---------- */
     function overview() {
-      var paint = function (recent) {
-        frame("", '<div class="ad-scroll"><div class="ad-h"><h2>' + T("Systemsteuerung", "Control Panel") + "</h2><small>" + esc(me.name || "Nils") + " · nwebnotfound.dev</small></div>" +
-          '<div class="ad-tiles">' + ORDER.map(function (k) {
-            var s = SEC[k], n = badge(k), inner = ic(s.icon, 40) + "<b>" + esc(s.t) + "</b><small>" + esc(sub(k)) + "</small>" + (n ? '<span class="n">' + n + "</span>" : "");
-            if (s.out) return '<a class="ad-tile out" href="' + esc(s.out) + '" target="_blank" rel="noopener">' + inner + "</a>";
-            if (s.soon) return '<div class="ad-tile soon" aria-disabled="true">' + inner + "</div>";
-            return '<a class="ad-tile" href="' + esc(s.url || base + "/" + k) + '"' + (s.url ? ' data-url="' + esc(s.url) + '"' : ' data-go="' + k + '"') + ">" + inner + "</a>";
-          }).join("") + "</div>" +
-          (recent && recent.length ? '<p class="ad-sec">' + T("Zuletzt bearbeitet", "Recently edited") + '</p><ul class="ad-list">' + recent.map(function (r) {
+      const current = cur = {};
+      // Render navigable tools immediately, even offline. Fill in the counts
+      // without replacing buttons under a user's finger or losing scroll.
+      if (Date.now() - countsAt >= 60000) counts = null;
+      const tiles = ORDER.map(function (k) {
+        const s = SEC[k], inner = ic(s.icon, 40) + "<b>" + esc(s.t) + "</b><small>" + esc(sub(k)) + "</small>";
+        const link = esc(s.out || s.url || base + "/" + k);
+        const attrs = s.out ? ' target="_blank" rel="noopener"' : s.url ? ' data-url="' + link + '"' : ' data-go="' + k + '"';
+        return '<a class="admin-tile' + (s.out ? " out" : "") + '" href="' + link + '"' + attrs + '>' + inner + '</a>';
+      });
+      frame("", '<div class="admin-scroll"><div class="admin-h"><h2>' + T("Systemsteuerung", "Control Panel") +
+        '</h2><small>' + esc(me.name || "Nils") + ' · nwebnotfound.dev</small></div>' +
+        '<div data-admin-notice></div><div class="admin-tiles">' + tiles.join("") + '</div>' +
+        '<div data-admin-recent><p role="status">' + T("Letzte Änderungen werden geladen …", "Loading recent changes…") + '</p></div></div>');
+      loadCounts(function (status) {
+        if (cur !== current) return;
+        const activity = $("[data-admin-recent]");
+        activity.replaceChildren();
+        if (status !== 200) {
+          if (needsLogin(status)) $(".admin-tiles").remove();
+          $("[data-admin-notice]").innerHTML = recovery(status);
+          return;
+        }
+        $$(".admin-tile").forEach(function (tile, i) {
+          const k = ORDER[i], count = badge(k);
+          $("small", tile).textContent = sub(k);
+          if (count) tile.insertAdjacentHTML("beforeend", '<span class="n">' + esc(count) + '</span>');
+        });
+        const recent = counts.recent;
+        if (recent.length) activity.innerHTML = '<p class="admin-sec">' + T("Zuletzt bearbeitet", "Recently edited") + '</p><ul class="admin-list">' + recent.map(function (r) {
             var s = SEC[r.section] || SEC.home, t = r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me") }[r.title] || r.title) : r.title;
-            var target = r.section === "blog" ? ' data-url="' + esc((en ? "/en" : "") + "/blog/admin/" + r.id) + '"' : ' data-open-item="' + (r.section === "home" ? "home" : r.section + "/" + r.id) + '"';
+            var target = r.section === "blog" ? ' data-url="' + esc((en ? "/en" : "") + "/blog/admin/" + r.id) + '"' : ' data-open-item="' + esc(r.section === "home" ? "home" : r.section + "/" + r.id) + '"';
             var visibility = r.section === "projects" ? projectVisibility(r.status === "live") : pill(r.status === "published" || r.status === "live" ? "live" : r.status === "withdrawn" ? "off" : "draft");
             return row(ic(s.icon, 28), t, s.t + " · " + when(r.updated_at), visibility, target);
-          }).join("") + "</ul>" : "") + "</div>");
-      };
-      var me0 = {}; cur = me0;   // the overview is "current" until something else opens
-      if (counts && Date.now() - countsAt < 60000) return paint(counts.recent);
-      paint(null);
-      loadCounts(function () { if (cur === me0 && counts) paint(counts.recent); });
+          }).join("") + "</ul>";
+      });
     }
 
     /* ---------- lists ---------- */
     function list(k) {
       var items = [], filter = "", q = "";
       var draw = function () {
-        var sc = $(".ad-scroll"), keep = sc ? sc.scrollTop : 0;
+        var sc = $(".admin-scroll"), keep = sc ? sc.scrollTop : 0;
         var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
-          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), r.title_de, r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="ad-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
+          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), r.title_de, r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
           return row(ic("changelog", 28), r.title_de, dmy(r.day) + " · " + ({ website: "Website", server: "Server", blog: "Blog" }[r.area] || r.area), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft"), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
-        var chips = k === "changelog" ? '<div class="ad-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="ad-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
-        var main = '<div class="ad-scroll">' + (k === "projects" ? head(T("Projekte", "Projects"), T("Die Reihenfolge gilt auch auf der Website.", "The site uses this order."), T("Neues Projekt", "New project"))
+        var chips = k === "changelog" ? '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
+        var main = '<div class="admin-scroll">' + (k === "projects" ? head(T("Projekte", "Projects"), T("Die Reihenfolge gilt auch auf der Website.", "The site uses this order."), T("Neues Projekt", "New project"))
           : head(T("Neuigkeiten", "What's new"), items.length + T(" Einträge · Server-Einträge kommen aus mc-changelog", " entries · server entries come from mc-changelog"), T("Neuer Eintrag", "New entry"))) +
-          '<div class="ad-tools"><input type="search" placeholder="' + T("Suchen …", "Search …") + '" aria-label="' + T("Suchen", "Search") + '" value="' + esc(q) + '" data-q></div>' + chips +
-          (rows ? '<ul class="ad-list">' + rows + "</ul>" : '<p class="ad-empty">' + (items.length ? T("Nichts gefunden.", "Nothing found.") : T("Noch nichts hier. Lege den ersten Eintrag an.", "Nothing here yet. Add the first one.")) + "</p>") + "</div>";
+          '<div class="admin-tools"><input type="search" placeholder="' + T("Suchen …", "Search …") + '" aria-label="' + T("Suchen", "Search") + '" value="' + esc(q) + '" data-q></div>' + chips +
+          (rows ? '<ul class="admin-list">' + rows + "</ul>" : '<p class="admin-empty">' + (items.length ? T("Nichts gefunden.", "Nothing found.") : T("Noch nichts hier. Lege den ersten Eintrag an.", "Nothing here yet. Add the first one.")) + "</p>") + "</div>";
         frame(k, main);
         if (!items.length) {
           var nb = $("[data-new]"); if (nb) nb.remove();
-          $(".ad-tools").hidden = true; if ($(".ad-chips")) $(".ad-chips").hidden = true;
-          $(".ad-empty").outerHTML = seedMissing();
+          $(".admin-tools").hidden = true; if ($(".admin-chips")) $(".admin-chips").hidden = true;
+          $(".admin-empty").outerHTML = seedMissing();
         }
-        var s2 = $(".ad-scroll"); if (s2) s2.scrollTop = keep;
+        var s2 = $(".admin-scroll"); if (s2) s2.scrollTop = keep;
         var qi = $("[data-q]"); qi.addEventListener("input", function () { q = qi.value.trim().toLowerCase(); var pos = qi.selectionStart; draw(); var n = $("[data-q]"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} });
         $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
         var nb2 = $("[data-new]"); if (nb2) nb2.onclick = function () { open(k + "/new"); };
@@ -189,8 +273,8 @@
         var jobs = a.map(function (r, n) { return r.sort === n + 1 ? null : function () { return call("PATCH", "/projects/" + r.id, { sort: n + 1, version: r.version }).then(function (x) { if (x.s === 200) { r.sort = n + 1; r.version = x.j.item.version; } else throw x; }); }; }).filter(Boolean);
         jobs.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { stale(); items = a; draw(); toast("ok", T("Reihenfolge gespeichert", "Order saved")); }, function () { toast("err", T("Nicht gespeichert – lade die Liste neu.", "Not saved – reload the list.")); load(); });
       };
-      var load = function () { call("GET", "/" + k).then(function (r) { if (r.s === 200) { items = r.j.items || []; draw(); } else frame(k, '<div class="ad-scroll"><p class="ad-err">' + T("Konnte nicht laden", "Could not load") + (r.s === 503 ? T(" (Migration 0019 fehlt)", " (migration 0019 missing)") : "") + "</p></div>"); }); };
-      frame(k, '<div class="ad-scroll"><p class="ad-empty">' + T("Lädt …", "Loading …") + "</p></div>");
+      var load = function () { readView(k, ["/" + k], data => { items = data.items; draw(); }); };
+      frame(k, '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
       load();
     }
 
@@ -198,12 +282,12 @@
     function guestbook(f) {
       var paint = function (j) {
         var c = j.counts || {}, items = j.items || [];
-        frame("guestbook", '<div class="ad-scroll">' + head(T("Gästebuch", "Guestbook"), c.all + T(" Einträge · ", " entries · ") + c.new + T(" neu", " new")) +
-          '<div class="ad-chips" style="margin-bottom:10px">' + [["new", T("Neu", "New"), c.new], ["all", T("Alle", "All"), c.all], ["reported", T("Gemeldet", "Reported"), c.reported], ["hidden", T("Ausgeblendet", "Hidden"), c.hidden]].map(function (x) { return '<button type="button" class="ad-chip" data-gf="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + " <em>" + (x[2] || 0) + "</em></button>"; }).join("") + "</div>" +
-          (items.length ? '<div class="ad-list">' + items.map(function (x) {
-            return '<div class="ad-msg' + (x.hidden ? " hid" : "") + '" data-id="' + x.id + '"><span class="av" aria-hidden="true">' + esc((x.name || "?").charAt(0).toUpperCase()) + '</span><div><div class="bub"><b>' + esc(x.name) + '</b> <small style="color:var(--mut2)">' + esc(dmy(String(x.created_at).slice(0, 10)) + " " + String(x.created_at).slice(11, 16)) + "</small> " + (x.reported ? pill("rep") : "") + (x.hidden ? pill("hid") : "") + "<br>" + esc(x.message) + "</div>" +
+        frame("guestbook", '<div class="admin-scroll">' + head(T("Gästebuch", "Guestbook"), c.all + T(" Einträge · ", " entries · ") + c.new + T(" neu", " new")) +
+          '<div class="admin-chips" style="margin-bottom:10px">' + [["new", T("Neu", "New"), c.new], ["all", T("Alle", "All"), c.all], ["reported", T("Gemeldet", "Reported"), c.reported], ["hidden", T("Ausgeblendet", "Hidden"), c.hidden]].map(function (x) { return '<button type="button" class="admin-chip" data-gf="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + " <em>" + (x[2] || 0) + "</em></button>"; }).join("") + "</div>" +
+          (items.length ? '<div class="admin-list">' + items.map(function (x) {
+            return '<div class="admin-msg' + (x.hidden ? " hid" : "") + '" data-id="' + x.id + '"><span class="av" aria-hidden="true">' + esc((x.name || "?").charAt(0).toUpperCase()) + '</span><div><div class="bub"><b>' + esc(x.name) + '</b> <small style="color:var(--mut2)">' + esc(dmy(String(x.created_at).slice(0, 10)) + " " + String(x.created_at).slice(11, 16)) + "</small> " + (x.reported ? pill("rep") : "") + (x.hidden ? pill("hid") : "") + "<br>" + esc(x.message) + "</div>" +
               '<div class="act"><button type="button" class="xpbtn" data-gh="' + (x.hidden ? "unhide" : "hide") + '">' + spr("c-eye", 16) + " " + (x.hidden ? T("Einblenden", "Show") : T("Ausblenden", "Hide")) + '</button><button type="button" class="xpbtn dzo" data-gd>' + spr("c-del", 16) + " " + T("Löschen", "Delete") + "</button></div></div></div>";
-          }).join("") + "</div>" : '<p class="ad-empty">' + T("Keine Einträge in dieser Ansicht.", "No entries in this view.") + "</p>") + "</div>");
+          }).join("") + "</div>" : '<p class="admin-empty">' + T("Keine Einträge in dieser Ansicht.", "No entries in this view.") + "</p>") + "</div>");
         $$("[data-gf]").forEach(function (b) { b.onclick = function () { f = b.getAttribute("data-gf"); load(); }; });
         $$("[data-gh]").forEach(function (b) { b.onclick = function () { var id = b.closest("[data-id]").getAttribute("data-id"), a = b.getAttribute("data-gh"); b.disabled = true; call("POST", "/guestbook/" + id + "/" + a).then(function (r) { if (r.s === 200) { stale(); toast("ok", a === "hide" ? T("Ausgeblendet", "Hidden") : T("Wieder sichtbar", "Visible again")); load(); } else { b.disabled = false; toast("err", T("Nicht geändert", "Not changed")); } }); }; });
         $$("[data-gd]").forEach(function (b) { b.onclick = function () {
@@ -212,26 +296,26 @@
             .then(function (ok) { if (!ok) return; call("DELETE", "/guestbook/" + id).then(function (r) { if (r.s === 200) { stale(); toast("ok", T("Gelöscht", "Deleted")); load(); } else toast("err", T("Nicht gelöscht", "Not deleted")); }); });
         }; });
       };
-      var load = function () { call("GET", "/guestbook?filter=" + f).then(function (r) { if (r.s === 200) paint(r.j); else frame("guestbook", '<div class="ad-scroll"><p class="ad-err">' + T("Konnte nicht laden", "Could not load") + "</p></div>"); }); };
-      frame("guestbook", '<div class="ad-scroll"><p class="ad-empty">' + T("Lädt …", "Loading …") + "</p></div>");
+      var load = function () { readView("guestbook", ["/guestbook?filter=" + f], paint); };
+      frame("guestbook", '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
       load();
     }
 
     /* ---------- the one edit pattern ---------- */
     function bar(o) {
-      return '<div class="ad-bar"><button type="button" class="ad-back" style="margin:0" data-back>' + spr("c-back", 18) + esc(o.back) + '</button><span data-pill>' + (o.pill ? pill(o.pill) : "") + '</span><span class="sp"></span><span class="save ing" data-save aria-live="polite"><i></i>' + T("Lädt …", "Loading …") + '</span>' +
+      return '<div class="admin-bar"><button type="button" class="admin-back" style="margin:0" data-back>' + spr("c-back", 18) + esc(o.back) + '</button><span data-pill>' + (o.pill ? pill(o.pill) : "") + '</span><span class="sp"></span><span class="save ing" data-save aria-live="polite"><i></i>' + T("Lädt …", "Loading …") + '</span>' +
         (o.pv ? '<button type="button" class="xpbtn pv" data-pv' + (o.pvHidden ? ' hidden' : '') + '>' + spr("c-eye", 16) + " " + T("Ansehen", "View") + "</button>" : "") + (o.extra || "") + '<button type="button" class="xpbtn go" data-primary>' + esc(o.primary) + "</button></div>";
     }
-    function tabs() { return '<div class="ad-tabs" role="group" aria-label="' + T("Sprache", "Language") + '"><button type="button" data-lt="de" aria-pressed="true">Deutsch</button><button type="button" data-lt="en" aria-pressed="false">English<i data-enmiss title="' + T("fehlt noch", "missing") + '" hidden></i></button></div>'; }
-    function fl(label, inner, hint, attrs) { return '<label class="ad-fl"' + (attrs || "") + "><span>" + esc(label) + (hint != null ? " <em>" + (hint ? "· " + esc(hint) : "") + "</em>" : "") + "</span>" + inner + "</label>"; }
-    function seg(name, opts, val, label) { return '<span class="ad-seg" role="group" data-seg="' + name + '"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + opts.map(function (o) { return '<button type="button" data-v="' + esc(o[0]) + '" aria-pressed="' + (o[0] === val) + '">' + esc(o[1]) + "</button>"; }).join("") + "</span>"; }
+    function tabs() { return '<div class="admin-tabs" role="group" aria-label="' + T("Sprache", "Language") + '"><button type="button" data-lt="de" aria-pressed="true">Deutsch</button><button type="button" data-lt="en" aria-pressed="false">English<i data-enmiss title="' + T("fehlt noch", "missing") + '" hidden></i></button></div>'; }
+    function fl(label, inner, hint, attrs) { return '<label class="admin-fl"' + (attrs || "") + "><span>" + esc(label) + (hint != null ? " <em>" + (hint ? "· " + esc(hint) : "") + "</em>" : "") + "</span>" + inner + "</label>"; }
+    function seg(name, opts, val, label) { return '<span class="admin-seg" role="group" data-seg="' + name + '"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + opts.map(function (o) { return '<button type="button" data-v="' + esc(o[0]) + '" aria-pressed="' + (o[0] === val) + '">' + esc(o[1]) + "</button>"; }).join("") + "</span>"; }
     var MKC = ["#ffd23f", "#7ad3ff", "#b9a8ff", "#ff9ec7"];
     function md(name, label, marks) {
       var tb = [["**", "**", "B"], ["*", "*", "I"], ["\n## ", "\n", "H2"], ["\n### ", "\n", "H3"], ["[", "](https://)", "Link"], ["\n> ", "\n", T("Hinweis", "Note")], ["`", "`", "Code"], ["\n- ", "\n", T("Liste", "List")]];
-      return '<div class="ad-fl"><span>' + esc(label) + ' <em>· Markdown</em></span><div class="ad-md" data-md="' + name + '"><div class="tb" role="toolbar" aria-label="' + T("Formatieren", "Format") + '"><span class="ad-seg mdsw" role="group"><button type="button" data-mdv="w" aria-pressed="true">' + T("Schreiben", "Write") + '</button><button type="button" data-mdv="p" aria-pressed="false">' + T("Vorschau", "Preview") + "</button></span>" +
+      return '<div class="admin-fl"><span>' + esc(label) + ' <em>· Markdown</em></span><div class="admin-md" data-md="' + name + '"><div class="tb" role="toolbar" aria-label="' + T("Formatieren", "Format") + '"><span class="admin-seg mdsw" role="group"><button type="button" data-mdv="w" aria-pressed="true">' + T("Schreiben", "Write") + '</button><button type="button" data-mdv="p" aria-pressed="false">' + T("Vorschau", "Preview") + "</button></span>" +
         tb.map(function (b, i) { return '<button type="button" data-ins="' + i + '">' + esc(b[2]) + "</button>"; }).join("") +
         (marks ? MKC.map(function (c, i) { return '<button type="button" class="mk" data-mk="' + (i + 1) + '" style="background:' + c + '" aria-label="' + T("Markieren ", "Highlight ") + (i + 1) + '"></button>'; }).join("") : "") + "</div>" +
-        '<textarea class="ad-ta" rows="7" name="' + name + '" aria-label="' + esc(label) + '"></textarea><div class="ad-pv pvw" data-pvw></div></div></div>';
+        '<textarea class="admin-ta" rows="7" name="' + name + '" aria-label="' + esc(label) + '"></textarea><div class="admin-pv pvw" data-pvw></div></div></div>';
     }
     /* wires a markdown block: toolbar, phone write/preview switch, debounced server preview */
     function wireMd(box, onInput) {
@@ -264,27 +348,27 @@
       if (state === "dirty" || state === "err") $("i", s).style.background = "var(--ad-draft)";
     }
     function banner(text, btn, fn) {
-      var sc = $(".ad-scroll"); if (!sc || $(".ad-banner", sc)) return;
-      sc.insertAdjacentHTML("afterbegin", '<div class="ad-banner" role="alert">⚠ ' + esc(text) + '<button type="button" class="xpbtn" data-bn>' + esc(btn) + "</button></div>");
+      var sc = $(".admin-scroll"); if (!sc || $(".admin-banner", sc)) return;
+      sc.insertAdjacentHTML("afterbegin", '<div class="admin-banner" role="alert">⚠ ' + esc(text) + '<button type="button" class="xpbtn" data-bn>' + esc(btn) + "</button></div>");
       $("[data-bn]", sc).onclick = fn;
     }
     /* `taken`: the address or chapter number is already used (the server's unique check); `chapter` the number sent */
     function fieldErr(fields, taken, chapter) {
-      var sc = $(".ad-scroll"); if (!sc) return; var old = $(".ad-err", sc); if (old) old.remove();
+      var sc = $(".admin-scroll"); if (!sc) return; var old = $(".admin-err", sc); if (old) old.remove();
       if (!fields) return;
       if (taken) {
         var msg = fields[0] === "chapter" ? T("Kapitel " + chapter + " gibt es in dieser Serie schon.", "Chapter " + chapter + " already exists in this series.") : T("Diese Adresse gibt es schon.", "This address is already taken.");
-        sc.insertAdjacentHTML("afterbegin", '<p class="ad-err" role="alert">' + esc(msg) + "</p>"); return;
+        sc.insertAdjacentHTML("afterbegin", '<p class="admin-err" role="alert">' + esc(msg) + "</p>"); return;
       }
       var N = { title_de: T("Titel (DE)", "title (DE)"), title_en: T("Titel (EN)", "title (EN)"), text_de: T("Text (DE)", "text (DE)"), text_en: T("Text (EN)", "text (EN)"), href: "Link", day: T("Datum", "date"), status: "Status", progress: T("Fortschritt", "progress"), area: T("Bereich", "area"), icon: "Icon", name: "Name", lead: T("Einleitung", "lead"),
         slug: T("Adresse", "address"), chapter: T("Kapitel", "chapter"), series_id: T("Serie", "series"), kind: T("Art", "kind"), body_de: T("Text (DE)", "text (DE)"), body_en: T("Text (EN)", "text (EN)"),
         tags: T("Stichwörter", "tags"), sort: T("Reihenfolge", "order"), published_at: T("Datum", "date") };
-      sc.insertAdjacentHTML("afterbegin", '<p class="ad-err" role="alert">' + T("Bitte prüfen: ", "Please check: ") + esc(fields.map(function (f) { return N[f] || f; }).join(", ")) + "</p>");
+      sc.insertAdjacentHTML("afterbegin", '<p class="admin-err" role="alert">' + T("Bitte prüfen: ", "Please check: ") + esc(fields.map(function (f) { return N[f] || f; }).join(", ")) + "</p>");
     }
     /* Planner 08.11.: while a table is empty the site shows today's texts from the code (fallback). The first new row
        would replace that whole list, so creating waits for the seed migration (0020). */
-    function seedMissing() { return '<p class="ad-err" role="alert" data-seed-missing>' + T("Startdaten fehlen: Die Seite zeigt noch die Texte aus dem Code. Neue Einträge gehen erst, wenn die Startdaten (Migration 0020) eingespielt sind.", "Start data missing: the site still shows the texts from the code. New entries work once the start data (migration 0020) is in.") + "</p>"; }
-    function danger(what) { return '<div class="ad-danger"><button type="button" class="xpbtn dzo" data-del>' + spr("c-del", 16) + " " + T("Löschen", "Delete") + "</button><small>" + esc(what) + "</small></div>"; }
+    function seedMissing() { return '<p class="admin-err" role="alert" data-seed-missing>' + T("Startdaten fehlen: Die Seite zeigt noch die Texte aus dem Code. Neue Einträge gehen erst, wenn die Startdaten (Migration 0020) eingespielt sind.", "Start data missing: the site still shows the texts from the code. New entries work once the start data (migration 0020) is in.") + "</p>"; }
+    function danger(what) { return '<div class="admin-danger"><button type="button" class="xpbtn dzo" data-del>' + spr("c-del", 16) + " " + T("Löschen", "Delete") + "</button><small>" + esc(what) + "</small></div>"; }
     /* local draft (this browser only, no D1 write) for content that is public on save */
     function local(key) {
       return { get: function () { try { return JSON.parse(ctx.store.get("draft." + key) || "null"); } catch (e) { return null; } },
@@ -293,17 +377,17 @@
 
     /* About uses only the profile, introduction and body. Preserve legacy metadata on edit. */
     function editHome() {
-      frame("home", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Aktualisieren", "Update"), pv: true }) + '<div class="ad-scroll">' + tabs() + '<div class="ad-f"><p class="ad-sec" style="margin:0">' + T("Über mich", "About me") + "</p>" +
-        fl("Name", '<input class="ad-in" name="name" maxlength="40">') +
-        fl(T("Einleitung", "Introduction"), '<textarea class="ad-ta" name="lead" rows="4" maxlength="600"></textarea>') +
-        '<div class="ad-fl"><span>' + T("Steckbrief", "Profile card") + " <em>· " + T("max. 8 Zeilen", "max 8 rows") + '</em></span><ul class="ad-list ad-facts" data-facts></ul><button type="button" class="xpbtn" style="justify-self:start" data-addfact>' + spr("c-plus", 16) + " " + T("Zeile", "Row") + "</button></div>" +
+      frame("home", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Aktualisieren", "Update"), pv: true }) + '<div class="admin-scroll">' + tabs() + '<div class="admin-f"><p class="admin-sec" style="margin:0">' + T("Über mich", "About me") + "</p>" +
+        fl("Name", '<input class="admin-in" name="name" maxlength="40">') +
+        fl(T("Einleitung", "Introduction"), '<textarea class="admin-ta" name="lead" rows="4" maxlength="600"></textarea>') +
+        '<div class="admin-fl"><span>' + T("Steckbrief", "Profile card") + " <em>· " + T("max. 8 Zeilen", "max 8 rows") + '</em></span><ul class="admin-list admin-facts" data-facts></ul><button type="button" class="xpbtn" style="justify-self:start" data-addfact>' + spr("c-plus", 16) + " " + T("Zeile", "Row") + "</button></div>" +
         md("about", T("Mehr über mich", "More about me"), false) + "</div></div>");
       var L = "de", srv = null, data = {}, ver = {}, store = local("home"), dirty = {};
       var KEYS = [["home.hero", "de"], ["home.hero", "en"], ["home.facts", "de"], ["home.facts", "en"], ["about.text", "de"], ["about.text", "en"]];
       var id = function (k, l) { return k + ":" + l; };
       var lead = $('[name="lead"]'), about = wireMd($('[data-md="about"]'), function () { grab(); });
       var facts = function (rows) {
-        $("[data-facts]").innerHTML = rows.map(function (r, i) { return '<li class="ad-row" data-fi="' + i + '"><input class="ad-in" data-fk value="' + esc(r.k) + '" maxlength="24" aria-label="' + T("Begriff", "Term") + '"><input class="ad-in" data-fv value="' + esc(r.v) + '" maxlength="80" aria-label="' + T("Text", "Text") + '"><span class="end">' + ib("c-up", T("Nach oben", "Move up"), ' data-fup' + (i ? "" : " disabled")) + ib("c-del", T("Zeile löschen", "Delete row"), " data-fdel", "dz") + "</span></li>"; }).join("");
+        $("[data-facts]").innerHTML = rows.map(function (r, i) { return '<li class="admin-row" data-fi="' + i + '"><input class="admin-in" data-fk value="' + esc(r.k) + '" maxlength="24" aria-label="' + T("Begriff", "Term") + '"><input class="admin-in" data-fv value="' + esc(r.v) + '" maxlength="80" aria-label="' + T("Text", "Text") + '"><span class="end">' + ib("c-up", T("Nach oben", "Move up"), ' data-fup' + (i ? "" : " disabled")) + ib("c-del", T("Zeile löschen", "Delete row"), " data-fdel", "dz") + "</span></li>"; }).join("");
         $$("[data-fi] input").forEach(function (x) { x.addEventListener("input", grab); });
         $$("[data-fup]").forEach(function (b) { b.onclick = function () { var i = +b.closest("[data-fi]").getAttribute("data-fi"), rs = readFacts(); var t = rs[i]; rs[i] = rs[i - 1]; rs[i - 1] = t; facts(rs); grab(); }; });
         $$("[data-fdel]").forEach(function (b) { b.onclick = function () { var rs = readFacts(); rs.splice(+b.closest("[data-fi]").getAttribute("data-fi"), 1); facts(rs); grab(); }; });
@@ -342,13 +426,12 @@
       };
       $("[data-primary]").onclick = save; $("[data-back]").onclick = function () { open(""); }; $("[data-pv]").onclick = function () { NwebOS.open((en ? "/en" : "") + "/about", { fresh: true }); };
       cur = { dirty: isDirty, save: save, publish: save, back: function () { open(""); }, localOnly: true };
-      call("GET", "/home").then(function (r) {
-        if (r.s !== 200) { fieldErr(null); $(".ad-scroll").insertAdjacentHTML("afterbegin", '<p class="ad-err">' + T("Konnte nicht laden", "Could not load") + "</p>"); return; }
+      readView("home", ["/home"], function (result) {
         srv = {};
-        KEYS.forEach(function (k) { var i = id(k[0], k[1]), b = r.j.blocks[k[0]] && r.j.blocks[k[0]][k[1]], d = r.j.defaults[k[0]] && r.j.defaults[k[0]][k[1]];
+        KEYS.forEach(function (k) { var i = id(k[0], k[1]), b = result.blocks[k[0]] && result.blocks[k[0]][k[1]], d = result.defaults[k[0]] && result.defaults[k[0]][k[1]];
           ver[i] = b ? b.version : 0; srv[i] = b ? b.data : k[0] === "about.text" ? null : d || null; data[i] = JSON.parse(JSON.stringify(srv[i] || (k[0] === "about.text" ? { md: "" } : {}))); });
         var ld = store.get(); show();
-        if (ld && ld.data && JSON.stringify(ld.data) !== JSON.stringify(data)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { data = ld.data; show(); grab(); var b = $(".ad-banner"); if (b) b.remove(); });
+        if (ld && ld.data && JSON.stringify(ld.data) !== JSON.stringify(data)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { data = ld.data; show(); grab(); var b = $(".admin-banner"); if (b) b.remove(); });
         saveState("saved", Date.now());
       });
     }
@@ -361,21 +444,22 @@
         var rowOf = function (r) { var st = r.status === "live" ? "live" : r.status === "archived" ? "off" : "draft";
           return row(ic(r.kind === "story" ? "book" : "writing", 28), (r.kind === "story" ? T("Kapitel ", "Chapter ") + r.chapter + " · " : "") + r.title_de, (r.published_at ? when(r.published_at) : T("noch nie veröffentlicht", "never published")) + " · /writing/" + r.slug, langs(1, r.title_en && r.body_en) + pill(st), ' data-open-item="writing/' + r.id + '"'); };
         var groups = series.map(function (s) { var ch = vis.filter(function (r) { return r.series_id === s.id; });
-          return '<p class="ad-sec">' + esc(s.title_de) + ' <button type="button" class="ad-ib" style="display:inline-grid;vertical-align:middle;margin-left:6px" aria-label="' + T("Serie bearbeiten", "Edit series") + '" data-open-item="series/' + s.id + '">' + spr("pen", 16) + "</button></p>" +
-            (ch.length ? '<ul class="ad-list">' + ch.map(rowOf).join("") + "</ul>" : '<p class="ad-empty">' + T("Noch keine Kapitel.", "No chapters yet.") + "</p>"); }).join("");
+          return '<p class="admin-sec">' + esc(s.title_de) + ' <button type="button" class="admin-ib" style="display:inline-grid;vertical-align:middle;margin-left:6px" aria-label="' + T("Serie bearbeiten", "Edit series") + '" data-open-item="series/' + s.id + '">' + spr("pen", 16) + "</button></p>" +
+            (ch.length ? '<ul class="admin-list">' + ch.map(rowOf).join("") + "</ul>" : '<p class="admin-empty">' + T("Noch keine Kapitel.", "No chapters yet.") + "</p>"); }).join("");
         var shorts = vis.filter(function (r) { return r.series_id == null; });
-        frame("writing", '<div class="ad-scroll">' + head(T("Texte & Kapitel", "Writing & chapters"), series.length + T(" Serien · ", " series · ") + items.filter(function (r) { return r.status === "live"; }).length + T(" live", " live"), T("Neuer Text", "New text")) +
-          '<div class="ad-tools"><button type="button" class="xpbtn" data-newseries>' + spr("c-plus", 16) + " " + T("Neue Serie", "New series") + "</button></div>" +
-          '<div class="ad-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["archived", T("Archiviert", "Archived")]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="ad-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" +
-          groups + '<p class="ad-sec">' + T("Kurztexte", "Short texts") + "</p>" + (shorts.length ? '<ul class="ad-list">' + shorts.map(rowOf).join("") + "</ul>" : '<p class="ad-empty">' + T("Noch keine Kurztexte.", "No short texts yet.") + "</p>") + "</div>");
+        frame("writing", '<div class="admin-scroll">' + head(T("Texte & Kapitel", "Writing & chapters"), series.length + T(" Serien · ", " series · ") + items.filter(function (r) { return r.status === "live"; }).length + T(" live", " live"), T("Neuer Text", "New text")) +
+          '<div class="admin-tools"><button type="button" class="xpbtn" data-newseries>' + spr("c-plus", 16) + " " + T("Neue Serie", "New series") + "</button></div>" +
+          '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["archived", T("Archiviert", "Archived")]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" +
+          groups + '<p class="admin-sec">' + T("Kurztexte", "Short texts") + "</p>" + (shorts.length ? '<ul class="admin-list">' + shorts.map(rowOf).join("") + "</ul>" : '<p class="admin-empty">' + T("Noch keine Kurztexte.", "No short texts yet.") + "</p>") + "</div>");
         $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
         $("[data-new]").onclick = function () { open("writing/new"); };
         $("[data-newseries]").onclick = function () { open("series/new"); };
       };
-      frame("writing", '<div class="ad-scroll"><p class="ad-empty">' + T("Lädt …", "Loading …") + "</p></div>");
-      Promise.all([call("GET", "/series"), call("GET", "/writing")]).then(function (r) {
-        if (r[0].s !== 200 || r[1].s !== 200) return frame("writing", '<div class="ad-scroll"><p class="ad-err">' + T("Konnte nicht laden", "Could not load") + (r[0].s === 503 ? T(" (Migration 0021 fehlt)", " (migration 0021 missing)") : "") + "</p></div>");
-        series = r[0].j.items || []; items = r[1].j.items || []; draw();
+      frame("writing", '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
+      readView("writing", ["/series", "/writing"], function (allSeries, allTexts) {
+        series = allSeries.items;
+        items = allTexts.items;
+        draw();
       });
     }
 
@@ -390,12 +474,12 @@
       var same = function (a, b) { var x = pick(a), y = pick(b); return FIELDS.every(function (f) { return x[f] === y[f]; }); };
       var slugify = function (s) { return String(s || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80); };
       var form = function () {
-        frame("writing", bar({ back: T("Texte & Kapitel", "Writing & chapters"), primary: "…", pv: wr && !isNew, extra: wr ? '<button type="button" class="xpbtn" data-withdraw hidden>' + T("Zurückziehen", "Withdraw") + "</button>" : "" }) + '<div class="ad-scroll">' + tabs() + '<div class="ad-f">' +
-          (wr ? '<div class="ad-2">' + fl(T("Art", "Type"), seg("kind", [["story", T("Kapitel", "Chapter")], ["short", T("Kurztext", "Short text")]], "story")) + fl(T("Kapitel", "Chapter"), '<input class="ad-in" name="chapter" inputmode="numeric" maxlength="3">', "", " data-chf") + "</div>" +
-              fl(T("Serie", "Series"), seriesList.length ? seg("series", seriesList.map(function (s) { return [String(s.id), s.title_de]; }), "") : '<small class="ad-empty" style="display:block;padding:6px 0;text-align:left">' + T("Noch keine Serie – lege zuerst eine an.", "No series yet – create one first.") + "</small>", "", " data-serf") : "") +
-          fl(T("Titel", "Title"), '<input class="ad-in big" name="title" maxlength="' + (wr ? 120 : 80) + '">') +
-          fl(T("Adresse", "Address"), '<input class="ad-in" name="slug" maxlength="80" spellcheck="false" autocapitalize="off">', wr ? "nwebnotfound.dev/writing/…" : "nwebnotfound.dev/writing/series/…") +
-          (wr ? md("body", T("Text", "Text"), false) + fl("Tags", '<input class="ad-in" name="tags" maxlength="250" placeholder="' + T("Komma-getrennt, max. 8", "comma-separated, max 8") + '">') :
+        frame("writing", bar({ back: T("Texte & Kapitel", "Writing & chapters"), primary: "…", pv: wr && !isNew, extra: wr ? '<button type="button" class="xpbtn" data-withdraw hidden>' + T("Zurückziehen", "Withdraw") + "</button>" : "" }) + '<div class="admin-scroll">' + tabs() + '<div class="admin-f">' +
+          (wr ? '<div class="admin-2">' + fl(T("Art", "Type"), seg("kind", [["story", T("Kapitel", "Chapter")], ["short", T("Kurztext", "Short text")]], "story")) + fl(T("Kapitel", "Chapter"), '<input class="admin-in" name="chapter" inputmode="numeric" maxlength="3">', "", " data-chf") + "</div>" +
+              fl(T("Serie", "Series"), seriesList.length ? seg("series", seriesList.map(function (s) { return [String(s.id), s.title_de]; }), "") : '<small class="admin-empty" style="display:block;padding:6px 0;text-align:left">' + T("Noch keine Serie – lege zuerst eine an.", "No series yet – create one first.") + "</small>", "", " data-serf") : "") +
+          fl(T("Titel", "Title"), '<input class="admin-in big" name="title" maxlength="' + (wr ? 120 : 80) + '">') +
+          fl(T("Adresse", "Address"), '<input class="admin-in" name="slug" maxlength="80" spellcheck="false" autocapitalize="off">', wr ? "nwebnotfound.dev/writing/…" : "nwebnotfound.dev/writing/series/…") +
+          (wr ? md("body", T("Text", "Text"), false) + fl("Tags", '<input class="admin-in" name="tags" maxlength="250" placeholder="' + T("Komma-getrennt, max. 8", "comma-separated, max 8") + '">') :
             fl("Status", seg("status", [["live", "live"], ["draft", T("Entwurf", "draft")]], "live"))) +
           (isNew ? "" : danger(wr ? T("Nur dieser Text; die Serie bleibt.", "Only this text; the series stays.") : T("Nur die Serie, wenn sie keine Kapitel mehr hat.", "Only the series, once it has no chapters left."))) + "</div></div>");
         if (wr) mdBody = wireMd($('[data-md="body"]'), function () { onInput(); });
@@ -465,7 +549,7 @@
         return save(true, "live").then(function (ok) { if (ok) toast("ok", wasLive ? T("Aktualisiert", "Updated") : T("Veröffentlicht", "Published"), T("Der Text ist jetzt im Texte-Fenster und im Feed.", "The text is now in the Writing window and the feed.")); });
       };
       var wire = function () {
-        $$("input", $(".ad-f")).forEach(function (x) { x.addEventListener("input", function () { if (x.name === "slug") slugTouched = true; onInput(); }); });
+        $$("input", $(".admin-f")).forEach(function (x) { x.addEventListener("input", function () { if (x.name === "slug") slugTouched = true; onInput(); }); });
         $$("[data-seg]").forEach(function (b) { wireSeg(b, onInput); });
         $$("[data-lt]").forEach(function (b) { b.onclick = function () { if (work) read(); L = b.getAttribute("data-lt"); $$("[data-lt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); if (work) show(); }; });
         $("[data-primary]").onclick = publish;
@@ -488,14 +572,20 @@
         form(); wire();
         var ld = store.get();
         show(); saveState(isNew ? "dirty" : auto() ? "auto" : "saved", item.updated_at);
-        if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".ad-banner"); if (b) b.remove(); });
+        if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".admin-banner"); if (b) b.remove(); });
       };
-      frame("writing", '<div class="ad-scroll"><p class="ad-empty">' + T("Lädt …", "Loading …") + "</p></div>");
-      var p = wr ? call("GET", "/series").then(function (r) { seriesList = r.s === 200 ? r.j.items || [] : []; }) : Promise.resolve();
-      p.then(function () {
+      frame("writing", '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
+      const paths = wr ? ["/series"] : [];
+      if (!isNew) paths.push("/" + k + "/" + idv);
+      readView("writing", paths, function (...loaded) {
         if (cur !== me) return;
-        if (isNew) { var b = Object.assign({}, blank); if (wr && seriesList.length) b.series_id = seriesList[0].id; return start(b); }
-        call("GET", "/" + k + "/" + idv).then(function (r) { if (cur !== me) return; if (r.s === 200) start(r.j.item); else frame("writing", '<div class="ad-scroll"><p class="ad-err">' + T("Nicht gefunden", "Not found") + "</p></div>"); });
+        if (wr) seriesList = loaded[0].items;
+        if (isNew) {
+          const b = Object.assign({}, blank);
+          if (wr && seriesList.length) b.series_id = seriesList[0].id;
+          return start(b);
+        }
+        start(loaded[loaded.length - 1].item);
       });
     }
 
@@ -503,8 +593,11 @@
        languages); dirty = they differ. */
     function editItem(k, idv, checked) {
       if (idv === "new" && !checked) {   // the start-data check comes before the form, so nothing typed can be overwritten
-        frame(k, '<div class="ad-scroll"><p class="ad-empty">' + T("Lädt …", "Loading …") + "</p></div>");
-        call("GET", "/" + k).then(function (r) { if (r.s === 200 && (r.j.items || []).length) editItem(k, idv, true); else frame(k, '<div class="ad-scroll">' + seedMissing() + "</div>"); });
+        frame(k, '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
+        readView(k, ["/" + k], function (data) {
+          if (data.items.length) editItem(k, idv, true);
+          else frame(k, '<div class="admin-scroll">' + seedMissing() + "</div>");
+        });
         return;
       }
       var isNew = idv === "new", news = k === "changelog", item = null, work = null, L = "de", store = local(k + "." + idv), t = null;
@@ -513,12 +606,12 @@
       var blank = news ? { day: today, area: "website", title_de: "", title_en: null, text_de: "", text_en: null, status: "draft", sort: 0, version: 0 } : { sort: null, status: "idee", progress: 0, href: "", icon: "about", title_de: "", title_en: null, text_de: "", text_en: null, published: 0, version: 0 };
       var pick = function (o) { var p = {}; FIELDS.forEach(function (f) { p[f] = o[f] == null || o[f] === "" && /_en$/.test(f) ? null : o[f]; }); return p; };
       var same = function (a, b) { var x = pick(a), y = pick(b); return FIELDS.every(function (f) { return x[f] === y[f]; }); };
-      frame(k, bar({ back: news ? T("Neuigkeiten", "What's new") : T("Projekte", "Projects"), primary: "…", pv: !news || !isNew, pvHidden: !news, extra: news ? '<button type="button" class="xpbtn" data-withdraw hidden>' + T("Zurückziehen", "Withdraw") + "</button>" : "" }) + '<div class="ad-scroll">' + tabs() + '<div class="ad-f">' +
-        (news ? '<div class="ad-2">' + fl(T("Datum", "Date"), '<input class="ad-in" type="date" name="day">') + fl(T("Bereich", "Area"), seg("area", [["website", "Website"], ["server", "Server"], ["blog", "Blog"]], "website")) + "</div>"
-          + fl(T("Titel", "Title"), '<input class="ad-in big" name="title" maxlength="80">') + fl(T("Text", "Text"), '<input class="ad-in" name="text" maxlength="300">', T("ein Satz", "one sentence"))
-          : fl("Name", '<input class="ad-in big" name="title" maxlength="60">') + fl(T("Sichtbarkeit", "Visibility"), seg("published", [["0", T("Entwurf", "Draft")], ["1", T("Öffentlich", "Public")]], "0", T("Sichtbarkeit", "Visibility"))) + fl("Status", seg("status", [["live", "Live"], ["neu", T("In Arbeit", "WIP")], ["bald", T("Bald", "Soon")], ["idee", T("Idee", "Idea")]], "idee")) +
-            fl(T("Fortschritt", "Progress"), '<input class="ad-rng" type="range" min="0" max="10" name="progress">', "", " data-pgl") + fl(T("Beschreibung", "Description"), '<input class="ad-in" name="text" maxlength="300">') +
-            '<div class="ad-2">' + fl("Link", '<input class="ad-in" name="href" maxlength="200" placeholder="/blog">', T("Pfad oder https-Adresse", "path or https URL")) + fl("Icon", seg("icon", [["about", "Website"], ["minecraft", "MC"], ["blog", "Blog"], ["music", T("Musik", "Music")], ["writing", T("Texte", "Writing")], ["portfolio", T("Ordner", "Folder")]], "about")) + "</div>") +
+      frame(k, bar({ back: news ? T("Neuigkeiten", "What's new") : T("Projekte", "Projects"), primary: "…", pv: !news || !isNew, pvHidden: !news, extra: news ? '<button type="button" class="xpbtn" data-withdraw hidden>' + T("Zurückziehen", "Withdraw") + "</button>" : "" }) + '<div class="admin-scroll">' + tabs() + '<div class="admin-f">' +
+        (news ? '<div class="admin-2">' + fl(T("Datum", "Date"), '<input class="admin-in" type="date" name="day">') + fl(T("Bereich", "Area"), seg("area", [["website", "Website"], ["server", "Server"], ["blog", "Blog"]], "website")) + "</div>"
+          + fl(T("Titel", "Title"), '<input class="admin-in big" name="title" maxlength="80">') + fl(T("Text", "Text"), '<input class="admin-in" name="text" maxlength="300">', T("ein Satz", "one sentence"))
+          : fl("Name", '<input class="admin-in big" name="title" maxlength="60">') + fl(T("Sichtbarkeit", "Visibility"), seg("published", [["0", T("Entwurf", "Draft")], ["1", T("Öffentlich", "Public")]], "0", T("Sichtbarkeit", "Visibility"))) + fl("Status", seg("status", [["live", "Live"], ["neu", T("In Arbeit", "WIP")], ["bald", T("Bald", "Soon")], ["idee", T("Idee", "Idea")]], "idee")) +
+            fl(T("Fortschritt", "Progress"), '<input class="admin-rng" type="range" min="0" max="10" name="progress">', "", " data-pgl") + fl(T("Beschreibung", "Description"), '<input class="admin-in" name="text" maxlength="300">') +
+            '<div class="admin-2">' + fl("Link", '<input class="admin-in" name="href" maxlength="200" placeholder="/blog">', T("Pfad oder https-Adresse", "path or https URL")) + fl("Icon", seg("icon", [["about", "Website"], ["minecraft", "MC"], ["blog", "Blog"], ["music", T("Musik", "Music")], ["writing", T("Texte", "Writing")], ["portfolio", T("Ordner", "Folder")]], "about")) + "</div>") +
         (isNew ? "" : danger(news ? T("Nur dieser Eintrag.", "Only this entry.") : T("Nur die Karte; verlinkte Inhalte bleiben.", "Only the card; linked content stays."))) + "</div></div>");
       var read = function () {   // form (language L) -> work
         var tt = $('[name="title"]').value, tx = $('[name="text"]').value;
@@ -579,7 +672,7 @@
         var wasLive = item.status === "live";
         return save(true, "live").then(function (ok) { if (ok) toast("ok", wasLive ? T("Aktualisiert", "Updated") : T("Veröffentlicht", "Published"), T("Der Eintrag ist jetzt in den Neuigkeiten und im RSS-Feed.", "The entry is now in What's new and the RSS feed.")); });
       };
-      $$("input", $(".ad-f")).forEach(function (x) { x.addEventListener("input", onInput); });
+      $$("input", $(".admin-f")).forEach(function (x) { x.addEventListener("input", onInput); });
       $$("[data-seg]").forEach(function (b) { wireSeg(b, onInput); });
       var pg = $('[name="progress"]'); if (pg) pg.addEventListener("input", function () { pg.style.setProperty("--v", pg.value * 10); $("[data-pgl] em").textContent = "· " + pg.value + " / 10"; });
       $$("[data-lt]").forEach(function (b) { b.onclick = function () { if (work) read(); L = b.getAttribute("data-lt"); $$("[data-lt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); if (work) show(); }; });
@@ -597,10 +690,10 @@
         item = it; work = Object.assign({}, it);
         var ld = store.get();
         show(); saveState(isNew ? "dirty" : auto() ? "auto" : "saved", item.updated_at);
-        if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".ad-banner"); if (b) b.remove(); });
+        if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".admin-banner"); if (b) b.remove(); });
       };
       if (isNew) start(blank);
-      else call("GET", "/" + k + "/" + idv).then(function (r) { if (r.s === 200) start(r.j.item); else frame(k, '<div class="ad-scroll"><p class="ad-err">' + T("Nicht gefunden", "Not found") + "</p></div>"); });
+      else readView(k, ["/" + k + "/" + idv], data => start(data.item));
     }
 
     var win = el.closest(".win"), tt = win && win.querySelector(".wt .tt");
@@ -608,8 +701,18 @@
     var p0 = ((document.getElementById("app-admin") || {}).dataset || {}).path || "/admin";
     var first = p0.replace(/^\/admin\/?/, "");
     open(first);
-    if (first) loadCounts(function () { var n = $(".ad-nav"); if (n && counts) { var act = $(".ad-nav [aria-current]"); n.outerHTML = nav(act ? (act.getAttribute("data-go") || "") : ""); } });   // the overview fetches its own
-    return { unmount: function () { document.removeEventListener("keydown", keys, true); var c = cur; cur = null; if (c) { if (c.stop) c.stop(); if (c.flush) c.flush(); } } };
+    if (first) loadCounts(function () { var n = $(".admin-nav"); if (n && counts) { var act = $(".admin-nav [aria-current]"); n.outerHTML = nav(act ? (act.getAttribute("data-go") || "") : ""); } });   // the overview fetches its own
+    // Register only once initialization succeeds. The shell can retry a
+    // failed mount on this same element.
+    el.addEventListener("click", navigate);
+    document.addEventListener("keydown", keys, true);
+    return { unmount: function () {
+      closed = true;
+      el.removeEventListener("click", navigate);
+      document.removeEventListener("keydown", keys, true);
+      var c = cur; cur = null;
+      if (c) { if (c.stop) c.stop(); if (c.flush) c.flush(); }
+    } };
   }
   var live = null;
   window.NwebOS.register("admin", { mount: function (el, ctx) { live = mountAdmin(el, ctx); }, unmount: function () { if (live) live.unmount(); live = null; } });

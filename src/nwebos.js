@@ -10,7 +10,7 @@
 import { AV } from "./asset-version.js";
 import { renderMarkdown } from "./markdown.js";
 import { WIKI } from "./mc-hub.js";
-import { badgeNames, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
+import { badgeNames, blogCoverPath, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
 import { isProjectHref } from "./admin.js";
 
 export const MAIN_HOST = "nwebnotfound.dev";
@@ -130,20 +130,26 @@ function about(lang, site) {
   const hero = block(site, "home.hero", L), facts = block(site, "home.facts", L), more = site?.blocks?.["about.text"]?.[L];
   // Only update the original seed introduction. Handwritten text in the editor wins.
   const lead = hero.lead === DEFAULT_BLOCKS["home.hero"][L].lead && hero.name === "Nils"
-    ? (de ? "Ich wollte meine Musik, meinen Code und meine Geschichten an einem Ort haben. Also hab ich mir einen Desktop gebaut. Sogar der Papierkorb geht auf." :
-      "I wanted one place for my music, code and stories, so I built myself a desktop. Even the Recycle Bin opens.")
+    ? (de ? "Auf diesem Desktop sammle ich meine Musik, meine Geschichten und die Projekte, an denen ich gerade bastle." :
+      "I made this little desktop for my music, my stories and the projects I’m still tinkering with.")
     : hero.lead;
+  const decor = { site:"portfolio", music:"music", text:"book", heart:"heart", game:"mines", server:"minecraft" };
+  const rows = facts.rows.map((r) => {
+    const symbol = Object.hasOwn(decor, r.icon) ? decor[r.icon] : "star";
+    return `<dt>${icon(symbol, 20)}${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`;
+  }).join("");
+  const external = `<svg width="12" height="12" aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 2H2v8h8V7m-5 0 5-5M6 2h4v4"/></svg>`;
   return `<div class="bio"><div class="pad about"><button type="button" class="about-picture" data-studio-cat aria-label="${de ? "Studiokatze streicheln" : "Pet the studio cat"}">${ic("cat", 64, "av")}</button><div><h1>${de ? "Hi, ich bin" : "Hi, I'm"} ${esc(hero.name)}.</h1>
 <p>${esc(unmark(lead))}</p>
 </div></div>
-<dl class="props">${facts.rows.map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join("")}<dt>${de ? "Im Netz" : "Find me"}</dt><dd class="about-links"><a href="${GITHUB}" target="_blank" rel="noopener">GitHub ↗</a><a href="${X}" target="_blank" rel="noopener">X ↗</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}
+<dl class="props">${rows}<dt>${ic("profile",20)}${de ? "Im Netz" : "Find me"}</dt><dd class="about-links"><a href="${GITHUB}" target="_blank" rel="noopener">GitHub${external}</a><a href="${X}" target="_blank" rel="noopener">X${external}</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}
 <div class="about-open"><a class="xpbtn about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 20)}${de ? "Meine Projekte" : "View my projects"}</a>
 <a class="xpbtn" href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div></div>`;
 }
 
 /* The public rows come from D1. PROJ is used on a fresh, unseeded database. */
 const STATUS_LABEL = { live: ["Live", "Live"], neu: ["In Arbeit", "WIP"], bald: ["Geplant", "Planned"], idee: ["Geplant", "Planned"], paused: ["Pausiert", "Paused"], open: ["Geöffnet", "Open"] };
-function projectRows(rows, lang, pixelwand) {
+function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
   const de = lang !== "en", seed = PROJ[de ? "de" : "en"];
   // The game gets a public listing once its project has a destination. Other notes remain readable.
   const items = rows ? rows.filter((r) => isProjectHref(r.href) || !/^cardbound$/i.test(String(r.title_de || r.title_en).trim()))
@@ -159,17 +165,19 @@ function projectRows(rows, lang, pixelwand) {
       icon = "soon";
       status = "live";
       if (text === original[4]) text = de ? "Ein Bild aus 128 × 128 Pixeln. Zeichne mit oder skizziere für dich." : "One 128 × 128 canvas. Add a pixel with everyone else or sketch on your own.";
+    } else if (status === original[2] && url === "/blog" && title === original[1] && progress === original[3]) {
+      status = liveAreas.has("blog") ? "live" : "open";
     } else if (status === original[2] && url === "/music") {
-      status = "open";
+      status = liveAreas.has("music") ? "live" : "open";
       if (text === original[4]) text = de ? "Tracks, Loops und Stems aus FL Studio. Bau hier deinen eigenen Beat." : "Tracks, loops and stems from FL Studio. Make a beat of your own here.";
     } else if (status === original[2] && url === "/writing") {
-      status = "neu";
+      status = liveAreas.has("stories") ? "live" : "neu";
     }
     return [icon, title, status, status === original[2] && progress !== original[3] ? progress : null, text, url];
   });
 }
 function portfolio(lang, site, pixelwand) {
-  const de = lang !== "en", list = projectRows(site?.projects, lang, pixelwand);
+  const de = lang !== "en", list = projectRows(site?.projects, lang, pixelwand, site?.liveAreas);
   const live = list.filter((p) => p[2] === "live").length;
   const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"} · ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"} · ${live} live`;
   return `<div class="explorer projects">
@@ -219,7 +227,7 @@ function searchIndex(lang, admin = false, pixelwand = false) {
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
-export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries = [], sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", site = null, admin = false, owner = false, pixelwand = false } = {}) {
+export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries = [], sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false } = {}) {
   lang = lang === "en" ? "en" : "de";
   const t = T[lang];
   const cur = ALL.find((a) => a.k === app) || null;
@@ -263,18 +271,29 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const tpl = [...APPS.map((a) => [a.k, a.k]), ...EXTRA.map((a) => [a.k, a.icon])].filter(([k]) => admin || !ADMIN_ONLY.has(k)).map(([k, i]) => `<template id="ic-${k}">${icon(i, 16)}</template>`).join("");
   const other = lang === "en" ? "de" : "en";
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
+  // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
+  const post = app === "blog-post" && article?.status === "published" ? article : null;
+  const desc = post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : t.desc;
+  const share = app !== "blog-post" ? `<meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
+<meta property="og:image:alt" content="${lang === "en" ? "The studio cat on the hillside" : "Die Studiokatze am Hang"}">` :
+    !post ? "" : `<meta property="og:type" content="article"><meta name="author" content="Nils">
+${post.published_at ? `<meta property="article:published_time" content="${new Date(post.published_at).toISOString()}">` : ""}
+<meta property="og:url" content="https://${MAIN_HOST}/${post.lang === "en" ? "en" : "de"}/blog/${encodeURIComponent(post.slug)}">
+${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${esc(blogCoverPath(post))}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="${Number(post.cover.width)}"><meta property="og:image:height" content="${Number(post.cover.height)}">
+<meta property="og:image:alt" content="${esc(post.cover.alt)}">` : ""}`;
   const DISCORD = '<svg viewBox="0 0 71 55" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>';
   const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${esc(title)}</title><meta name="description" content="${esc(t.desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
+<title>${esc(post?.title || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
 <link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="/blog/feed.xml"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What's new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(t.desc)}">
-<meta property="og:site_name" content="NwebOS"><meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
-<meta property="og:image:alt" content="${lang === "en" ? "The studio cat on the hillside" : "Die Studiokatze am Hang"}">
+<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:site_name" content="NwebOS">${share}
 ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}">` : ""}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-library.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-admin.css?v=${AV}">` : ""}<link rel="stylesheet" href="/design/nwebos-profile.css?v=${AV}">

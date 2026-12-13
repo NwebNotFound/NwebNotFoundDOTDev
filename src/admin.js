@@ -111,8 +111,8 @@ let SITE = null;
 export const SITE_TTL_MS = 60000;
 export function purgeSite() { SITE = null; purgeWriting(); }
 /** { blocks: { key: { lang: data } }, changelog: live rows | null }. Missing data uses the code fallback. */
-export function siteData(env, now = Date.now()) {
-  if (SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
+export function siteData(env, now = Date.now(), refresh = false) {
+  if (!refresh && SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
     env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status, pr_url FROM changelog WHERE status = 'live' ORDER BY day DESC, sort, id DESC LIMIT 200"),

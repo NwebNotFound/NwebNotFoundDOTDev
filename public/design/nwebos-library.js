@@ -71,9 +71,14 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     if (signal.aborted) return;
     state = p;
     const mode = !p ? "idle" : p.error ? "error" : p.waiting ? "wait" : p.running ? "play" : "paused";
-    const signature = (p?.item.id || "") + mode + p?.stems;
+    const signature = (p?.item.id || "") + mode + p?.stems + !!p?.hardwareVolume + !!p?.interrupted;
     if (signature !== previous) {
       previous = signature;
+      const volumeSlider = $("[data-master]");
+      if (volumeSlider) {
+        volumeSlider.closest("label").hidden=!!p?.hardwareVolume;
+        $("[data-device-volume]").hidden=!p?.hardwareVolume;
+      }
       for (const b of $$("[data-listen]")) {
         const on = p && b.dataset.listen === p.item.id && b.hasAttribute("data-mix") === p.stems;
         const text = on && p.error ? retry : on && p.waiting ? stopLabel : on && p.running ? pauseLabel : playLabel;
@@ -86,7 +91,8 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       }
       for (const el of $$("[data-play-status]")) {
         const on = p && p.item.id === el.dataset.playStatus && p.stems === el.hasAttribute("data-mix");
-        el.textContent = !on ? "" : p.error ? T("Wiedergabe fehlgeschlagen. Zum Wiederholen auf ↻ drücken.", "Playback failed. Press ↻ to retry.") : p.waiting ? waiting : "";
+        el.textContent = !on ? "" : p.error ? T("Wiedergabe fehlgeschlagen. Zum Wiederholen auf ↻ drücken.", "Playback failed. Press ↻ to retry.") : p.waiting ? waiting :
+          p.interrupted ? T("Pausiert. Zum Fortsetzen auf Play tippen.", "Paused. Tap Play to continue.") : "";
       }
     }
     for (const w of $$("[data-wave]")) {
@@ -189,6 +195,8 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       </div>
       <div class="ml-details-head">
         <label class="ml-volume">${T("Lautstärke","Volume")}<input type="range" min="0" max="1" value="${volume}" step=".01" data-master></label>
+        <div data-device-volume hidden>${T("Lautstärke am Gerät ändern", "Use your device’s volume buttons")}
+          ${button("device-mute",T("Stumm","Mute"),`aria-pressed="${volume===0}"`)}</div>
         ${i.download ? download(i,0,(i.kind === "track" ? "Mix " : "Loop ")+"WAV ↓ " + size(mix.bytes)) : ""}
       </div>
       ${i.download || stems.length ? `<details class="ml-terms" open>
@@ -339,6 +347,12 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     const cmd = b.dataset.ml;
     if (cmd === "tab") go({ tab:b.dataset.tab });
     if (cmd === "refresh") reload();
+    if (cmd === "device-mute") {
+      volume = volume === 0 ? .85 : 0;
+      player.volume(volume);
+      $("[data-master]").value = volume;
+      b.setAttribute("aria-pressed", String(volume === 0));
+    }
     if (cmd === "check_archive" && current?.archive) checkArchive(current, viewLife);
     if (cmd === "back") {
       const p = params();
@@ -372,7 +386,10 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
   root.addEventListener("input",e=>{
     const input=e.target, w=input.closest("[data-wave]"), lane=input.closest("[data-stem]");
     if (input.closest(".ml-filters")) filter(true);
-    if (input.hasAttribute("data-master")) { volume=+input.value; player.volume(volume); }
+    if (input.hasAttribute("data-master")) {
+      volume=+input.value; player.volume(volume);
+      $('[data-ml="device-mute"]').setAttribute("aria-pressed", String(volume===0));
+    }
     if (w) {
       const stems=w.hasAttribute("data-mix");
       pendingSeek[w.dataset.wave+stems]=+input.value;

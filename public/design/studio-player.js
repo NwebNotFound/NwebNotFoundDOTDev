@@ -1,7 +1,18 @@
 // One transport across the catalog. Full mixes stream, loops and aligned stems use Web Audio.
 export function studioPlayer({ root, signal, update, excerpt }) {
   const Context = window.AudioContext || window.webkitAudioContext;
-  let context, active, animation, timer, gain = 0.85;
+  let context, active, animation, timer, gain = 0.85, nativeOnly = false;
+  const usable = p => active === p && !p.error && !p.kill.signal.aborted;
+  const session = (p, playing) => window.NwebOS?.musicSession?.(p, playing);
+  // Some mobile browsers own the hardware volume and ignore or reject writes.
+  // Muting must still work when the slider is at zero or another stem is soloed.
+  function level(p, track, value) {
+    track.muted = value === 0;
+    try {
+      track.volume = value;
+      if (Math.abs(track.volume-value) > .001) p.hardwareVolume = true;
+    } catch { p.hardwareVolume = true; }
+  }
   const time = () => {
     const p = active;
     if (!p) return 0;
@@ -16,6 +27,13 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     const p = active;
     const m = p.media;
     const t = time();
+    if (p.running && !m) {
+      if (context.state !== "running") return interrupt(p);
+      if (context.currentTime !== p.lastClock) {
+        p.lastClock = context.currentTime;
+        p.lastTick = performance.now();
+      } else if (performance.now() - p.lastTick > 1800) return interrupt(p);
+    }
     if (p.running && !m && !p.repeat && t >= p.duration) {
       pause();
       p.offset = 0;
@@ -39,6 +57,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     const p = active;
     clearTimeout(timer);
     p.offset = time();
+    session(p, false);
     p.running = p.waiting = false;
     for (const track of p.tracks) track.pause();
     stopNodes(p);
@@ -50,6 +69,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     clearTimeout(timer);
     if (p) {
       p.kill.abort();
+      session(p, false);
       stopNodes(p);
       for (const track of p.tracks) {
         track.pause();
@@ -68,8 +88,22 @@ export function studioPlayer({ root, signal, update, excerpt }) {
   }, { signal });
   signal.addEventListener("abort", () => { stop(); context?.close().catch(() => {}); }, { once: true });
 
+  function interrupt(p) {
+    if (!usable(p) || !p.running) return;
+    p.interrupted = true;
+    pause();
+  }
+  window.addEventListener("pagehide", () => {
+    if (active) active.waiting ? stop() : interrupt(active);
+  }, { signal });
+  document.addEventListener("visibilitychange", () => {
+    const p = active;
+    if (document.hidden || !p?.running) return;
+    if (p.media ? p.media.paused : context.state !== "running") interrupt(p);
+  }, { signal });
+
   function failed(p) {
-    if (active !== p || p.error) return;
+    if (!usable(p)) return;
     pause();
     p.kill.abort();
     p.error = true;
@@ -82,7 +116,8 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     render();
   }
   function playing(p) {
-    if (active !== p) return;
+    if (!usable(p)) return;
+    p.interrupted = false;
     p.waiting = false;
     p.running = true;
     clearTimeout(timer);
@@ -98,16 +133,14 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     p.rows = rows;
     const solo = rows.some(r => r.solo);
     rows.forEach((row, i) => {
-      const level = row.mute || solo && !row.solo ? 0 : row.volume;
-      if (p.gains[i]) p.gains[i].gain.setTargetAtTime(level, context.currentTime, .008);
-      if (p.tracks[i]) {
-        p.tracks[i].muted = level === 0;
-        p.tracks[i].volume = level * gain;
-      }
+      const volume = row.mute || solo && !row.solo ? 0 : row.volume;
+      if (p.gains[i]) p.gains[i].gain.setTargetAtTime(volume, context.currentTime, .008);
+      if (p.tracks[i]) level(p, p.tracks[i], volume * gain);
     });
   }
   function start(p, rows) {
-    if (p !== active || !p.buffers) return;
+    if (!usable(p) || !p.buffers) return;
+    if (context.state !== "running") return failed(p);
     stopNodes(p);
     if (p.offset >= p.duration) p.offset = 0;
     if (rows) mix(rows);
@@ -124,10 +157,32 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     }
     playing(p);
   }
+  async function wake() {
+    if (!context || context.state === "closed") {
+      const current = context = new Context();
+      current.onstatechange = () => {
+        if (context === current && current.state !== "running" && active?.buffers) interrupt(active);
+      };
+    }
+    if (context.state === "running") return;
+    let timeout;
+    try {
+      await Promise.race([context.resume(), new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Audio paused")), 2800);
+      })]);
+      if (context.state !== "running") throw new Error("Audio paused");
+    } finally { clearTimeout(timeout); }
+  }
   async function buffers(p, rows) {
-    context ||= new Context();
-    await context.resume();
-    if (active !== p) return;
+    try { await wake(); }
+    catch {
+      if (!usable(p)) return;
+      // After a slow resume the tap may have expired. Keep the next Retry
+      // synchronous so a gesture-gated media player can start on that tap.
+      nativeOnly = true;
+      return stream(p, rows);
+    }
+    if (!usable(p)) return;
     const files = p.stems ? p.item.files.slice(1) : p.item.files;
     const decoded = await Promise.all(files.map(async (f,i) => {
       const length = f.offset + Math.floor(p.duration * f.rate) * f.frame;
@@ -139,7 +194,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
       if (p.stems && data.byteLength !== length) throw new Error("Truncated preview");
       return context.decodeAudioData(p.stems ? excerpt(f, data) : data);
     }));
-    if (p !== active) return;
+    if (!usable(p)) return;
     if (decoded.some(b => Math.abs(b.duration - p.duration) > .05)) throw new Error("Misaligned audio");
     p.duration = Math.min(p.duration, ...decoded.map(b => b.duration));
     p.master = context.createGain();
@@ -181,7 +236,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
       on("playing", () => {
         if (p.running && !p.tracks.some(t => t.readyState < 3)) playing(p);
       });
-      on("pause", () => { if (p.running && a.paused && !a.ended) pause(); });
+      on("pause", () => { if (p.running && a.paused && !a.ended) interrupt(p); });
       on("progress", render);
       on("ended", () => {
         pause();
@@ -190,7 +245,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
         render();
       });
       a.loop = p.repeat;
-      a.volume = gain;
+      level(p, a, gain);
       a.src = p.url + (p.stems ? (i + 1) + "?preview" : "0");
       return a;
     });
@@ -206,10 +261,16 @@ export function studioPlayer({ root, signal, update, excerpt }) {
       if (active.running) return pause();
       exclusive();
       const p = active;
+      p.interrupted = false;
+      session(p, true);
       wait(p);
       try {
         if (p.media) await playTracks(p);
-        else { await context.resume(); start(p, options.rows); }
+        else {
+          try { await wake(); }
+          catch (error) { if (usable(p)) nativeOnly = true; throw error; }
+          start(p, options.rows);
+        }
       } catch { failed(p); }
       return;
     }
@@ -217,9 +278,10 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     exclusive();
     const p = active = { item, url: "/api/studio/" + item.id + "/", stems, duration: options.duration || item.files[0].duration,
       kill:new AbortController(), offset:options.offset || 0, nodes:[], gains:[], tracks:[], repeat:options.repeat ?? item.kind === "loop" };
+    session(p, true);
     wait(p);
     try {
-      if (Context && (stems || item.kind === "loop")) await buffers(p, options.rows);
+      if (Context && !nativeOnly && (stems || item.kind === "loop")) await buffers(p, options.rows);
       else await stream(p, options.rows);
     } catch { failed(p); }
   }
@@ -228,7 +290,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     volume(value) {
       gain = value;
       if (active?.media && active.stems) mix(active.rows);
-      else if (active?.media) active.media.volume = gain;
+      else if (active?.media) level(active, active.media, gain);
       if (active?.master) active.master.gain.setTargetAtTime(gain, context.currentTime, .01);
     },
     repeat(value) {

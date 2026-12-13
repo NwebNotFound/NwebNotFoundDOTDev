@@ -74,8 +74,24 @@ assert.match(blogList("en", [pictured]), /class="post-photo"[^>]+alt=""[^>]+load
 const privateReader = blogPost("en",pictured,{}, {preview:true,previewToken:"a+b/?"});
 assert.match(privateReader, /cover\/keys\?v=photo-123&amp;preview=a%2Bb%2F%3F/);
 assert.match(privateReader, /alt="Old keys &quot;on the desk&quot; &lt;after&gt;"/);
-assert.match(privateReader, /href="\/blog\/keys\?preview=a%2Bb%2F%3F"/);
+assert.match(privateReader, /href="\/de\/blog\/keys\?preview=a%2Bb%2F%3F"/);
 assert.doesNotMatch(blogPost("de",pictured,{}, {previewToken:"never-public"}), /never-public/);
+assert.doesNotMatch(privateReader, /data-copy/, "no public sharing action on previews");
+assert.match(blogPost("de",{...pictured, lang:"de"}), /data-copy="https:\/\/nwebnotfound\.dev\/de\/blog\/keys"/);
+const articleHead = overrides => nwebosPage({ lang:"en",app:"blog-post",path:"/blog/keys",title:"Keys",
+  article:{...pictured,summary:'A "small" <desk>',status:"published",...overrides} }).split("</head>")[0];
+assert.match(articleHead(), /<title>Keys<\/title>/);
+assert.match(articleHead(), /og:title" content="Keys"/);
+assert.match(articleHead(), /og:type" content="article"/);
+assert.match(articleHead(), /og:url" content="https:\/\/nwebnotfound\.dev\/en\/blog\/keys"/);
+assert.match(articleHead(), /og:image" content="https:\/\/nwebnotfound\.dev\/api\/blog\/cover\/keys\?v=photo-123"/);
+assert.match(articleHead(), /og:image:alt" content="Old keys &quot;on the desk&quot; &lt;after&gt;"/);
+assert.match(articleHead(), /og:description" content="A &quot;small&quot; &lt;desk&gt;"/);
+assert.match(articleHead(), /og:image:width" content="800"/);
+assert.doesNotMatch(articleHead({cover:null}), /og:image|preview\.png/);
+assert.doesNotMatch(articleHead({status:"draft"}), /og:image|photo-123|small|og:type"/);
+assert.doesNotMatch(articleHead({status:"withdrawn"}), /photo-123|og:image|preview\.png/);
+assert.match(nwebosPage({lang:"en"}), /og:image" content="https:\/\/nwebnotfound\.dev\/design\/desktop\/preview\.png/);
 
 for (const lang of ["de", "en"]) assert.doesNotMatch(nwebosPage({ lang }), /Sommer Edition|Summer Edition/);
 const evil = { name: '"><img src=x onerror=alert(1)>', message: "<script>alert(2)</script>", created_at: "2026-11-07 10:00:00", avatar: 'https://cdn.discordapp.com/x.png"onload="alert(3)' };

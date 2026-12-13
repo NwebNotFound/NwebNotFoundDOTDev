@@ -13,6 +13,14 @@ Open [Studio](https://nwebnotfound.dev/en/admin/studio) using the owner's Discor
 
 The per-file limit is 192 MiB. Combined stems may total 216 MiB. Studio reserves the whole upload against its 4 GiB cap, including incomplete uploads. The account shares a [5 GB free SQLite allowance](https://developers.cloudflare.com/durable-objects/platform/pricing/) across Durable Objects. The cap leaves headroom for database pages and other objects. Daily request and compute limits also apply. An owner should keep original exports separately.
 
+## Listening on a phone
+
+Open [Music](https://nwebnotfound.dev/en/music) and tap **Play**. You can try the beat maker even before any songs are available. The pattern and the WAV it plays stay on your device.
+
+- After an interruption, tap **Play** again to continue. If a browser blocks its audio engine, **Retry** can start the native player with a fresh tap.
+- When the browser controls output volume, use the device buttons or the in-app **Mute** button. The desktop sound switch controls interface effects.
+- A phone that cannot play a private preview inline can still download the file after the owner signs in.
+
 ## Optional public GitHub downloads
 
 Only use this for stems you intend to keep public. It is separate from direct uploads.

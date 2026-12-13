@@ -1,8 +1,8 @@
 /* Signed-in tools. The desktop and the editor get the same recessed fields,
    command buttons and keyboard cues, even inside a narrowed desktop window. */
-#wins .wc:has(>.ad){container:control / inline-size;overflow:hidden}
+#wins .wc:has(>.admin-panel){container:control / inline-size;overflow:hidden}
 #wins .wc:has(>.ed){container:editor / size}
-#wins .wc>:is(.ad,.ed){
+#wins .wc>:is(.admin-panel,.ed){
   --cp-edge:var(--xp-well);--cp-raised:inset 1px 1px var(--xp-light),inset -1px -1px #0002;
   --cp-recess:inset 1px 1px 2px #09164028;--cp-mark:#17488e;
   --cp-hover:#e4efff;--cp-live:#1d6222;--cp-draft:#7c4804;--cp-danger:#a32b1b;
@@ -11,221 +11,221 @@
   --cp-art:url(/design/desktop/day.png);
   font:13px/1.4 var(--f);color:var(--txt);
 }
-[data-theme=summer-night] #wins .wc>:is(.ad,.ed){
+[data-theme=summer-night] #wins .wc>:is(.admin-panel,.ed){
   color-scheme:dark;
   --cp-mark:#bed8ff;--cp-hover:#2c416d;--cp-live:#9ae69a;--cp-draft:#ffcd75;
   --cp-pale:#243559;--cp-warning:#43371f;--cp-danger:#ffaba2;--cp-paper:#11182d;
   --cp-head:linear-gradient(90deg,#2c426e,#243456);--cp-art:url(/design/desktop/night.png);
 }
-#wins .wc>:is(.ad,.ed) button{touch-action:manipulation}
-#wins .wc>:is(.ad,.ed) :is(a,button,input,textarea,select,summary):focus-visible{
+#wins .wc>:is(.admin-panel,.ed) button{touch-action:manipulation}
+#wins .wc>:is(.admin-panel,.ed) :is(a,button,input,textarea,select,summary):focus-visible{
   outline:2px solid var(--xp-hot);outline-offset:-3px;
 }
-#wins .wc>:is(.ad,.ed) :is(input:not([type=checkbox],[type=range]),textarea,select){
+#wins .wc>:is(.admin-panel,.ed) :is(input:not([type=checkbox],[type=range]),textarea,select){
   border-radius:1px;border:1px solid var(--cp-edge);background:var(--cp-paper);
   color:var(--txt);box-shadow:var(--cp-recess);
 }
-#wins .wc>:is(.ad,.ed) :is(input,textarea)::placeholder{color:var(--mut2);opacity:1}
-#wins .wc>:is(.ad,.ed) :is(.xpbtn,.ad-seg button,.ad-tabs button,.ad-chip,.ad-ib,.ad-md .tb>button,.seg button,.segm button,.tool>button){
+#wins .wc>:is(.admin-panel,.ed) :is(input,textarea)::placeholder{color:var(--mut2);opacity:1}
+#wins .wc>:is(.admin-panel,.ed) :is(.xpbtn,.admin-seg button,.admin-tabs button,.admin-chip,.admin-ib,.admin-md .tb>button,.seg button,.segm button,.tool>button){
   font:13px/1.2 var(--f);background:var(--xp-face);color:var(--txt);
   border:1px solid var(--xp-border);border-radius:3px;box-shadow:var(--cp-raised);
   min-height:var(--cp-button-h,32px);cursor:pointer;transform:none;
 }
-#wins .wc>:is(.ad,.ed) :is(.xpbtn,.ad-seg button,.ad-tabs button,.ad-chip,.seg button,.segm button){padding-inline:10px}
-#wins .wc>:is(.ad,.ed) :is(.xpbtn.go,button[aria-pressed=true]:not(.tabs button)){
+#wins .wc>:is(.admin-panel,.ed) :is(.xpbtn,.admin-seg button,.admin-tabs button,.admin-chip,.seg button,.segm button){padding-inline:10px}
+#wins .wc>:is(.admin-panel,.ed) :is(.xpbtn.go,button[aria-pressed=true]:not(.tabs button)){
   color:white;background:var(--xp-selection);border-color:#163d76;
   box-shadow:inset 0 1px 2px #00143555;
 }
-#wins .wc>:is(.ad,.ed) :is(.xpbtn.go){box-shadow:inset 1px 1px #ffffff42,inset -1px -1px #00194055}
-#wins .wc>:is(.ad,.ed) :is(.xpbtn.danger,.xpbtn.dzo){color:var(--cp-danger)}
-#wins .wc>:is(.ad,.ed) :is(.xpbtn,.ad-seg button,.ad-tabs button,.ad-chip,.ad-ib,.ad-md .tb button,.seg button,.segm button,.tool button):hover:not(:disabled){
+#wins .wc>:is(.admin-panel,.ed) :is(.xpbtn.go){box-shadow:inset 1px 1px #ffffff42,inset -1px -1px #00194055}
+#wins .wc>:is(.admin-panel,.ed) :is(.xpbtn.danger,.xpbtn.dzo){color:var(--cp-danger)}
+#wins .wc>:is(.admin-panel,.ed) :is(.xpbtn,.admin-seg button,.admin-tabs button,.admin-chip,.admin-ib,.admin-md .tb button,.seg button,.segm button,.tool button):hover:not(:disabled){
   box-shadow:inset 0 0 0 2px var(--xp-hot);
 }
-#wins .wc>:is(.ad,.ed) :is(.xpbtn,.ad-seg button,.ad-tabs button,.ad-chip,.ad-ib,.ad-md .tb button,.seg button,.segm button,.tool button):active:not(:disabled){
+#wins .wc>:is(.admin-panel,.ed) :is(.xpbtn,.admin-seg button,.admin-tabs button,.admin-chip,.admin-ib,.admin-md .tb button,.seg button,.segm button,.tool button):active:not(:disabled){
   transform:none;box-shadow:inset 1px 2px 3px #0005;
 }
-#wins .wc>:is(.ad,.ed) button:disabled{opacity:.55;cursor:default}
-#wins .wc>:is(.ad,.ed) :is(.ad-seg,.ad-tabs,.seg,.segm){
+#wins .wc>:is(.admin-panel,.ed) button:disabled{opacity:.55;cursor:default}
+#wins .wc>:is(.admin-panel,.ed) :is(.admin-seg,.admin-tabs,.seg,.segm){
   display:inline-flex;flex-wrap:wrap;gap:2px;width:max-content;max-width:100%;
   border:0;border-radius:0;padding:0;background:none;box-shadow:none;
 }
 
 /* Overview uses one set of destinations. The compact navigation pane takes
    over inside a tool, where it actually saves a trip back to the overview. */
-#wins .ad{grid-template-columns:192px minmax(0,1fr)}
-#wins .ad.ad-overview{display:block}
-#wins .ad-overview .ad-main{height:100%}
-#wins .ad-overview .ad-scroll{padding:0 20px 20px;background:var(--pn2)}
-#wins .ad-overview .ad-h{
+#wins .admin-panel{grid-template-columns:192px minmax(0,1fr)}
+#wins .admin-panel.admin-overview{display:block}
+#wins .admin-overview .admin-main{height:100%}
+#wins .admin-overview .admin-scroll{padding:0 20px 20px;background:var(--pn2)}
+#wins .admin-overview .admin-h{
   display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;
   min-height:110px;margin:0 -20px 18px;padding:18px 26px;
   color:#fff;text-shadow:1px 1px 1px #153468;
   background:linear-gradient(90deg,#214b98 0%,#28509c 24%,#28509c00 78%),var(--cp-art) 80% 66%/cover;
   border-bottom:3px solid #eead35;image-rendering:pixelated;
 }
-[data-theme=summer-night] #wins .ad-overview .ad-h{
+[data-theme=summer-night] #wins .admin-overview .admin-h{
   background-image:linear-gradient(90deg,#192b58,#182c5b 24%,#1c306000 78%),var(--cp-art);
 }
-#wins .ad-overview .ad-h h2{color:white;font:700 25px/1.2 Tahoma,var(--f)}
-#wins .ad-overview .ad-h small{color:white;font-size:14px;overflow-wrap:anywhere;max-width:100%}
-#wins .ad-overview .ad-tiles{
+#wins .admin-overview .admin-h h2{color:white;font:700 25px/1.2 Tahoma,var(--f)}
+#wins .admin-overview .admin-h small{color:white;font-size:14px;overflow-wrap:anywhere;max-width:100%}
+#wins .admin-overview .admin-tiles{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));
   gap:10px;max-width:1080px;
 }
-#wins .ad-overview .ad-tile{
+#wins .admin-overview .admin-tile{
   display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto;
   gap:4px 12px;min-height:85px;align-content:center;
   padding:12px;border:1px solid var(--cp-edge);border-radius:3px;
   box-shadow:var(--cp-raised);background:var(--pn);color:var(--cp-mark);
 }
-#wins .ad-overview .ad-tile :is(img,svg){grid-row:1/3;justify-self:center;width:40px;height:40px}
-#wins .ad-overview .ad-tile b{line-height:1.25;font-size:15px;overflow-wrap:anywhere}
-#wins .ad-overview .ad-tile:has(.n) b{padding-inline-end:22px}
-#wins .ad-overview .ad-tile small{font-size:13px;color:var(--txt);overflow-wrap:anywhere}
-#wins .ad-overview .ad-tile:hover{border-color:var(--xp-border);background:var(--cp-hover)}
-#wins .ad-overview .ad-tile:hover b{text-decoration:underline}
-#wins .ad-overview .ad-tile:active{box-shadow:var(--cp-recess)}
-#wins .ad-overview .ad-list{max-width:1080px}
-#wins .ad-nav{gap:2px;padding:8px;color:var(--txt);background:var(--cp-pale);border-color:var(--cp-edge)}
-#wins .ad-me{gap:8px;color:var(--txt);border-color:var(--cp-edge)}
-#wins .ad-me span{min-width:0}
-#wins .ad-me b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#wins .ad-me small{font:12px/1.3 var(--f);padding:0;background:none;color:var(--txt)}
-#wins .ad-nav a{min-height:37px;gap:8px;padding:5px 7px;font:13px/1.3 var(--f);color:var(--cp-mark)}
-#wins .ad-nav a[aria-current]{background:var(--pn);border-color:var(--cp-edge);font-weight:bold;box-shadow:var(--cp-raised)}
-#wins .ad-nav a:hover{text-decoration:underline}
-#wins .ad:is(:has(.ad-scroll>.ad-back[data-go=""]),:has(.ad-nav [data-go="home"][aria-current])) .ad-nav :is(a[data-go=""],a[data-go=""]+.sep){display:none}
-#wins :is(.ad-tag-adm,.ad-tile .n,.ad-nav .n){
+#wins .admin-overview .admin-tile :is(img,svg){grid-row:1/3;justify-self:center;width:40px;height:40px}
+#wins .admin-overview .admin-tile b{line-height:1.25;font-size:15px;overflow-wrap:anywhere}
+#wins .admin-overview .admin-tile:has(.n) b{padding-inline-end:22px}
+#wins .admin-overview .admin-tile small{font-size:13px;color:var(--txt);overflow-wrap:anywhere}
+#wins .admin-overview .admin-tile:hover{border-color:var(--xp-border);background:var(--cp-hover)}
+#wins .admin-overview .admin-tile:hover b{text-decoration:underline}
+#wins .admin-overview .admin-tile:active{box-shadow:var(--cp-recess)}
+#wins .admin-overview .admin-list{max-width:1080px}
+#wins .admin-nav{gap:2px;padding:8px;color:var(--txt);background:var(--cp-pale);border-color:var(--cp-edge)}
+#wins .admin-me{gap:8px;color:var(--txt);border-color:var(--cp-edge)}
+#wins .admin-me span{min-width:0}
+#wins .admin-me b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wins .admin-me small{font:12px/1.3 var(--f);padding:0;background:none;color:var(--txt)}
+#wins .admin-nav a{min-height:37px;gap:8px;padding:5px 7px;font:13px/1.3 var(--f);color:var(--cp-mark)}
+#wins .admin-nav a[aria-current]{background:var(--pn);border-color:var(--cp-edge);font-weight:bold;box-shadow:var(--cp-raised)}
+#wins .admin-nav a:hover{text-decoration:underline}
+#wins .admin-panel:is(:has(.admin-scroll>.admin-back[data-go=""]),:has(.admin-nav [data-go="home"][aria-current])) .admin-nav :is(a[data-go=""],a[data-go=""]+.sep){display:none}
+#wins :is(.ad-tag-adm,.admin-tile .n,.admin-nav .n){
   display:inline-block;border:1px solid #fff8;border-radius:2px;box-shadow:inset 1px 1px #fff3;
   color:#fff;background:#9f2d1f;line-height:16px;font-size:10px;
 }
-#wins .ad-nav .sep{margin:6px;border-color:var(--cp-edge)}
-#wins .ad-scroll{padding:12px 14px 16px}
-#wins .ad-scroll>.ad-back{margin:0 0 5px;padding:0 4px;min-height:30px}
-#wins .ad .ad-back{color:var(--cp-mark);font:13px var(--f);border-radius:2px}
-#wins .ad .ad-back:hover{text-decoration:underline;color:var(--txt)}
-#wins .ad .ad-back::after,#wins .ad :is(.ad-seg,.ad-tabs) button::after,#wins .ad .ad-chip::after{content:none}
-#wins .ad:not(.ad-overview) .ad-h{display:flex;align-items:center;margin-bottom:10px;gap:4px 10px}
-#wins .ad .ad-h h2{margin:0;font:700 20px/1.3 Tahoma,var(--f)}
-#wins .ad .ad-h small{font-size:13px;overflow-wrap:anywhere}
-#wins .ad .ad-h small:empty{display:none}
-#wins .ad :is(.ad-tile,.ad-row,.ad-nav a) :is(svg,img){image-rendering:pixelated}
-#wins .ad :is(.ad-tile,.ad-row,.ad-nav a) svg{border-radius:2px}
-#wins .ad .ad-sec{
+#wins .admin-nav .sep{margin:6px;border-color:var(--cp-edge)}
+#wins .admin-scroll{padding:12px 14px 16px}
+#wins .admin-scroll>.admin-back{margin:0 0 5px;padding:0 4px;min-height:30px}
+#wins .admin-panel .admin-back{color:var(--cp-mark);font:13px var(--f);border-radius:2px}
+#wins .admin-panel .admin-back:hover{text-decoration:underline;color:var(--txt)}
+#wins .admin-panel .admin-back::after,#wins .admin-panel :is(.admin-seg,.admin-tabs) button::after,#wins .admin-panel .admin-chip::after{content:none}
+#wins .admin-panel:not(.admin-overview) .admin-h{display:flex;align-items:center;margin-bottom:10px;gap:4px 10px}
+#wins .admin-panel .admin-h h2{margin:0;font:700 20px/1.3 Tahoma,var(--f)}
+#wins .admin-panel .admin-h small{font-size:13px;overflow-wrap:anywhere}
+#wins .admin-panel .admin-h small:empty{display:none}
+#wins .admin-panel :is(.admin-tile,.admin-row,.admin-nav a) :is(svg,img){image-rendering:pixelated}
+#wins .admin-panel :is(.admin-tile,.admin-row,.admin-nav a) svg{border-radius:2px}
+#wins .admin-panel .admin-sec{
   margin:16px 0 8px;padding:6px 9px;border-bottom:1px solid var(--cp-edge);
   color:var(--cp-mark);font:700 14px/1.3 var(--f);letter-spacing:normal;text-transform:none;
   background:var(--cp-head);
 }
-#wins .ad .ad-list{border:1px solid var(--cp-edge);border-radius:1px;background:var(--pn)}
-#wins .ad .ad-row{min-height:50px;gap:9px;padding:5px 10px;overflow-wrap:anywhere}
-#wins .ad .ad-row.go:is(:hover,:focus-within){background:var(--cp-hover)}
-#wins .ad .ad-rowname{
+#wins .admin-panel .admin-list{border:1px solid var(--cp-edge);border-radius:1px;background:var(--pn)}
+#wins .admin-panel .admin-row{min-height:50px;gap:9px;padding:5px 10px;overflow-wrap:anywhere}
+#wins .admin-panel .admin-row.go:is(:hover,:focus-within){background:var(--cp-hover)}
+#wins .admin-panel .admin-rowname{
   display:block;text-align:left;min-width:0;min-height:40px;
   padding:2px;background:none;border:0;color:var(--txt);
 }
-#wins .ad .ad-rowname b{font-size:14px}
-#wins .ad .ad-rowname small{font-size:13px}
-#wins .ad .ad-rowname:hover b{text-decoration:underline}
-#wins .ad .ad-ib{height:34px;width:34px}
-#wins .ad .ad-ib svg{width:16px;height:16px}
-[data-theme=summer-night] #wins .ad :is(.ad-ib,.ad-back,.ad-md .tb>button,.xpbtn) svg{color:#172344;background:#e2ebff;border-radius:2px}
-#wins .ad .ad-tools{margin-bottom:10px}
-#wins .ad .ad-tools input{font:14px var(--f);height:34px;padding:5px 8px}
-#wins .ad .ad-chips{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;overflow:visible}
-#wins .ad .ad-chip em{color:inherit;font-style:normal}
-#wins .ad .ad-pill{border-width:1px;min-height:23px;border-radius:2px;font:700 12px var(--f);padding:1px 6px}
-#wins .ad .ad-pill:is(.live){color:var(--cp-live)}
-#wins .ad .ad-pill:is(.draft){color:var(--cp-draft)}
-#wins .ad .ad-pill:is(.off,.hid){color:var(--txt)}
-#wins .ad .ad-pill.rep{color:var(--cp-danger)}
-#wins .ad .ad-lang i{font-size:11px;border-radius:1px}
-#wins .ad .ad-lang i.ok{color:var(--cp-live);border-color:var(--cp-live)}
-#wins .ad .ad-empty{font-size:14px;border:1px solid var(--line);background:var(--pn2);color:var(--txt)}
-#wins .ad .ad-bar{
+#wins .admin-panel .admin-rowname b{font-size:14px}
+#wins .admin-panel .admin-rowname small{font-size:13px}
+#wins .admin-panel .admin-rowname:hover b{text-decoration:underline}
+#wins .admin-panel .admin-ib{height:34px;width:34px}
+#wins .admin-panel .admin-ib svg{width:16px;height:16px}
+[data-theme=summer-night] #wins .admin-panel :is(.admin-ib,.admin-back,.admin-md .tb>button,.xpbtn) svg{color:#172344;background:#e2ebff;border-radius:2px}
+#wins .admin-panel .admin-tools{margin-bottom:10px}
+#wins .admin-panel .admin-tools input{font:14px var(--f);height:34px;padding:5px 8px}
+#wins .admin-panel .admin-chips{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;overflow:visible}
+#wins .admin-panel .admin-chip em{color:inherit;font-style:normal}
+#wins .admin-panel .admin-pill{border-width:1px;min-height:23px;border-radius:2px;font:700 12px var(--f);padding:1px 6px}
+#wins .admin-panel .admin-pill:is(.live){color:var(--cp-live)}
+#wins .admin-panel .admin-pill:is(.draft){color:var(--cp-draft)}
+#wins .admin-panel .admin-pill:is(.off,.hid){color:var(--txt)}
+#wins .admin-panel .admin-pill.rep{color:var(--cp-danger)}
+#wins .admin-panel .admin-lang i{font-size:11px;border-radius:1px}
+#wins .admin-panel .admin-lang i.ok{color:var(--cp-live);border-color:var(--cp-live)}
+#wins .admin-panel .admin-empty{font-size:14px;border:1px solid var(--line);background:var(--pn2);color:var(--txt)}
+#wins .admin-panel .admin-bar{
   padding:6px 10px;min-height:46px;gap:6px;
   border-bottom:1px solid var(--cp-edge);background:var(--xp-pane);box-shadow:var(--cp-raised);
 }
-#wins .ad .ad-bar .save{font:13px var(--f);color:var(--txt)}
-#wins .ad .ad-bar .save[data-state=err]{color:var(--cp-danger)}
-#wins .ad .ad-bar .save.ing i{animation:none}
-#wins .ad .ad-bar .xpbtn.pv{padding:0 10px;overflow:visible}
-#wins .ad .ad-fl{grid-template-columns:minmax(0,1fr)}
-#wins .ad .ad-rng{margin-inline:0;--c-on:var(--xp-selection)}
-#wins .ad .ad-fl>span{font:700 13px/1.4 var(--f);letter-spacing:normal;text-transform:none;color:var(--txt)}
-#wins .ad .ad-fl>span em{font-weight:400}
-#wins .ad .ad-in:not([type=checkbox],[type=range]){min-height:34px;padding:6px 8px;font:14px/1.4 var(--f)}
-#wins .ad .ad-in.big:not([type=checkbox],[type=range]){font-size:18px;font-weight:bold}
-#wins .ad .ad-ta{min-height:120px;padding:8px 10px;font:14px/1.55 Consolas,monospace}
-#wins .ad :is(.ad-md,.ad-2){grid-template-columns:repeat(2,minmax(0,1fr))}
-#wins .ad .ad-md .ad-ta{min-height:200px}
-#wins .ad .ad-md .ad-pv{color:var(--txt);border:1px solid var(--cp-edge);background:var(--pn2)}
-#wins .ad .ad-md .tb{gap:4px}
-#wins .ad .ad-md .tb .mdsw{display:none}
-#wins .ad .ad-md .tb [data-ins="0"]{font-weight:bold}
-#wins .ad .ad-md .tb [data-ins="1"]{font-family:Georgia,serif;font-style:italic}
-#wins .ad .ad-msg{font-size:14px}
-#wins .ad :is(.ad-err,.ad-banner){border-width:1px;border-radius:2px;overflow-wrap:anywhere}
-#wins .ad .ad-err{color:var(--cp-danger);font-size:13px}
-#wins .ad .ad-err[data-seed-missing]{padding:10px 12px;background:var(--cp-warning);color:var(--txt);border-color:var(--xp-hot);font-weight:400}
-#wins .ad .ad-facts .ad-row{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto}
+#wins .admin-panel .admin-bar .save{font:13px var(--f);color:var(--txt)}
+#wins .admin-panel .admin-bar .save[data-state=err]{color:var(--cp-danger)}
+#wins .admin-panel .admin-bar .save.ing i{animation:none}
+#wins .admin-panel .admin-bar .xpbtn.pv{padding:0 10px;overflow:visible}
+#wins .admin-panel .admin-fl{grid-template-columns:minmax(0,1fr)}
+#wins .admin-panel .admin-rng{margin-inline:0;--c-on:var(--xp-selection)}
+#wins .admin-panel .admin-fl>span{font:700 13px/1.4 var(--f);letter-spacing:normal;text-transform:none;color:var(--txt)}
+#wins .admin-panel .admin-fl>span em{font-weight:400}
+#wins .admin-panel .admin-in:not([type=checkbox],[type=range]){min-height:34px;padding:6px 8px;font:14px/1.4 var(--f)}
+#wins .admin-panel .admin-in.big:not([type=checkbox],[type=range]){font-size:18px;font-weight:bold}
+#wins .admin-panel .admin-ta{min-height:120px;padding:8px 10px;font:14px/1.55 Consolas,monospace}
+#wins .admin-panel :is(.admin-md,.admin-2){grid-template-columns:repeat(2,minmax(0,1fr))}
+#wins .admin-panel .admin-md .admin-ta{min-height:200px}
+#wins .admin-panel .admin-md .admin-pv{color:var(--txt);border:1px solid var(--cp-edge);background:var(--pn2)}
+#wins .admin-panel .admin-md .tb{gap:4px}
+#wins .admin-panel .admin-md .tb .mdsw{display:none}
+#wins .admin-panel .admin-md .tb [data-ins="0"]{font-weight:bold}
+#wins .admin-panel .admin-md .tb [data-ins="1"]{font-family:Georgia,serif;font-style:italic}
+#wins .admin-panel .admin-msg{font-size:14px}
+#wins .admin-panel :is(.admin-err,.admin-banner){border-width:1px;border-radius:2px;overflow-wrap:anywhere}
+#wins .admin-panel .admin-err{color:var(--cp-danger);font-size:13px}
+#wins .admin-panel .admin-err[data-seed-missing]{padding:10px 12px;background:var(--cp-warning);color:var(--txt);border-color:var(--xp-hot);font-weight:400}
+#wins .admin-panel .admin-facts .admin-row{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto}
 @container control (max-width:780px){
-  #wins .ad:not(.ad-overview){grid-template-columns:145px minmax(0,1fr)}
-  #wins .ad-me small{display:none}
-  #wins .ad .ad-2{grid-template-columns:minmax(0,1fr)}
+  #wins .admin-panel:not(.admin-overview){grid-template-columns:145px minmax(0,1fr)}
+  #wins .admin-me small{display:none}
+  #wins .admin-panel .admin-2{grid-template-columns:minmax(0,1fr)}
 }
 @container control (max-width:700px){
-  #wins .ad{display:flex;flex-direction:column}
-  #wins .ad .ad-main{flex:1}
-  #wins .ad .ad-nav{display:none}
-  #wins .ad .ad-scroll{padding:9px 10px 16px}
-  #wins .ad .ad-h{gap:6px;flex-wrap:wrap}
-  #wins .ad .ad-h .xpbtn{margin-left:0}
-  #wins .ad-overview .ad-h{margin:-9px -10px 10px;min-height:87px;padding:12px 14px}
-  #wins .ad-overview .ad-h h2{font-size:21px}
-  #wins .ad-overview .ad-h small{font-size:13px}
-  #wins .ad-overview .ad-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  #wins .ad-overview .ad-tile{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:4px;min-height:104px;padding:9px;align-content:start}
-  #wins .ad-overview .ad-tile :is(img,svg){grid-row:auto;width:32px;height:32px;justify-self:start}
-  #wins .ad-overview .ad-tile b{font-size:14px;padding-right:0}
-  #wins .ad-overview .ad-tile small{font-size:12px}
-  #wins .ad .ad-row{gap:6px;padding:5px 7px}
-  #wins .ad .ad-row .end{gap:4px;flex-wrap:wrap}
-  #wins .ad .ad-row .end .ad-lang{display:none}
-  #wins .ad .ad-facts .ad-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto}
-  #wins .ad .ad-facts .ad-row .ad-in:nth-child(2){grid-column:1}
-  #wins .ad .ad-facts .ad-row .end{grid-row:1/3;grid-column:2}
-  #wins .ad .ad-md{grid-template-columns:minmax(0,1fr)}
-  #wins .ad .ad-md .tb .mdsw{display:flex;flex-wrap:wrap;gap:4px;width:100%}
-  #wins .ad .ad-md .mdsw button{flex:1}
-  #wins .ad .ad-md:not(.showpv) .pvw,#wins .ad .ad-md.showpv .ad-ta{display:none}
-  #wins .ad .ad-md.showpv .pvw{display:block}
-  #wins .ad .ad-md.showpv .tb>button{display:none}
-  #wins .wc>.ad .ad-fl .ad-seg{width:auto}
-  #wins .wc .ad .ad-f input:not([type=checkbox],[type=range]),#wins .ad .ad-f textarea,#wins .ad .ad-tools input{font-size:16px;min-height:44px}
-  #wins .ad .ad-bar{padding:6px 8px}
-  #wins .ad .ad-f .ad-ta{min-height:145px}
-  #wins .ad .ad-bar .save{order:5;flex-basis:100%}
-  #wins .ad .ad-bar .pv{display:none}
-  #wins .ad .ad-bar .xpbtn{white-space:normal;overflow-wrap:anywhere;max-width:100%;padding-inline:6px}
-  #wins .ad .ad-up{gap:3px}
-  #wins .ad .ad-md .tb button::after{display:none}
+  #wins .admin-panel{display:flex;flex-direction:column}
+  #wins .admin-panel .admin-main{flex:1}
+  #wins .admin-panel .admin-nav{display:none}
+  #wins .admin-panel .admin-scroll{padding:9px 10px 16px}
+  #wins .admin-panel .admin-h{gap:6px;flex-wrap:wrap}
+  #wins .admin-panel .admin-h .xpbtn{margin-left:0}
+  #wins .admin-overview .admin-h{margin:-9px -10px 10px;min-height:87px;padding:12px 14px}
+  #wins .admin-overview .admin-h h2{font-size:21px}
+  #wins .admin-overview .admin-h small{font-size:13px}
+  #wins .admin-overview .admin-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  #wins .admin-overview .admin-tile{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:4px;min-height:104px;padding:9px;align-content:start}
+  #wins .admin-overview .admin-tile :is(img,svg){grid-row:auto;width:32px;height:32px;justify-self:start}
+  #wins .admin-overview .admin-tile b{font-size:14px;padding-right:0}
+  #wins .admin-overview .admin-tile small{font-size:12px}
+  #wins .admin-panel .admin-row{gap:6px;padding:5px 7px}
+  #wins .admin-panel .admin-row .end{gap:4px;flex-wrap:wrap}
+  #wins .admin-panel .admin-row .end .admin-lang{display:none}
+  #wins .admin-panel .admin-facts .admin-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto}
+  #wins .admin-panel .admin-facts .admin-row .admin-in:nth-child(2){grid-column:1}
+  #wins .admin-panel .admin-facts .admin-row .end{grid-row:1/3;grid-column:2}
+  #wins .admin-panel .admin-md{grid-template-columns:minmax(0,1fr)}
+  #wins .admin-panel .admin-md .tb .mdsw{display:flex;flex-wrap:wrap;gap:4px;width:100%}
+  #wins .admin-panel .admin-md .mdsw button{flex:1}
+  #wins .admin-panel .admin-md:not(.showpv) .pvw,#wins .admin-panel .admin-md.showpv .admin-ta{display:none}
+  #wins .admin-panel .admin-md.showpv .pvw{display:block}
+  #wins .admin-panel .admin-md.showpv .tb>button{display:none}
+  #wins .wc>.admin-panel .admin-fl .admin-seg{width:auto}
+  #wins .wc .admin-panel .admin-f input:not([type=checkbox],[type=range]),#wins .admin-panel .admin-f textarea,#wins .admin-panel .admin-tools input{font-size:16px;min-height:44px}
+  #wins .admin-panel .admin-bar{padding:6px 8px}
+  #wins .admin-panel .admin-f .admin-ta{min-height:145px}
+  #wins .admin-panel .admin-bar .save{order:5;flex-basis:100%}
+  #wins .admin-panel .admin-bar .pv{display:none}
+  #wins .admin-panel .admin-bar .xpbtn{white-space:normal;overflow-wrap:anywhere;max-width:100%;padding-inline:6px}
+  #wins .admin-panel .admin-up{gap:3px}
+  #wins .admin-panel .admin-md .tb button::after{display:none}
 }
 @container control (max-width:390px){
-  #wins .ad .ad-row:has(.ad-up):not(.ad-facts .ad-row){grid-template-columns:auto minmax(0,1fr)}
-  #wins .ad .ad-row:has(.ad-up):not(.ad-facts .ad-row) .end{grid-column:1/-1;justify-content:space-between}
-  #wins .ad .ad-rowname b{white-space:normal;overflow-wrap:anywhere}
+  #wins .admin-panel .admin-row:has(.admin-up):not(.admin-facts .admin-row){grid-template-columns:auto minmax(0,1fr)}
+  #wins .admin-panel .admin-row:has(.admin-up):not(.admin-facts .admin-row) .end{grid-column:1/-1;justify-content:space-between}
+  #wins .admin-panel .admin-rowname b{white-space:normal;overflow-wrap:anywhere}
 }
 @container control (max-width:300px){
-  #wins .ad .ad-tiles{grid-template-columns:1fr}
-  #wins .ad .ad-banner,#wins .ad .ad-danger{flex-wrap:wrap}
+  #wins .admin-panel .admin-tiles{grid-template-columns:1fr}
+  #wins .admin-panel .admin-banner,#wins .admin-panel .admin-danger{flex-wrap:wrap}
 }
 @media (max-width:700px),(pointer:coarse){
-  #wins .wc>.ad :is(.ad-chip,.ad-seg button,.ad-tabs button,.ad-md .tb button,.ad-ib,.ad-back,.ad-rowname,.xpbtn){min-height:44px;min-width:44px}
-  #wins .ad .ad-seg button{flex:1 0 auto}
+  #wins .wc>.admin-panel :is(.admin-chip,.admin-seg button,.admin-tabs button,.admin-md .tb button,.admin-ib,.admin-back,.admin-rowname,.xpbtn){min-height:44px;min-width:44px}
+  #wins .admin-panel .admin-seg button{flex:1 0 auto}
 }
 
 /* Studio shows the real capacity and per-file estimate before any transfer. */
-#wins .ad-scroll.studio-admin{container:studio / inline-size;padding-bottom:0;scroll-padding-bottom:100px}
+#wins .admin-scroll.studio-admin{container:studio / inline-size;padding-bottom:0;scroll-padding-bottom:100px}
 #wins .studio-admin [data-studio-admin]{padding-bottom:12px}
 #wins .studio-admin .sa-top{
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;

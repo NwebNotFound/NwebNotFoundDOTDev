@@ -182,38 +182,78 @@
 }
 
 /* About — an ID photo taken on the studio hill. */
-.bio {display:flex;flex-direction:column;min-height:100%;color:var(--txt);background:var(--pn)}
-.bio .about {padding:18px 16px;grid-template-columns:104px minmax(0,1fr);align-items:center;background:var(--pn2);border-bottom:1px solid var(--line);margin-bottom:16px}
+.bio {
+  --studio-hills:url(/design/desktop/day.png);
+  display:flex;flex-direction:column;min-height:100%;color:var(--txt);background:var(--pn);
+}
+[data-theme=summer-night] .bio {--studio-hills:url(/design/desktop/night.png)}
+.bio .about {padding:17px 18px;grid-template-columns:92px minmax(0,1fr);align-items:center;background:var(--pn2);border-bottom:1px solid var(--line);margin:0}
 button.about-picture:focus-visible {outline:2px solid var(--xp-selection);outline-offset:3px}
 button.about-picture:hover .av {bottom:5px}
-.about-picture {cursor:pointer;padding:0;border-radius:0;width:102px;height:108px;position:relative;background:#5592cd url(/design/desktop/day.png) 49% 62% / auto 175% no-repeat;border:4px solid white;box-shadow:0 0 0 1px #656864,2px 3px 1px #12325b30;image-rendering:pixelated}
-[data-theme=summer-night] .about-picture {background-image:url(/design/desktop/night.png)}
-.bio .about .av {position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:80px;height:80px;outline:none;border:none;background:none;shape-rendering:crispEdges}
-.bio .about h1 {overflow-wrap:anywhere}
-.bio .about p,.bio .props :is(dt,dd) {overflow-wrap:anywhere}
-.bio .props {border:1px solid var(--xp-well);grid-template-columns:24% minmax(0,1fr)}
-.bio .props :is(dt,dd) {display:flex;align-items:center;min-height:33px;padding:4px 10px;border-bottom:1px solid var(--line)}
-.bio .props dd {border-left:1px solid var(--line)}
+.bio .about-picture {
+  cursor:pointer;padding:0;border-radius:0;width:90px;height:94px;position:relative;
+  background:#5592cd linear-gradient(#acdfff,#558fdd);border:4px solid white;
+  box-shadow:0 0 0 1px #656864,2px 3px 1px #12325b30;image-rendering:pixelated;
+}
+[data-theme=summer-night] .bio .about-picture{background:linear-gradient(#142459,#48639e)}
+.bio .about .av {position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:76px;height:76px;outline:none;border:none;background:none;shape-rendering:crispEdges}
+.bio .about h1,.bio .about p,.bio .props :is(dt,dd) {overflow-wrap:anywhere}
+.bio .props {border:0;grid-template-columns:minmax(108px,26%) minmax(0,1fr);margin:7px 18px 10px}
+.bio .props :is(dt,dd) {display:flex;align-items:center;gap:8px;min-height:35px;padding:4px 0;background:none;border:0;border-bottom:1px solid var(--line)}
+.bio .props dt {padding-right:7px}
+.bio .props dd {padding-left:6px}
+.bio .props dt :is(svg,img){flex:none}
 .bio .props :is(dt,dd):nth-last-child(-n+2){border-bottom:0}
 .bio .props .about-links {gap:12px;flex-wrap:wrap}
-.bio .props .about-links a {display:inline-flex;align-items:center;min-height:32px;min-width:36px;margin:0;padding:0 3px;text-decoration:underline;color:var(--link,#1543a2)}
+.bio .props .about-links a {display:inline-flex;align-items:center;gap:5px;min-height:32px;min-width:36px;margin:0;padding:0 3px 0 0;text-decoration:underline;color:var(--link,#1543a2)}
 [data-theme=summer-night] .bio .props .about-links a {color:#b4d7ff}
 .bio .about-md {padding-block-start:0;overflow-wrap:anywhere}
 .bio .about-open {display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap;padding:11px 16px;background:var(--xp-pane);border-top:1px solid var(--xp-well);margin-top:auto}
 .nwebos .wc .bio .about-open .xpbtn {display:inline-flex;gap:7px;align-items:center;justify-content:center;min-height:38px;text-decoration:none;padding:4px 12px;touch-action:manipulation;font:14px var(--f)}
 .wc:has(>.bio){container:bio / inline-size}
-@container bio (max-width:415px) {
+@container bio (max-width:450px) {
   .bio .about {grid-template-columns:78px minmax(0,1fr);gap:12px;padding:16px 12px;align-items:start}
-  .bio .about-picture {width:76px;height:86px}
+  .bio .about-picture {width:76px;height:80px}
   .bio .about .av {width:64px;height:64px}
-  .bio .props {margin-inline:12px;grid-template-columns:27% minmax(0,1fr)}
-  .bio .props :is(dt,dd) {padding:7px 8px}
-  .bio .about-open {margin-top:0;padding:12px;gap:6px;justify-content:start}
+  .bio .props {margin-inline:14px;grid-template-columns:minmax(93px,30%) minmax(0,1fr)}
+  .bio .props :is(dt,dd) {padding-block:8px}
+  .bio .props dt {gap:6px}
+  .bio .about-open {margin-top:0;padding:12px;gap:7px}
   .nwebos .wc .bio .about-open .xpbtn {flex:1 1 auto;padding-inline:5px;font-size:13px}
 }
 @media (any-pointer:coarse),(max-width:700px) {
   .bio .props .about-links a,.nwebos .wc .bio .about-open .xpbtn {min-height:44px;min-width:44px}
 }
+/* About becomes a contact page on a full-height phone. Keep the two actions
+   with the profile even on long screens. The picture opens Studio B. */
+@media (max-width:700px) and (orientation:portrait) {
+  .bio .about {
+    display:block;position:relative;--sky:clamp(108px,40vw,200px);
+    padding:calc(var(--sky) + 10px) 18px 15px;background:var(--pn);
+  }
+  .bio .about::before {
+    content:"";position:absolute;inset:0 0 auto;height:var(--sky);
+    background:#4169ad var(--studio-hills) center 20% / cover no-repeat;
+    image-rendering:pixelated;box-shadow:inset 0 -1px #0006;
+  }
+  .bio .about-picture {position:absolute;top:calc(var(--sky) - 46px);left:18px;width:84px;height:86px}
+  .bio .about .av {width:72px;height:72px}
+  .nwebos:not(.edb) .wc .bio .about h1 {margin:0 0 16px 98px;font:700 21px/1.35 var(--f)}
+  .nwebos:not(.edb) .wc .bio .about p {font:16px/1.48 var(--f)}
+  .nwebos:not(.edb) .wc .bio .props {font:15px/1.4 var(--f);margin:3px 18px 7px}
+  .bio .props :is(dt,dd) {min-height:46px;padding-block:9px}
+  .bio .about-open {margin-top:0;gap:9px;padding:14px}
+  .nwebos .wc .bio .about-open .xpbtn {flex:1 1 auto;padding:6px;font-size:14px}
+}
+@media (max-width:360px) {
+  .bio .about {padding-inline:13px}
+  .bio .about-picture {left:13px}
+  .nwebos:not(.edb) .wc .bio .about h1 {font-size:19px}
+  .nwebos:not(.edb) .wc .bio .props {font-size:14px;margin-inline:13px}
+  .nwebos .wc .bio .about-open .xpbtn {font-size:13px}
+}
+.module-error {margin:18px auto;max-width:340px;text-align:center;color:var(--txt)}
+.module-error .xpbtn {min-height:44px;margin-top:8px}
 
 /* Explorer: the same public folder at all widths. */
 #desk .wc .projects {

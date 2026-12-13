@@ -284,8 +284,9 @@
       if (!Context) { unavailable(); return false; }
       try {
         if (!audio) {
-          audio = new Context();
           document.dispatchEvent(new CustomEvent("nwebos:audio", {detail:owner}));
+          window.NwebOS?.musicSession?.(owner,true);
+          audio = new Context();
           bus=audio.createGain(); bus.gain.value=.5;
           bus.connect(audio.destination);
           noise=audio.createBuffer(1,Math.floor(audio.sampleRate*.2),audio.sampleRate);
@@ -296,7 +297,7 @@
             values[i]=(seed/2147483648)-1;
           }
         }
-        if (audio.state==="suspended") audio.resume().catch(unavailable);
+        if (audio.state==="suspended" || audio.state==="interrupted") audio.resume().catch(unavailable);
         return true;
       } catch { unavailable(); return false; }
     }
@@ -359,6 +360,7 @@
       if (prepare()) replay(n,audio.currentTime);
     }
     function stop() {
+      window.NwebOS?.musicSession?.(owner,false);
       if (!audio) return;
       bus?.disconnect();
       audio.close().catch(()=>{});

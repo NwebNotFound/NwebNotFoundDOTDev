@@ -1507,7 +1507,7 @@ try {
     const fresh = await fragment("en", newsTag), german = await fragment("de", newsTag);
     ok(newsEnglish.s === 200 && newsEnglish.t.startsWith('<div class="cl2">') && newsEnglish.t.includes("E2E automation")
       && !newsEnglish.t.includes("<script") && newsEnglish.t.includes('href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"')
-      && newsTag && fresh.s === 304 && !fresh.t && german.s === 200 && german.t.includes("E2E-Automatik"),
+      && newsTag && newsEnglish.h.get("x-news-revision") === newsTag && fresh.s === 304 && !fresh.t && german.s === 200 && german.t.includes("E2E-Automatik"),
       "What’s New shares public entries and release links with the app, with language-specific 304 refreshes", newsEnglish.s);
     const again = await CI(ev(9001, "## Changelog\narea: site\nde: E2E-Automatik – aus dem PR\nen: E2E automation – from the PR"));
     const rowId = sqlRows("SELECT id, version FROM changelog WHERE source = 'NwebNotFound/NwebNotFoundDOTDev#9001'")[0];
@@ -1584,6 +1584,8 @@ try {
   const storageTest = spawnSync(process.execPath, ["scripts/studio-http.mjs", BASE, c1, c2], { cwd: ROOT, stdio: "inherit" });
   ok(storageTest.status === 0, "Studio: private 20-MiB-Datei, Upload fortsetzen und Bytebereiche");
   py("Studio: Upload, Mixer und Downloads fehlgeschlagen", "scripts/studio-ui.py", BASE, c1, c2);
+  py("About page and app recovery failed", "scripts/nwebos-startup-ui.py", BASE, c1);
+  py("Mobile Admin panels and recovery failed", "scripts/nwebos-admin-mobile-ui.py", BASE, c1);
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");

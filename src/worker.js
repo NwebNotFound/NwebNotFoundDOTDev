@@ -968,7 +968,7 @@ const FEED_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "
 // Render the same public timeline for a direct visit, a desktop refresh and RSS.
 // Read publication state afresh for each request so withdrawals also disappear from feeds.
 async function newsBody(env, lang, render = osChangelog) {
-  const [site, extra] = await Promise.all([siteData(env), publicNews(env, lang)]);
+  const [site, extra] = await Promise.all([siteData(env, Date.now(), true), publicNews(env, lang)]);
   return render(lang, new Date(), site.changelog, extra);
 }
 async function newsResponse(req, env, lang, rss = false) {
@@ -980,6 +980,9 @@ async function newsResponse(req, env, lang, rss = false) {
   const headers = { ...SEC_HEADERS, etag, "cache-control":"public, no-cache",
     "content-type":rss ? "application/rss+xml; charset=utf-8" : "text/html; charset=utf-8",
     "x-robots-tag":"noindex" };
+  // An edge HTML transformation can strip ETag. Keep the opaque origin validator
+  // available for the app's next conditional request in that case.
+  if (!rss) headers["x-news-revision"] = etag;
   if (matchesEtag(req.headers.get("if-none-match"), etag)) return new Response(null, { status:304, headers });
   return new Response(req.method === "HEAD" ? null : bytes, { headers });
 }
@@ -1051,7 +1054,7 @@ function osLegacy(bare, all) {
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
-  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "";
+  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null;
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
   // Verwaltung: the window and every entry point (icon, start menu, quick sheet, ✎) exist only for admins. Only a
   // session cookie costs the check (no cookie: no D1 read).
@@ -1075,7 +1078,12 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
-    if (d) { content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" }); title = d.post.title; priv = d.priv; if (!d.post.has_en) oneLang = "de"; }
+    if (d) {
+      content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
+      title = d.post.title; priv = d.priv;
+      if (!d.post.has_en) oneLang = "de";
+      if (!d.priv && d.post.status === "published") article = d.post;
+    }
     else k = "notfound";
   } else if (k === "profile") {
     priv = true;
@@ -1112,9 +1120,15 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   }
   else if (k === "text") { content.text = osText(lang, route.item, route.item.html || ""); title = route.item.title; }
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
-  const [entries, site, projects] = await Promise.all([guestEntries(env).catch(() => []), siteData(env), publicProjects(env)]);
+  // Only an open Projects window needs availability. Use the same publication
+  // checks as What's New so private uploads and withdrawn entries never count.
+  const [entries, site, projects, publications] = await Promise.all([
+    guestEntries(env).catch(() => []), siteData(env), publicProjects(env),
+    k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
+  ]);
+  const liveAreas = new Set(publications.map(p => p.area));
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, site: { ...site, projects }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
+  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 

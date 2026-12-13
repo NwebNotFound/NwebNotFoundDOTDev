@@ -181,17 +181,18 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   }
   async function coverImage(req, env, slug, url) {
     const headers = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
-    const missing = () => json({ error: "not_found" }, 404, headers);
-    if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405, headers);
+    const head = req.method === "HEAD";
+    const missing = () => head ? new Response(null, {status: 404, headers}) : json({ error: "not_found" }, 404, headers);
+    if (req.method !== "GET" && !head) return json({ error: "method_not_allowed" }, 405, headers);
     const key = url.searchParams.get("v");
     if (!slugOk(slug) || !key || !ID.test(key)) return missing();
     // Read the current version and its permissions in one snapshot. A key
     // identifies an image version and never grants access to a private post.
-    const row = await env.DB.prepare(`SELECT p.status, p.preview_token, c.jpeg
+    const row = await env.DB.prepare(`SELECT p.status, p.preview_token, ${head ? "NULL AS jpeg" : "c.jpeg"}
       FROM blog_posts AS p JOIN blog_covers AS c ON c.post_id = p.id
       WHERE p.slug = ? AND c.cover_key = ?`).bind(slug, key).first();
     if (!await access(req, env, row, url.searchParams.get("preview"))) return missing();
-    return new Response(new Uint8Array(row.jpeg), { headers: { ...headers, "content-type": "image/jpeg" } });
+    return new Response(head ? null : new Uint8Array(row.jpeg), { headers: { ...headers, "content-type": "image/jpeg" } });
   }
   const postJson = (row, lang) => { const p = localized(row, lang); const r = renderBody(p.body); delete p.body; return { ...p, html: r.html, toc: r.toc }; };
 
@@ -336,7 +337,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const p = postJson(got.row, lang), t = T(p.lang);
     const toc = p.toc.length > 1 ? `<nav class="blog-toc" aria-label="${t.toc}"><h2>${t.toc}</h2><ol>${p.toc.map((h) => `<li class="l${h.level}"><a href="#${h.id}">${esc(h.text)}</a></li>`).join("")}</ol></nav>` : "";
     const keep = got.priv && url.searchParams.get("preview") ? "?preview=" + encodeURIComponent(url.searchParams.get("preview")) : "";
-    const other = p.has_en ? `<p><a href="${p.lang === "en" ? "/blog/" + p.slug : "/en/blog/" + p.slug}${keep}" hreflang="${p.lang === "en" ? "de" : "en"}">${p.lang === "en" ? "Deutsch" : "English"}</a></p>` : "";
+    const other = p.has_en ? `<p><a href="${p.lang === "en" ? "/de/blog/" + p.slug : "/en/blog/" + p.slug}${keep}" hreflang="${p.lang === "en" ? "de" : "en"}">${p.lang === "en" ? "Deutsch" : "English"}</a></p>` : "";
     const when = p.published_at ? `<time datetime="${new Date(p.published_at).toISOString()}">${esc(fmtDate(p.published_at, p.lang))}</time> · ` : "";
     const body = `<div class="blog"><article class="blog-post" lang="${p.lang}">${got.priv && p.status !== "published" ? `<p role="status"><strong>${t.draft}</strong></p>` : ""}<p><a href="${href(lang, "/blog")}">← ${t.back}</a></p><h1>${esc(p.title)}</h1><p><small>${when}${esc(catLabel(p.category, p.lang))}${p.tags.length ? " · " + p.tags.map(esc).join(", ") : ""}</small></p>${other}${toc}<div class="blog-body">${p.html}</div><p><a href="/guestbook">${t.reply}</a></p></article></div>`;
     const head = (got.priv ? `<meta name="robots" content="noindex">` : "") + rssLink;

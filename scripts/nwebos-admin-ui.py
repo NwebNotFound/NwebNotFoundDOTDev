@@ -53,14 +53,14 @@ with sync_playwright() as p:
     # ---- desktop, admin ----
     c = ctx_for(br, 1280, ADMIN); pg = c.new_page(); pg.on("pageerror", on_err)
     ov = []; pg.on("request", lambda q: ov.append(q.url) if "/api/admin/overview" in q.url else None)
-    pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .ad-tiles").wait_for(timeout=10000); pg.wait_for_timeout(600)
+    pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .admin-tiles").wait_for(timeout=10000); pg.wait_for_timeout(600)
     assert len(ov) == 1, ("overview fetched once on mount", len(ov))
-    pg.locator('.win.focus .ad-tile[data-go="guestbook"]').click(); pg.locator(".win.focus [data-gf]").first.wait_for(); pg.locator('.win.focus .ad-back').click(); pg.locator(".win.focus .ad-tiles").wait_for(); pg.wait_for_timeout(300)
+    pg.locator('.win.focus .admin-tile[data-go="guestbook"]').click(); pg.locator(".win.focus [data-gf]").first.wait_for(); pg.locator('.win.focus .admin-back').click(); pg.locator(".win.focus .admin-tiles").wait_for(); pg.wait_for_timeout(300)
     assert len(ov) == 1, ("Übersicht again reuses the counts", len(ov))
     # The main E2E preview pins Pixel Wall off. The signed Pixel Wall suite checks the ninth tile and launches it.
-    assert pg.locator(".win.focus .ad-tile").count() == 8 and pg.locator(".win.focus .wt .ad-tag-adm").count() == 1, "disabled wall: eight tiles and ADMIN tag"
-    assert pg.locator('.win.focus .ad-tile[href$="/pixelwand"], .win.focus .ad-tile.soon').count() == 0
-    assert pg.locator('.win.focus .ad-tile[data-go="studio"]').is_visible(), "Owner can manage Studio"
+    assert pg.locator(".win.focus .admin-tile").count() == 8 and pg.locator(".win.focus .wt .ad-tag-adm").count() == 1, "disabled wall: eight tiles and ADMIN tag"
+    assert pg.locator('.win.focus .admin-tile[href$="/pixelwand"], .win.focus .admin-tile.soon').count() == 0
+    assert pg.locator('.win.focus .admin-tile[data-go="studio"]').is_visible(), "Owner can manage Studio"
     shot(pg, "admin-1280-overview.png")
 
     # Keep a visitor's desktop loaded throughout the lifecycle to exercise fresh folder openings.
@@ -78,12 +78,12 @@ with sync_playwright() as p:
         window.locator(".wb.x").click()
         expect(viewer.locator(".win:has(.files)")).to_have_count(0)
 
-    pg.locator('.win.focus .ad-tile[data-go="projects"]').click(); pg.locator(".win.focus .ad-h").wait_for(); pg.wait_for_timeout(600)
+    pg.locator('.win.focus .admin-tile[data-go="projects"]').click(); pg.locator(".win.focus .admin-h").wait_for(); pg.wait_for_timeout(600)
     assert pg.url.endswith("/admin/projects")
     API = lambda m, path, body=None: pg.evaluate("([m, p, b]) => fetch(p, { method: m, credentials: 'include', headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }).then(r => r.json())", [m, path, body])
     seeded = []
     # Planner 08.11.: while the table is empty (site shows the code texts), the editor refuses new rows
-    if pg.locator(".win.focus .ad-row").count() == 0:
+    if pg.locator(".win.focus .admin-row").count() == 0:
         assert pg.locator(".win.focus [data-seed-missing]").is_visible() and pg.locator(".win.focus [data-new]").count() == 0, "empty projects table: 'Startdaten fehlen', no + Neu"
         shot(pg, "admin-1280-seed-missing.png")
         pg.goto(f"https://{H}/admin/projects/new", wait_until="load"); pg.locator(".win.focus [data-seed-missing]").wait_for(timeout=10000)
@@ -93,7 +93,7 @@ with sync_playwright() as p:
         print("PASS empty table: 'Startdaten fehlen', no + Neu, no new form")
     if API("GET", "/api/admin/changelog")["items"] == []:
         seeded.append(("changelog", API("POST", "/api/admin/changelog", {"day": "2026-11-01", "area": "website", "title_de": "Seed-Neuigkeit", "status": "live"})["item"]["id"]))
-    n0 = pg.locator(".win.focus .ad-row").count()
+    n0 = pg.locator(".win.focus .admin-row").count()
     pg.locator(".win.focus [data-new]").click(); pg.locator('.win.focus [name="title"]').wait_for()
     pg.locator('.win.focus [name="title"]').fill("UI-Projekt"); pg.locator('.win.focus [data-seg="status"] [data-v="neu"]').click()
     pg.locator('.win.focus [name="href"]').fill("/blog"); pg.locator('.win.focus [name="text"]').fill("aus dem Browser-Test")
@@ -146,7 +146,7 @@ with sync_playwright() as p:
     pg.locator(".win.focus [data-del]").click(); sh = pg.locator(".shx.ask"); sh.wait_for()
     assert "UI-Projekt bearbeitet" in sh.inner_text(); shot(pg, "admin-1280-delete-sheet.png")
     sh.locator("[data-yes]").click(); pg.wait_for_timeout(600)
-    assert pg.url.endswith("/admin/projects") and pg.locator(".win.focus .ad-row").count() == n0
+    assert pg.url.endswith("/admin/projects") and pg.locator(".win.focus .admin-row").count() == n0
     print("PASS 1280 admin: overview fetched once, double-click creates one draft, publish/edit/withdraw update the already loaded visitor desktop folder, delete sheet")
 
     # news: draft autosaves after 1.5 s, publish -> window, a stale tab gets the banner, withdraw, delete
@@ -164,13 +164,13 @@ with sync_playwright() as p:
     ver = pg.evaluate(f"fetch('/api/admin/changelog/{nid}').then(r => r.json()).then(j => j.item.version)")
     pg.evaluate(f"fetch('/api/admin/changelog/{nid}', {{ method: 'PATCH', credentials: 'include', headers: {{ 'content-type': 'application/json' }}, body: JSON.stringify({{ text_de: 'aus einem anderen Tab', version: {ver} }}) }})")
     pg.locator('.win.focus [name="text"]').fill("Mein Text"); pg.keyboard.press("Control+s"); pg.wait_for_timeout(700)
-    assert pg.locator(".win.focus .ad-banner").is_visible(), "409: changed in another tab"
+    assert pg.locator(".win.focus .admin-banner").is_visible(), "409: changed in another tab"
     shot(pg, "admin-1280-news-conflict.png")
-    pg.locator(".win.focus .ad-banner button").click(); pg.locator('.win.focus [name="title"]').wait_for(); pg.wait_for_timeout(500)
+    pg.locator(".win.focus .admin-banner button").click(); pg.locator('.win.focus [name="title"]').wait_for(); pg.wait_for_timeout(500)
     assert pg.locator('.win.focus [name="text"]').input_value() == "aus einem anderen Tab"
     pg.locator(".win.focus [data-withdraw]").click(); pg.wait_for_timeout(700)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(400)
-    assert pg.url.endswith("/admin/changelog") and pg.locator(".win.focus .ad-list").count() == 1, ("Esc with focus on a button: back to the list, window open", pg.url)
+    assert pg.url.endswith("/admin/changelog") and pg.locator(".win.focus .admin-list").count() == 1, ("Esc with focus on a button: back to the list, window open", pg.url)
     pg.goto(f"https://{H}/admin/changelog/{nid}", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
     assert pg.locator(".win.focus [data-pill]").inner_text().strip() == "Entwurf"
     pg.locator(".win.focus [data-del]").click(); pg.locator(".shx.ask [data-yes]").click(); pg.wait_for_timeout(600)
@@ -193,13 +193,13 @@ with sync_playwright() as p:
     shot(pg, "admin-1280-edit-home.png")
     pg.goto(f"https://{H}/admin/guestbook", wait_until="load"); pg.locator('.win.focus [data-gf="all"]').wait_for(timeout=10000)
     pg.locator('.win.focus [data-gf="all"]').click(); pg.wait_for_timeout(500)
-    n = pg.locator(".win.focus .ad-msg").count()
+    n = pg.locator(".win.focus .admin-msg").count()
     if n:
-        pg.locator('.win.focus .ad-msg [data-gh="hide"]').first.click(); pg.wait_for_timeout(600)
-        assert pg.locator(".win.focus .ad-msg.hid").count() == 1, "hidden entry is dimmed"
+        pg.locator('.win.focus .admin-msg [data-gh="hide"]').first.click(); pg.wait_for_timeout(600)
+        assert pg.locator(".win.focus .admin-msg.hid").count() == 1, "hidden entry is dimmed"
         shot(pg, "admin-1280-guestbook.png")
-        pg.locator('.win.focus .ad-msg [data-gh="unhide"]').first.click(); pg.wait_for_timeout(600)
-        assert pg.locator(".win.focus .ad-msg.hid").count() == 0
+        pg.locator('.win.focus .admin-msg [data-gh="unhide"]').first.click(); pg.wait_for_timeout(600)
+        assert pg.locator(".win.focus .admin-msg.hid").count() == 0
     # Texte & Kapitel (PR C): a series, a chapter written as a draft (autosave), published -> the public chapter window,
     # withdrawn -> gone, then both deleted again
     pg.goto(f"https://{H}/admin/writing", wait_until="load"); pg.locator(".win.focus [data-newseries]").wait_for(timeout=10000)
@@ -226,20 +226,20 @@ with sync_playwright() as p:
     pg.goto(f"https://{H}/writing/ui-sommerfunken/1", wait_until="load"); pg.wait_for_timeout(300)
     txt = pg.locator(".win.focus").inner_text()
     assert "Der erste Tag" in txt and "heiß" in txt, "published chapter in its window"
-    pg.goto(f"https://{H}/admin/writing", wait_until="load"); pg.locator(".win.focus .ad-row").first.wait_for(timeout=10000); pg.wait_for_timeout(300)
+    pg.goto(f"https://{H}/admin/writing", wait_until="load"); pg.locator(".win.focus .admin-row").first.wait_for(timeout=10000); pg.wait_for_timeout(300)
     shot(pg, "admin-1280-writing-list.png")
     # Design QA #141 (day, desktop): "DE"/"EN" markers and the ADMIN title-bar tag >= 4.5:1
     CR = r"""(sel) => { const L = (c) => { const m = c.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
       const bg = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; const a = (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number); if (c.startsWith('rgb(') || (a[3] || 0) > 0.5) return c; } return 'rgb(255,255,255)'; };
       return [...document.querySelectorAll(sel)].filter((p) => p.offsetParent).map((p) => { const a = L(getComputedStyle(p).color), b = L(bg(p)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }); }"""
-    crs = pg.evaluate(CR, ".win.focus .ad-lang i.ok") + pg.evaluate(CR, ".win.focus .ad-tag-adm")
+    crs = pg.evaluate(CR, ".win.focus .admin-lang i.ok") + pg.evaluate(CR, ".win.focus .ad-tag-adm")
     assert crs and min(crs) >= 4.5, ("DE marker / ADMIN tag contrast", crs)
     # a taken chapter number reads as German, with the number
     pg.goto(f"https://{H}/admin/writing/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
     pg.locator('.win.focus [name="chapter"]').fill("1"); pg.locator('.win.focus [name="title"]').fill("Noch ein erster Tag")
     pg.locator('.win.focus [data-md="body"] textarea').fill("Doppelt.")
-    pg.locator(".win.focus .ad-err").wait_for(timeout=6000)
-    err = pg.locator(".win.focus .ad-err").inner_text()
+    pg.locator(".win.focus .admin-err").wait_for(timeout=6000)
+    err = pg.locator(".win.focus .admin-err").inner_text()
     assert err == "Kapitel 1 gibt es in dieser Serie schon.", ("taken chapter message", err)
     pg.locator('.win.focus [name="chapter"]').fill("")   # nothing left to autosave on the way out
     # a series with chapters: the delete sheet says so and its confirm button is off
@@ -267,21 +267,21 @@ with sync_playwright() as p:
     print(f"PASS 1280 Startseite form (DE/EN), guestbook hide/unhide ({n} entries), About Edit menu, icon + start menu")
 
     # ---- phones, admin: no horizontal scroll, quick sheet row, the main views ----
-    WIDE = """() => { const W = innerWidth, out = []; for (const e of document.querySelectorAll('.win.focus .ad-main *')) { const r = e.getBoundingClientRect(); if (!r.width || r.right <= W + 0.5) continue;
-      let sc = false; for (let a = e.parentElement; a && !a.classList.contains('ad-main'); a = a.parentElement) { const ox = getComputedStyle(a).overflowX; if ((ox === 'auto' || ox === 'scroll') && !a.classList.contains('ad-scroll')) { sc = true; break; } }
+    WIDE = """() => { const W = innerWidth, out = []; for (const e of document.querySelectorAll('.win.focus .admin-main *')) { const r = e.getBoundingClientRect(); if (!r.width || r.right <= W + 0.5) continue;
+      let sc = false; for (let a = e.parentElement; a && !a.classList.contains('admin-main'); a = a.parentElement) { const ox = getComputedStyle(a).overflowX; if ((ox === 'auto' || ox === 'scroll') && !a.classList.contains('admin-scroll')) { sc = true; break; } }
       if (!sc) out.push((e.className || e.tagName) + ' ' + Math.round(r.right)); } return out.slice(0, 5); }"""
     PILLS = r"""() => { const L = (c) => { const m = c.match(/[\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
       const bg = (el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; const a = (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number); if (c.startsWith('rgb(') || (a[3] || 0) > 0.5) return c; } return 'rgb(255,255,255)'; };
-      return [...document.querySelectorAll('.win.focus .ad-pill')].filter((p) => p.offsetParent).map((p) => { const a = L(getComputedStyle(p).color), b = L(bg(p)); return [p.textContent, ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2)]; }).filter((x) => +x[1] < 4.5); }"""
+      return [...document.querySelectorAll('.win.focus .admin-pill')].filter((p) => p.offsetParent).map((p) => { const a = L(getComputedStyle(p).color), b = L(bg(p)); return [p.textContent, ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2)]; }).filter((x) => +x[1] < 4.5); }"""
     c = ctx_for(br, 1280, ADMIN); pg = c.new_page()
-    pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .ad-tiles").wait_for(timeout=10000)
+    pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .admin-tiles").wait_for(timeout=10000)
     seedP = API("POST", "/api/admin/projects", {"title_de": "Phone-Projekt", "status": "live", "progress": 7, "href": "/about", "icon": "portfolio"})["item"]["id"]
     seedN = API("POST", "/api/admin/changelog", {"day": "2026-11-02", "area": "blog", "title_de": "Phone-Neuigkeit", "status": "live"})["item"]["id"]
     c.unroute_all(behavior="ignoreErrors"); c.close()
     for width, night in ((375, False), (375, True), (390, False), (430, False)):
         c = ctx_for(br, width, ADMIN, night); pg = c.new_page(); pg.on("pageerror", on_err)
         tag = f"{width}-{'night' if night else 'day'}"
-        for path, sel, name in (("/admin", ".ad-tiles", "overview"), ("/admin/home", '[name="name"]', "edit-home"), ("/admin/projects", ".ad-h", "projects"), (f"/admin/projects/{seedP}", '[name="title"]', "edit-project"), ("/admin/changelog", ".ad-h", "news"), (f"/admin/changelog/{seedN}", '[name="title"]', "edit-news"), ("/admin/guestbook", "[data-gf]", "guestbook"), ("/admin/writing", "[data-newseries]", "writing"), ("/admin/writing/new", '[name="title"]', "edit-text")):
+        for path, sel, name in (("/admin", ".admin-tiles", "overview"), ("/admin/home", '[name="name"]', "edit-home"), ("/admin/projects", ".admin-h", "projects"), (f"/admin/projects/{seedP}", '[name="title"]', "edit-project"), ("/admin/changelog", ".admin-h", "news"), (f"/admin/changelog/{seedN}", '[name="title"]', "edit-news"), ("/admin/guestbook", "[data-gf]", "guestbook"), ("/admin/writing", "[data-newseries]", "writing"), ("/admin/writing/new", '[name="title"]', "edit-text")):
             pg.goto(f"https://{H}{path}", wait_until="load"); pg.locator(f".win.focus {sel}").first.wait_for(timeout=10000); pg.wait_for_timeout(500)
             assert pg.evaluate("document.documentElement.scrollWidth") <= width, (tag, path, "horizontal scroll")
             wide = pg.evaluate(WIDE); assert not wide, (tag, path, "wider than the window", wide)
@@ -296,7 +296,7 @@ with sync_playwright() as p:
             shot(pg, f"admin-{tag}-quick-sheet.png")
         c.unroute_all(behavior="ignoreErrors"); c.close()
     c = ctx_for(br, 1280, ADMIN); pg = c.new_page()
-    pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .ad-tiles").wait_for(timeout=10000)
+    pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .admin-tiles").wait_for(timeout=10000)
     API("DELETE", f"/api/admin/projects/{seedP}"); API("DELETE", f"/api/admin/changelog/{seedN}")
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS 375/390/430 admin: every view incl. project + news edit inside the window (no element wider), day pills >= 4.5:1; Edit menu and quick-sheet row")

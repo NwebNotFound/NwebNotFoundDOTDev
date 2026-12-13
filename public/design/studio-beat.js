@@ -32,7 +32,11 @@ export function pattern({ bpm, masks }) {
 }
 export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
   const Context = window.AudioContext || window.webkitAudioContext;
-  let kit, timer;
+  let kit, timer, watchdog, media, nativeAudio, blob, opening=false;
+  // A single, locally generated WAV is also a native media session on phones.
+  // Never rely on a new audio element getting permission from a later timer.
+  let useMedia=!Context || navigator.maxTouchPoints>0 || !!navigator.audioSession;
+  let unsupportedBlob=false;
   const T=(d,e)=>lang==="en"?e:d;
   const copy = ({bpm,masks}) => ({bpm,masks:[...masks]});
   let p = copy(patterns[0]);
@@ -144,14 +148,24 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
     schedule();
     timer=setInterval(schedule,12);
   }
-  const clock=()=>Context ? audio.currentTime : source.currentTime;
+  function position() {
+    if (!source) return pausedAt;
+    if (media) return media.readyState ? media.currentTime/duration % 1 : pausedAt;
+    const clock=kit ? source.currentTime : audio.currentTime;
+    return Math.max(0,clock-startTime)%duration/duration;
+  }
   function failed() {
     stop();
-    note.textContent=T("Wiedergabe nicht verfügbar.","Playback unavailable.");
+    note.textContent=T("Kein Ton. Tippe auf „Abspielen“, um es erneut zu versuchen.", "Couldn't start audio. Tap Play to try again.");
+  }
+  function interrupted() {
+    pausedAt=position();
+    stop();
+    note.textContent=T("Pausiert. Mit „Abspielen“ geht’s weiter.", "Paused. Tap Play to continue.");
   }
   function tick() {
     if (!source) return;
-    const pos=((clock()-startTime)%duration)/duration, n=Math.floor(pos*16);
+    const pos=position(), n=Math.floor(pos*16);
     if(old!==n) {
       old=n;
       $$("[data-step]").forEach(b=>b.classList.toggle("now",Number(b.dataset.step)===n));
@@ -163,10 +177,22 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
   }
   function stop(){
     ++token;
-    if (kit) {
+    opening=false;
+    clearTimeout(watchdog);
+    window.NwebOS?.musicSession?.(el,false);
+    if (media) {
+      media.onpause=media.onerror=media.onloadedmetadata=null;
+      media.pause();
+      media.removeAttribute("src");
+      media.load();
+      media=null;
+      URL.revokeObjectURL(blob);
+    } else if (kit) {
       clearInterval(timer);
       for (const voice of kit) voice.pause();
-    } else { source?.stop(); source?.disconnect(); }
+    } else if (source) {
+      source.stop(); source.disconnect();
+    }
     source=null;
     cancelAnimationFrame(raf);
     key("play").textContent=play;
@@ -175,21 +201,77 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
     $$(".now").forEach(b=>b.classList.remove("now"));
     old=-1;
   }
+  async function singleLoop(offset,pending) {
+    // Keep the element the listener activated. Changing BPM can arrive from
+    // blur/change, when a newly created element has no play permission.
+    const track=media=source=(nativeAudio ||= new Audio());
+    duration=data.length/rate;
+    track.loop=true;
+    track.preload="auto";
+    track.onloadedmetadata=()=>{
+      if(pending===token && offset>0) track.currentTime=offset*duration;
+    };
+    track.onpause=()=>{ if (pending===token && track.paused) interrupted(); };
+    track.src=blob=URL.createObjectURL(pcmWave(data,rate));
+    // Call play synchronously in the touch/click handler, before any await.
+    await track.play();
+    if (pending===token) {
+      track.onerror=failed;
+      if (track.paused) interrupted();
+    }
+  }
+  async function webLoop(offset,pending) {
+    if (!audio || audio.state==="closed") {
+      const current=audio=new Context();
+      current.onstatechange=()=>{
+        if (current===audio && !opening && source && !media && !kit && current.state!=="running") interrupted();
+      };
+    }
+    if (audio.state!=="running") await audio.resume();
+    if (pending!==token) return;
+    if (audio.state!=="running") throw new Error("Audio paused");
+    const buffer=audio.createBuffer(1,data.length,rate);
+    buffer.copyToChannel(data,0);
+    source=audio.createBufferSource(); source.loop=true; source.buffer=buffer; source.connect(audio.destination);
+    duration=buffer.duration;
+    startTime=audio.currentTime-offset*duration;
+    source.start(0,offset*duration);
+  }
   async function start(offset=0) {
     const pending=++token;
+    pausedAt=offset;
+    document.dispatchEvent(new CustomEvent("nwebos:audio",{detail:root}));
+    window.NwebOS?.musicSession?.(el,true);
+    opening=true;
+    key("play").textContent=T("Stopp","Stop");
+    watchdog=setTimeout(()=>{
+      if (pending!==token) return;
+      useMedia=true;
+      failed();
+    },4000);
     try {
-      document.dispatchEvent(new CustomEvent("nwebos:audio",{detail:root}));
-      if (Context) {
-        audio ||= new Context();
-        await audio.resume();
-        if(signal.aborted || pending!==token) return;
-        const buffer=audio.createBuffer(1,data.length,rate);
-        buffer.copyToChannel(data,0);
-        source=audio.createBufferSource(); source.loop=true; source.buffer=buffer; source.connect(audio.destination);
-        duration=buffer.duration;
-        startTime=audio.currentTime-offset*duration;
-        source.start(0,offset*duration);
+      if (useMedia && !unsupportedBlob) {
+        try { await singleLoop(offset,pending); }
+        catch (error) {
+          if (pending!==token) return;
+          if (error.name!=="NotSupportedError" && media?.error?.code!==4) throw error;
+          unsupportedBlob=true;
+          stop();
+          useMedia=!Context;
+          return start(offset);
+        }
+      } else if (!useMedia) {
+        try { await webLoop(offset,pending); }
+        catch (error) {
+          if (pending!==token || unsupportedBlob) throw error;
+          stop();
+          useMedia=true;
+          return start(offset);
+        }
       } else nativeStart(offset,pending);
+      if (signal.aborted || pending!==token) return;
+      opening=false;
+      clearTimeout(watchdog);
       key("play").textContent=pause;
       key("play").classList.add("running");
       lcd.classList.add("playing");
@@ -204,8 +286,8 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
       if (store.get("beat")!==value) note.textContent=T("Nur bis zum Schließen. Speichere eine WAV, um den Beat zu behalten.", "Storage unavailable. Save a WAV to keep this beat.");
     } catch { note.textContent=T("Speichern fehlgeschlagen.", "Couldn’t save your pattern."); }
     data=pattern(p); refresh();
-    if(source) {
-      const phase=((clock()-startTime)%duration)/duration;
+    if(source || opening) {
+      const phase=position();
       stop();start(phase);
     }
   }
@@ -250,7 +332,7 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
       $('[data-part="'+page+'"]').focus({preventScroll:true});
     }
     if(b.dataset.beat==="play") {
-      if(source) {pausedAt=((clock()-startTime)%duration)/duration;stop();}
+      if(source || opening) {pausedAt=position();stop();}
       else {note.textContent=tip;start(pausedAt);}
     }
     if(b.dataset.beat==="undo")undo();
@@ -268,6 +350,11 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
     if (p.bpm!==bpm) {remember();p.bpm=bpm;changed();}
   };
   document.addEventListener("nwebos:audio",e=>{ if(e.detail!==root) stop(); },{signal});
+  window.addEventListener("pagehide",()=>{ if(source || opening) interrupted(); },{signal});
+  document.addEventListener("visibilitychange",()=>{
+    if (document.hidden || !source || opening) return;
+    if (media ? media.paused : !kit && audio.state!=="running") interrupted();
+  },{signal});
   const ro=new ResizeObserver(layout);ro.observe(grid);layout();
   signal.addEventListener("abort",()=>{
     ro.disconnect();

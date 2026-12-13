@@ -267,7 +267,7 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 /* ---------- phone (≤700px): apps are full screen ---------- */
 @media (max-width:700px){
  .rgrid{grid-template-columns:1fr;padding:12px 14px 24px;gap:10px}.toc{order:0;position:static}.toc:not([open]) ol,.toc:not([open]) .saved{display:none}.post h1{font-size:22px}
- .page{margin:0;padding:20px 18px;border:0;box-shadow:none}.rbar .tbtn[data-copy]{display:none}
+ .page{margin:0;padding:20px 18px;border:0;box-shadow:none}
  .edtop{flex-wrap:wrap;padding:4px 6px 0}.edtop .as{order:5;flex:1 1 100%;padding:2px 0 4px}.edtop .xpbtn{padding:3px 8px}
  .meta{gap:6px}.slug input{width:150px}.tool{overflow-x:auto}.tool>button{flex:none}.segm{display:inline-flex;flex:none}
  .split{grid-template-columns:1fr}.split[data-edview=md] .pv,.split[data-edview=pv] .md{display:none}.md{border-right:0}

@@ -68,16 +68,11 @@
     if (modern) {
       const life = new AbortController();
       sessions.set(root, () => life.abort());
-      import("/design/nwebos-library.js" + stamp).then(module => {
+      return import("/design/nwebos-library.js" + stamp).then(module => {
         if (!life.signal.aborted) return module.mountLibrary(modern, { ...ctx, stamp, signal: life.signal });
       }).catch(() => {
-        if (!life.signal.aborted) {
-          const note = document.createElement("p");
-          note.textContent = ctx.lang === "en" ? "Player unavailable. Reload to try again." : "Player nicht verfügbar. Bitte neu laden.";
-          modern.append(note);
-        }
+        if (!life.signal.aborted) throw new Error("Music module unavailable");
       });
-      return;
     }
     const library = root.querySelector(".studio-library");
     if (!library) return;
@@ -336,11 +331,9 @@
         if (abort.signal.aborted) return;
         section.querySelector(".nojs-h")?.remove();
         root.replaceChildren(...section.childNodes);
-        enhance(root, ctx);
-      } catch {
-        if (abort.signal.aborted) return;
-        loading.textContent = ctx.lang === "en" ? "Music could not be loaded. Reopen Music to try again."
-          : "Musik konnte nicht geladen werden. Öffne Musik erneut.";
+        return enhance(root, ctx);
+      } catch (error) {
+        if (!abort.signal.aborted) throw error;
       }
     },
     unmount(root) {
