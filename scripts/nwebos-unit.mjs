@@ -45,7 +45,7 @@ assert.ok(profile("de", null).includes("Mit Discord anmelden") && !profile("de",
 const withTopic = blogList("en", [{ slug: "demo", category: "notizen", tags: ["studio","audio"], title:"Test", summary:"Example", published_at: 1794059416661, body_len:20, hearts:0 }]);
 assert.match(withTopic, /data-cat="#studio"/);
 assert.doesNotMatch(withTopic, /data-cat="notizen"/);
-assert.doesNotMatch(home, /Sommer Edition|Summer Edition/);
+for (const lang of ["de", "en"]) assert.doesNotMatch(nwebosPage({ lang }), /Sommer Edition|Summer Edition/);
 const evil = { name: '"><img src=x onerror=alert(1)>', message: "<script>alert(2)</script>", created_at: "2026-11-07 10:00:00", avatar: 'https://cdn.discordapp.com/x.png"onload="alert(3)' };
 const gb = nwebosPage({ lang: "de", app: "guestbook", entries: [evil], sitekey: "0xKEY" });
 assert.ok(!/<script>alert|<img src=x|"onload=/.test(gb), "entries are escaped");
