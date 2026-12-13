@@ -135,6 +135,18 @@ def run(browser):
     shot(a, "studio-track-upload")
     upload()
     t = "/api/studio/" + KEY + "-track"
+    private_audio = tools.locator(".sa-preview audio")
+    if a.evaluate("!!(window.AudioContext || window.webkitAudioContext)") or private_audio.count():
+        expect(private_audio).to_have_count(3)
+        assert private_audio.first.evaluate("""async el=>{
+          await el.play();
+          const played = !el.paused && el.readyState>=2 && el.duration===4;
+          el.pause();
+          return played;
+        }""")
+    else:
+        expect(tools.locator(".sa-preview")).to_contain_text("Download the private file")
+    assert download(a, "/api/admin/studio/"+KEY+"-track/0?download") == mix["buffer"]
     expect(tools.locator(".sa-archive")).to_have_count(0)
     assert status(g, t+"/0") == 404
     assert KEY not in g.evaluate("async()=>await (await fetch('/api/studio')).text()")

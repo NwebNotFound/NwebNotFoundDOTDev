@@ -41,7 +41,7 @@ function wavePeaks(buffer, offset, fmt, peaks) {
 }
 
 export async function mountStudioAdmin(root, { lang, stamp, signal }) {
-  const { LIMIT, STEM_LIMIT, PART, TYPES, sizeLabel, inspect, crc32 } = await import("/design/studio-format.js" + stamp);
+  const { LIMIT, STEM_LIMIT, PART, TYPES, sizeLabel, inspect, crc32, pcmWave } = await import("/design/studio-format.js" + stamp);
   const en = lang === "en", T = (a,b) => en ? b : a, $ = s => root.querySelector(s);
   const size = n => sizeLabel(n, lang), home = en ? "/en/music" : "/music";
   const labels = { track: "Track", loop: "Loop", project: T("FLP-Projekt","FLP project") };
@@ -68,6 +68,13 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     different: T("Wähle die ursprünglichen Dateien in derselben Reihenfolge.", "Choose the original files in the same order."),
   };
   const message = e => msg[e.message] || T("Studio ist gerade nicht erreichbar. Versuche es erneut.", "Studio is unavailable. Try again.");
+  // Some native media stacks support public HTTP WAVs, but cannot load a
+  // local Blob or attach the session to a private media request. Keep the
+  // authenticated download available, without ever creating public URLs.
+  const canPreview = !!(window.AudioContext || window.webkitAudioContext) ||
+    await metadata(pcmWave(new Float32Array(800),8000)).then(()=>true,()=>false);
+  if (signal.aborted) return;
+  const listenOffline = T("Zum Anhören die private Datei herunterladen.", "Download the private file to listen on this device.");
   let list, previewURL, busy = false, picked = null, stems = [];
   function stop() {
     root.querySelectorAll("audio").forEach(a => { a.pause(); a.removeAttribute("src"); a.load(); });
@@ -75,6 +82,14 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     previewURL = null;
   }
   signal.addEventListener("abort", stop, { once: true });
+  root.addEventListener("error", e => {
+    const a = e.target;
+    if (a.tagName !== "AUDIO" || !a.hasAttribute("src")) return;
+    const hint = document.createElement("small");
+    hint.textContent = a.closest(".sa-preview") ? listenOffline :
+      T("Keine Vorschau in diesem Browser.", "This browser can’t preview this file.");
+    a.replaceWith(hint);
+  }, {capture:true, signal});
   root.addEventListener("play", e => {
     document.dispatchEvent(new CustomEvent("nwebos:audio", { detail: root }));
     for (const a of root.querySelectorAll("audio")) if (e.target !== a) a.pause();
@@ -159,8 +174,8 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         ${type === "track" ? `<label>${T("Stems · bis zu 8 WAVs, gleicher Start wie die Mix-WAV", "Stems · up to 8 WAVs starting with the mix WAV")}<input type="file" name="stems" multiple accept=".wav"></label>` : ""}
         <small>${T("Pro Datei bis zu", "Up to")} ${size(LIMIT)} ${T("· bleibt bis zur Freigabe privat", "per file · private until published")}</small>
         <div data-selection></div></fieldset>` : ""}
-        ${ready ? `<div class="sa-preview">${item.files.map((file,i) => `<div><a href="${API}/${item.id}/${i}?download" download>${esc(file.filename)} ↓ ${size(file.bytes)}</a>
-            ${flp || i && m.archive ? "" : `<audio preload="none" controls src="${API}/${item.id}/${i}" aria-label="${esc(file.name)}"></audio>`}</div>`).join("")}</div>` : ""}
+        ${ready ? `<div class="sa-preview">${!flp && !canPreview ? `<small>${listenOffline}</small>` : ""}${item.files.map((file,i) => `<div><a href="${API}/${item.id}/${i}?download" download>${esc(file.filename)} ↓ ${size(file.bytes)}</a>
+            ${flp || !canPreview || i && m.archive ? "" : `<audio preload="none" controls src="${API}/${item.id}/${i}" aria-label="${esc(file.name)}"></audio>`}</div>`).join("")}</div>` : ""}
         ${resuming ? `<p>${T("Wähle die ursprünglichen Dateien in derselben Reihenfolge. Du kannst die Angaben nach dem Upload bearbeiten.",
           "Select the original files in order. You can edit the details once the upload finishes.")}</p>` : ""}
         <fieldset class="sa-fields" ${live || resuming || m.state === "deleting" ? "disabled" : ""}>
@@ -202,10 +217,10 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
           f.elements.title.value = basename(picked.name).slice(0, 120);
           f.elements.title.oninput();
         }
-        if (!flp) previewURL = URL.createObjectURL(picked);
+        if (!flp && canPreview) previewURL = URL.createObjectURL(picked);
         $("[data-selection]").innerHTML = `<strong>${size([picked,...stems].reduce((n,x) => n+x.size,0))}</strong>
           ${flp ? `<p>${T("Die FLP enthält keine externen Samples oder Plugins.", "An FLP does not bundle external samples or plug-ins.")}</p>` :
-            `<audio controls preload="metadata" src="${previewURL}"></audio>`}
+            canPreview ? `<audio controls preload="metadata" src="${previewURL}"></audio>` : ""}
           ${stems.map((s,i) => `<label>${T("Spur","Stem")} ${i+1}<input maxlength="60" name="stem${i}" value="${esc(item?.files[i+1]?.name || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
       };
       f.elements.main.onchange = refresh;
