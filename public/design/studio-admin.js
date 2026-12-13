@@ -199,7 +199,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         ${upload ? `<fieldset class="sa-upload"><legend>${item ? T("Upload fortsetzen","Resume upload") : T("Dateien auswählen","Choose files")}</legend>
         <label>${flp ? T("FL-Studio-Projekt (.flp)","FL Studio project (.flp)") : loop ? "Loop · WAV" : "Mix · WAV, MP3, M4A, FLAC, OGG"}
           <input required type="file" name="main" accept="${flp ? ".flp" : loop ? ".wav" : ".wav,.mp3,.m4a,.flac,.ogg"}"></label>
-        ${type === "track" ? `<label>${T("Stems · bis zu 8 WAVs, gleicher Start wie die Mix-WAV", "Stems · up to 8 WAVs starting with the mix WAV")}<input type="file" name="stems" multiple accept=".wav"></label>` : ""}
+        ${type === "track" ? `<label>${T("Stems · bis zu 8 WAVs (zusammen 216 MiB), gleicher Start und gleiche Länge wie der WAV-Mix", "Stems · up to 8 WAVs (216 MiB total). Match the start and length of the WAV mix.")}<input type="file" name="stems" multiple accept=".wav"></label>` : ""}
         <small>${T("Pro Datei bis zu", "Up to")} ${size(LIMIT)} ${T("·", "per file ·")} ${size(Math.max(0,list.quota-list.used))} ${T("frei", "free")}</small>
         <div data-selection></div></fieldset>` : ""}
         ${ready ? `<div class="sa-preview">${!flp && !canPreview ? `<small>${listenOffline}</small>` : ""}${item.files.map((file,i) => `<div><a href="${API}/${item.id}/${i}?download" download>${esc(file.filename)} ↓ ${size(file.bytes)}</a>

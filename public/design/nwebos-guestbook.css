@@ -176,6 +176,7 @@
 }
 .nwebos .chat .say .xpbtn { flex: none; }
 .nwebos .wc .chat .gb-form .say .xpbtn.discord {
+  width: auto;
   padding: 0 14px;
   min-height: 38px;
   border: 1px solid #293988;
@@ -257,10 +258,10 @@
   .nwebos .chat .gb-form .row .gb-st { grid-column: 1; grid-row: 4; }
   .nwebos .chat .row .xpbtn[data-gb-retry]:not([hidden]) { grid-column: 1/-1; grid-row: 5; }
   .nwebos .chat .row:has([data-gb-retry]:not([hidden])) .gb-st.err { grid-column: 1/-1; }
-}
-@container (max-width: 400px) {
   .nwebos .chat .say { flex-direction: column; text-align: center; gap: 6px; }
   .nwebos .wc .chat .gb-form .say .xpbtn.discord { width: 100%; }
+}
+@container (max-width: 400px) {
   .nwebos .chat .msg p,.nwebos .chat .msg b { font-size: 14px; }
 }
 @media (max-width: 700px), (pointer: coarse) {

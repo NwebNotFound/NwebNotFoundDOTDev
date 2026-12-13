@@ -219,6 +219,9 @@
   #wins .trw .tp .lnk:not([hidden]),#wins .trw .trt td{min-height:44px}
   #wins .trw .trt td{height:44px}
 }
+@media (max-width:700px), (any-pointer:coarse){
+  #wins .trw .trt td button{min-height:44px}
+}
 @container bin (max-width:528px){
   #wins .trw .trt td{min-height:0}
   #wins .trw{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
@@ -238,7 +241,7 @@
   #wins .trw .trt th:is(:first-child,:nth-child(2)){width:auto}
   #wins .trw .trt th:nth-child(3){display:none}
   #wins .trw .trt td{
-    display:flex;align-items:center;height:auto;min-width:0;padding:6px 9px 0;
+    display:flex;align-items:center;height:auto;min-width:0;padding:2px 9px 0;
     font:13px/1.4 var(--f);border-bottom:0;
   }
   #wins .trw .trt td:first-child{font-size:14px}

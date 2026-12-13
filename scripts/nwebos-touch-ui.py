@@ -276,7 +276,7 @@ with sync_playwright() as pw:
             box, field_box = menu.bounding_box(), field.bounding_box()
             assert box["y"] >= 0 and field_box["y"] >= 0
             assert field_box["y"] + field_box["height"] <= height
-            assert field.evaluate("e => getComputedStyle(e).fontSize") == "16px"
+        assert field.evaluate("e => getComputedStyle(e).fontSize") == "16px", "Touch Search must avoid iOS focus zoom in either orientation"
         expect(field).to_be_focused()
         viewport_scale = pg.evaluate("visualViewport.scale")
         for _ in range(2):

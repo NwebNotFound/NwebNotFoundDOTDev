@@ -81,8 +81,16 @@ with sync_playwright() as p:
     pg.locator(".win.focus .rd .post h1").wait_for()
     assert urlsplit(pg.url).path == "/blog/eine-navigation-fuer-zwei-seiten" and pg.evaluate("window.__marker") == 1, "opened without a page load"
     assert pg.locator(".win.focus .toc li").count() >= 2 and pg.locator(".win.focus .post h2[id]").count() >= 2
-    pg.evaluate("document.querySelector('.win.focus .rscroll').scrollTop = 1e6"); pg.wait_for_timeout(300)
-    assert pg.evaluate("(() => { const l = [...document.querySelectorAll('.win.focus .toc a')]; return l[l.length - 1].classList.contains('on'); })()"), "TOC marks the last section at the end"
+    # Smooth scrolling depends on distance and frame rate. Check the real last
+    # position and the active chapter together, even on a busy runner.
+    pg.evaluate("document.querySelector('.win.focus .rscroll').scrollTop = 1e6")
+    pg.wait_for_function("""() => {
+        const pane = document.querySelector('.win.focus .rscroll');
+        const links = [...document.querySelectorAll('.win.focus .toc a')];
+        return pane.scrollHeight > pane.clientHeight &&
+            pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2 &&
+            links.at(-1).classList.contains('on') && links.filter(a => a.classList.contains('on')).length === 1;
+    }""", timeout=5000)
     # guest reaction: refused (needs Discord), count unchanged
     before = pg.locator('.win.focus [data-react="heart"] em').inner_text()
     pg.locator('.win.focus [data-react="heart"]').click(); pg.wait_for_timeout(500)

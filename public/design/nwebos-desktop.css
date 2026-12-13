@@ -46,7 +46,7 @@
 #desk #startm .smsearch input, #desk .hsearch .fld input {
   border-radius:2px;border:1px solid var(--xp-border);background:var(--pn);
   color:var(--txt);box-shadow:inset 1px 1px 3px #16264533;
-  font:14px var(--f);transition:none;
+  font:16px var(--f);transition:none;
 }
 #desk #startm .smsearch input:focus, #desk .hsearch .fld input:focus {
   outline:2px solid var(--xp-hot);outline-offset:-3px;transform:none;
@@ -77,14 +77,14 @@
 #desk :is(#smres,#hres) :is(a,button) {border-radius:1px}
 @media(min-width:701px) and (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)){
   #desk #startm {left:0;bottom:var(--shell-bar,46px)}
-  #desk #startm .smsearch input {min-height:34px;height:34px}
+  #desk #startm .smsearch input {min-height:34px;height:34px;font-size:14px}
   #desk .smmid :is(a,button){font-size:13px}
 }
 @media(max-width:700px){
   #desk .desktop-scene .dicons {max-height:calc(100% - 56px - env(safe-area-inset-bottom));overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
   #desk .hsearch {margin-inline:12px}
   #desk .hsearch .fld {padding:3px;border:1px solid #153f8a;border-radius:4px;background:var(--xp-pane);box-shadow:inset 1px 1px var(--xp-light),1px 2px #001d4d40}
-  #desk .hsearch .fld input {font-size:16px;height:44px;min-height:44px;padding-inline-start:40px}
+  #desk .hsearch .fld input {font-size:16px;height:44px;min-height:44px;padding-inline-start:40px;border-width:2px;border-color:var(--xp-border) var(--xp-light) var(--xp-light) var(--xp-border)}
   #desk .hsearch .fld::before{z-index:1;pointer-events:none}
   #desk .hsearch .cnl {font:14px var(--f);color:white;text-shadow:0 1px 2px #011b4b}
   #desk .mbar :is(.msrch,.mme,button[data-home]) {border-radius:4px;border:1px solid #0b428a;box-shadow:inset 1px 1px #ffffff75,inset -1px -1px #12285c50}
