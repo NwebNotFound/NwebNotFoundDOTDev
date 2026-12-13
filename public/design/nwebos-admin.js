@@ -565,10 +565,25 @@
               fl(T("Serie", "Series"), seriesList.length ? seg("series", seriesList.map(function (s) { return [String(s.id), itemTitle(s)]; }), "") : '<small class="admin-empty" style="display:block;padding:6px 0;text-align:left">' + T("Noch keine Serie – lege zuerst eine an.", "No series yet – create one first.") + "</small>", "", " data-serf") : "") +
           fl(T("Titel", "Title"), '<input class="admin-in big" name="title" maxlength="' + (wr ? 120 : 80) + '">') +
           fl(T("Adresse", "Address"), '<input class="admin-in" name="slug" maxlength="80" spellcheck="false" autocapitalize="off">', wr ? "nwebnotfound.dev/writing/…" : "nwebnotfound.dev/writing/series/…") +
-          (wr ? md("body", T("Text", "Text"), false) + fl("Tags", '<input class="admin-in" name="tags" maxlength="250" placeholder="' + T("Komma-getrennt, max. 8", "comma-separated, max 8") + '">') :
+          (wr ? md("body", T("Text", "Text"), false) + fl("Tags", '<input class="admin-in" name="tags" maxlength="254" placeholder="' + T("Komma-getrennt, max. 8", "comma-separated, max 8") + '">') +
+            '<button type="button" class="xpbtn" data-copy-md hidden>' + T("Kopie als .md", "Save .md copy") + '</button>' :
             fl("Status", seg("status", [["live", "live"], ["draft", T("Entwurf", "draft")]], "live"))) +
           (isNew ? "" : danger(wr ? T("Nur dieser Text; die Serie bleibt.", "Only this text; the series stays.") : T("Nur die Serie, wenn sie keine Kapitel mehr hat.", "Only the series, once it has no chapters left."))) + "</div></div>");
-        if (wr) mdBody = wireMd($('[data-md="body"]'), function () { onInput(); });
+        if (wr) {
+          mdBody = wireMd($('[data-md="body"]'), function () { onInput(); });
+          const download = $("[data-copy-md]");
+          import("/design/draft-file.js" + stamp).then(({bindDraftCopy}) => {
+            if (cur !== me || !download.isConnected) return;
+            bindDraftCopy(download, () => {
+              const selected = seriesList.find(s => s.id === work.series_id);
+              return {
+                title: $('[name="title"]').value, slug: $('[name="slug"]').value,
+                language: L, body: mdBody.get(), kind: work.kind, chapter: work.chapter,
+                series: selected?.slug, tags: $('[name="tags"]').value.split(",")
+              };
+            });
+          }).catch(() => { download.hidden = true; });
+        }
       };
       var tagsIn = function (j) { try { return JSON.parse(j || "[]").join(", "); } catch (e) { return ""; } };
       var tagsOut = function (s) { return JSON.stringify(String(s || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean)); };
@@ -581,7 +596,9 @@
       var show = function () {
         $$("[data-lt]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lt === L)));
         $('[name="title"]').value = work["title_" + L] || ""; $('[name="slug"]').value = work.slug || "";
-        if (wr) { mdBody.set(work["body_" + L] || ""); setSeg($('[data-seg="kind"]'), work.kind); var sb = $('[data-seg="series"]'); if (sb) setSeg(sb, work.series_id == null ? "" : String(work.series_id));
+        if (wr) { mdBody.set(work["body_" + L] || "");
+          $("[data-copy-md]").disabled = !mdBody.get().trim();
+          setSeg($('[data-seg="kind"]'), work.kind); var sb = $('[data-seg="series"]'); if (sb) setSeg(sb, work.series_id == null ? "" : String(work.series_id));
           $('[name="chapter"]').value = work.chapter || ""; $("[data-chf]").hidden = work.kind !== "story"; $("[data-serf]").hidden = work.kind !== "story"; $('[name="tags"]').value = tagsIn(work.tags); }
         else setSeg($('[data-seg="status"]'), work.status);
         $("[data-enmiss]").hidden = !!work.title_en;
@@ -594,6 +611,7 @@
       var onInput = function () {
         if (!item) return;
         read();
+        if (wr) $("[data-copy-md]").disabled = !mdBody.get().trim();
         if (isNew && !slugTouched) { work.slug = slugify(work.title_de); $('[name="slug"]').value = work.slug; }
         store.set(pick(work)); $("[data-enmiss]").hidden = !!work.title_en;
         if (wr) { $("[data-chf]").hidden = work.kind !== "story"; $("[data-serf]").hidden = work.kind !== "story"; }

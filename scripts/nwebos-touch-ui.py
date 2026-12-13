@@ -9,7 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
 HOST = "nwebnotfound.dev"
-ENGINE = os.environ.get("NWEBOS_TOUCH_ENGINE", "chromium")
+ENGINE = os.environ.get("NWEBOS_TEST_ENGINE") or os.environ.get("NWEBOS_TOUCH_ENGINE", "chromium")
 WIDE = {"width": 1370, "height": 800}
 SAVED_NARROW = [{"k": "portfolio", "p": "/portfolio", "x": 330, "y": 70, "w": 360, "h": 430, "z": 1}]
 
@@ -229,7 +229,7 @@ def search_eggs(browser, width, reduced, lang):
 
 
 with sync_playwright() as pw:
-    browser = getattr(pw, ENGINE).launch()
+    browser = getattr(pw, ENGINE).launch(executable_path=os.environ.get("WEBKIT_EXECUTABLE_PATH") if ENGINE == "webkit" else None)
     for stored in (None, SAVED_NARROW, [{**SAVED_NARROW[0], "w": 408}]):
         ctx, pg = new_page(browser, 375, 812, stored=stored)
         pg.goto(f"https://{HOST}/en/portfolio")

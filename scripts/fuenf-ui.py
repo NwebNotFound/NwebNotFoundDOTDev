@@ -6,6 +6,7 @@ Also verify guest and account scores. 1280 and 375. Args: BASE [COOKIE] [SHOTS_D
 import os
 import sys
 from urllib.parse import urlsplit
+from browser_routes import launch_browser
 from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
@@ -198,8 +199,7 @@ def check_scores(br, errs):
 
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
-    wk = os.environ.get("WEBKIT_EXECUTABLE_PATH")
-    br = p.webkit.launch(executable_path=wk) if wk else p.chromium.launch(executable_path=chrome if os.path.exists(chrome) else None)
+    br = launch_browser(p, chrome)
     errs = []
 
     seen = []

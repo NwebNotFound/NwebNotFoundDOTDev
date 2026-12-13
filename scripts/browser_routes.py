@@ -1,4 +1,16 @@
-"""Stop page and context routing before disposing a test context."""
+"""Browser selection and clean teardown for local Playwright checks."""
+
+import os
+
+
+def launch_browser(pw, chrome=None):
+    """Use the installed WebKit build locally, or Playwright's own build in CI."""
+    wk = os.environ.get("WEBKIT_EXECUTABLE_PATH")
+    if wk or os.environ.get("NWEBOS_TEST_ENGINE") == "webkit":
+        return pw.webkit.launch(executable_path=wk or None)
+    if chrome and os.path.exists(chrome):
+        return pw.chromium.launch(executable_path=chrome)
+    return pw.chromium.launch()
 
 
 def close_routed_context(context):
@@ -12,7 +24,6 @@ def close_routed_context(context):
 
 
 if __name__ == "__main__":
-    import os
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
     from time import monotonic

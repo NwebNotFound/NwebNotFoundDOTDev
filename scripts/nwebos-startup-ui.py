@@ -6,7 +6,7 @@ import sys
 from urllib.parse import urlsplit, unquote
 
 from playwright.sync_api import sync_playwright, expect
-from browser_routes import close_routed_context
+from browser_routes import close_routed_context, launch_browser
 
 BASE, OWNER = sys.argv[1:3]
 assert urlsplit(BASE).hostname == "127.0.0.1"
@@ -120,8 +120,7 @@ def recovery(browser):
 
 
 with sync_playwright() as pw:
-    wk = os.environ.get("WEBKIT_EXECUTABLE_PATH")
-    browser = pw.webkit.launch(executable_path=wk) if wk else pw.chromium.launch()
+    browser = launch_browser(pw)
     try:
         about(browser)
         recovery(browser)

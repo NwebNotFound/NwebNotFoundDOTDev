@@ -191,7 +191,7 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
       }
       Object.assign(draft, { kind: $("kind").value, series_id, chapter, status: "draft" });
     } else {
-      const summary = $("summary").value.trim();
+      const summary = $("summary").value.replace(/\s*\n\s*/g, " ").trim();
       if (summary.length > 400) return setError(T("Kurzbeschreibung · höchstens 400 Zeichen.", "Summary · up to 400 characters."), "summary");
       Object.assign(draft, { summary_de: summary, summary_en: en ? summary : "" });
     }
