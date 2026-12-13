@@ -920,7 +920,7 @@
     toast("err", en0 ? "Sign-in didn't work." : "Anmeldung hat nicht geklappt.", en0 ? "Discord cancelled or the link expired." : "Discord hat abgebrochen oder der Link war alt.", { label: en0 ? "Try again" : "Nochmal", href: L.login + encodeURIComponent(location.origin + location.pathname) });
     var u0 = new URL(location.href); u0.searchParams.delete("login"); history.replaceState(history.state, "", u0.pathname + u0.search + u0.hash);
   }  var deep = appOf(location.pathname);
-  if (deep && /[?&]preview=/.test(location.search)) APPS[deep].dataset.q = location.search;
+  if (deep && (deep === "blog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
   var atDesk = bare(location.pathname) === "/";   /* before restored windows change the address */
   var firstVisit = !store.get("booted");
   // restore the saved windows quietly (no sound, no animation), the deep-linked app goes on top

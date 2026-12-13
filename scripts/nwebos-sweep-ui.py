@@ -191,10 +191,10 @@ with sync_playwright() as p:
     expect(selected_category).to_have_attribute("data-cat", "")
     server_tab = blog.locator('.cats [data-cat="server"]')
     server_tab.tap()
-    assert "topic=server" in blog.page.url
-    blog.page.go_back()
+    assert "topic=server" in pg.url
+    pg.go_back()
     expect(selected_category).to_have_attribute("data-cat", "")
-    blog.page.go_forward()
+    pg.go_forward()
     expect(selected_category).to_have_count(1)
     expect(selected_category).to_have_attribute("data-cat", "server")
     view.tap()
