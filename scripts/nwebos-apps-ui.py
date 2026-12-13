@@ -209,6 +209,21 @@ with sync_playwright() as p:
             assert pg.locator(".win.focus .lib .fchip").count() == 0, (path, "reload after ✕ shows the full list")
         pg.goto(f"https://{H}/writing/test-fixture-serie/1", wait_until="load"); pg.locator(".win.focus .rtitle").wait_for(timeout=10000)
         r = pg.evaluate(LUM, ".win.focus .rtitle"); assert r >= 4.5, ("night reader title", round(r, 2))
+        page = pg.locator(".win.focus .rbook .page")
+        paper = pg.locator(".win.focus [data-paper]")
+        assert paper.get_attribute("aria-pressed") == "true", "The chapter opens on night paper in Night mode"
+        dark = page.evaluate("el => getComputedStyle(el).backgroundColor")
+        paper.press("Enter")
+        assert paper.get_attribute("aria-pressed") == "false" and page.evaluate("el => getComputedStyle(el).backgroundColor") != dark
+        assert pg.evaluate(LUM, ".win.focus .rbook .page") >= 4.5
+        paper.press("Space")
+        assert paper.get_attribute("aria-pressed") == "true" and page.evaluate("el => getComputedStyle(el).backgroundColor") == dark
+        assert pg.evaluate(LUM, ".win.focus .rbook .page") >= 4.5
+        size = page.evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
+        pg.locator('.win.focus [data-fs="1"]').click()
+        assert page.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") > size
+        pg.locator('.win.focus [data-fs="-1"]').click()
+        assert page.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") == size
         c.unroute_all(behavior="ignoreErrors"); c.close()
     assert not errs, errs
     print("PASS Texte filter chip (series + tag link, ✕ back to all) at 375/1280 night; night reader title >= 4.5:1")

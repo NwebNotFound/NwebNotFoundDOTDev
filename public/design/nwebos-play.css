@@ -1,0 +1,261 @@
+/* Terminal and its fictional A: drive. The scrollback owns all console scrolling.
+   Leave the history and ordinary commands selectable, including after a long read. */
+#wins .wc:has(>.terminal){
+  padding:0;overflow:hidden;container:console / size;background:var(--xp-pane);
+}
+#wins .terminal{
+  --console-edge:#111827;--console-accent:#a5dcff;--console-path:#f5ce85;
+  --archive-edge:inset 1px 1px var(--xp-light),inset -1px -1px #0003;
+  display:flex;flex-direction:column;min-height:0;
+  padding:3px;gap:3px;background:var(--xp-pane);color:#e4e9f1;
+  font:16px/1.35 Consolas,"Liberation Mono",monospace;
+}
+#wins .terminal .term-output{
+  flex:1;min-height:0;padding:10px 12px;scroll-padding-block:8px;
+  background:#080d15;border:2px solid var(--console-edge);
+  border-right-color:var(--xp-light);border-bottom-color:var(--xp-light);
+  box-shadow:inset 0 0 0 1px #000,inset 0 1px 5px #0008;
+}
+#wins .terminal .term-output::selection,#wins .terminal .term-output ::selection{background:#a5dcff;color:#0b1528}
+#wins .term-ic{width:16px;height:16px;flex-shrink:0;vertical-align:middle}
+#wins .terminal .term-welcome:not([hidden]){
+  display:flex;align-items:center;gap:12px;
+  margin-bottom:1em;font-size:1em;color:#dce7f1;
+}
+#wins .term-welcome b{font-weight:bold;color:white}
+#wins .term-welcome .term-ic{width:40px;height:40px}
+#wins .term-entries>div{margin-bottom:.55em}
+#wins .terminal .term-entries pre{color:#dce2ed}
+#wins .terminal .term-entries .term-error{color:#ffb69e}
+#wins .terminal .term-label{color:#99edc2}
+#wins .terminal .term-prompt,#wins .terminal .term-entries .term-echo{color:var(--console-accent)}
+#wins .terminal :is(.term-path,.term-echo span:first-child){color:var(--console-path)}
+#wins .terminal .term-echo span:last-child{color:#fff}
+#wins .terminal .term-prompt input{caret-color:#a6f6c6}
+#wins .terminal .term-prompt:focus-within{color:#d2edff}
+#wins .term-status{
+  flex:none;display:flex;align-items:stretch;gap:2px;
+  background:var(--xp-pane);color:var(--txt);font:12px/1.2 var(--f);
+}
+#wins .term-status>span{
+  display:flex;gap:6px;align-items:center;min-height:23px;padding:3px 8px;white-space:nowrap;
+  box-shadow:inset 1px 1px #0003,inset -1px -1px var(--xp-light);
+}
+#wins .term-status [data-shell-path]{flex:1;overflow:hidden}
+#wins .term-status [data-issued]{min-width:2ch;font-variant-numeric:tabular-nums;text-align:right}
+#wins .terminal .term-show button,#wins .term-archive header button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:32px;min-width:48px;padding:3px 10px;
+  border:1px solid var(--xp-border);border-radius:3px;box-shadow:var(--archive-edge);
+  background:var(--xp-face);color:var(--txt);font:13px var(--f);
+}
+#wins .term-archive header button[hidden]{display:none}
+#wins .terminal .term-show button:is(:hover,:focus-visible),#wins .term-archive header button:is(:hover,:focus-visible){box-shadow:inset 0 0 0 2px var(--xp-hot)}
+#wins .terminal .term-show button:active,#wins .term-archive header button:active{box-shadow:inset 1px 2px 3px #0004}
+#wins .term-archive:not([hidden]){
+  padding:3px;gap:3px;background:var(--xp-pane);font:13px/1.35 var(--f);
+}
+#wins .term-archive header{flex:none;padding:1px 1px 3px;gap:4px;border:0}
+#wins .archive-address{
+  flex:1;display:flex;align-items:center;gap:6px;min-width:0;align-self:stretch;
+  padding:3px 7px;background:var(--pn);color:var(--txt);
+  border:1px solid var(--xp-well);box-shadow:inset 1px 1px 2px #0002;
+}
+#wins .archive-address strong{font-weight:400}
+#wins .archive-main{
+  flex:1;display:flex;min-height:0;gap:4px;
+}
+#wins .archive-main :is(aside,.archive-body){border:1px solid var(--xp-well);background:var(--pn);box-shadow:inset 1px 1px 2px #0002}
+#wins .archive-main aside{width:176px;padding-block:4px;overflow:auto;flex:none}
+#wins .archive-main aside div,#wins .archive-tree>*{
+  display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:3px 6px;
+  font:inherit;text-align:left;overflow-wrap:anywhere;border:0;background:transparent;
+}
+#wins .archive-main aside div{font-weight:bold}
+#wins .archive-tree>*{padding-left:18px}
+#wins .archive-tree>*+*{padding-left:30px}
+#wins .archive-tree>*+*+*{padding-left:42px}
+#wins .archive-tree>span{background:var(--xp-pane)}
+#wins .archive-tree>button:is(:focus-visible,:hover){background:var(--xp-selection);color:white}
+#wins .archive-body{flex:1;min-width:0;display:flex;flex-direction:column;--archive-type:102px}
+#wins .archive-columns{display:flex;flex:none}
+#wins .archive-columns span{flex:1;padding:5px 8px;box-shadow:var(--archive-edge);background:var(--xp-face)}
+#wins .archive-columns span+span{flex:0 0 var(--archive-type)}
+#wins .archive-files{padding:0;min-height:0}
+#wins .archive-files button{
+  min-height:38px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;
+  border:0;border-bottom:1px solid var(--line);padding:4px 0 4px 8px;
+}
+#wins .archive-files button::before{content:none}
+#wins .archive-files button span{flex:1;text-align:left;min-width:0}
+#wins .archive-files button small{flex:0 0 var(--archive-type);padding-left:8px;color:var(--mut2);font:12px var(--f)}
+#wins .archive-files button:hover:not(:focus){background:var(--xp-pane);color:var(--txt);outline:none}
+#wins .archive-files button:focus{background:var(--xp-selection);color:white}
+#wins .archive-files button:focus small{color:white}
+#wins .archive-files button .term-ic{width:24px;height:24px}
+#wins .term-archive p:not(:empty){
+  flex:none;margin:6px;padding:10px 12px;max-height:45%;overflow:auto;
+  color:#18213e;background:#fffbd5;border:1px solid #b5973f;
+  box-shadow:1px 1px #0002;font:14px/1.45 Consolas,monospace;
+}
+[data-theme=summer-night] #wins .term-archive p:not(:empty){background:#403725;border-color:#938450;color:#fff4cd}
+#wins .term-status .archive-hint{flex:1}
+@media (prefers-reduced-motion:no-preference){
+  html:not(.rm) #wins .archive-files .spinning .term-ic{animation:archive-spin .8s ease-in-out}
+}
+@media (pointer:coarse),(max-width:700px){
+  #wins .terminal .term-show button,#wins .terminal .term-archive button{min-height:44px}
+  #wins .term-archive .archive-files button{min-height:50px}
+  #wins .terminal .term-prompt input{min-height:44px}
+  #wins .term-archive .archive-hint{display:none}
+  #wins .term-status [data-files]{flex:1}
+}
+@container console (max-width:535px){
+  #wins .terminal .term-output{padding:8px}
+  #wins .term-welcome .term-ic{width:26px;height:26px}
+  #wins .terminal .term-welcome:not([hidden]){gap:7px}
+  #wins .terminal .term-status>span{padding-inline:6px}
+  #wins .archive-main aside{display:none}
+  #wins .archive-body{--archive-type:88px}
+  #wins .archive-address{gap:4px;padding-inline:5px}
+  #wins .term-archive header button{padding-inline:6px}
+}
+@container console (max-width:363px){
+  #wins .terminal{font-size:14px}
+  #wins .terminal .term-prompt input{font-size:16px}
+  #wins .term-status [data-shell-path]{display:none}
+  #wins .term-status>span:first-child{flex:1}
+  #wins .archive-hint,#wins .term-archive header button .term-ic{display:none}
+}
+@container console (max-width:300px){
+  #wins .term-welcome .term-ic,#wins .archive-files button small,#wins .archive-columns span+span,#wins .archive-address .term-ic{display:none}
+  #wins .terminal .term-prompt{display:block}
+  #wins .terminal .term-prompt input{width:100%;display:block}
+}
+@container console (max-height:190px){
+  #wins .terminal .term-status,#wins .term-archive .archive-columns{display:none}
+  #wins .term-archive .archive-body{overflow:auto}
+  #wins .term-archive .archive-files{flex:1 0 46px}
+  #wins .term-archive p:not(:empty){max-height:none}
+}
+
+/* Recycle Bin. Wide windows use the two-pane Explorer view. The narrow view
+   keeps the reason for each file directly below its name and date. */
+#wins .wc:has(>.trw){container:bin / inline-size;background:var(--pn)}
+#wins .trw{
+  --bin-field:#d6e3ff;--bin-title:linear-gradient(90deg,#fff,#c8daff);--bin-ink:#17478c;
+  --bin-side:linear-gradient(#709be5,#506dc9);--bin-over:#e6effc;--bin-note:#fffbe0;--bin-text:#493e21;--bin-rule:#d8bf72;
+  display:grid;grid-template-columns:154px minmax(0,1fr);grid-template-rows:1fr;
+  color:var(--txt);font:13px/1.35 var(--f);
+}
+[data-theme=summer-night] #wins .trw{
+  --bin-field:#263457;--bin-title:linear-gradient(90deg,#364978,#273660);--bin-ink:#e0eaff;
+  --bin-side:linear-gradient(#3c5992,#243566);--bin-over:#303d64;--bin-note:#403725;--bin-text:#fff4cd;--bin-rule:#938450;
+}
+#wins .trw .tasks{display:block;min-width:0;padding:8px;background:var(--bin-side);border:0}
+#wins .trw .tp{
+  display:block;margin:0 0 9px;padding:0;
+  background:var(--bin-field);border-radius:4px 4px 0 0;box-shadow:0 1px 1px #0001;
+}
+#wins .trw .tp:has([data-trash-empty][hidden]){display:none}
+#wins .trw .tp>b{
+  display:block;padding:6px;color:var(--bin-ink);font:700 12px/1.35 var(--f);
+  background:var(--bin-title);border-bottom:1px solid #53679a33;
+}
+#wins .trw .tp span{display:block;padding:8px;color:var(--txt);font:13px/1.35 var(--f)}
+#wins .trw .tp .lnk:not([hidden]){
+  display:flex;align-items:center;gap:6px;
+  min-height:38px;max-width:100%;padding:7px;
+  color:var(--bin-ink);font:13px/1.25 var(--f);text-align:left;
+  border:0;border-radius:0;background:transparent;box-shadow:none;
+  text-decoration:none;cursor:pointer;
+}
+#wins .trw .tp .lnk svg{flex:none}
+#wins .trw .tp .lnk:not([hidden]):is(:hover,:focus-visible){text-decoration:underline}
+#wins .trw .tp .lnk:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+#wins .trw .trm{min-width:0;display:flex;flex-direction:column;background:var(--pn)}
+#wins .trw .trt{table-layout:fixed;color:var(--txt)}
+#wins .trw .trt th{
+  padding:5px 7px;background:var(--xp-face);color:var(--txt);
+  border:0;box-shadow:inset 1px 1px var(--xp-light),inset -1px -1px #0003;
+}
+#wins .trw .trt th:first-child{width:44%}
+#wins .trw .trt th:nth-child(2){width:86px}
+#wins .trw .trt td{
+  padding:3px 7px;height:40px;border-bottom:1px solid var(--line);font-size:12px;
+  word-break:normal;overflow-wrap:anywhere;vertical-align:middle;cursor:pointer;
+}
+#wins .trw .trt td:nth-child(2){white-space:nowrap;font-variant-numeric:tabular-nums}
+#wins .trw .trt td:nth-child(3){color:var(--mut2)}
+#wins .trw .trt td button{
+  display:flex;align-items:center;gap:7px;width:100%;min-height:32px;
+  border:0;padding:0;background:none;color:inherit;text-align:left;
+  overflow-wrap:anywhere;font:inherit;cursor:pointer;touch-action:manipulation;
+}
+#wins .trw .trt td svg{flex:none;margin:0;vertical-align:middle}
+[data-theme=summer-night] #wins .trw :is(td,.lnk) svg,#wins .trw tr.sel td svg{
+  background:#e9ecff;box-shadow:0 0 0 1px #07162666;border-radius:1px;
+}
+#wins .trw .trt tbody tr:not(.sel):hover td{background:var(--bin-over)}
+#wins .trw .trt tr.sel td{background:var(--xp-selection);color:white}
+#wins .trw .trt td button:focus-visible{outline:1px dotted currentColor;outline-offset:1px}
+#wins .trw .trnote{
+  display:flex;flex-direction:column;justify-content:center;gap:2px;
+  min-height:63px;margin:auto 7px 7px;padding:6px 9px;
+  font:12px/1.35 var(--f);color:var(--bin-text);background:var(--bin-note);
+  border:1px solid var(--bin-rule);box-shadow:1px 1px #0001;
+}
+#wins .trw .trt[hidden]+.trnote{display:none}
+#wins .trw .trnote b{display:flex;align-items:center;gap:5px}
+#wins .trw .trnote b::before{content:"";width:6px;height:6px;background:#d74934;border:1px solid #853622;box-shadow:1px 1px #0003,inset 1px 1px #ff935b}
+#wins .trw .tempty:not([hidden]){
+  flex:1;display:grid;align-content:center;justify-items:center;gap:8px;padding:24px;
+  font:14px/1.55 var(--f);color:var(--txt);
+}
+#wins .trw .tempty svg{animation:none}
+#wins .trw .tempty p{margin:0}
+#wins .trw .tempty:focus-visible{outline:1px dotted currentColor;outline-offset:-4px}
+@media (pointer:coarse){
+  #wins .trw .tp .lnk:not([hidden]),#wins .trw .trt td{min-height:44px}
+  #wins .trw .trt td{height:44px}
+}
+@container bin (max-width:528px){
+  #wins .trw .trt td{min-height:0}
+  #wins .trw{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
+  #wins .trw .tasks{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:6px;background:var(--xp-pane)}
+  #wins .trw .tp{margin:0;background:none;border:0;box-shadow:none}
+  #wins .trw .tp>b{display:none}
+  #wins .trw .tp span{padding:4px;white-space:nowrap}
+  #wins .trw .tp .lnk:not([hidden]){
+    min-height:44px;background:var(--xp-face);color:var(--txt);
+    border:1px solid var(--xp-border);border-radius:3px;box-shadow:inset 1px 1px var(--xp-light),inset -1px -1px #0003;
+  }
+  #wins .trw .tp .lnk:not([hidden]):is(:hover,:focus-visible){text-decoration:none;box-shadow:inset 0 0 0 2px var(--xp-hot)}
+  #wins .trw .tp .lnk:not([hidden]):active{box-shadow:inset 1px 1px 3px #0004}
+  #wins .trw .trt:not([hidden]),#wins .trw .trt :is(thead,tbody){display:block}
+  #wins .trw .trt tr{display:grid;grid-template-columns:minmax(0,1fr) 100px}
+  #wins .trw .trt th{font-size:13px;padding:6px 9px}
+  #wins .trw .trt th:is(:first-child,:nth-child(2)){width:auto}
+  #wins .trw .trt th:nth-child(3){display:none}
+  #wins .trw .trt td{
+    display:flex;align-items:center;height:auto;min-width:0;padding:6px 9px 0;
+    font:13px/1.4 var(--f);border-bottom:0;
+  }
+  #wins .trw .trt td:first-child{font-size:14px}
+  #wins .trw .trt td:nth-child(3){
+    grid-column:1/-1;display:block;padding:0 9px 8px 32px;
+    font-size:13px;border-bottom:1px solid var(--line);
+  }
+  #wins .trw .trnote{margin:10px;padding:10px 12px;font-size:14px;min-height:82px}
+}
+@container bin (max-width:339px){
+  #wins .trw .tp .lnk:not([hidden]){font-size:12px;padding:5px}
+  #wins .trw .trt tr{grid-template-columns:minmax(0,1fr) 90px}
+  #wins .trw .trt td:first-child{font-size:13px}
+  #wins .trw .trt td:nth-child(2){font-size:12px}
+  #wins .trw .trt td:nth-child(3){font-size:12px}
+  #wins .trw .trnote{padding:7px;margin:6px;min-height:64px;font-size:13px}
+}
+@container bin (min-width:529px){
+  #wins .trw .trt td:nth-child(3),#wins .trw .trt th:nth-child(3){display:table-cell}
+}

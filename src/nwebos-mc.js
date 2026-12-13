@@ -42,7 +42,7 @@ const HOME_ICON = `<svg viewBox="0 0 16 16" width="40" height="40" shape-renderi
  */
 export function nwebosMcPage({ title = "", desc = "", body = "", head = "", path = "/", online = null, max = 20 } = {}) {
   const app = mcAppFor(path) || MC_APPS[0];
-  const winTitle = title.replace(/\s*·\s*NwebNotFound MC\s*$/, "") || app.t;
+  const winTitle = path === "/" ? app.t : title.replace(/\s*·\s*NwebNotFound MC\s*$/, "") || app.t;
   const count = online == null ? "" : `${online}/${max}`;
   const idx = MC_APPS.map((a) => ({ t: a.t, d: "App", url: a.path, ic: a.k, kw: a.kw }))
     .concat([{ t: "Bestellungen", d: "Mein Konto", url: "/bestellungen", ic: "konto", kw: "bestellungen abholfach abholungen bank käufe" }, { t: "Hauptseite", d: "nwebnotfound.dev", url: `https://${MAIN}/`, sw: "main", ic: "status", kw: "hauptseite nwebos blog gästebuch" }]);
@@ -59,7 +59,7 @@ export function nwebosMcPage({ title = "", desc = "", body = "", head = "", path
   return `<!doctype html>
 <html lang="de" class="no-js nwebos edb mc" data-os-store="nwebos-mc" data-os-home="status" data-os-nav="page" data-os-avatar="mc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(winTitle)} · NwebOS Block Edition</title><meta name="description" content="${esc(desc)}">
-<meta property="og:title" content="${esc(title || winTitle)}"><meta property="og:description" content="${esc(desc)}"><meta name="theme-color" content="#3f8a2a"><link rel="icon" href="/favicon.ico">
+<meta property="og:title" content="${esc(title || winTitle)}"><meta property="og:description" content="${esc(desc)}"><meta name="theme-color" content="#3f8a2a"><link rel="icon" type="image/svg+xml" href="/design/server-block.svg?v=${AV}">
 <script src="/design/summer-theme.js?v=${AV}"></script>
 <link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">
 ${head}<link rel="stylesheet" href="/design/nwebos-block.css?v=${AV}">

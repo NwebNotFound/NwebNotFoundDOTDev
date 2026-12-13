@@ -1,5 +1,10 @@
 // A guest instrument, separate from Nils's releases. The samples and WAV are synthesized locally.
-const preset = [0x4141, 0x1010, 0x5555, 0x0909];
+const patterns = [
+  { title:"Fence Cat",  bpm:108, masks:[0x4141, 0x1010, 0x5555, 0x0909] },
+  { title:"Last Train", bpm: 86, masks:[0x0481, 0x1010, 0x4495, 0x0cc1] },
+  { title:"After 2am",  bpm:124, masks:[0x1111, 0x1010, 0xc444, 0x4444] },
+  { title:"Dial Up",    bpm:148, masks:[0x0841, 0x9010, 0x5d75, 0x8321] },
+];
 const rate = 44100;
 export function pattern({ bpm, masks }) {
   const size = Math.round(rate * 240 / bpm);
@@ -29,7 +34,13 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
   const Context = window.AudioContext || window.webkitAudioContext;
   let kit, timer;
   const T=(d,e)=>lang==="en"?e:d;
-  let p = {bpm:108,masks:[...preset]};
+  const copy = ({bpm,masks}) => ({bpm,masks:[...masks]});
+  let p = copy(patterns[0]);
+  const history=[];
+  function remember() {
+    history.push(copy(p));
+    if(history.length>48)history.shift();
+  }
   try {
     const saved=JSON.parse(store.get("beat"));
     if (Number.isInteger(saved?.bpm) && saved.bpm >= 60 && saved.bpm <= 180 && Array.isArray(saved.masks) &&
@@ -40,7 +51,13 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
   const play=T("Abspielen","Play"), pause=T("Pause","Pause"), step=T("Schritt","Step");
   const button=(key,t)=>`<button type="button" class="xpbtn" data-beat="${key}">${t}</button>`;
   el.innerHTML=`<div class="beat-head">
-    <strong>${T("Beat-Maker","Beat maker")}</strong><small>${T("Dein Pattern · nur auf diesem Gerät","Your pattern · on this device")}</small>
+    <strong>${T("Beat-Maker","Beat maker")}</strong>
+    <label class="beat-program"><span>${T("Vorlage","Pattern")}</span>
+      <select aria-label="${T("Beat-Vorlage","Beat pattern")}" data-beat="preset">
+        <option value="-1" disabled>${T("Eigener Beat","Custom beat")}</option>
+        ${patterns.map((pr,i)=>`<option value="${i}">${pr.title} · ${pr.bpm}</option>`).join("")}
+      </select>
+    </label>
   </div>
   <div class="beat-box">
     <div class="beat-main">
@@ -50,26 +67,34 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
     </div>
     <div class="beat-pages"></div>
     <div class="beat-grid"></div>
-    <div class="beat-bottom">${button("clear",T("Leeren","Clear"))}${button("preset",T("Vorlage","Preset"))}
+    <div class="beat-bottom">${button("undo",T("Zurück","Undo"))}${button("clear",T("Leeren","Clear"))}
     ${button("wav",T("WAV speichern","Save WAV"))}</div>
   </div>
-  <small role="status">${T("Tippe auf die Felder, um deinen eigenen Loop zu bauen.", "Tap the pads to build a loop of your own.")}</small>`;
+  <small role="status">${T("Tippe auf die Pads. Dein Beat bleibt in diesem Browser.", "Tap the pads to edit. Your beat stays in this browser.")}</small>`;
   let audio, source, startTime, duration, raf, page=0, perPage=0, old=-1, data=pattern(p), token=0;
   const grid=$(".beat-grid"), pages=$(".beat-pages"), lcd=$(".beat-lcd"), note=$("[role=status]");
   const key=name=>$('[data-beat="'+name+'"]');
+  const tip=note.textContent;
+  let padLane=0, padStep=0, pausedAt=0;
   function layout() {
     const next=grid.clientWidth >= 810 ? 16 : grid.clientWidth>=434 ? 8 : 4;
     if (perPage===next) return;
-    perPage=next; page=0; draw();
+    const focused=grid.contains(document.activeElement);
+    perPage=next; page=Math.floor(padStep/perPage); draw();
+    if(focused) grid.querySelector('[tabindex="0"]')?.focus({preventScroll:true});
   }
   function draw() {
     pages.hidden=perPage===16;
     pages.innerHTML=Array.from({length:16/perPage},(_,n)=>`<button type="button" data-part="${n}" aria-pressed="${page===n}">${n*perPage+1}–${(n+1)*perPage}</button>`).join("");
     grid.style.setProperty("--steps",perPage);
-    grid.innerHTML=names.map((name,n)=>`<strong>${name}</strong>`+
+    const numbers=Array.from({length:perPage},(_,j)=>{
+      const k=page*perPage+j;
+      return `<span aria-hidden="true" data-tick="${k}">${k+1}</span>`;
+    });
+    grid.innerHTML='<span aria-hidden="true"></span>'+numbers.join("")+names.map((name,n)=>`<strong>${name}</strong>`+
       Array.from({length:perPage},(_,j)=>{
         const k=page*perPage+j;
-        return `<button type="button" data-lane="${n}" data-step="${k}" aria-label="${name} · ${step} ${k+1}" aria-pressed="${!!(p.masks[n]&(1<<k))}" class="${Math.floor(k/4)%2?"alt":""}"><span></span></button>`;
+        return `<button type="button" data-lane="${n}" data-step="${k}" tabindex="${n===padLane && k===padStep?0:-1}" aria-label="${name} · ${step} ${k+1}" aria-pressed="${!!(p.masks[n]&(1<<k))}" class="${Math.floor(k/4)%2?"alt":""}"><span></span></button>`;
       }).join("")).join("");
     old=-1;
     refresh();
@@ -78,7 +103,10 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
     $$("[data-step]").forEach(b=>b.setAttribute("aria-pressed",String(!!(p.masks[+b.dataset.lane]&(1<<+b.dataset.step)))));
     const empty=p.masks.every(v=>!v);
     for(const k of ["play","clear","wav"]) key(k).disabled=empty;
-    if(empty) stop();
+    if(empty) { stop();pausedAt=0; }
+    key("undo").disabled=!history.length;
+    key("preset").value=String(patterns.findIndex(pr=>p.bpm===pr.bpm && pr.masks.every((mask,n)=>mask===p.masks[n])));
+    $("input").value=p.bpm;
     const c=$("canvas"), ctx=c.getContext("2d");
     ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#a4ffb2";
     for(let i=0;i<c.width;i+=2) {
@@ -128,6 +156,7 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
       old=n;
       $$("[data-step]").forEach(b=>b.classList.toggle("now",Number(b.dataset.step)===n));
       $$("[data-part]").forEach(b=>b.classList.toggle("now",Number(b.dataset.part)===Math.floor(n/perPage)));
+      $$("[data-tick]").forEach(b=>b.classList.toggle("now",Number(b.dataset.tick)===n));
     }
     $("i").style.left=(pos*100)+"%";
     raf=requestAnimationFrame(tick);
@@ -168,20 +197,64 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
     } catch { if (pending===token) failed(); }
   }
   function changed(){
-    try {store.set("beat",JSON.stringify(p));}catch{}
+    note.textContent=tip;
+    try {
+      const value=JSON.stringify(p);
+      store.set("beat",value);
+      if (store.get("beat")!==value) note.textContent=T("Nur bis zum Schließen. Speichere eine WAV, um den Beat zu behalten.", "Storage unavailable. Save a WAV to keep this beat.");
+    } catch { note.textContent=T("Speichern fehlgeschlagen.", "Couldn’t save your pattern."); }
     data=pattern(p); refresh();
     if(source) {
       const phase=((clock()-startTime)%duration)/duration;
       stop();start(phase);
     }
   }
+  function undo() {
+    if (!history.length) return;
+    p=history.pop();
+    changed();
+  }
+  key("preset").onchange=e=>{
+    const pr=patterns[Number(e.target.value)];
+    if (!pr) return;
+    remember(); p=copy(pr); pausedAt=0; changed();
+  };
+  function choosePad(lane,step,focus) {
+    padStep=(step+16)%16;padLane=(lane+4)%4;
+    const target=Math.floor(padStep/perPage);
+    if(page!==target) {page=target;draw();}
+    else $$("[data-step]").forEach(b=>{
+      b.tabIndex=Number(b.dataset.lane)===padLane && Number(b.dataset.step)===padStep ? 0 : -1;
+    });
+    if(focus)grid.querySelector('[tabindex="0"]')?.focus();
+  }
+  el.addEventListener("keydown", e=>{
+    if((e.ctrlKey||e.metaKey) && !e.shiftKey && e.key.toLowerCase()==="z" && !e.target.matches("input,select")){
+      e.preventDefault();undo();return;
+    }
+    const pad=e.target.closest("[data-step]");
+    if(!pad || e.altKey || e.ctrlKey || e.metaKey)return;
+    const next={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];
+    if(!next)return;
+    e.preventDefault();
+    choosePad(+pad.dataset.lane+next[0],+pad.dataset.step+next[1],true);
+  },{signal});
   el.addEventListener("click",e=>{
     const b=e.target.closest("button"); if(!b)return;
-    if(b.dataset.step!==undefined) { p.masks[+b.dataset.lane]^=1<<+b.dataset.step; changed(); }
-    if(b.dataset.part!==undefined) { page=+b.dataset.part; draw(); $('[data-part="'+page+'"]').focus({preventScroll:true}); }
-    if(b.dataset.beat==="play") source?stop():start();
-    if(b.dataset.beat==="preset") {p.masks=[...preset];changed();}
-    if(b.dataset.beat==="clear") {p.masks.fill(0);changed();}
+    if(b.dataset.step!==undefined) {
+      choosePad(+b.dataset.lane,+b.dataset.step,false);
+      remember();p.masks[padLane]^=1<<padStep; changed();
+    }
+    if(b.dataset.part!==undefined) {
+      page=+b.dataset.part;padStep=page*perPage;draw();
+      $('[data-part="'+page+'"]').focus({preventScroll:true});
+    }
+    if(b.dataset.beat==="play") {
+      if(source) {pausedAt=((clock()-startTime)%duration)/duration;stop();}
+      else {note.textContent=tip;start(pausedAt);}
+    }
+    if(b.dataset.beat==="undo")undo();
+    if(b.dataset.beat==="clear") {remember();p.masks.fill(0);changed();}
     if(b.dataset.beat==="wav") {
       const a=document.createElement("a");
       a.download="NwebOS-"+p.bpm+"bpm.wav"; a.href=URL.createObjectURL(pcmWave(data,rate)); a.click();
@@ -190,7 +263,9 @@ export function mountBeat(el, {lang,store,signal,root,pcmWave}) {
     }
   },{signal});
   $("input").onchange=e=>{
-    p.bpm=Math.max(60,Math.min(180,Math.round(Number(e.target.value)||p.bpm)));e.target.value=p.bpm;changed();
+    const bpm=Math.max(60,Math.min(180,Math.round(Number(e.target.value)||p.bpm)));
+    e.target.value=bpm;
+    if (p.bpm!==bpm) {remember();p.bpm=bpm;changed();}
   };
   document.addEventListener("nwebos:audio",e=>{ if(e.detail!==root) stop(); },{signal});
   const ro=new ResizeObserver(layout);ro.observe(grid);layout();

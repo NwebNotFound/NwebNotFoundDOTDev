@@ -8,7 +8,8 @@
   var S = {
     de: {
       mines: "Pixelminen", grid: "Spielfeld 9 mal 9", cell: "Feld", row: "Reihe", col: "Spalte", hidden: "verdeckt", flag: "Flagge", mine: "Mine", near: "Minen nebenan", empty: "leer",
-      newGame: "Neues Spiel", flagMode: "Flaggen-Modus", help: "Aufdecken: Klick oder Enter · Flagge: Rechtsklick, ⚑ oder F · Pfeiltasten bewegen", helpT: "Tippen: aufdecken · ⚑ antippen, dann Feld tippen: Fahne · lange drücken: Fahne",
+      newGame: "Neues Spiel", flagMode: "Flaggen-Modus", flags: "Fahnen", time: "Zeit (s)", safe: "Das erste Feld ist sicher.", cleared: "Felder frei", limit: "Keine Fahnen übrig.",
+      help: "<kbd>↑↓←→</kbd> Bewegen · <kbd>Enter</kbd> Aufdecken<br><kbd>F</kbd> oder Rechtsklick setzt eine Fahne.", helpT: "Tippen deckt auf. Halten setzt eine Fahne.<br>Die Katze startet ein neues Spiel.", guess: "Versuch",
       won: "Gewonnen!", lost: "Boom! Nochmal?", stats: function (p, w, b) { return "Siege " + w + " von " + p + (b ? " · Bestzeit " + b + " s" : ""); },
       newWord: "Neues Wort", start: "Errate das Wort mit 5 Buchstaben", five: "Bitte fünf Buchstaben", bad: "Kein gültiges Wort", loading: "Wörter laden …", got: "Geschafft!", was: "Das Wort war ",
       right: "richtig", other: "anderer Platz", no: "nicht drin", enter: "Eingabe", back: "Löschen", lang: "Sprache", letter: "Buchstabe", empty5: "leer",
@@ -16,7 +17,8 @@
     },
     en: {
       mines: "Pixel Mines", grid: "Board 9 by 9", cell: "Cell", row: "row", col: "column", hidden: "hidden", flag: "flag", mine: "mine", near: "mines nearby", empty: "empty",
-      newGame: "New game", flagMode: "Flag mode", help: "Reveal: click or Enter · Flag: right-click, ⚑ or F · arrow keys move", helpT: "Tap: reveal · tap ⚑ then a cell: flag · long-press: flag",
+      newGame: "New game", flagMode: "Flag mode", flags: "Flags", time: "Time (s)", safe: "The first square is safe.", cleared: "squares clear", limit: "No flags left.",
+      help: "<kbd>↑↓←→</kbd> Move · <kbd>Enter</kbd> Reveal<br><kbd>F</kbd> or right-click to place a flag.", helpT: "Tap to reveal. Hold to plant a flag.<br>Tap the cat to start over.", guess: "Guess",
       won: "You won!", lost: "Boom! Again?", stats: function (p, w, b) { return "Wins " + w + " of " + p + (b ? " · best " + b + " s" : ""); },
       newWord: "New word", start: "Guess the 5-letter word", five: "Five letters, please", bad: "Not in word list", loading: "Loading words …", got: "Got it!", was: "The word was ",
       right: "right", other: "wrong place", no: "not in word", enter: "Enter", back: "Delete", lang: "Language", letter: "letter", empty5: "empty",
@@ -78,15 +80,40 @@
   function lang(ctx) { return ctx.lang === "en" ? "en" : "de"; }
 
   /* ---------------- Pixelminen ---------------- */
+  // Each number also remains ordinary selectable, readable text in high contrast mode.
+  var segments = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
+  function display(el, n) {
+    var text = pad3(n);
+    if (!el.firstChild) {
+      el.innerHTML = '<span></span><svg aria-hidden="true" viewBox="0 0 46 23" shape-rendering="crispEdges"></svg>';
+      for (var i = 0; i < 3; i++) {
+        var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("transform", "translate(" + (i * 16) + " 0)");
+        el.lastChild.appendChild(path);
+      }
+    }
+    el.firstChild.textContent = text;
+    var paths = { a: "M2 0h10v3H2z", b: "M11 3h3v7h-3z", c: "M11 13h3v7h-3z", d: "M2 20h10v3H2z", e: "M0 13h3v7H0z", f: "M0 3h3v7H0z", g: "M2 10h10v3H2z" };
+    for (var j = 0; j < 3; j++) {
+      var digit = el.lastChild.children[j];
+      if (digit.getAttribute("data-digit") === text[j]) continue;
+      digit.setAttribute("data-digit", text[j]);
+      digit.setAttribute("d", segments[text[j]].split("").map(function (k) { return paths[k]; }).join(""));
+    }
+  }
   var minesOff = new WeakMap();
   function mines(el, ctx) {
     css();
     var t = S[lang(ctx)], win = ctx.window;
     var cells, dead, won, first, left, secs, tm = 0, run, cur = 0, flagMode = false;
     el.classList.add("g-mines");
-    el.innerHTML = '<div class="pm"><div class="mnbar"><span class="lcd7" data-m role="img"></span><button type="button" class="face" aria-label="' + t.newGame + '"></button>' +
-      '<button type="button" class="flagm" aria-pressed="false" aria-label="' + t.flagMode + '">⚑</button><span class="lcd7" data-t aria-hidden="true"></span></div>' +
-      '<div class="mngrid" role="group" aria-label="' + t.grid + '"></div><p class="mnst" role="status" aria-live="polite"></p><p class="mnhelp">' + (matchMedia("(pointer:coarse)").matches ? t.helpT : t.help) + '</p><p class="mnstat"></p></div>';
+    el.innerHTML = '<div class="pm"><div class="mnbar"><div class="mnread"><span class="lcd7" data-m role="img"></span>' + t.flags + '</div>' +
+      '<button type="button" class="face" aria-label="' + t.newGame + '" title="' + t.newGame + '"></button>' +
+      '<button type="button" class="flagm" aria-pressed="false" aria-label="' + t.flagMode + '" title="' + t.flagMode + '"></button>' +
+      '<div class="mnread"><span class="lcd7" data-t></span>' + t.time + '</div></div>' +
+      '<div class="mngrid" role="group" aria-label="' + t.grid + '"></div>' +
+      '<div class="mninfo"><p class="mnst" role="status"></p><progress aria-hidden="true" max="' + (N * N - M) + '" value="0"></progress></div>' +
+      '<p class="mnhelp">' + (matchMedia("(pointer:coarse)").matches ? t.helpT : t.help) + '</p><p class="mnstat"></p></div>';
     var grid = el.querySelector(".mngrid"), face = el.querySelector(".face"), fm = el.querySelector(".flagm"), lm = el.querySelector("[data-m]"), lt = el.querySelector("[data-t]"),
       st = el.querySelector(".mnst"), sl = el.querySelector(".mnstat");
     var nbs = [];
@@ -97,10 +124,16 @@
     }
     function showStats() { var s = load(ctx, "stats", {}); sl.textContent = t.stats(s.played || 0, s.won || 0, s.best || 0); }
     function flags() { var n = 0; for (var k = 0; k < cells.length; k++) if (cells[k].flag) n++; return n; }
-    function counters() { var m = M - flags(); lm.textContent = pad3(m); lm.setAttribute("aria-label", m + " " + t.mine); lt.textContent = pad3(secs); }
+    function counters() { var m = M - flags(); display(lm, m); lm.setAttribute("aria-label", m + " " + t.flags); display(lt, secs); }
+    function status() {
+      if (dead || won) return;
+      var total = N * N - M;
+      st.textContent = flagMode ? t.flagMode : first ? t.safe : (total - left) + " / " + total + " " + t.cleared;
+      el.querySelector("progress").value = total - left;
+    }
     function label(j) {
       var c = cells[j], s = t.cell + " " + t.row + " " + (((j / N) | 0) + 1) + ", " + t.col + " " + (j % N + 1) + ": ";
-      return s + (c.flag ? t.flag : !c.open ? t.hidden : c.mine ? t.mine : c.n ? c.n + " " + t.near : t.empty);
+      return s + (c.show ? t.mine : c.flag ? t.flag : !c.open ? t.hidden : c.mine ? t.mine : c.n ? c.n + " " + t.near : t.empty);
     }
     function paint(j) {
       var c = cells[j], b = grid.children[j];
@@ -109,12 +142,13 @@
       b.setAttribute("aria-label", label(j));
     }
     function stop() { clearInterval(tm); tm = 0; }
-    function go() { if (!tm && run && !dead && !won && !win.classList.contains("min")) tm = setInterval(function () { secs = Math.min(999, secs + 1); lt.textContent = pad3(secs); }, 1000); }
+    function go() { if (!tm && run && !dead && !won && !win.classList.contains("min")) tm = setInterval(function () { secs = Math.min(999, secs + 1); display(lt, secs); }, 1000); }
     function setup() {
       stop(); cells = []; for (var k = 0; k < N * N; k++) cells.push({ mine: false, n: 0, open: false, flag: false, show: false, boom: false });
-      dead = won = run = false; first = true; left = N * N - M; secs = 0; st.textContent = "";
+      dead = won = run = false; first = true; left = N * N - M; secs = 0; cur = 0;
+      flagMode = false; fm.disabled = false; fm.setAttribute("aria-pressed", "false");
       grid.innerHTML = ""; for (k = 0; k < N * N; k++) { var b = document.createElement("button"); b.type = "button"; b.className = "c"; b.dataset.i = k; b.tabIndex = k === cur ? 0 : -1; grid.appendChild(b); paint(k); }
-      face.className = "face"; counters(); showStats();
+      face.className = "face"; counters(); status(); showStats();
     }
     function plant(safe) {
       var p = 0, ban = nbs[safe].concat(safe);
@@ -131,6 +165,7 @@
         if (result.won) { g.won = (g.won || 0) + 1; if (!g.best || result.time_s < g.best) g.best = result.time_s; }
       });
       if (!good) { cells[j].boom = true; cells.forEach(function (c, k) { if (c.mine && !c.flag) { c.show = true; paint(k); } }); paint(j); }
+      fm.disabled = true;
       face.className = "face " + (good ? "cool" : "dead"); st.textContent = good ? t.won + " " + secs + " s" : t.lost; showStats();
       if (good) { ctx.sound.tone(660, 0, .12, "square", .08); ctx.sound.tone(880, .12, .12, "square", .08); ctx.sound.tone(1175, .24, .2, "square", .08); }
       else { ctx.sound.tone(110, 0, .35, "sawtooth", .12); }
@@ -147,36 +182,40 @@
         if (!c.n) for (var q = 0; q < nbs[j].length; q++) stack.push(nbs[j][q]);
       }
       ctx.sound.click();
-      if (!left) finish(true);
+      status(); if (!left) finish(true);
     }
     function flag(i) {
       if (dead || won || cells[i].open) return;
-      cells[i].flag = !cells[i].flag; paint(i); counters(); ctx.sound.click();
+      if (!cells[i].flag && flags() === M) { st.textContent = t.limit; return; }
+      cells[i].flag = !cells[i].flag; paint(i); counters(); status(); ctx.sound.click();
     }
-    function focusCell(k) { grid.children[cur].tabIndex = -1; cur = k; grid.children[k].tabIndex = 0; grid.children[k].focus(); }
-    grid.addEventListener("click", function (e) { var b = e.target.closest(".c"); if (b) { cur = +b.dataset.i; if (flagMode) flag(cur); else open(cur); } });
-    grid.addEventListener("contextmenu", function (e) { var b = e.target.closest(".c"); if (b) { e.preventDefault(); if (!lpDone) flag(+b.dataset.i); lpDone = false; } });
+    function selectCell(k) { grid.children[cur].tabIndex = -1; cur = k; grid.children[k].tabIndex = 0; }
+    function focusCell(k) { selectCell(k); grid.children[k].focus(); }
+    grid.addEventListener("focusin", function (e) { if (e.target.matches(".c")) selectCell(+e.target.dataset.i); });
+    grid.addEventListener("click", function (e) { var b = e.target.closest(".c"); if (b) { selectCell(+b.dataset.i); if (flagMode) flag(cur); else open(cur); } });
+    grid.addEventListener("contextmenu", function (e) { var b = e.target.closest(".c"); if (b) { e.preventDefault(); clearTimeout(lpT); if (!lpDone) flag(+b.dataset.i); } });
     /* touch: long-press (450 ms) flags (phone audit A6); the click that follows the long-press is swallowed */
     var lpT = 0, lpDone = false;
     grid.addEventListener("touchstart", function (e) { var b = e.target.closest(".c"); if (!b) return; lpDone = false; clearTimeout(lpT); lpT = setTimeout(function () { lpDone = true; flag(+b.dataset.i); }, 450); }, { passive: true });
     ["touchend", "touchmove", "touchcancel"].forEach(function (ev) { grid.addEventListener(ev, function () { clearTimeout(lpT); }, { passive: true }); });
-    grid.addEventListener("click", function (e) { if (lpDone) { e.stopImmediatePropagation(); lpDone = false; } }, true);
+    grid.addEventListener("click", function (e) { if (lpDone) { lpDone = false; if (e.detail) e.stopImmediatePropagation(); } }, true);
     grid.addEventListener("keydown", function (e) {
       var b = e.target.closest(".c"); if (!b || e.altKey || e.ctrlKey || e.metaKey) return;
       var k = +b.dataset.i, x = k % N, y = (k / N) | 0, d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (d) { e.preventDefault(); focusCell(Math.max(0, Math.min(N - 1, y + d[1])) * N + Math.max(0, Math.min(N - 1, x + d[0]))); }
       else if (e.key === "Home") { e.preventDefault(); focusCell(y * N); }
       else if (e.key === "End") { e.preventDefault(); focusCell(y * N + N - 1); }
-      else if (e.key === "f" || e.key === "F") { e.preventDefault(); flag(k); }
+      else if (e.key === "f" || e.key === "F") { e.preventDefault(); if (!e.repeat) flag(k); }
     });
     grid.addEventListener("pointerdown", function () { if (!dead && !won) face.classList.add("oh"); });
-    grid.addEventListener("pointerup", function () { face.classList.remove("oh"); });
-    grid.addEventListener("pointerleave", function () { face.classList.remove("oh"); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
+      grid.addEventListener(ev, function () { face.classList.remove("oh"); });
+    });
     face.onclick = function () { setup(); ctx.sound.click(); };
-    fm.onclick = function () { flagMode = !flagMode; fm.setAttribute("aria-pressed", String(flagMode)); };
+    fm.onclick = function () { flagMode = !flagMode; fm.setAttribute("aria-pressed", String(flagMode)); status(); };
     var mo = new MutationObserver(function () { if (win.classList.contains("min")) stop(); else go(); });
     mo.observe(win, { attributes: true, attributeFilter: ["class"] });
-    minesOff.set(el, function () { mo.disconnect(); stop(); });
+    minesOff.set(el, function () { mo.disconnect(); clearTimeout(lpT); stop(); });
     setup();
   }
 
@@ -187,36 +226,48 @@
     var L = lang(ctx), t = S[L], win = ctx.window, ans, row, col, done, grid, kmark;
     el.classList.add("g-five");
     el.innerHTML = '<div class="fv"><div class="fvtop"><span class="seg2" role="group" aria-label="' + t.lang + '"><button type="button" data-v="de">DE</button><button type="button" data-v="en">EN</button></span>' +
-      '<span class="fvmsg" role="status" aria-live="polite"></span><button type="button" class="fvnew"></button></div><div class="fvgrid"></div><div class="kb"></div>' +
+      '<span class="fvcount"></span><button type="button" class="fvnew"></button></div><span class="fvmsg" role="status"></span><span class="fvscore" role="status"></span>' +
+      '<div class="fvgrid" role="group"></div><div class="kb"></div>' +
       '<p class="fvhelp"><i class="lg t"></i><span data-h1></span><i class="lg o"></i><span data-h2></span><i class="lg s"></i><span data-h3></span></p><p class="mnstat"></p></div>';
     var G = el.querySelector(".fvgrid"), K = el.querySelector(".kb"), msg = el.querySelector(".fvmsg"), sl = el.querySelector(".mnstat");
     var day = Math.floor(Date.now() / 864e5), words = null, gen = 0;   // words: null = loading, false = offline (no check), else { sol, ok }
     function say(s, bad) { msg.textContent = s; msg.classList.toggle("err", !!bad); }
+    function markGuess() {
+      var current = G.querySelector("[aria-current]");
+      if (current) current.removeAttribute("aria-current");
+      if (!done) G.children[row].setAttribute("aria-current", "step");
+      el.querySelector(".fvcount").textContent = t.guess + " " + Math.min(row + 1, 6) + " / 6";
+    }
     function nope(s) { say(s, true); var r = G.children[row]; r.classList.remove("shake"); void r.offsetWidth; r.classList.add("shake"); setTimeout(function () { r.classList.remove("shake"); }, 400); }
     function showStats() { var s = load(ctx, "stats", {}); sl.textContent = S[L].fstats(s.played || 0, s.won || 0, s.streak || 0, s.best || 0); }
     function tile(y, x) { return G.children[y].children[x]; }
     function tlabel(y, x) { var v = grid[y][x]; return S[L].letter + " " + (x + 1) + (v ? ": " + v : ", " + S[L].empty5); }
-    function start(shift) {
-      t = S[L]; row = 0; col = 0; done = false; words = null; var my = ++gen, pick = function (list) { return list[(day + (shift || 0) + (L === "en" ? 3 : 0)) % list.length]; };
+    function start(next) {
+      t = S[L]; row = 0; col = 0; done = false; words = null; var my = ++gen, last = ans;
+      function pick(list) {
+        if (!next) return list[(day + (L === "en" ? 3 : 0)) % list.length];
+        var i = Math.floor(Math.random() * list.length);
+        return list[i] !== last ? list[i] : list[(i + 1) % list.length];
+      }
       ans = pick(WORDS[L]);
       dict(L).then(function (d) { if (my !== gen) return; words = d || false; if (d && !row) ans = pick(d.sol);   /* nothing rated yet: the real list decides */ });
       grid = []; for (var y = 0; y < 6; y++) grid.push(["", "", "", "", ""]);
-      G.innerHTML = ""; for (y = 0; y < 6; y++) { var r = document.createElement("div"); r.className = "fr"; for (var x = 0; x < 5; x++) { var s = document.createElement("span"); s.className = "ft"; s.setAttribute("role", "img"); r.appendChild(s); } G.appendChild(r); }
+      G.innerHTML = ""; for (y = 0; y < 6; y++) { var r = document.createElement("div"); r.className = "fr"; r.setAttribute("role", "group"); r.setAttribute("aria-label", t.guess + " " + (y + 1)); for (var x = 0; x < 5; x++) { var s = document.createElement("span"); s.className = "ft"; s.setAttribute("role", "img"); r.appendChild(s); } G.appendChild(r); }
       for (y = 0; y < 6; y++) for (x = 0; x < 5; x++) tile(y, x).setAttribute("aria-label", tlabel(y, x));
       var rows = L === "en" ? ["QWERTYUIOP", "ASDFGHJKL", "↵ZXCVBNM⌫"] : (matchMedia("(max-width:700px)").matches ? ["QWERTZUIOP", "ASDFGHJKL", "↵YXCVBNM⌫", "ÄÖÜ"] : ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "↵YXCVBNM⌫"])   /* phone: umlauts in their own row, 10 keys a row at most (#124 QA) */;
       K.innerHTML = rows.map(function (r) { return "<div>" + r.split("").map(function (k) { var w = k === "↵" || k === "⌫"; return '<button type="button" data-k="' + k + '"' + (w ? ' class="wide" aria-label="' + (k === "↵" ? t.enter : t.back) + '"' : "") + ">" + k + "</button>"; }).join("") + "</div>"; }).join("");
       kmark = {}; [].forEach.call(el.querySelectorAll("[data-v]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === L)); b.classList.toggle("on", b.dataset.v === L); });
-      el.querySelector(".fvnew").textContent = t.newWord; say(t.start);
+      G.setAttribute("aria-label", t.start); el.querySelector(".fvnew").textContent = t.newWord; say(t.start); el.querySelector(".fvscore").textContent = t.start; markGuess();
       el.querySelector("[data-h1]").textContent = t.right; el.querySelector("[data-h2]").textContent = t.other; el.querySelector("[data-h3]").textContent = t.no; showStats();
     }
     function key(k) {
       if (done) return;
-      if (k === "⌫" || k === "BACKSPACE") { if (col) { col--; grid[row][col] = ""; var b = tile(row, col); b.textContent = ""; b.classList.remove("in"); b.setAttribute("aria-label", tlabel(row, col)); } return; }
+      if (k === "⌫" || k === "BACKSPACE") { if (col) { if (msg.classList.contains("err")) say(""); col--; grid[row][col] = ""; var b = tile(row, col); b.textContent = ""; b.classList.remove("in"); b.setAttribute("aria-label", tlabel(row, col)); } return; }
       if (k === "↵" || k === "ENTER") return submit();
-      if ((L === "de" ? /^[A-ZÄÖÜ]$/ : /^[A-Z]$/).test(k) && col < 5) { grid[row][col] = k; var c = tile(row, col); c.textContent = k; c.classList.add("in"); c.setAttribute("aria-label", tlabel(row, col)); col++; ctx.sound.click(); }
+      if ((L === "de" ? /^[A-ZÄÖÜ]$/ : /^[A-Z]$/).test(k) && col < 5) { if (msg.classList.contains("err")) say(""); grid[row][col] = k; var c = tile(row, col); c.textContent = k; c.classList.add("in"); c.setAttribute("aria-label", tlabel(row, col)); col++; ctx.sound.click(); }
     }
     function end(good) {
-      done = true;
+      done = true; markGuess();
       var s = load(ctx, "stats", {}); s.played = (s.played || 0) + 1;
       if (good) { s.won = (s.won || 0) + 1; s.streak = (s.streak || 0) + 1; if (s.streak > (s.best || 0)) s.best = s.streak; } else s.streak = 0;
       if (good) { s.dist = (s.dist || [0, 0, 0, 0, 0, 0]).slice(0, 6); s.dist[row] = (s.dist[row] || 0) + 1; }   /* guesses to solve (profile v3) */
@@ -248,10 +299,15 @@
         var c = tile(row, i); c.style.animationDelay = i * 90 + "ms"; c.classList.add("flip", res[i]);
         c.setAttribute("aria-label", tlabel(row, i) + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no));
         var kb = K.querySelector('[data-k="' + g[i] + '"]'), rank = { s: 1, o: 2, t: 3 };
-        if (kb && (kmark[g[i]] || 0) < rank[res[i]]) { kmark[g[i]] = rank[res[i]]; kb.classList.remove("o", "s", "t"); kb.classList.add(res[i]); }
+        if (kb && (kmark[g[i]] || 0) < rank[res[i]]) { kmark[g[i]] = rank[res[i]]; kb.classList.remove("o", "s", "t"); kb.classList.add(res[i]); kb.setAttribute("aria-label", g[i] + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no)); }
       }
       if (res.every(function (x) { return x === "t"; })) return end(true);
-      row++; col = 0; if (row === 6) end(false);
+      row++; col = 0;
+      if (row === 6) return end(false);
+      var right = res.filter(function (x) { return x === "t"; }).length;
+      var misplaced = res.filter(function (x) { return x === "o"; }).length;
+      el.querySelector(".fvscore").textContent = g.join("") + " · " + right + " " + t.right + " · " + misplaced + " " + t.other;
+      markGuess();
     }
     function onkey(e) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea,.wm")) return;
@@ -262,7 +318,7 @@
     K.addEventListener("click", function (e) { var b = e.target.closest("[data-k]"); if (b) { key(b.dataset.k); win.focus({ preventScroll: true }); } });
     win.addEventListener("keydown", onkey);
     el.querySelector(".seg2").onclick = function (e) { var b = e.target.closest("button"); if (b && b.dataset.v !== L) { L = b.dataset.v; start(); } win.focus({ preventScroll: true }); };
-    el.querySelector(".fvnew").onclick = function () { start(1 + Math.floor(Math.random() * 29)); win.focus({ preventScroll: true }); };   // typing + Enter work right away
+    el.querySelector(".fvnew").onclick = function () { start(true); win.focus({ preventScroll: true }); };   // typing + Enter work right away
     fiveOff.set(el, function () { win.removeEventListener("keydown", onkey); });
     start();
   }

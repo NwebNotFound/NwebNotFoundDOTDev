@@ -64,6 +64,7 @@ with sync_playwright() as p:
     assert r.status == 200 and "no-store" in (r.headers.get("cache-control") or "")
     win = pg.locator('.win[aria-label="Blog-Editor"]')
     win.locator("[data-new]").wait_for()
+    assert win.locator(".edtop [data-publish]").is_hidden() and win.locator(".edtop [data-plink]").is_hidden()
     win.locator("[data-new]").click()
     win.locator("[name=title]").wait_for(state="visible")
     pid = urlsplit(pg.url).path.rsplit("/", 1)[-1]
@@ -71,7 +72,11 @@ with sync_playwright() as p:
     win.locator("[name=title]").fill("Editor im Fenster")
     win.locator("[name=slug]").fill("editor-im-fenster")
     win.locator("[name=summary]").fill("Der Editor als NwebOS-Fenster.")
-    win.locator("[name=body]").fill("## Erster Teil\n\nText im **Fenster**.\n\n<img src=x onerror=alert(1)>")
+    body = win.locator("[name=body]")
+    body.fill("## Erster Teil\n\nText im Fenster.\n\n<img src=x onerror=alert(1)>")
+    body.evaluate("t => { const i = t.value.indexOf('Fenster'); t.setSelectionRange(i, i + 7); }")
+    win.locator('[data-md-ins="0"]').click()
+    assert "Text im **Fenster**." in body.input_value(), "formatting preserves the selection"
     win.locator("[data-tagin]").fill("nwebos"); win.locator("[data-tagin]").press("Enter")
     pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
     english = ctx_for(br, 1280, ADMIN)
@@ -224,6 +229,13 @@ with sync_playwright() as p:
                     assert bt.evaluate("e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length <= 1 && e.getBoundingClientRect().height <= 48; }"), ("bar button wraps", bt.inner_text(), width)
             small = pg.evaluate(HIT, [".win.focus .tabs button", ".win.focus .wt .wb", ".win.focus .segm button"])
             assert not small, ("tap targets below 40px", width, small)
+            toggle = win.locator("[data-format]")
+            toggle.click()
+            assert win.locator(".edtools").is_visible()
+            assert win.locator(".tool").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+            assert not pg.evaluate(HIT, [".win.focus [data-format]", ".win.focus .edtools button"])
+            pg.keyboard.press("Escape")
+            assert toggle.is_visible() and toggle.get_attribute("aria-expanded") == "false"
             # Design QA r4: white on the green buttons and (night) the footer links >= 4.5:1, day and night
             low = pg.evaluate(CONTRAST, [".win.focus .xpbtn.go"] + ([".win.focus .edfoot .lnk"] if night else []))
             assert not low, ("button/link contrast", width, night, low)

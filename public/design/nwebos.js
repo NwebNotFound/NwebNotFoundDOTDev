@@ -66,7 +66,7 @@
     sheetKeys = function (e) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSheet(); return; }
       if (e.key !== "Tab") return;
-      var f = $$("button,a[href],input,select,textarea", s).filter(function (x) { return !x.disabled && x.offsetParent; }); if (!f.length) { e.preventDefault(); s.focus(); return; }
+      var f = $$("button,a[href],input,select,textarea", s).filter(function (x) { return !x.disabled && x.offsetParent && (x.type!=="radio" || x.checked); }); if (!f.length) { e.preventDefault(); s.focus(); return; }
       var a = f[0], z = f[f.length - 1], cur = document.activeElement;
       if (!s.contains(cur)) { e.preventDefault(); (e.shiftKey ? z : a).focus(); return; }   /* focus had left: back inside */
       if (e.shiftKey && cur === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && cur === z) { e.preventDefault(); a.focus(); }
@@ -767,8 +767,8 @@
       '<div class="seg3"><span>' + (en ? "Language" : "Sprache") + '</span><a href="' + escH(langHref("de")) + '" hreflang="de"' + (en ? "" : ' aria-current="true"') + '>Deutsch</a><a href="' + escH(langHref("en")) + '" hreflang="en"' + (en ? ' aria-current="true"' : "") + ">English</a></div></div>" +
       '<ul class="rows">' + ($("#adm-q") ? $("#adm-q").innerHTML : "") + '<li><a href="' + (en ? "/en" : "") + '/changelog" data-qopen>'  + icon16("changelog") + (en ? "What's new" : "Neuigkeiten") + "<em>›</em></a></li>" +
       (L.awards ? '<li><a href="' + (en ? "/en" : "") + '/profile?tab=badges" data-qopen data-awards>' + icon16("awards") + (en ? "Achievements" : "Abzeichen") + "<em>›</em></a></li>" : "") +
-      '<li><button type="button" data-qabout>' + icon16("about") + (en ? "About NwebOS" : "Über NwebOS") + "<em>›</em></button></li>" +
-      '<li><a href="https://github.com/NwebNotFound" rel="noopener" target="_blank">' + icon16("portfolio") + "GitHub<em>↗</em></a></li></ul>" +
+      '<li><button type="button" data-qabout>' + icon16("about") + (OSS ? (en ? "About NwebOS" : "Über NwebOS") : (en ? "Desktop settings" : "Desktop anpassen")) + "<em>›</em></button></li>" +
+      '<li><a href="https://github.com/NwebNotFound" rel="noopener" target="_blank">' + icon16("terminal") + "GitHub<em>↗</em></a></li></ul>" +
       '<div class="bot">' + (useMe ? '<button type="button" class="xpbtn dz" data-qlogout>' + (en ? "Sign out" : "Abmelden") + "</button>" : '<button type="button" class="xpbtn ghost" data-x>' + (en ? "Close" : "Schließen") + "</button>") + '<button type="button" class="xpbtn ghost" data-qoff>' + (en ? "Shut down" : "Ausschalten") + "</button></div>" });
     fallbackAvatar($(".acct img", s));
     s.addEventListener("click", function (e) {
@@ -784,6 +784,82 @@
       else openUrl(b.getAttribute("href"));
     });
   }
+  // Desktop backgrounds are a device preference. Preview in the monitor
+  // before applying, including when a full-screen window covers the wallpaper.
+  const scene = desk.querySelector(".desktop-scene");
+  const pet = desk.querySelector("[data-hill-cat]");
+  const papers = lang === "en"
+    ? { meadow:"Meadow", studio:"Hillside Studio", solid:"Solid blue" }
+    : { meadow:"Wiese", studio:"Studio am Hang", solid:"Einfarbig blau" };
+  let quip = 0, speechTimer;
+  function fitCat() {
+    if (!pet || !scene) return;
+    const w=scene.clientWidth,h=scene.clientHeight, portrait=w<=h;
+    const [iw,ih,cx,cy,anchorX,anchorY]=portrait ? [224,432,65,377,.52,.85] : [512,288,319,233,.65,.74];
+    const scale=Math.max(w/iw,h/ih);
+    const x=Math.round(cx*scale+(w-iw*scale)*anchorX), naturalY=Math.round(cy*scale+(h-ih*scale)*anchorY);
+    // Keep the fence and its cat above the taskbar on short phones and wide displays.
+    const bar=$(".task").offsetHeight;
+    const shift=Math.max(-bar, Math.min(0, h-bar-naturalY-34));
+    const y=naturalY+shift;
+    scene.style.setProperty("--studio-shift",shift+"px");
+    const behindShortcut=Array.from(scene.querySelectorAll(".dicon")).some(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left<x+22 && r.right>x-22 && r.top<y+22 && r.bottom>y-22;
+    });
+    pet.hidden = scene.dataset.paper!=="studio" || x<22 || x>w-22 || y<30 || y+22>h-bar || behindShortcut;
+    scene.style.setProperty("--cat-x", x+"px");
+    scene.style.setProperty("--cat-y", y+"px");
+    $("[data-cat-talk]",scene).textContent="";
+  }
+  function displaySettings() {
+    const en=lang==="en", title=en?"Desktop settings":"Desktop anpassen";
+    if (sm.contains(document.activeElement) || document.activeElement===document.body) {
+      (PHONE() ? $("[data-quick]") : sb)?.focus({preventScroll:true});
+    }
+    const current=scene.dataset.paper;
+    const box=sheet({ cls:"display-options",label:title,html:
+      '<h2>'+icon16("about")+title+'</h2><div class="wall-crt" aria-hidden="true"><div data-sample="'+current+'"></div></div>'+
+      '<fieldset><legend>'+(en?"Wallpaper":"Hintergrundbild")+'</legend>'+
+      Object.entries(papers).map(([id,name])=>'<label><input type="radio" name="wall" value="'+id+'" '+(current===id?"checked":"")+'>'+name+'</label>').join("")+
+      '</fieldset><p>'+(en?"NwebOS by Nils · Saved in this browser":"NwebOS von Nils · In diesem Browser gespeichert")+'</p>'+
+      '<div class="acts two"><button type="button" class="xpbtn go" data-save-paper>OK</button><button type="button" class="xpbtn" data-x>'+(en?"Cancel":"Abbrechen")+'</button></div>'
+    });
+    box.querySelector("input:checked").focus({preventScroll:true});
+    box.onchange=()=>{
+      const option=box.querySelector("input:checked");
+      box.querySelector("[data-sample]").dataset.sample=option.value;
+      option.focus({preventScroll:true});
+    };
+    box.querySelector("[data-save-paper]").onclick=()=>{
+      scene.dataset.paper=box.querySelector("input:checked").value;
+      store.set("wallpaper",scene.dataset.paper);
+      closeSheet();
+      fitCat();
+    };
+  }
+  if (scene && !OSS && pet) {
+    const stored=store.get("wallpaper");
+    scene.dataset.paper=Object.hasOwn(papers,stored) ? stored : "meadow";
+    const watch=new ResizeObserver(fitCat);
+    watch.observe(scene);
+    watch.observe($(".dicons", scene));
+    watch.observe($(".task"));
+    scene.addEventListener("contextmenu", e=>{
+      if (e.target.closest("a,button,input") || PHONE() || e.shiftKey) return;
+      e.preventDefault();
+      closeStart();
+      displaySettings();
+    });
+    pet.addEventListener("click",()=>{
+      const note=$("[data-cat-talk]",scene);
+      const lines=lang==="en" ? ["Prrrr…", "I walked across the keys. Nils kept the bassline.", "Try boop in Terminal."] :
+        ["Schnurrr…", "Ich bin über die Tasten gelaufen. Nils hat den Bass behalten.", "Probier mal boop im Terminal."];
+      note.textContent=lines[quip++%lines.length];
+      clearTimeout(speechTimer);
+      speechTimer=setTimeout(()=>{ note.textContent=""; },3500);
+    });
+  }
   var eggs = {
     logout: function () {
       store.set("loggedout", "1"); store.set("user", null);
@@ -794,6 +870,7 @@
     },
     shutdown: function () { var off = $("#off"); off.hidden = false; desk.hidden = true; off.onclick = function () { off.hidden = true; showDesk(); }; },
     "about-os": function () {
+      if (!OSS && desk.querySelector(".desktop-scene")) return displaySettings();
       var ed = OSS && $("#boot small"), T = function (d, e) { return lang === "en" ? e : d; };
       dialog(L.aboutOs, "<b>NwebOS" + (ed ? " · " + ed.textContent : "") + "</b><br>" +
         T("Nils’ Desktop im Browser. Öffne ein Programm oder durchsuche die Dateien im Terminal.", "Nils’s desktop in your browser. Open an app or explore the files in Terminal."));
@@ -824,7 +901,7 @@
     if (OSNAV) setTimeout(focusSearch, 60); else focusSearch();
   };
   /* Phone: an open app covers the home screen, so its icons leave the Tab order (inert) until the app is minimized or closed. Home stays reachable. */
-  function syncInert() { var ic = $(".dicons"); if (ic) ic.inert = !!(PHONE() && topWindow()); }
+  function syncInert() { var ic = $(".dicons"); if (ic) ic.inert = !!(PHONE() && topWindow()); if (pet) pet.inert = !!(PHONE() && topWindow()); }
   new MutationObserver(syncInert).observe(wins, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   matchMedia("(max-width:700px)").addEventListener("change", syncInert);   /* breakpoint only, no resize listener (perf budget) */
 
@@ -910,33 +987,113 @@
   /* ---------- guestbook window: Discord login, Turnstile on demand, live list ---------- */
   var tsLoad = function () { return window.__tsP || (window.__tsP = new Promise(function (res, rej) { if (window.turnstile) return res(); var s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true; s.onload = function () { res(); }; s.onerror = rej; document.head.appendChild(s); })); };
   function renderEntries(box, entries) {
+    var count = $("[data-gb-count]", box.parentElement), n = entries.length;
+    if (count) count.textContent = n === 50 ? (lang === "en" ? "Latest 50 entries" : "Letzte 50 Einträge")
+      : n + (lang === "en" ? n === 1 ? " entry" : " entries" : n === 1 ? " Eintrag" : " Einträge");
     box.innerHTML = entries.length ? entries.map(function (x) {
       var av = x.avatar && /^https:\/\//.test(x.avatar) ? '<img src="' + esc(x.avatar) + '" width="28" height="28" alt="" loading="lazy" decoding="async">' : '<span class="ini" aria-hidden="true">' + esc(String(x.name || "?")[0].toUpperCase()) + "</span>";
       var d = new Date(String(x.created_at).replace(" ", "T") + "Z");
       return '<article class="msg">' + av + "<div><b>" + esc(x.name) + '</b> <time>' + esc(isNaN(d) ? x.created_at : d.toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { dateStyle: "medium" })) + "</time><p>" + esc(x.message) + "</p></div></article>";
-    }).join("") : '<p class="sys">' + (lang === "en" ? "No entries yet. Be the first!" : "Noch keine Einträge. Sei die oder der Erste!") + "</p>";
+    }).join("") : '<p class="sys">' + (lang === "en"
+      ? "<strong>The first page is yours.</strong>How did you end up on my desktop?"
+      : "<strong>Die erste Seite ist noch frei.</strong>Wie bist du auf meinem Desktop gelandet?") + "</p>";
   }
   function guestbook(win) {
-    var box = $("[data-gb-compose]", win), list = $("[data-gb-list]", win);
+    var box = $("[data-gb-compose]", win), list = $("[data-gb-list]", win), de = lang !== "en";
     meP.then(function (u) {
-      if (!u || !box) { var a = box && $("a", box); if (a) a.href = L.login + encodeURIComponent(location.href); return; }
-      var de = lang !== "en";
-      box.innerHTML = '<form><label class="vh" for="gb-m-' + seq + '">' + (de ? "Nachricht" : "Message") + '</label><textarea id="gb-m-' + seq + '" name="message" maxlength="500" required placeholder="' + (de ? "Schreib etwas Nettes (max. 500 Zeichen)" : "Write something nice (max. 500 characters)") + '"></textarea><span class="cnt" aria-hidden="true">0 / 500</span><div class="cf-turnstile" data-sitekey="' + esc(L.sitekey) + '" data-theme="auto"></div><div class="row"><span class="gb-st" role="status"></span><button class="xpbtn go" type="submit">' + (de ? "Eintragen" : "Send") + "</button></div></form>";
+      if (!u || !box || !box.isConnected) return;
+      var msgId = "gb-m-" + seq;
+      box.innerHTML = '<form><div class="gb-caption"><label for="' + msgId + '">' + (de ? "Öffentlich als " : "Posting publicly as ") + '<b>' + esc(u.name) + '</b></label><span class="cnt" aria-hidden="true">0 / 500</span></div>' +
+        '<textarea id="' + msgId + '" name="message" maxlength="500" required placeholder="' + (de ? "Schreib mir einen Gruß …" : "Leave me a note…") + '"></textarea>' +
+        '<div class="cf-turnstile"></div><div class="row"><span class="gb-st" role="status"></span>' +
+        '<button type="button" class="xpbtn" data-gb-retry hidden>' + (de ? "Erneut versuchen" : "Retry") + '</button>' +
+        '<button class="xpbtn go" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">' + (de ? "Eintragen" : "Post note") + '</button></div></form>';
       var form = $("form", box), st = $(".gb-st", box), host = $(".cf-turnstile", box), ta = $("textarea", form), cnt = $(".cnt", form);
-      ta.addEventListener("input", function () { cnt.textContent = ta.value.length + " / 500"; });
-      tsLoad().then(function () { try { if (!host.querySelector("iframe")) turnstile.render(host); } catch (e) {} }).catch(function () {});
-      form.onsubmit = function (ev) {
-        ev.preventDefault(); st.className = "gb-st"; st.textContent = de ? "Sende …" : "Sending …";
-        var fd = new FormData(form);
-        fetch("/api/guestbook", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: fd.get("message"), token: fd.get("cf-turnstile-response") }) })
-          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
-          .then(function (r) {
-            if (r.ok && r.j.unlocked?.includes("gruss")) NwebOS.unlock?.("gruss", { account: true });
-            if (r.ok) { st.className = "gb-st ok"; st.textContent = de ? "✓ Danke! Dein Gruß ist drin." : "✓ Thanks! Your note is in."; form.reset(); cnt.textContent = "0 / 500"; sound.open(); toast("ok", de ? "Danke!" : "Thanks!", de ? "Dein Gruß steht jetzt im Gästebuch." : "Your note is in the guestbook now."); }
-            else { st.className = "gb-st err"; st.textContent = r.j.error || (de ? "Fehler" : "Error"); }
-            try { if (window.turnstile) turnstile.reset(host); } catch (e) {}
-            return fetch("/api/guestbook").then(function (x) { return x.json(); }).then(function (d) { renderEntries(list, d.entries || []); if (r.ok) { var m0 = $(".msg", list); if (m0) m0.classList.add("new"); } });
-          }).catch(function () { st.className = "gb-st err"; st.textContent = de ? "Nicht gesendet (offline?)" : "Not sent (offline?)"; });
+      var send = $("[type=submit]", form), retry = $("[data-gb-retry]", form), widget, sending = false;
+      function status(kind, text) { st.removeAttribute("data-pending"); st.className = "gb-st " + kind; st.textContent = text; }
+      function challengeError() {
+        status("err", de ? "Prüfung nicht geladen. Dein Text bleibt erhalten." : "Could not load verification. Your draft is still here.");
+        retry.hidden = false;
+        return true;
+      }
+      function verify() {
+        retry.hidden = true;
+        status("", "");
+        tsLoad().then(function () {
+          if (!host.isConnected) return;
+          if (widget != null && window.turnstile.remove) window.turnstile.remove(widget);
+          host.replaceChildren();
+          widget = window.turnstile.render(host, {
+            sitekey: L.sitekey, theme: "auto", size: host.clientWidth < 300 ? "compact" : "flexible",
+            "error-callback": challengeError, callback: function () {
+              if (st.classList.contains("err") && (!retry.hidden || st.hasAttribute("data-pending"))) status("", "");
+              retry.hidden = true;
+            },
+          });
+        }).catch(function () { window.__tsP = null; challengeError(); });
+      }
+      retry.onclick = verify;
+      verify();
+      ta.addEventListener("input", function () {
+        cnt.textContent = ta.value.length + " / 500";
+        ta.setCustomValidity(ta.value && !ta.value.trim() ? (de ? "Bitte schreibe eine Nachricht." : "Enter a note.") : "");
+        if (st.classList.contains("ok")) status("", "");
+      });
+      ta.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
+          ev.preventDefault();
+          if (!ev.repeat && !sending) form.requestSubmit();
+        }
+      });
+      form.onsubmit = async function (ev) {
+        ev.preventDefault();
+        if (sending) return;
+        var token = new FormData(form).get("cf-turnstile-response");
+        if (!token) {
+          if (retry.hidden) {
+            status("err", de ? "Bitte schließe die Prüfung ab." : "Complete the verification first.");
+            st.setAttribute("data-pending", "");
+          }
+          return;
+        }
+        sending = send.disabled = ta.readOnly = true;
+        status("", de ? "Sende …" : "Sending…");
+        try {
+          var response = await fetch("/api/guestbook", { method: "POST", credentials: "include",
+            headers: { "content-type": "application/json" }, body: JSON.stringify({ message: ta.value, token: token }) });
+          if (!response.ok) {
+            var expired = response.status === 401, check = response.status === 403;
+            status("err", expired ? (de ? "Bitte melde dich erneut an." : "Please sign in again.")
+              : check ? (de ? "Prüfung fehlgeschlagen. Versuche es erneut." : "Verification failed. Try again.")
+              : (de ? "Der Eintrag konnte nicht gespeichert werden." : "Could not save your note."));
+            return;
+          }
+          form.reset();
+          cnt.textContent = "0 / 500";
+          status("ok", de ? "✓ Danke! Dein Gruß ist drin." : "✓ Thanks! Your note is in.");
+          var result = await response.json().catch(function () { return {}; });
+          if (result.unlocked?.includes("gruss")) NwebOS.unlock?.("gruss", { account: true });
+          sound.open();
+          try {
+            var fresh = await fetch("/api/guestbook", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+            if (!fresh.ok) throw new Error();
+            var data = await fresh.json();
+            if (!Array.isArray(data.entries)) throw new Error();
+            var source = $("#app-guestbook [data-gb-list]");
+            if (source && source !== list) renderEntries(source, data.entries);
+            renderEntries(list, data.entries);
+            list.scrollTop = 0;
+            $(".msg", list)?.classList.add("new");
+          } catch {
+            status("ok", de ? "✓ Danke! Gespeichert. Lade die Seite neu, um die Liste zu aktualisieren."
+              : "✓ Posted. Reload this page to refresh the list.");
+          }
+        } catch {
+          status("err", de ? "Verbindung unterbrochen. Prüfe vor dem erneuten Senden die Liste." : "Connection lost. Check the list before sending again.");
+        } finally {
+          sending = send.disabled = ta.readOnly = false;
+          try { window.turnstile.reset(widget); } catch { challengeError(); }
+        }
       };
     });
   }
@@ -950,7 +1107,9 @@
   function showDesk(fromLogin) {
     desk.hidden = false; $("#login").hidden = true;
     if (fromLogin) sound.start();
-    if (!open.size) { var d = $(".dicon"); if (d) d.focus({ preventScroll: true }); }
+    // A direct visit leaves focus at the document start (including the skip
+    // link). Return focus to the desktop after an explicit login choice.
+    if (!open.size && (fromLogin || OSNAV)) { var d = $(".dicon"); if (d) d.focus({ preventScroll: true }); }
   }
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */

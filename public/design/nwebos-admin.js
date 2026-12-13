@@ -17,7 +17,7 @@
   function mountAdmin(el, ctx) {
     var en = ctx.lang === "en", T = function (d, e) { return en ? e : d; };
     var $ = function (s, r) { return (r || el).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || el).querySelectorAll(s)); };
-    var SPR = (document.querySelector('link[href*="nwebos-admin.css"]') ? "" : "") + "/design/nwebos-icons.svg";
+    var SPR = "/design/nwebos-icons.svg" + stamp;
     var spr = function (k, n) { return '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + SPR + "#i-" + k + '"/></svg>'; };
     var ic = function (k, n) { var t = document.getElementById("ic-" + k); return t ? t.innerHTML.replace(/width="\d+" height="\d+"/, 'width="' + (n || 16) + '" height="' + (n || 16) + '"') : spr(k, n); };
     var hm = function (ms) { return new Date(ms).toLocaleTimeString(en ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); };
@@ -50,7 +50,7 @@
     var me = (window.__me && window.__me.user) || {};
 
     function nav(active) {
-      return '<nav class="ad-nav" aria-label="' + T("Verwaltung", "Admin") + '"><div class="ad-me"><img alt="" src="' + esc(/^https:\/\//.test(me.avatar || "") ? me.avatar : "https://cdn.discordapp.com/embed/avatars/0.png") + '"><span><b>' + esc(me.name || "Admin") + "</b><small>ADMIN</small></span></div>" +
+      return '<nav class="ad-nav" aria-label="' + T("Verwaltung", "Admin") + '"><div class="ad-me"><img alt="" src="' + esc(/^https:\/\//.test(me.avatar || "") ? me.avatar : "https://cdn.discordapp.com/embed/avatars/0.png") + '"><span><b>' + esc(me.name || "Admin") + "</b><small>nwebnotfound.dev</small></span></div>" +
         '<a href="' + base + '" data-go=""' + (active === "" ? ' aria-current="page"' : "") + ">" + ic("admin", 20) + T("Übersicht", "Overview") + '</a><span class="sep"></span>' +
         ORDER.map(function (k) { var s = SEC[k], n = badge(k); return (k === "mc" ? '<span class="sep"></span>' : "") + '<a href="' + esc(s.out || s.url || base + "/" + k) + '"' + (s.out ? ' target="_blank" rel="noopener"' : s.url ? ' data-url="' + esc(s.url) + '"' : s.soon ? ' class="soon" aria-disabled="true"' : ' data-go="' + k + '"') + (active === k ? ' aria-current="page"' : "") + ">" + ic(s.icon, 20) + esc(s.t) + (n ? '<em class="n">' + n + "</em>" : s.out ? "<em>↗</em>" : "") + "</a>"; }).join("") + "</nav>";
     }
@@ -69,7 +69,10 @@
     function pill(k, label) { return '<span class="ad-pill ' + k + '">' + (label || ({ live: "Live", draft: T("Entwurf", "Draft"), off: T("Zurückgezogen", "Withdrawn"), rep: T("Gemeldet", "Reported"), hid: T("Ausgeblendet", "Hidden") })[k]) + "</span>"; }
     function projectVisibility(published) { return published ? pill("live", T("Öffentlich", "Public")) : pill("draft"); }
     function langs(de, enOk) { return '<span class="ad-lang"><i class="' + (de ? "ok" : "") + '">DE</i><i class="' + (enOk ? "ok" : "") + '">EN</i></span>'; }
-    function row(ico, t, s, end, attrs) { return '<li class="ad-row' + (attrs ? " go" : "") + '"' + (attrs || "") + '><span class="ico">' + ico + "</span><span><b>" + esc(t) + "</b><small>" + esc(s) + '</small></span><span class="end">' + (end || "") + "</span></li>"; }
+    function row(ico, t, s, end, attrs) {
+      return '<li class="ad-row go"' + attrs + '><span class="ico">' + ico + '</span><button type="button" class="ad-rowname"><b>' +
+        esc(t) + "</b><small>" + esc(s) + '</small></button><span class="end">' + (end || "") + "</span></li>";
+    }
     function head(t, n, add) { return '<button type="button" class="ad-back" data-go="">' + spr("c-back", 18) + T("Übersicht", "Overview") + '</button><div class="ad-h"><h2>' + esc(t) + "</h2><small>" + esc(n) + "</small>" + (add ? '<button type="button" class="xpbtn go" data-new>' + spr("c-plus", 16) + " " + esc(add) + "</button>" : "") + "</div>"; }
     function ib(k, label, attrs, cls) { return '<button type="button" class="ad-ib' + (cls ? " " + cls : "") + '" aria-label="' + esc(label) + '"' + attrs + ">" + spr(k, 20) + "</button>"; }
 
@@ -80,7 +83,7 @@
       if (location.pathname !== full) history.replaceState(history.state, "", full);
     }
     function frame(active, main) {
-      el.innerHTML = '<div class="ad">' + nav(active) + '<div class="ad-main">' + main + "</div></div>";
+      el.innerHTML = '<div class="ad' + (active ? "" : " ad-overview") + '">' + (active ? nav(active) : "") + '<div class="ad-main">' + main + "</div></div>";
     }
     function leave(fn) {   // live content keeps its local draft; a dirty news draft is saved now (its timer is stopped first)
       var c = cur; cur = null;
@@ -133,7 +136,7 @@
     /* ---------- overview ---------- */
     function overview() {
       var paint = function (recent) {
-        frame("", '<div class="ad-scroll"><div class="ad-h"><h2>' + esc(T("Hallo, ", "Hi, ") + (me.name || "Nils")) + "</h2><small>" + T("Hier bearbeitest du alles auf nwebnotfound.dev.", "Edit everything on nwebnotfound.dev here.") + "</small></div>" +
+        frame("", '<div class="ad-scroll"><div class="ad-h"><h2>' + T("Systemsteuerung", "Control Panel") + "</h2><small>" + esc(me.name || "Nils") + " · nwebnotfound.dev</small></div>" +
           '<div class="ad-tiles">' + ORDER.map(function (k) {
             var s = SEC[k], n = badge(k), inner = ic(s.icon, 40) + "<b>" + esc(s.t) + "</b><small>" + esc(sub(k)) + "</small>" + (n ? '<span class="n">' + n + "</span>" : "");
             if (s.out) return '<a class="ad-tile out" href="' + esc(s.out) + '" target="_blank" rel="noopener">' + inner + "</a>";
@@ -160,19 +163,23 @@
         var sc = $(".ad-scroll"), keep = sc ? sc.scrollTop : 0;
         var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
-          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), r.title_de, r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="ad-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>") + ib("pen", T("Bearbeiten", "Edit"), ' data-open-item="projects/' + r.id + '"'), ' data-open-item="projects/' + r.id + '"');
-          return row(ic("changelog", 28), r.title_de, dmy(r.day) + " · " + ({ website: "Website", server: "Server", blog: "Blog" }[r.area] || r.area), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft") + ib("pen", T("Bearbeiten", "Edit"), ' data-open-item="changelog/' + r.id + '"'), ' data-open-item="changelog/' + r.id + '"');
+          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), r.title_de, r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="ad-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
+          return row(ic("changelog", 28), r.title_de, dmy(r.day) + " · " + ({ website: "Website", server: "Server", blog: "Blog" }[r.area] || r.area), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft"), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
         var chips = k === "changelog" ? '<div class="ad-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="ad-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
-        var main = '<div class="ad-scroll">' + (k === "projects" ? head(T("Projekte", "Projects"), T("Reihenfolge = Reihenfolge auf der Seite", "order = order on the site"), T("Neues Projekt", "New project"))
+        var main = '<div class="ad-scroll">' + (k === "projects" ? head(T("Projekte", "Projects"), T("Die Reihenfolge gilt auch auf der Website.", "The site uses this order."), T("Neues Projekt", "New project"))
           : head(T("Neuigkeiten", "What's new"), items.length + T(" Einträge · Server-Einträge kommen aus mc-changelog", " entries · server entries come from mc-changelog"), T("Neuer Eintrag", "New entry"))) +
           '<div class="ad-tools"><input type="search" placeholder="' + T("Suchen …", "Search …") + '" aria-label="' + T("Suchen", "Search") + '" value="' + esc(q) + '" data-q></div>' + chips +
           (rows ? '<ul class="ad-list">' + rows + "</ul>" : '<p class="ad-empty">' + (items.length ? T("Nichts gefunden.", "Nothing found.") : T("Noch nichts hier. Lege den ersten Eintrag an.", "Nothing here yet. Add the first one.")) + "</p>") + "</div>";
         frame(k, main);
-        if (!items.length) { var nb = $("[data-new]"); if (nb) nb.remove(); $(".ad-empty").outerHTML = seedMissing(); }
+        if (!items.length) {
+          var nb = $("[data-new]"); if (nb) nb.remove();
+          $(".ad-tools").hidden = true; if ($(".ad-chips")) $(".ad-chips").hidden = true;
+          $(".ad-empty").outerHTML = seedMissing();
+        }
         var s2 = $(".ad-scroll"); if (s2) s2.scrollTop = keep;
         var qi = $("[data-q]"); qi.addEventListener("input", function () { q = qi.value.trim().toLowerCase(); var pos = qi.selectionStart; draw(); var n = $("[data-q]"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} });
-        $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); }; });
+        $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
         var nb2 = $("[data-new]"); if (nb2) nb2.onclick = function () { open(k + "/new"); };
         $$("[data-mv]").forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); move(+b.getAttribute("data-i"), +b.getAttribute("data-mv")); }; });
       };
@@ -252,6 +259,7 @@
     function saveState(state, at) {
       var s = $("[data-save]"); if (!s) return;
       s.className = "save" + (state === "ing" ? " ing" : "");
+      s.dataset.state = state;
       s.innerHTML = "<i></i>" + esc(state === "ing" ? T("Speichert …", "Saving …") : state === "dirty" ? T("Nicht gespeichert", "Not saved") : state === "auto" ? T("✓ Automatisch gespeichert · ", "✓ Saved automatically · ") + hm(at || Date.now()) : state === "err" ? T("Nicht gespeichert – nochmal versuchen", "Not saved – try again") : T("✓ Gespeichert · ", "✓ Saved · ") + hm(at || Date.now()));
       if (state === "dirty" || state === "err") $("i", s).style.background = "var(--ad-draft)";
     }
@@ -351,7 +359,7 @@
       var draw = function () {
         var vis = items.filter(function (r) { return !filter || r.status === filter; });
         var rowOf = function (r) { var st = r.status === "live" ? "live" : r.status === "archived" ? "off" : "draft";
-          return row(ic(r.kind === "story" ? "book" : "writing", 28), (r.kind === "story" ? T("Kapitel ", "Chapter ") + r.chapter + " · " : "") + r.title_de, (r.published_at ? when(r.published_at) : T("noch nie veröffentlicht", "never published")) + " · /writing/" + r.slug, langs(1, r.title_en && r.body_en) + pill(st) + ib("pen", T("Bearbeiten", "Edit"), ' data-open-item="writing/' + r.id + '"'), ' data-open-item="writing/' + r.id + '"'); };
+          return row(ic(r.kind === "story" ? "book" : "writing", 28), (r.kind === "story" ? T("Kapitel ", "Chapter ") + r.chapter + " · " : "") + r.title_de, (r.published_at ? when(r.published_at) : T("noch nie veröffentlicht", "never published")) + " · /writing/" + r.slug, langs(1, r.title_en && r.body_en) + pill(st), ' data-open-item="writing/' + r.id + '"'); };
         var groups = series.map(function (s) { var ch = vis.filter(function (r) { return r.series_id === s.id; });
           return '<p class="ad-sec">' + esc(s.title_de) + ' <button type="button" class="ad-ib" style="display:inline-grid;vertical-align:middle;margin-left:6px" aria-label="' + T("Serie bearbeiten", "Edit series") + '" data-open-item="series/' + s.id + '">' + spr("pen", 16) + "</button></p>" +
             (ch.length ? '<ul class="ad-list">' + ch.map(rowOf).join("") + "</ul>" : '<p class="ad-empty">' + T("Noch keine Kapitel.", "No chapters yet.") + "</p>"); }).join("");
@@ -360,7 +368,7 @@
           '<div class="ad-tools"><button type="button" class="xpbtn" data-newseries>' + spr("c-plus", 16) + " " + T("Neue Serie", "New series") + "</button></div>" +
           '<div class="ad-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["archived", T("Archiviert", "Archived")]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="ad-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" +
           groups + '<p class="ad-sec">' + T("Kurztexte", "Short texts") + "</p>" + (shorts.length ? '<ul class="ad-list">' + shorts.map(rowOf).join("") + "</ul>" : '<p class="ad-empty">' + T("Noch keine Kurztexte.", "No short texts yet.") + "</p>") + "</div>");
-        $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); }; });
+        $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
         $("[data-new]").onclick = function () { open("writing/new"); };
         $("[data-newseries]").onclick = function () { open("series/new"); };
       };
@@ -596,7 +604,7 @@
     }
 
     var win = el.closest(".win"), tt = win && win.querySelector(".wt .tt");
-    if (tt && !tt.querySelector(".ad-tag-adm")) tt.insertAdjacentHTML("beforeend", '<span class="ad-tag-adm">ADMIN</span>');   /* mockup: the red tag in the title bar */
+    if (tt && !tt.querySelector(".ad-tag-adm")) tt.insertAdjacentHTML("beforeend", '<span class="ad-tag-adm">' + (owner ? T("INHABER", "OWNER") : "ADMIN") + "</span>");   /* mockup: the red tag in the title bar */
     var p0 = ((document.getElementById("app-admin") || {}).dataset || {}).path || "/admin";
     var first = p0.replace(/^\/admin\/?/, "");
     open(first);

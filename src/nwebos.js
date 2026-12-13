@@ -33,12 +33,12 @@ const icon = (k, size) => (k === "minecraft" ? mcIcon(size) : ic(k, size));
  * still lead to their current page (blog, music, writing) or the MC site until the apps PR.
  */
 export const APPS = [
-  { k: "about", path: "/about", de: "Über mich", en: "About me", w: 420, h: 380, win: true, inline: true },
+  { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 464, win: true, inline: true },
   { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 570, win: true, inline: true },
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 620, x: 190, y: 60, win: true, inline: true, menu: "no", module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
-  { k: "guestbook", path: "/guestbook", de: "Gästebuch", en: "Guestbook", w: 460, h: 420, win: true, inline: true },
+  { k: "guestbook", path: "/guestbook", de: "Gästebuch", en: "Guestbook", w: 490, h: 490, win: true, inline: true },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", href: `https://${MC_HOST}/` },
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 340, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
@@ -59,7 +59,7 @@ export const EXTRA = [
   { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 580, x: 340, y: 20, menu: "no" },
   { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 580, x: 340, y: 20, menu: "no" },   // /writing/<slug> (not a chapter): routed by the worker
   { k: "soon", icon: "soon", path: "/pixelwand", de: "Pixelwand", en: "Pixel wall", keywords: "pixelwand pixel wall canvas malen zeichnen draw paint", w: 460, h: 250, x: 460, y: 200, menu: "no", inline: true },
-  { k: "notfound", icon: "warn", de: "Nicht gefunden", en: "Not found", w: 470, h: 250, x: 420, y: 180, menu: "no" },
+  { k: "notfound", icon: "warn", de: "Nicht gefunden", en: "Not found", w: 494, h: 296, x: 420, y: 180, menu: "no" },
 ];
 const ADMIN_ONLY = new Set(["admin", "blog-edit"]);
 const ALL = [...APPS.filter((a) => a.win), ...EXTRA];
@@ -76,7 +76,7 @@ const T = {
     offText: "Du kannst die Seite jetzt schließen.", offSub: "(oder einfach klicken, dann geht's weiter)",
     nojs: "NwebOS braucht JavaScript für die Fenster. Alle Inhalte stehen oben als normale Seite.",
     minimize: "Minimieren", maximize: "Maximieren", restoreWin: "Wiederherstellen", close: "Schließen", back: "Zurück", menu: ["Datei", "Bearbeiten", "Ansicht", "Hilfe"],
-    desc: "Nils' Ecke im Internet: Projekte, Gästebuch, Blog und ein Minecraft-Server, als kleines Betriebssystem.",
+    desc: "Auf meinem Desktop findest du meine Projekte und Geschichten. Bau einen Beat, zeichne auf der Pixelwand oder stöbere im Papierkorb.",
   },
   en: {
     skip: "Skip to content", boot: "Click or press a key to skip",
@@ -88,7 +88,7 @@ const T = {
     offText: "It's now safe to close this page.", offSub: "(or click, and it starts again)",
     nojs: "NwebOS needs JavaScript for its windows. All content is above as a normal page.",
     minimize: "Minimise", maximize: "Maximise", restoreWin: "Restore", close: "Close", back: "Back", menu: ["File", "Edit", "View", "Help"],
-    desc: "Nils' corner of the internet: projects, guestbook, blog and a Minecraft server, as a tiny operating system.",
+    desc: "My desktop is home to my projects and stories. Make a beat, draw on the Pixel Wall or rummage through the Recycle Bin.",
   },
 };
 
@@ -128,10 +128,17 @@ const unmark = (s) => String(s).replace(/\[\[([^\]|]+)\|[1-4]\]\]/g, "$1");   //
 function about(lang, site) {
   const de = lang !== "en", L = de ? "de" : "en";
   const hero = block(site, "home.hero", L), facts = block(site, "home.facts", L), more = site?.blocks?.["about.text"]?.[L];
-  return `<div class="pad about">${ic("cat", 72, "av")}<div><h1>${de ? "Hi, ich bin" : "Hi, I'm"} ${esc(hero.name)}.</h1>
-<p>${esc(unmark(hero.lead))}</p>
-<a class="about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)}${de ? "Meine Projekte" : "View my projects"}</a></div></div>
-<dl class="props">${facts.rows.map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join("")}<dt>${de ? "Findest mich" : "Find me"}</dt><dd><a href="${GITHUB}" rel="noopener">GitHub</a> · <a href="${X}" rel="noopener">X</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}`;
+  // Only update the original seed introduction. Handwritten text in the editor wins.
+  const lead = hero.lead === DEFAULT_BLOCKS["home.hero"][L].lead && hero.name === "Nils"
+    ? (de ? "Ich wollte meine Musik, meinen Code und meine Geschichten an einem Ort haben. Also hab ich mir einen Desktop gebaut. Sogar der Papierkorb geht auf." :
+      "I wanted one place for my music, code and stories, so I built myself a desktop. Even the Recycle Bin opens.")
+    : hero.lead;
+  return `<div class="bio"><div class="pad about"><button type="button" class="about-picture" data-studio-cat aria-label="${de ? "Studiokatze streicheln" : "Pet the studio cat"}">${ic("cat", 64, "av")}</button><div><h1>${de ? "Hi, ich bin" : "Hi, I'm"} ${esc(hero.name)}.</h1>
+<p>${esc(unmark(lead))}</p>
+</div></div>
+<dl class="props">${facts.rows.map((r) => `<dt>${esc(r.k)}</dt><dd>${esc(r.v)}</dd>`).join("")}<dt>${de ? "Im Netz" : "Find me"}</dt><dd class="about-links"><a href="${GITHUB}" target="_blank" rel="noopener">GitHub ↗</a><a href="${X}" target="_blank" rel="noopener">X ↗</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}
+<div class="about-open"><a class="xpbtn about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 20)}${de ? "Meine Projekte" : "View my projects"}</a>
+<a class="xpbtn" href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div></div>`;
 }
 
 /* The public rows come from D1. PROJ is used on a fresh, unseeded database. */
@@ -151,13 +158,14 @@ function projectRows(rows, lang, pixelwand) {
     } else if (url === "/pixelwand" && pixelwand) {
       icon = "soon";
       status = "live";
+      if (text === original[4]) text = de ? "Ein Bild aus 128 × 128 Pixeln. Zeichne mit oder skizziere für dich." : "One 128 × 128 canvas. Add a pixel with everyone else or sketch on your own.";
     } else if (status === original[2] && url === "/music") {
       status = "open";
-      if (text === original[4]) text = de ? "Musikbibliothek für Tracks, Loops und Stems aus FL Studio." : "Music library for tracks, loops and stems from FL Studio.";
+      if (text === original[4]) text = de ? "Tracks, Loops und Stems aus FL Studio. Bau hier deinen eigenen Beat." : "Tracks, loops and stems from FL Studio. Make a beat of your own here.";
     } else if (status === original[2] && url === "/writing") {
       status = "neu";
     }
-    return [icon, title, status, status === original[2] ? progress : null, text, url];
+    return [icon, title, status, status === original[2] && progress !== original[3] ? progress : null, text, url];
   });
 }
 function portfolio(lang, site, pixelwand) {
@@ -165,16 +173,16 @@ function portfolio(lang, site, pixelwand) {
   const live = list.filter((p) => p[2] === "live").length;
   const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"} · ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"} · ${live} live`;
   return `<div class="explorer projects">
-<header class="project-intro"><h1>${de ? "Projekte" : "Projects"}</h1><p>${de ? "Websites, Spiele und laufende Arbeiten." : "Sites, games and work in progress."}</p></header>
-<aside class="tasks"><div class="tp"><b>${de ? "Projektlinks" : "Project links"}</b><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten" : "What's new"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div></aside>
-<div class="project-catalog"><div class="project-columns" aria-hidden="true"><span>Name</span><span>Status</span></div>
+<aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten" : "What's new"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
+<div class="project-preview" aria-hidden="true">${ic("portfolio", 48)}<b>${de ? "Meine Projekte" : "My projects"}</b><small>${de ? "Webseiten, Musik und Geschichten." : "Websites, music and stories."}</small></div></aside>
+<div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
 <ul class="files">${list.map(([k, t, s, n, d, target]) => {
     const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}"${n == null ? "" : ` title="${Number(n) * 10}%"`}>${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
     if (!isProjectHref(target)) return `<li><div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
     return `<li><a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
   }).join("")}</ul>${list.length ? "" : `<p class="pad empty">${de ? "Noch keine öffentlichen Projekte." : "No public projects yet."}</p>`}</div>
-<p class="project-summary">${count}</p></div>`;
+<p class="project-summary">${ic("portfolio",16)}<span>${count}</span><span role="status" data-sorted></span></p></div>`;
 }
 
 const fmtDate = (t, lang) => { try { return new Date(String(t).replace(" ", "T") + "Z").toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }); } catch { return String(t); } };
@@ -186,10 +194,12 @@ function guestbook(lang, entries = []) {
   const n = entries.length;
   const msgs = n
     ? entries.map((x) => `<article class="msg">${x.avatar ? `<img src="${esc(x.avatar)}" width="28" height="28" alt="" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${initial(x.name)}</span>`}<div><b>${esc(x.name)}</b> <time datetime="${esc(String(x.created_at).replace(" ", "T"))}Z">${esc(fmtDate(x.created_at, lang))}</time><p>${esc(x.message)}</p></div></article>`).join("")
-    : `<p class="sys">${de ? "Noch keine Einträge. Sei die oder der Erste!" : "No entries yet. Be the first!"}</p>`;
-  return `<div class="chat"><div class="buddy">${ic("guestbook", 40)}<span><b>${de ? "Gästebuch" : "Guestbook"}</b><small>${de ? `${n} ${n === 1 ? "Eintrag" : "Einträge"}` : `${n} ${n === 1 ? "entry" : "entries"}`}</small></span></div>
-<div class="msgs" data-gb-list>${msgs}</div>
-<div class="gb-form" data-gb-compose><div class="say"><a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(`https://${MAIN_HOST}${de ? "" : "/en"}/guestbook`)}">${de ? "Mit Discord anmelden" : "Sign in with Discord"}</a></div></div></div>`;
+    : `<p class="sys"><strong>${de ? "Die erste Seite ist noch frei." : "The first page is yours."}</strong>${de ? "Wie bist du auf meinem Desktop gelandet?" : "How did you end up on my desktop?"}</p>`;
+  const count = n === 50 ? (de ? "Letzte 50 Einträge" : "Latest 50 entries")
+    : de ? `${n} ${n === 1 ? "Eintrag" : "Einträge"}` : `${n} ${n === 1 ? "entry" : "entries"}`;
+  return `<div class="chat"><div class="buddy">${ic("cat", 26)}<b>${de ? "Post für Nils" : "Notes for Nils"}</b><small data-gb-count>${count}</small></div>
+<div class="msgs" data-gb-list tabindex="0" role="region" aria-label="${de ? "Öffentliche Einträge" : "Public notes"}">${msgs}</div>
+<div class="gb-form" data-gb-compose><div class="say"><span>${de ? "Dein Gruß und dein Discord-Name sind öffentlich." : "Your note and Discord name will be public."}</span><a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(`https://${MAIN_HOST}${de ? "" : "/en"}/guestbook`)}">${de ? "Mit Discord anmelden" : "Sign in with Discord"}</a></div></div></div>`;
 }
 
 const href = (lang, path) => (lang === "en" ? (path === "/" ? "/en" : "/en" + path) : path);
@@ -260,10 +270,20 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
 <title>${esc(title)}</title><meta name="description" content="${esc(t.desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
 <link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="/blog/feed.xml"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What's new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
-<meta name="theme-color" content="#2463d6"><link rel="icon" href="/favicon.ico">
+<meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
+<link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(t.desc)}">
+<meta property="og:site_name" content="NwebOS"><meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
+<meta property="og:image:alt" content="${lang === "en" ? "The studio cat on the hillside" : "Die Studiokatze am Hang"}">
 ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}">` : ""}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-library.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-admin.css?v=${AV}">` : ""}<link rel="stylesheet" href="/design/nwebos-profile.css?v=${AV}"><script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
+<link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-library.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-admin.css?v=${AV}">` : ""}<link rel="stylesheet" href="/design/nwebos-profile.css?v=${AV}">
+<link rel="stylesheet" href="/design/nwebos-reading.css?v=${AV}">
+<link rel="stylesheet" href="/design/nwebos-play.css?v=${AV}">
+<link rel="stylesheet" href="/design/nwebos-secrets.css?v=${AV}">
+<link rel="stylesheet" href="/design/nwebos-guestbook.css?v=${AV}">
+<link rel="stylesheet" href="/design/nwebos-desktop.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-control-panel.css?v=${AV}">` : ""}
+<script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos-secrets.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
 <a class="skip" href="#apps">${t.skip}</a>
 <div id="boot" class="scr" hidden><div class="bootin"><div class="blogo">${ic("cat", 72)}<span><b>Nweb</b>OS</span></div><div class="bbar"><i></i><i></i><i></i></div><p>${t.boot}</p></div><span class="bcopy">© {{Y}} Nils Weberruß</span></div>
 <div id="login" class="scr" hidden role="dialog" aria-modal="true" aria-label="NwebOS"><div class="lgtop"></div><div class="lgmid"><div class="lgl">${ic("cat", 64)}<b><span>Nweb</span>OS</b><p><span class="ptr-m">${t.loginHint}</span><span class="ptr-t">${t.loginHintT}</span></p></div>
@@ -272,10 +292,10 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <li><button type="button" data-user="gast"><span class="guest">${ic("about", 40)}</span><span><b>${t.guest}</b><small>${t.guestSub}</small></span></button></li></ul></div>
 <div class="lgbot"><span>NwebOS</span><span>${t.loginFoot}</span></div></div>
 <div id="off" class="scr" hidden><div class="offin">${ic("cat", 56)}<p>${t.offText}</p><small><span class="ptr-m">${t.offSub}</span><span class="ptr-t">${t.offSubT}</span></small></div></div>
-<div id="desk" hidden><form class="hsearch" role="search"><div class="fld"><input id="hq" type="search" placeholder="${t.search} …" aria-label="${t.search}" autocomplete="off" enterkeyhint="go" autocapitalize="off" spellcheck="false"><button type="button" class="clr" aria-label="${lang === "en" ? "Clear search" : "Suche leeren"}"><i></i></button></div><button type="button" class="cnl">${lang === "en" ? "Cancel" : "Abbrechen"}</button><ul class="results" id="hres" hidden></ul></form><div class="desktop-scene"><ul class="dicons" aria-label="${t.desktop}">${dicons}</ul></div><div id="wins"></div><p class="search-wink" role="status"></p>
+<div id="desk" hidden><form class="hsearch" role="search"><div class="fld"><input id="hq" type="search" placeholder="${t.search} …" aria-label="${t.search}" autocomplete="off" enterkeyhint="go" autocapitalize="off" spellcheck="false"><button type="button" class="clr" aria-label="${lang === "en" ? "Clear search" : "Suche leeren"}"><i></i></button></div><button type="button" class="cnl">${lang === "en" ? "Cancel" : "Abbrechen"}</button><ul class="results" id="hres" hidden></ul></form><div class="desktop-scene"><ul class="dicons" aria-label="${t.desktop}">${dicons}</ul><button type="button" data-hill-cat hidden aria-label="${lang === "en" ? "Pet the studio cat" : "Studiokatze streicheln"}"></button><span data-cat-talk role="status"></span></div><div id="wins"></div><p class="search-wink" role="status"></p>
 <div id="startm" hidden role="menu" aria-label="${t.start}"><a class="smtop" href="${href(lang, "/profile")}" data-open="profile" title="${lang === "en" ? "My profile" : "Mein Profil"}"><img id="smav" src="data:," width="44" height="44" alt=""><b id="smname">${t.guest}</b><span class="p3sub" data-p3sub>${lang === "en" ? "Sign in ›" : "Anmelden ›"}</span></a>
 <div class="smsearch"><input id="smq" type="search" placeholder="${t.searchPh}" aria-label="${t.search}" autocomplete="off"></div><ul class="results" id="smres" hidden></ul>
-<div class="smmid"><ul class="progs">${progs}</ul><ul class="side">${admin ? `<li class="adm-sm"><a href="${href(lang, "/admin")}" data-open="admin">${ic("admin", 20)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : ""}<li><a href="${href(lang, "/profile")}?tab=badges" data-awards>${trophy(20)}<span>${lang === "en" ? "Achievements" : "Abzeichen"}</span></a></li><li><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 20)}<span>${lang === "en" ? "What's new" : "Neuigkeiten"}</span></a></li><li><a href="${GITHUB}" rel="noopener"><span>GitHub</span></a></li><li><button type="button" data-egg="about-os"><span>${t.aboutOs}</span></button></li></ul></div>
+<div class="smmid"><ul class="progs">${progs}</ul><ul class="side">${admin ? `<li class="adm-sm"><a href="${href(lang, "/admin")}" data-open="admin">${ic("admin", 20)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : ""}<li><a href="${href(lang, "/profile")}?tab=badges" data-awards>${trophy(20)}<span>${lang === "en" ? "Achievements" : "Abzeichen"}</span></a></li><li><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 20)}<span>${lang === "en" ? "What's new" : "Neuigkeiten"}</span></a></li><li><a href="${GITHUB}" target="_blank" rel="noopener">${ic("terminal", 20)}<span>GitHub</span></a></li><li><button type="button" data-egg="about-os">${ic("about", 20)}<span>${lang === "en" ? "Desktop settings" : "Desktop anpassen"}</span></button></li></ul></div>
 <div class="smbot"><button type="button" data-egg="logout">${t.logout}</button><button type="button" data-egg="shutdown" class="sd">${t.shutdown}</button></div></div>
 <footer class="task"><button id="startb" type="button" aria-expanded="false" aria-controls="startm" aria-label="${t.start}">${ic("cat", 22)}<span>NwebOS</span></button><div id="tbtns" role="tablist" aria-label="${t.openWins}"></div>
 <div class="tray"><nav class="lang" data-lang="${lang}" aria-label="${t.lang}"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${lang === "de" ? ' aria-current="true"' : ""}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a></nav>

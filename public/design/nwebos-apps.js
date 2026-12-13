@@ -91,6 +91,7 @@
   function initReader(rd) {
     var sc = $(".rscroll", rd), bar = $(".prog i", rd), toc = $$(".toc [data-jump]", rd), key = rd.dataset.read, best = 0, sendT = 0, sent = 0;
     if (!sc) return;
+    if (toc.length && rd.clientWidth < 666) $(".toc", rd).open = false;
     var k = key && (key.indexOf("writing:") === 0 ? key : "blog:" + key);
     var upd = function () {
       var max = sc.scrollHeight - sc.clientHeight, p = max > 0 ? Math.min(1, sc.scrollTop / max) : 0;
@@ -116,9 +117,69 @@
       }
     };
     sc.addEventListener("scroll", upd, { passive: true }); upd();
-    if (rd.classList.contains("rbook") && document.documentElement.hasAttribute("data-night")) { rd.classList.add("npaper"); var pb = $("[data-paper]", rd); if (pb) pb.setAttribute("aria-pressed", "true"); }
+    var paper = $("[data-paper]", rd);
+    if (paper) {
+      var nightPaper = document.documentElement.dataset.theme === "summer-night";
+      rd.classList.toggle("npaper", nightPaper);
+      paper.setAttribute("aria-pressed", String(nightPaper));
+    }
   }
-  function initWin(w) { $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
+  function initProjects(root) {
+    const list = $(".files",root), original = [...list.children], headers=$(".project-columns",root);
+    const preview = $(".project-preview",root), folder=preview.cloneNode(true);
+    function show(item) {
+      if (!item) {
+        preview.replaceChildren(...folder.cloneNode(true).children);
+        return;
+      }
+      const picture=$("img,svg",item).cloneNode(true);
+      const name=$("b",item).cloneNode(true);
+      const link=$("a",item);
+      const info=document.createElement("small");
+      info.textContent=$(".st",item).textContent;
+      if (link) {
+        const path=document.createElement("span");
+        const url=new URL(link.href);
+        path.textContent=url.origin===location.origin ? url.pathname : url.hostname+" ↗";
+        info.append(path);
+      }
+      preview.replaceChildren(picture,name,info);
+    }
+    for (const item of original) {
+      item.addEventListener("pointerenter", e=>{ if(e.pointerType==="mouse") show(item); });
+      item.addEventListener("focusin", ()=>show(item));
+    }
+    list.addEventListener("pointerleave",()=>show(list.contains(document.activeElement) ? document.activeElement.closest("li") : null));
+    list.addEventListener("focusout",e=>{ if(!list.contains(e.relatedTarget)) show(null); });
+    if (original.length < 2) return;
+    let active=null, direction=0;
+    const collator = new Intl.Collator(EN?"en":"de", {sensitivity:"base", numeric:true});
+    const names = $$(".project-columns span",root).map(span=>span.textContent);
+    const label=$("[data-sorted]",root);
+    headers.replaceChildren(...names.map((name,n)=>{
+      const b=document.createElement("button");
+      b.type="button"; b.textContent=name; b.dataset.sort=n?"status":"name";
+      b.title=T("Nach "+name+" sortieren", "Sort by "+name);
+      b.addEventListener("click",()=>{
+        if (active) delete active.dataset.direction;
+        direction=active!==b ? 1 : direction===1 ? -1 : 0;
+        active=direction ? b : null;
+        const rows=original.slice();
+        if (direction) {
+          b.dataset.direction=direction===1?"asc":"desc";
+          const by=n ? ".st" : "b";
+          rows.sort((a,c)=>direction*collator.compare($(by,a).textContent,$(by,c).textContent));
+        }
+        list.replaceChildren(...rows);
+        const dir=direction===1?T("aufsteigend","ascending"):T("absteigend","descending");
+        label.textContent=direction ? name+" · "+dir : T("Originalreihenfolge", "Original order");
+        show(null);
+        headers.closest(".project-catalog").scrollTop=0;
+      });
+      return b;
+    }));
+  }
+  function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
 
   /* ---------- Mein Profil v3: switches show this device's settings, the guest-stats card, the secret badge ---------- */
   var GUEST = [["mines", "nwebos.mines.stats.guest"], ["five", "nwebos.five.stats.guest"]];
@@ -233,7 +294,7 @@
       return;
     }
     if ((b = t.closest("[data-fs]"))) { var rd = b.closest(".rd"), cur = parseFloat(getComputedStyle(rd).getPropertyValue("--fs")) || 14; rd.style.setProperty("--fs", Math.max(12, Math.min(20, cur + +b.dataset.fs)) + "px"); return; }
-    if ((b = t.closest("[data-paper]"))) { var rd2 = b.closest(".rd"), on2 = rd2.classList.toggle("npaper"); b.setAttribute("aria-pressed", String(on2)); return; }
+    if ((b = t.closest(".rd button[data-paper]"))) { var rd2 = b.closest(".rd"), on2 = rd2.classList.toggle("npaper"); b.setAttribute("aria-pressed", String(on2)); return; }
     if ((b = t.closest("[data-jump]"))) { e.preventDefault(); var rd3 = b.closest(".rd"), h = rd3.querySelector("#" + CSS.escape(b.dataset.jump)), sc = $(".rscroll", rd3); if (h) sc.scrollTo({ top: h.offsetTop - sc.offsetTop - 8, behavior: RM ? "auto" : "smooth" }); return; }
     if ((b = t.closest("[data-print]"))) { if (window.NwebOS && NwebOS.closeSheet) NwebOS.closeSheet(); window.print(); return; }
     if ((b = t.closest("[data-rexp]"))) {   /* phone: EPUB + print as sheet actions (Planner 08.11.) */
@@ -244,12 +305,24 @@
     }   /* chapter window: print the page (print CSS shows only it) */
     if ((b = t.closest("[data-copy]"))) { if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).catch(function () {}); if (window.NwebOS && NwebOS.toast) NwebOS.toast("ok", T("Link kopiert", "Link copied"), b.dataset.copy); return; }   /* phone audit A4 */
     if ((b = t.closest(".mctl [aria-disabled=true]"))) return;   /* no tracks yet: the controls do nothing */
-    if ((b = t.closest(".trt tbody tr"))) { $$(".trt tr", b.closest("table")).forEach(function (r) { r.classList.toggle("sel", r === b); }); return; }
+    if ((b = t.closest(".trt tbody tr"))) {
+      var table = b.closest("table"), file = $("[data-trash-file]", b), note = $(".trnote span", b.closest(".trw"));
+      if (!file || !note) return;
+      var select = !b.classList.contains("sel");
+      if (!note.dataset.prompt) note.dataset.prompt = note.textContent;
+      $$(".trt tbody tr", table).forEach(function (row) {
+        row.classList.toggle("sel", select && row === b);
+        $("[data-trash-file]", row).setAttribute("aria-pressed", String(select && row === b));
+      });
+      file.focus({ preventScroll: true });
+      note.textContent = select ? file.dataset.trashFile : note.dataset.prompt;
+      return;
+    }
     if ((b = t.closest("[data-trash-empty]"))) {   /* phone audit A3: a danger sheet instead of the box in the list */
       var tw = b.closest(".trw"), n0 = $$(".trt tbody tr", tw).length;
       if (!(window.NwebOS && NwebOS.ask)) { $(".trq", tw).hidden = false; return; }
       b.focus({ preventScroll: true });
-      NwebOS.ask({ title: T("Papierkorb leeren?", "Empty the recycle bin?"), text: T("Alle " + n0 + " Objekte werden endgültig gelöscht. Das geht nicht rückgängig.", "All " + n0 + " items are deleted for good. This can’t be undone."), yes: T("Leeren", "Empty"), no: T("Abbrechen", "Cancel"), danger: true })
+      NwebOS.ask({ title: T("Papierkorb leeren?", "Empty the recycle bin?"), text: T("Alle " + n0 + " Beispieldateien werden bis zum nächsten Öffnen ausgeblendet.", "All " + n0 + " sample files will be hidden until you reopen the bin."), yes: T("Leeren", "Empty"), no: T("Abbrechen", "Cancel"), danger: true })
         .then(function (ok) { if (ok) { var y = $("[data-trash-yes]", tw); if (y) y.click(); } });
       return;
     }
@@ -280,6 +353,13 @@
   });
   document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch")) e.preventDefault(); });   /* search filters in place */
   document.addEventListener("keydown", function (e) {
+    if (e.target.matches("[data-trash-file]") && !e.altKey && !e.ctrlKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+      var files = $$("[data-trash-file]", e.target.closest("table")), last = files.length - 1;
+      var next = e.key === "Home" ? 0 : e.key === "End" ? last : files.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1);
+      e.preventDefault();
+      files[Math.max(0, Math.min(last, next))].focus();
+      return;
+    }
     if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) { var w = $(".win.focus [data-bq]"); if (w) { e.preventDefault(); w.focus(); } }
   });
   $$("#wins .win").forEach(initWin);

@@ -7,6 +7,17 @@ const slug = name => name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036
 const basename = name => name.replace(/\.[^.]+$/, "");
 const ext = file => file.name.split(".").pop().toLowerCase();
 
+// Keep the owner’s file types distinct, even without color.
+const glyphs = {
+  project: '<path fill="#14284c" d="M1 1h12v1h1v1h1v12H1z"/><path fill="#2869af" d="M2 2h10v1h1v1h1v10H2z"/><path fill="#ccd6e5" d="M4 2h7v5H4z"/><path fill="#27324a" d="M5 2h2v4H5z"/><path fill="#fff" d="M4 9h8v5H4z"/><path fill="#ee9e32" d="M4 9h8v2H4z"/>',
+  loop: '<path fill="#193050" d="M2 2h9V0h2v2h2v4h-2v2h-2V6H4v3H0V4h2zM14 14H5v2H3v-2H1v-4h2V8h2v2h7V7h4v5h-2z"/><path fill="#57d097" d="M2 3h10V2h1v1h1v2h-1v1h-1V5H3v3H1V4h1zM14 13H4v1H3v-1H2v-2h1v-1h1v1h9V8h2v4h-1z"/>',
+  track: '<path fill="#202c4c" d="M1 1h14v14H1z"/><path fill="#38496d" d="M2 2h12v12H2z"/><path fill="#ffca55" d="M3 7h1v3H3zM5 4h1v8H5zM7 6h1v4H7zM9 3h1v10H9zM11 5h1v6h-1zM13 7h1v2h-1z"/>',
+  drive: '<path fill="#172944" d="M0 5h1V3h1V2h12v1h1v2h1v9H0z"/><path fill="#9caec9" d="M1 8h14v5H1zM2 5h12v2H2z"/><path fill="#ecf1f8" d="M3 3h10v2H3zM2 5h12v1H2zM1 7h14v2H1z"/><path fill="#172944" d="M2 10h8v1H2zM12 10h2v2h-2z"/><path fill="#c6ff6b" d="M12 10h1v1h-1z"/>'
+};
+function glyph(kind) {
+  return `<svg class="sa-icon" aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges">${glyphs[kind]}</svg>`;
+}
+
 function metadata(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file), audio = document.createElement("audio");
@@ -106,6 +117,9 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     if (!response.ok) throw new Error(result.error);
     return result;
   };
+  // Keep the remaining quota precise enough to see the cost of a single stem.
+  const spaceLeft = n => n < 1024 ** 3 ? size(n) :
+    (n / 1024 ** 2).toLocaleString(lang, { maximumFractionDigits: 1 }) + " MiB";
   const button = (action, text, cls="") => `<button type="button" class="xpbtn ${cls}" data-sa="${action}">${text}</button>`;
   const scroll = () => { root.closest(".ad-scroll").scrollTop = 0; };
   async function overview(next, note = "") {
@@ -117,19 +131,33 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
       if (signal.aborted) return;
       const item = list.items.find(i => i.id === next);
       if (item) return form(item.kind, item, note);
+      const free = Math.max(0, list.quota - list.used);
+      const add = (kind, label, hint) => `<button type="button" class="sa-create" data-sa="${kind}">
+        ${glyph(kind)}<span><b>${label}</b><small>${hint}</small></span></button>`;
       root.innerHTML = `<div class="sa-top">
-        <div><b>${T("Speicher", "Storage")}</b><br>${size(list.used)} / ${size(list.quota)}</div>
-        <meter aria-label="${T("Speicher", "Storage")}" value="${list.used}" max="${list.quota}"></meter>
-        <a class="xpbtn" href="${home}" data-fresh>${T("Zur Bibliothek", "View library")}</a>
+        ${glyph("drive")}
+        <div class="sa-storage"><b>${T("Speicher", "Storage")}</b>
+          <span>${size(free)} ${T("frei", "free")}</span>
+          <meter aria-label="${T("Belegter Speicher", "Storage used")}" value="${list.used}" max="${list.quota}"></meter>
+          <small>${size(list.used)} ${T("von", "of")} ${size(list.quota)} ${T("belegt", "used")}</small>
+        </div><a class="xpbtn" href="${home}" data-fresh>${T("Zur Bibliothek", "View library")}</a>
       </div>
       ${note ? `<p role="status">${esc(note)}</p>` : ""}
-      <div class="sa-actions">${button("track",T("+ Track hochladen","+ Upload track"),"go")}${button("loop",T("+ Loop hochladen","+ Upload loop"))}${button("project",T("+ FLP sichern","+ Save FLP"))}</div>
-      <p class="sa-note">${T("Eine FLP speichert dein Projekt privat. Für die Wiedergabe in FL Studio unter Datei → Exportieren eine WAV oder MP3 erstellen. Stems mit „Split mixer tracks“ exportieren.",
-        "FLP files stay private. For playback, use File → Export in FL Studio to render a WAV or MP3. Choose “Split mixer tracks” for stems.")}</p>
+      <div class="sa-createbar">
+        ${add("track",T("Track hochladen","Upload track"),T("Mix und bis zu 8 Stems","Mix and up to 8 stems"))}
+        ${add("loop",T("Loop hochladen","Upload loop"),T("WAV bis 90 Sekunden","WAV up to 90 seconds"))}
+        ${add("project",T("FLP sichern","Save FLP"),T("Privates FL-Projekt","Private FL project"))}
+      </div>
+      <h3 class="ad-sec">${T("Meine Dateien","My files")} (${list.items.length})</h3>
       <div class="sa-list">${list.items.map(item => `<button type="button" data-item="${item.id}">
-        <span><b>${esc(item.title)}</b><small>${labels[item.kind]} · ${size(item.bytes)}</small></span>
-        <b>${item.state === "live" ? "Live" : !item.ready ? T("Unvollständig","Incomplete") : item.kind === "project" ? T("Privat","Private") : T("Entwurf","Draft")}</b>
-      </button>`).join("")}</div>`;
+        ${glyph(item.kind)}<span><b>${esc(item.title)}</b><small>${labels[item.kind]} · ${size(item.bytes)}</small></span>
+        <b class="sa-state ${item.state === "live" ? "live" : !item.ready ? "partial" : ""}">${item.state === "live" ? "Live" : !item.ready ? T("Unvollständig","Incomplete") : item.kind === "project" ? T("Privat","Private") : T("Entwurf","Draft")}</b>
+      </button>`).join("")}</div>
+      ${list.items.length ? "" : `<div class="sa-start">${T("Deine hochgeladenen Dateien erscheinen hier. Du entscheidest später, was du veröffentlichst.", "Uploads appear here. You choose what to publish later.")}</div>`}
+      <details class="sa-guide" ${list.items.length ? "" : "open"}><summary>${T("Aus FL Studio exportieren", "Exporting from FL Studio")}</summary>
+        <p>${T("FLP-Dateien bleiben privat. Für die Wiedergabe in FL Studio unter Datei → Exportieren eine WAV oder MP3 erstellen. Für Stems die Option „Split mixer tracks“ wählen.",
+          "FLP files stay private. To share playable audio, choose File → Export in FL Studio and render a WAV or MP3. Choose “Split mixer tracks” for stems.")}</p>
+      </details>`;
       scroll();
     } catch (e) {
       if (!signal.aborted) root.innerHTML = `<p role="alert">${esc(message(e))}</p>${button("back",T("Neu laden","Reload"))}`;
@@ -166,19 +194,20 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     const field = (name, label, max, extra="") => `<label>${label}<input name="${name}" maxlength="${max}" value="${esc(name === "tags" ? m.tags?.join(", ") : m[name] || "")}" ${extra}></label>`;
     const tracks = list.items.filter(t => t.kind === "track" && t.state === "live");
     const ready = item?.ready && item.state !== "deleting";
-    root.innerHTML = `<div class="sa-actions">${button("back",T("‹ Dateien","‹ Files"))}<strong>${labels[type]} · ${live ? "Live" : T("Privat","Private")}</strong></div>
+    root.innerHTML = `<div class="sa-path">${button("back",T("‹ Dateien","‹ Files"))}${glyph(type)}<strong>${labels[type]} · ${live ? "Live" : T("Privat","Private")}</strong></div>
       <form class="sa-form">
         ${upload ? `<fieldset class="sa-upload"><legend>${item ? T("Upload fortsetzen","Resume upload") : T("Dateien auswählen","Choose files")}</legend>
         <label>${flp ? T("FL-Studio-Projekt (.flp)","FL Studio project (.flp)") : loop ? "Loop · WAV" : "Mix · WAV, MP3, M4A, FLAC, OGG"}
           <input required type="file" name="main" accept="${flp ? ".flp" : loop ? ".wav" : ".wav,.mp3,.m4a,.flac,.ogg"}"></label>
         ${type === "track" ? `<label>${T("Stems · bis zu 8 WAVs, gleicher Start wie die Mix-WAV", "Stems · up to 8 WAVs starting with the mix WAV")}<input type="file" name="stems" multiple accept=".wav"></label>` : ""}
-        <small>${T("Pro Datei bis zu", "Up to")} ${size(LIMIT)} ${T("· bleibt bis zur Freigabe privat", "per file · private until published")}</small>
+        <small>${T("Pro Datei bis zu", "Up to")} ${size(LIMIT)} ${T("·", "per file ·")} ${size(Math.max(0,list.quota-list.used))} ${T("frei", "free")}</small>
         <div data-selection></div></fieldset>` : ""}
         ${ready ? `<div class="sa-preview">${!flp && !canPreview ? `<small>${listenOffline}</small>` : ""}${item.files.map((file,i) => `<div><a href="${API}/${item.id}/${i}?download" download>${esc(file.filename)} ↓ ${size(file.bytes)}</a>
             ${flp || !canPreview || i && m.archive ? "" : `<audio preload="none" controls src="${API}/${item.id}/${i}" aria-label="${esc(file.name)}"></audio>`}</div>`).join("")}</div>` : ""}
         ${resuming ? `<p>${T("Wähle die ursprünglichen Dateien in derselben Reihenfolge. Du kannst die Angaben nach dem Upload bearbeiten.",
           "Select the original files in order. You can edit the details once the upload finishes.")}</p>` : ""}
         <fieldset class="sa-fields" ${live || resuming || m.state === "deleting" ? "disabled" : ""}>
+          <legend>${T("Details", "Details")}</legend>
           ${field("title",T("Titel","Title"),120,"required " + locked)}
           ${field("id",T("Kennung für die Adresse","Link ID"),63,'required pattern="[a-z0-9][a-z0-9\\-]{0,62}" ' + (item ? "readonly" : ""))}
           ${flp ? "" : `${field("bpm","BPM",6,'type="number" step="0.01" min="0" max="999" ' + locked)}
@@ -192,13 +221,14 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
           ${ready && !live ? `<label class="wide tick"><input type="checkbox" name="cleared">${T("Ich darf diese Aufnahme veröffentlichen und alle angebotenen Dateien einzeln weitergeben.", "I have permission to publish this recording and distribute each offered file separately.")}</label>` : ""}`}
         </fieldset>
         ${archiveTools(item)}
-        <p data-result role="status">${esc(note)}</p><progress hidden max="1" value="0"></progress>
+        <div class="sa-footer">
+        <p data-result role="status">${esc(note)}</p><progress aria-label="Upload" hidden max="1" value="0"></progress>
         <div class="sa-actions">
         ${m.state === "deleting" ? "" : live ? `<a class="xpbtn" href="${home}?${type}=${item.id}">${T("Öffnen", "Open release")}</a>${button("withdraw",T("Zurückziehen","Withdraw"))}` :
           upload ? button("upload", item ? T("Fortsetzen", "Resume") : T("Privat hochladen", "Upload privately"), "go") :
           button("save", T("Speichern","Save")) + (flp ? "" : button("publish", T("Veröffentlichen","Publish"),"go"))}
         ${item && !live ? button("delete",T("Löschen …","Delete …"),"danger") : ""}
-        </div>
+        </div></div>
       </form>`;
     scroll();
     const f = $("form");
@@ -218,10 +248,16 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
           f.elements.title.oninput();
         }
         if (!flp && canPreview) previewURL = URL.createObjectURL(picked);
-        $("[data-selection]").innerHTML = `<strong>${size([picked,...stems].reduce((n,x) => n+x.size,0))}</strong>
-          ${flp ? `<p>${T("Die FLP enthält keine externen Samples oder Plugins.", "An FLP does not bundle external samples or plug-ins.")}</p>` :
-            canPreview ? `<audio controls preload="metadata" src="${previewURL}"></audio>` : ""}
-          ${stems.map((s,i) => `<label>${T("Spur","Stem")} ${i+1}<input maxlength="60" name="stem${i}" value="${esc(item?.files[i+1]?.name || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
+        const total = [picked,...stems].reduce((n,x) => n+x.size,0);
+        const remaining = list.quota - list.used - total;
+        // Interrupted uploads already reserve their full size. Do not count them twice.
+        const after = resuming ? "" : remaining < 0 ?
+          `<span class="sa-short">${size(-remaining)} ${T("fehlen", "over capacity")}</span>` :
+          `<span>${T("Danach frei", "Free after upload")} · ${spaceLeft(remaining)}</span>`;
+        $("[data-selection]").innerHTML = `<div class="sa-estimate" role="status"><strong>${size(total)} ${T("ausgewählt","selected")}</strong>${after}</div>
+          ${flp ? `<p>${T("Eine FLP enthält keine externen Samples oder Plugins.", "An FLP does not bundle external samples or plug-ins.")}</p>` :
+            canPreview ? `<audio controls preload="metadata" aria-label="${T("Vorschau","Preview")}" src="${previewURL}"></audio>` : ""}
+          ${stems.map((s,i) => `<label><span>${T("Spur","Stem")} ${i+1} · ${size(s.size)}</span><input maxlength="60" name="stem${i}" value="${esc(item?.files[i+1]?.name || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
       };
       f.elements.main.onchange = refresh;
       if (f.elements.stems) f.elements.stems.onchange = refresh;
@@ -294,9 +330,15 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
       b.replaceWith(Object.assign(document.createElement("span"), { className:"sa-confirm" }));
       $(".sa-confirm").innerHTML = esc(T("Dateien endgültig löschen?", "Permanently delete these files?")) + " " +
         button("confirm",T("Löschen","Delete"),"danger") + button("cancel",T("Abbrechen","Cancel"));
+      $('[data-sa="cancel"]').focus();
       return;
     }
-    if (action === "cancel") return form(kind, current);
+    if (action === "cancel") {
+      // Cancel only the prompt. Keep any unsaved metadata and file selections.
+      $(".sa-confirm").outerHTML = button("delete",T("Löschen …","Delete …"),"danger");
+      $('[data-sa="delete"]').focus();
+      return;
+    }
     const f = $("form");
     if (!["confirm","withdraw"].includes(action) && !f.reportValidity()) return;
     const fd = new FormData(f);

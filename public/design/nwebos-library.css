@@ -207,6 +207,8 @@
 .nwebos .wc .ml>.mp.music-folder>[data-open] { min-height:44px }
 .nwebos .wc .ml .ml-lane .xpbtn,.nwebos .wc .ml .ml-lane input,.nwebos .wc .ml .ml-play { min-height:44px }
 .ml .ml-nav { position:sticky; top:0; z-index:1 }
+.ml:has(>.ml-nav) {scroll-padding-top:68px}
+.ml:has(.ml-nav>a) {scroll-padding-top:116px}
 .ml .ml-filters { align-self:start }
 .ml .ml-row .xpbtn[data-ml=download] { max-width:142px }
 .ml .ml-wave { min-width:0 }
@@ -218,3 +220,25 @@
 .sa-archive .xpbtn { white-space:normal; overflow-wrap:anywhere; max-width:100%; min-height:44px }
 .sa-archive[open] { padding-bottom:12px }
 .sa-archive .tick { min-height:44px; margin-bottom:8px }
+
+/* Hardware step labels stay aligned with the pads on each page. */
+.ml .beat-head {display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px}
+.ml .beat-head strong {font:700 17px var(--f)}
+.ml .beat-program {display:flex;align-items:center;gap:8px;font:13px var(--f)}
+.ml .beat-program select {font:14px var(--f);width:auto;min-width:170px;min-height:36px;border-radius:2px;box-shadow:inset 1px 1px 2px #21325242}
+[data-theme=summer-night] .ml .beat-program select {color-scheme:dark}
+.ml .beat-grid {margin-top:8px}
+.ml .beat-grid [data-tick] {text-align:center;line-height:20px;font:bold 12px/20px Consolas,monospace;color:#c3d2e6}
+.ml .beat-grid [data-tick]:nth-child(4n+2){color:#fff}
+.ml .beat-grid [data-tick].now {color:#b9ffbf;background:#102825;border-radius:1px}
+.ml .beat-box button:focus-visible {outline:2px solid #fff;outline-offset:0;z-index:1}
+.ml .beat-box [data-beat]:disabled{opacity:.55;box-shadow:none}
+@media(any-pointer:coarse),(max-width:700px){
+  .ml .beat-program select {min-height:44px}
+}
+@container library (max-width:480px) {
+  .ml .beat-program span {display:none}
+  .ml .beat-program select {font-size:16px;min-width:0;width:165px}
+  .ml .beat-head strong {font-size:16px}
+  .ml .beat-grid [data-tick]{font-size:13px}
+}
