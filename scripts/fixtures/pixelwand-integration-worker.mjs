@@ -1,3 +1,4 @@
+import { pixelwandResponse } from "../../src/pixelwand-routes.js";
 import { getUser } from "../../src/discord-session.js";
 import { placeEligiblePixel } from "../../src/pixelwand-eligibility.js";
 import { correctPixel } from "../../src/pixelwand-moderation.js";
@@ -11,7 +12,7 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { "C
 
 async function fixtureSiteverify(url, { method, body }) {
   if (url !== SITEVERIFY_URL || method !== "POST" || body.has("remoteip")) throw new Error("Unexpected Siteverify input");
-  return Response.json({ success: ["fixture-pass", "fixture-pass-owner"].includes(body.get("response")),
+  return Response.json({ success: ["fixture-pass", "fixture-pass-owner", "fixture-pass-public"].includes(body.get("response")),
     hostname: "nwebnotfound.dev", action: "pixelwand" });
 }
 
@@ -29,7 +30,14 @@ export default {
       mainRequest.headers.delete("X-Pixelwand-Fixture-Key");
       mainRequest.headers.delete("X-Pixelwand-Fixture-Mode");
       mainRequest.headers.delete("X-Pixelwand-Fixture-Host");
-      return website.fetch(mainRequest, { ...env, PIXELWAND_MODE: mode }, ctx);
+      const application = { ...env, PIXELWAND_MODE: mode };
+      if (mode === "public" && host === "nwebnotfound.dev" && ["/api/pixelwand/place", "/api/pixelwand/report"].includes(url.pathname)) {
+        // Only this loopback/key-gated harness supplies edge metadata and a Siteverify transport.
+        mainRequest.headers.set("CF-Connecting-IP", "192.0.2.90");
+        Object.defineProperty(mainRequest, "cf", { value: { colo: "LCL" } });
+        return pixelwandResponse(mainRequest, application, new URL(mainRequest.url), url.pathname, { fetcher: fixtureSiteverify });
+      }
+      return website.fetch(mainRequest, application, ctx);
     }
     const action = url.pathname.slice(prefix.length);
     const req = new Request(origin + url.pathname + url.search, incoming);
@@ -39,7 +47,7 @@ export default {
         const user = await getUser(req, env);
         const now = Date.now();
         const nextAt = user ? await env.DB.prepare(`SELECT MAX(placed_at) + 60000 AS next_at FROM pixel_log
-          WHERE user_id = ? AND restore_through IS NULL`).bind(user.id).first("next_at") : null;
+          WHERE user_id = (SELECT actor FROM pixelwand_members WHERE discord_id = ?) AND restore_through IS NULL`).bind(user.id).first("next_at") : null;
         const cells = [];
         for (const [i, c] of pixels.entries()) {
           if (c !== EMPTY_PIXEL) cells.push({ x: i % PIXELWAND_SIZE, y: Math.floor(i / PIXELWAND_SIZE), c });

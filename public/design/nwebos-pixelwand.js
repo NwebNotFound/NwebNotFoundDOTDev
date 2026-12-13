@@ -9,14 +9,19 @@ const NAMES = {
 };
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
-export function mountPixelwand(root, { lang, source, preview = false }) {
+export function mountPixelwand(root, { lang, source, controls, store, keyboardLaunch, preview = false }) {
   const T = (de, en) => lang === "en" ? en : de;
   const decimal = new Intl.NumberFormat(lang === "en" ? "en" : "de", { maximumFractionDigits: 2 });
   const canvasLabel = T("Pixelwand: Pfeiltasten wählen einen Pixel, Eingabe setzt ihn, Plus und Minus zoomen.",
     "Pixel wall: use arrow keys to select a pixel, Enter to place it, and plus and minus to zoom.");
   root.innerHTML = `
     <div class="pw-tools">
-      <b>${T("Pixelwand", "Pixel wall")}</b>
+      ${controls ? `<div class="pw-tabs">
+        <button type="button" class="xpbtn" data-pw="public" aria-pressed="true">${T("Pixelwand", "Shared wall")}</button>
+        <button type="button" class="xpbtn" data-pw="sketch" aria-pressed="false">${T("Skizzenblock", "Sketchpad")}</button>
+      </div>
+      <button type="button" class="xpbtn" data-pw="panel" aria-expanded="false">${T("Details", "Details")}</button>`
+        : `<b>${T("Pixelwand", "Pixel wall")}</b>`}
       <button type="button" class="xpbtn" data-pw="out" aria-label="${T("Verkleinern", "Zoom out")}">−</button>
       <input type="range" min="1" max="32" step="0.01" aria-label="${T("Zoomstufe", "Zoom level")}">
       <output class="pw-zoom" aria-hidden="true"></output>
@@ -29,16 +34,57 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
       <span class="pw-grid" aria-hidden="true" hidden></span>
       <span class="pw-cursor" aria-hidden="true" hidden></span>
       <span class="pw-coords" role="status"></span>
+      ${controls ? `<span class="pw-hint" role="status">${T("Verbinde …", "Connecting…")}</span>
+        <span class="pw-hover" hidden></span>` : ""}
     </div>
+    ${controls ? `<aside class="pw-panel" aria-label="${T("Details", "Details")}">
+      <button type="button" class="xpbtn" data-pw="close">${T("Zurück zur Leinwand", "Back to canvas")}</button>
+      <div class="pw-public-info">
+        <section>
+          <h3>${T("Gemeinsame Wand", "Shared canvas")}</h3>
+          <p class="pw-guide"></p>
+          <p class="pw-stats"></p>
+          <p class="pw-personal"></p>
+        </section>
+        <section>
+          <h3>${T("Zuletzt gesetzt", "Recent pixels")}</h3>
+          <div class="pw-recent"></div>
+        </section>
+        <section>
+          <h3>${T("Spielregeln", "House rules")}</h3>
+          <p>${T("Keine Hassbotschaften oder privaten Daten. Andere können deinen Pixel übermalen.",
+            "No hate or personal information. Others can paint over your pixel.")}</p>
+          <p>${T("Dein Name bleibt privat. Nach sieben Tagen entfernt die stündliche Bereinigung die Zuordnung zu deinem Konto. Deine Anzahl bleibt gespeichert.",
+            "Your name stays private. Hourly cleanup unlinks pixels after seven days. Your total stays on your account.")}</p>
+          <button type="button" class="xpbtn" data-pw="report" hidden>${T("Pixel melden", "Report pixel")}</button>
+        </section>
+      </div>
+      <div class="pw-private-info" hidden>
+        <section><h3>${T("Deine Skizze", "Private sketch")}</h3>
+        <p>${T("Nur in diesem Browser gespeichert. Mit Stift und Radierer direkt auf der Leinwand zeichnen.",
+          "Saved in this browser only. Draw directly on the canvas with the pen or eraser.")}</p>
+        <p>${T("Verschiebe die Ansicht mit der Hand. Zoome mit zwei Fingern oder dem Mausrad.",
+          "Use Pan to move around. Pinch or use the mouse wheel to zoom.")}</p>
+        <p>${T("Drücke C auf der Leinwand für einen kleinen Besucher.", "Press C on the canvas for a little visitor.")}</p></section>
+      </div>
+      <button type="button" class="xpbtn" data-pw="save">${T("Als PNG speichern", "Save as PNG")}</button>
+    </aside>` : ""}
     <div class="pw-dock">
       <div class="pw-palette" role="group" aria-label="${T("Palette", "Palette")}"></div>
       <div class="pw-action">
+        ${controls ? `<a class="xpbtn discord pw-login" hidden href="/auth/discord/login?next=${encodeURIComponent("/" + lang + "/pixelwand")}">${T("Mit Discord anmelden", "Sign in with Discord")}</a>
+        <div class="pw-sketch-tools" hidden></div>` : ""}
         <button type="button" class="xpbtn go" data-pw="place" aria-disabled="true">${T("Pixel setzen", "Place pixel")}</button>
-        <div class="pw-cooldown" aria-hidden="true" hidden><span class="pw-track"><i></i></span><span class="pw-time"></span></div>
+        <div class="pw-cooldown" role="timer" hidden><span class="pw-track"><i></i></span><span class="pw-time"></span></div>
         <small class="pw-feedback" role="status"></small>
         ${preview ? `<small class="pw-preview">${T("Lokale Vorschau", "Local preview")}</small>` : ""}
       </div>
-    </div>`;
+    </div>
+    ${controls ? `<div class="pw-status">
+      <span class="pw-link" role="status"></span>
+      <button class="xpbtn" type="button" data-pw="retry" hidden>${T("Erneut versuchen", "Retry")}</button>
+      <span class="pw-detail"></span><span class="pw-dims">128 × 128</span>
+    </div>` : ""}`;
   const select = (s) => root.querySelector(s);
   const stage = select(".pw-stage");
   const canvas = select("canvas");
@@ -56,7 +102,16 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   const progress = cooldown.querySelector("i");
   let zoom = 1, left = 0, top = 0, fitted = true, picked = null, color = 6;
   let loaded = false, saving = false, deadline = 0, timer = null, wasCooling = false;
-  let mode;
+  let mode, user, moderator, watcher, view = {}, recent = [], filled = 0;
+  let entered = false, lookup = null, inspected = null, lastRead = "", inspectedAt = "";
+  let networkWait = false;
+  let privateMode = false, paused = false, disconnected = false, accountError = false, viewing = false;
+  const cells = new Uint8Array(SIZE * SIZE).fill(255);
+  const el = key => select(`[data-pw="${key}"]`);
+  const panel = select(".pw-panel");
+  const hint = select(".pw-hint");
+  const hover = select(".pw-hover");
+  const login = select(".pw-login");
   const modeText = {
     "read-only": T("Die Pixelwand ist nur zum Ansehen.", "The pixel wall is read-only."),
     frozen: T("Die Pixelwand macht gerade Pause.", "Pixel placement is paused."),
@@ -67,6 +122,9 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   const { signal } = lifetime;
   const listen = (element, type, listener, options) => element.addEventListener(type, listener, { ...options, signal });
 
+  const prompts = controls?.pixelPrompts(root, T, signal);
+  const notify = text => { feedback.textContent = text; };
+  const sketch = controls?.pixelSketch({ root, store, T, prompts, notify, render: paintSketch });
   const palette = select(".pw-palette");
   const names = NAMES[lang] || NAMES.de;
   COLORS.forEach((value, i) => {
@@ -79,24 +137,29 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     listen(button, "click", () => {
       palette.children[color].setAttribute("aria-pressed", "false");
       color = i;
+      if (privateMode) sketch.pen();
       button.setAttribute("aria-pressed", "true");
       renderSelection();
     });
   });
 
   function renderSelection() {
-    cursor.hidden = !picked;
+    cursor.hidden = !picked || (privateMode && !stage.matches(":focus-visible"));
     if (picked) {
       cursor.style.translate = `${left + picked.x * zoom}px ${top + picked.y * zoom}px`;
       cursor.style.width = cursor.style.height = `${zoom}px`;
       cursor.style.setProperty("--pw-swatch", COLORS[color]);
     }
-    const label = picked ? `x ${picked.x} · y ${picked.y} · ${names[color]}` : "";
+    const label = picked ? `x ${picked.x} · y ${picked.y} · ${controls ? T("Stift ", "Brush ") : ""}${names[color]}` : "";
     if (coords.textContent !== label) coords.textContent = label;
+    if (controls) status();
     renderPlace();
   }
   function renderView() {
     const size = SIZE * zoom;
+    stage.style.setProperty("--pw-dim", size + "px");
+    stage.style.setProperty("--pw-x", left + "px");
+    stage.style.setProperty("--pw-y", top + "px");
     canvas.style.transform = `translate(${left}px, ${top}px) scale(${zoom})`;
     grid.hidden = zoom < 6 || gridButton.getAttribute("aria-pressed") !== "true";
     grid.style.translate = `${left}px ${top}px`;
@@ -116,9 +179,10 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   }
   function fit() {
     fitted = true;
-    zoom = clamp(Math.floor(Math.min(stage.clientWidth, stage.clientHeight) * .92 / SIZE), 1, 32);
-    left = (stage.clientWidth - SIZE * zoom) / 2;
-    top = (stage.clientHeight - SIZE * zoom) / 2;
+    const available = Math.min(stage.clientWidth, stage.clientHeight);
+    zoom = clamp(Math.floor((controls ? available - 16 : available * .92) / SIZE), 1, 32);
+    left = Math.floor((stage.clientWidth - SIZE * zoom) / 2);
+    top = Math.floor((stage.clientHeight - SIZE * zoom) / 2);
     renderView();
   }
   function zoomAt(value, from, to = from) {
@@ -141,67 +205,417 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     renderView();
   }
 
+  const dot = p => p.y * SIZE + p.x;
+  const at = p => (privateMode ? sketch.pixels : cells)[dot(p)];
+  const label = c => names[c] || T("Leer", "Empty");
+  const pointText = p => `x ${p.x} · y ${p.y}`;
+  const canWrite = () => mode === "public" && user?.signed && user.eligible && user.blocked_until <= Date.now();
+  // Only an explicit selection on a painted cell needs an attribution request.
+  // Debounce key repeats and cancel stale lookups on selection changes.
+  function inspect() {
+    const key = !privateMode && picked && at(picked) !== 255 ? pointText(picked) + "-" + at(picked) + "-" + view.generation : "";
+    if (key === lastRead) return;
+    lastRead = key;
+    inspectedAt = "";
+    clearTimeout(lookup);
+    inspected?.abort();
+    if (!key) return;
+    const local = inspected = new AbortController();
+    const cell = { ...picked };
+    lookup = setTimeout(async () => {
+      try {
+        const data = await source.inspect(cell, local.signal);
+        if (local.signal.aborted || data?.c !== at(cell)) return;
+        inspectedAt = " · " + new Date(data.placed_at).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" });
+        status();
+      } catch { /* Optional metadata never blocks painting. */ }
+    }, 200);
+  }
+  function status() {
+    inspect();
+    const link = select(".pw-link");
+    const linkText = privateMode ? T("Lokal", "Private") : disconnected ? T("Offline", "Offline")
+      : !loaded ? T("Verbinde …", "Connecting…") : paused || mode === "frozen" ? T("Pause", "Paused")
+      : mode === "public" ? "Live" : mode === "disabled" ? T("Geschlossen", "Closed") : T("Nur lesen", "Read only");
+    if (link.textContent !== linkText) link.textContent = linkText;
+    link.dataset.live = String(!privateMode && !disconnected && loaded && mode === "public" && !paused);
+    let note = "";
+    if (!privateMode) {
+      if (disconnected) note = loaded ? T("Verbindung unterbrochen. Letzter Stand.", "Offline. Showing the last update.")
+        : T("Die Wand ist nicht erreichbar.", "Cannot reach the wall.");
+      else if (!loaded) note = T("Verbinde …", "Connecting…");
+      else if (mode === "disabled") note = modeText.disabled;
+      else if (!filled && !picked) note = mode === "public" && canWrite() && !paused
+        ? T("Noch leer. Setze den ersten Pixel!", "Be the first to paint a pixel.")
+        : T("Noch leer. Probiere den Skizzenblock aus.", "Empty wall. Try the sketchpad.");
+    } else if (!picked && sketch.pixels.every(c => c === 255)) {
+      note = T("Zeichne hier. Deine Skizze bleibt privat.", "Draw here. Your sketch stays private.");
+    }
+    if (hint.textContent !== note) hint.textContent = note;
+    hint.hidden = !note;
+    const details = select(".pw-detail");
+    const text = picked ? pointText(picked) + " · " + label(at(picked)) + inspectedAt :
+      privateMode ? T("In diesem Browser gespeichert", "Saved in this browser") :
+      T("Ziehen · Zoomen mit zwei Fingern", "Drag to pan · Pinch or scroll to zoom");
+    if (details.textContent !== text) details.textContent = text;
+    el("retry").hidden = privateMode || !(disconnected || accountError || mode === "disabled");
+    el("report").hidden = privateMode || !canWrite() || !picked || at(picked) === 255;
+    el("report").disabled = !!(saving || disconnected || viewing);
+    el("save").disabled = privateMode ? sketch.pixels.every(c => c === 255) : !filled;
+    el("in").disabled = zoom >= 32;
+    el("out").disabled = zoom <= 1;
+  }
+  function authNotice() {
+    if (!controls || privateMode) return;
+    if (modeText[mode]) return notify(modeText[mode]);
+    if (paused) return notify(modeText.frozen);
+    if (accountError) return notify(T("Anmeldung konnte nicht geprüft werden.", "Could not check your sign-in."));
+    if (!user) return notify(T("Prüfe Anmeldung …", "Checking sign-in…"));
+    if (!user.signed) return notify(T("Zum Setzen anmelden. Zuschauen geht ohne.", "Watch as a guest. Sign in to paint."));
+    if (!user.eligible) return notify(T("Das Discord-Konto muss sieben Tage alt sein.", "Your Discord account must be seven days old."));
+    if (!canWrite()) return notify(T("Moderationspause bis ", "A moderator paused your access until ") + new Date(user.blocked_until).toLocaleString(lang));
+    notify(T("Farbe und Feld wählen. Ein Pixel pro Minute.", "Pick a color and a square. One pixel per minute."));
+  }
   function renderPlace() {
     clearTimeout(timer);
-    const remaining = Math.max(0, deadline - performance.now());
+    const remaining = privateMode ? 0 : Math.max(0, deadline - performance.now());
     cooldown.hidden = remaining === 0;
-    placeButton.setAttribute("aria-disabled", String(!loaded || !picked || saving || source.readOnly || mode !== undefined || remaining > 0));
+    const live = controls && mode === "public";
+    const denied = live ? !canWrite() || paused || disconnected || viewing || (picked && at(picked) === color) : source.readOnly || mode !== undefined;
+    if (controls) {
+      login.hidden = privateMode || !live || !user || user.signed;
+      placeButton.hidden = privateMode || (live && !canWrite());
+      select(".pw-sketch-tools").hidden = !privateMode;
+      if (live) {
+        const same = picked && at(picked) === color;
+        placeButton.textContent = saving ? T("Bitte warten …", "Please wait…") : same
+          ? T("Schon diese Farbe", "Already this color") : T("Pixel setzen", "Place pixel");
+      }
+    }
+    placeButton.setAttribute("aria-disabled", String(!loaded || !picked || saving || !!denied || privateMode || remaining > 0));
     if (remaining > 0) {
       const seconds = Math.ceil(remaining / 1000);
       const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
       counter.textContent = T(`Nächster Pixel in ${time}`, `Next pixel in ${time}`);
       progress.style.setProperty("--pw-progress", clamp(1 - remaining / COOLDOWN, 0, 1));
-      if (!wasCooling) feedback.textContent = T("Ein Pixel pro Minute.", "One pixel per minute.");
+      if (!wasCooling && !paused) notify(networkWait ? T("Das Netzwerk hat gerade sein Limit erreicht.", "This network reached its limit.")
+        : T("Ein Pixel pro Minute.", "One pixel per minute."));
       timer = setTimeout(renderPlace, Math.min(1000, remaining));
-    } else if (wasCooling) feedback.textContent = T("Du kannst wieder einen Pixel setzen.", "You can place a pixel again.");
+    } else if (wasCooling && !privateMode && !paused) notify(T("Du kannst wieder einen Pixel setzen.", "You can place a pixel again."));
     wasCooling = remaining > 0;
   }
   function applyCooldown(data) {
+    networkWait = data.scope === "network";
     deadline = performance.now() + clamp(data.next_at - data.now, 0, COOLDOWN);
   }
   function paint({ x, y, c }) {
-    if (c === 255) {
-      ink.clearRect(x, y, 1, 1);
-      return;
-    }
+    if (c === 255) return ink.clearRect(x, y, 1, 1);
     ink.fillStyle = COLORS[c];
     ink.fillRect(x, y, 1, 1);
   }
+  const rgb = COLORS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)));
+  function redraw(data) {
+    const image = ink.createImageData(SIZE, SIZE);
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] === 255) continue;
+      image.data.set(rgb[data[i]], 4 * i);
+      image.data[4 * i + 3] = 255;
+    }
+    ink.putImageData(image, 0, 0);
+  }
+  function paintSketch() {
+    if (!privateMode) return;
+    redraw(sketch.pixels);
+    renderSelection();
+  }
+  function jump({ x, y }) {
+    if (privateMode) return;
+    picked = { x, y };
+    const middle = center();
+    zoomAt(Math.max(10, zoom), { x: left + (x + .5) * zoom, y: top + (y + .5) * zoom }, middle);
+    closePanel();
+    stage.focus({ preventScroll: true });
+    moderator?.select(picked);
+  }
+  function activity() {
+    if (!controls) return;
+    const list = select(".pw-recent");
+    list.replaceChildren();
+    const guide = select(".pw-guide");
+    guide.textContent = modeText[mode] || (paused ? modeText.frozen :
+      user?.signed ? T("Wähle ein Feld und eine Farbe. Bestätige mit Eingabe oder „Pixel setzen“.",
+        "Pick a square and a color. Press Enter or choose Place pixel to confirm.")
+        : T("Alle können zusehen. Mit Discord setzt du einen Pixel pro Minute.",
+          "Anyone can watch. Sign in to place one pixel per minute."));
+    select(".pw-stats").textContent = filled === 1 ? T("1 Feld belegt", "1 square filled") :
+      T(`${filled.toLocaleString(lang)} Felder belegt`, `${filled.toLocaleString(lang)} squares filled`);
+    select(".pw-personal").textContent = user?.signed ? T(`${user.total} von dir gesetzt`, `You've placed ${user.total}`) : "";
+    if (!recent.length) {
+      const p = document.createElement("p");
+      p.textContent = T("Hier erscheinen die letzten Pixel.", "The latest pixels will appear here.");
+      list.append(p);
+    }
+    for (const p of recent) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.style.setProperty("--pw-swatch", COLORS[p.c]);
+      b.textContent = pointText(p);
+      const time = document.createElement("span");
+      time.textContent = p.placed_at ? new Date(p.placed_at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) : T("neu", "new");
+      b.setAttribute("aria-label", label(p.c) + " · " + b.textContent + " · " + time.textContent);
+      b.append(time);
+      b.addEventListener("click", () => jump(p));
+      list.append(b);
+    }
+  }
+  function updateProgress(fresh = false) {
+    if (user?.signed) {
+      window.NwebOS?.progress?.("pixel", user.total, 10, { account: true });
+      if (user.total >= 10) window.NwebOS?.unlock?.("pixel", { account: true, quiet: !fresh || user.total !== 10 });
+    }
+  }
+  async function account(signal) {
+    accountError = false;
+    try {
+      const data = await source.account(signal);
+      if (signal.aborted) return;
+      user = data;
+      if (user.signed) { applyCooldown(user); updateProgress(); }
+      else deadline = 0;
+    } catch {
+      if (signal.aborted) return;
+      user = null;
+      accountError = true;
+    }
+    if (user?.owner && !moderator) {
+      moderator = controls.pixelModerator(select(".pw-public-info"), {
+        T, lang, source, signal: lifetime.signal, prompts, jump, reload: load, notify,
+      });
+      moderator.select(picked);
+    } else if (moderator && !user?.owner) {
+      moderator.remove();
+      moderator = null;
+    }
+    activity();
+    authNotice();
+    renderSelection();
+  }
   function applyBoard(data) {
-    if (data.reset) ink.clearRect(0, 0, SIZE, SIZE);
-    for (const pixel of data.pixels) paint(pixel);
-    if (mode !== data.mode) {
-      mode = data.mode;
-      feedback.textContent = modeText[mode] || "";
+    if (data.disconnected) {
+      disconnected = true;
+      renderSelection();
+      return;
+    }
+    const before = mode;
+    const transition = mode !== data.mode || paused !== !!data.paused || disconnected;
+    disconnected = false;
+    mode = data.mode;
+    paused = !!data.paused;
+    view = { generation: data.generation, cursor: data.cursor };
+    if (data.reset) {
+      cells.fill(255);
+      filled = 0;
+      recent = [];
+      if (!privateMode) ink.clearRect(0, 0, SIZE, SIZE);
+    }
+    for (const pixel of data.pixels) {
+      const index = dot(pixel);
+      if (cells[index] === 255 && pixel.c !== 255) filled++;
+      if (cells[index] !== 255 && pixel.c === 255) filled--;
+      cells[index] = pixel.c;
+      if (!privateMode) paint(pixel);
+      if (controls && !data.reset) {
+        recent = recent.filter(p => dot(p) !== index);
+        if (pixel.c !== 255) recent.unshift(pixel);
+        recent.length = Math.min(6, recent.length);
+      }
+    }
+    if (data.recent) recent = data.recent;
+    if (transition) {
+      if (controls) authNotice();
+      else notify(modeText[mode] || "");
     }
     if (data.next_at !== undefined) applyCooldown(data);
     loaded = true;
-    renderPlace();
-  }
-  async function place() {
-    if (placeButton.getAttribute("aria-disabled") === "true") return;
-    const pixel = { ...picked, c: color };
-    saving = true;
-    feedback.textContent = "";
-    renderPlace();
-    try {
-      const result = await source.place(pixel, signal);
-      if (signal.aborted) return;
-      if (result.placed) paint(pixel);
-      applyCooldown(result);
-    } catch {
-      if (!signal.aborted) feedback.textContent = T("Pixel konnte nicht gesetzt werden. Versuch es erneut.", "Could not place the pixel. Try again.");
-    } finally {
-      saving = false;
-      if (!signal.aborted) renderPlace();
+    if (controls && mode !== "public") {
+      moderator?.remove(); moderator = null;
+      user = null; deadline = 0;
     }
+    if (controls && mode === "public" && !viewing && (data.reset || before !== mode)) account(watcher.signal);
+    if (controls && mode === "public" && !entered) {
+      entered = true;
+      // Preserve the chosen square across the OAuth round trip in this tab only.
+      try {
+        const previous = JSON.parse(sessionStorage.getItem("pw-next"));
+        sessionStorage.removeItem("pw-next");
+        if (previous?.until > Date.now() && [previous.x, previous.y].every(n => Number.isInteger(n) && n >= 0 && n < SIZE)
+            && Number.isInteger(previous.c) && COLORS[previous.c]) {
+          palette.children[previous.c].click();
+          jump(previous);
+        }
+      } catch { /* Session storage is optional. */ }
+    }
+    if (controls && (data.reset || data.pixels.length || transition)) {
+      activity();
+      if (data.reset) moderator?.refresh();
+    }
+    renderSelection();
   }
 
+  async function load() {
+    watcher?.abort();
+    watcher = new AbortController();
+    const local = watcher.signal;
+    viewing = true;
+    renderPlace();
+    try {
+      const snapshot = await source.load(local);
+      if (local.aborted) return;
+      applyBoard({ ...snapshot, reset: true });
+      source.watch?.(snapshot, applyBoard, local, () => root.closest(".win")?.classList.contains("min") || privateMode);
+      if (controls && mode === "public") await account(local);
+    } catch {
+      if (local.aborted) return;
+      disconnected = true;
+      if (!privateMode) notify(T("Leinwand konnte nicht geladen werden.", "Could not load the canvas."));
+    } finally {
+      if (!local.aborted) {
+        viewing = false;
+        renderSelection();
+      }
+    }
+  }
+  async function write(report = false) {
+    if (saving || privateMode || !picked) return;
+    if (report ? el("report").hidden || disconnected : placeButton.getAttribute("aria-disabled") === "true") return;
+    const intent = { ...picked, c: color, ...(controls ? view : {}) };
+    saving = true;
+    notify("");
+    renderSelection();
+    try {
+      if (report && !await prompts.confirm(T("Pixel melden", "Report pixel"),
+        pointText(intent) + T(" an die Moderation senden?", " · Send this square to the moderator?"))) return;
+      if (controls && !user?.verified) {
+        intent.turnstile = await prompts.verify();
+        if (!intent.turnstile || signal.aborted) { authNotice(); return; }
+      }
+      const result = await (report ? source.report(intent, signal) : source.place(intent, signal));
+      if (signal.aborted) return;
+      if (user) user.verified = true;
+      if (report) return notify(T("Gemeldet. Danke!", "Reported. Thank you!"));
+      if (user && Number.isInteger(result.total)) { user.total = result.total; updateProgress(result.status === "placed"); }
+      if (result.placed && !controls) paint(intent);
+      if (result.placed && controls) {
+        // Never paint a replay over a more recent edit, or skip intervening changes in a poll.
+        if (result.status === "replayed" || result.placementId !== view.cursor + 1 || intent.generation !== view.generation) {
+          await load();
+        } else {
+          applyBoard({ mode, paused, generation: view.generation, cursor: result.placementId, pixels: [{
+            x: intent.x, y: intent.y, c: intent.c, placed_at: result.now }] });
+        }
+      }
+      applyCooldown(result);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (controls && ["unauthorized", "stale", "blocked", "frozen", "challenge", "conflict"].includes(error.status)) await load();
+      const messages = {
+        challenge: T("Prüfung fehlgeschlagen. Bitte erneut versuchen.", "Verification failed. Try again."),
+        stale: T("Das Feld hat sich geändert. Prüfe es vor dem Setzen.", "That square changed. Check it before trying again."),
+        conflict: T("Bitte prüfe deine Auswahl.", "Please check your selection."),
+        slow_down: T("Eine Meldung pro Minute.", "One report per minute."),
+      };
+      if (!["unauthorized", "blocked", "frozen"].includes(error.status)) notify(messages[error.status] ||
+        (report ? T("Meldung fehlgeschlagen. Bitte erneut versuchen.", "Could not report. Try again.")
+          : T("Pixel konnte nicht gesetzt werden. Versuch es erneut.", "Could not place the pixel. Try again.")));
+    } finally {
+      saving = false;
+      if (!signal.aborted) renderSelection();
+    }
+  }
+  function place() {
+    if (privateMode && picked) { sketch.stroke(picked, color); sketch.finish(); return; }
+    return write();
+  }
+  function closePanel() {
+    if (!controls) return;
+    root.classList.remove("pw-show");
+    el("panel").setAttribute("aria-expanded", "false");
+  }
+  if (controls) {
+    listen(login, "click", () => {
+      if (!picked) return;
+      try { sessionStorage.setItem("pw-next", JSON.stringify({ ...picked, c: color, until: Date.now() + 600000 })); }
+      catch { /* Sign-in still works when storage is disabled. */ }
+    });
+    listen(el("retry"), "click", load);
+    listen(el("report"), "click", () => write(true));
+    listen(el("save"), "click", () => {
+      const a = document.createElement("a");
+      a.download = privateMode ? "NwebOS-sketch.png" : "NwebOS-pixelwall.png";
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+    });
+    listen(el("panel"), "click", () => {
+      const opened = root.classList.toggle("pw-show");
+      el("panel").setAttribute("aria-expanded", String(opened));
+      if (opened) el("close").focus();
+    });
+    listen(el("close"), "click", () => { closePanel(); stage.focus(); });
+    listen(panel, "keydown", event => {
+      if (event.key === "Escape" && root.classList.contains("pw-show")) {
+        event.stopPropagation();
+        closePanel();
+        el("panel").focus();
+      }
+    });
+    function switchMode(local) {
+      if (saving || local === privateMode) return;
+      privateMode = local;
+      closePanel();
+      picked = null;
+      hover.hidden = true;
+      root.classList.toggle("pw-private", privateMode);
+      select(".pw-public-info").hidden = privateMode;
+      select(".pw-private-info").hidden = !privateMode;
+      el("public").setAttribute("aria-pressed", String(!privateMode));
+      el("sketch").setAttribute("aria-pressed", String(privateMode));
+      redraw(privateMode ? sketch.pixels : cells);
+      fit();
+      if (privateMode) notify(T("Privat · Nur in diesem Browser.", "Private · Saved in this browser only."));
+      else if (loaded) load();
+      stage.focus({ preventScroll: true });
+    }
+    listen(el("sketch"), "click", () => switchMode(true));
+    listen(el("public"), "click", () => switchMode(false));
+  }
+
+
   const pointers = new Map();
-  let drag = null;
+  let drag = null, hold;
+  const cellAt = p => {
+    const x = Math.floor((p.x - left) / zoom), y = Math.floor((p.y - top) / zoom);
+    return x >= 0 && y >= 0 && x < SIZE && y < SIZE ? { x, y } : null;
+  };
+  function offerReport(p) {
+    const cell = cellAt(p);
+    if (!cell || !controls || privateMode || !canWrite() || at(cell) === 255) return;
+    drag = null;
+    picked = cell;
+    moderator?.select(picked);
+    renderSelection();
+    write(true);
+  }
+  if (controls) {
+    listen(stage, "contextmenu", event => {
+      if (event.pointerType === "touch") return;
+      event.preventDefault();
+      offerReport(point(event));
+    });
+    listen(stage, "pointerleave", () => { hover.hidden = true; });
+  }
   const point = (event) => {
     const rect = stage.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return { x: event.clientX - rect.left - stage.clientLeft, y: event.clientY - rect.top - stage.clientTop };
   };
   function pinch() {
     const [a, b] = pointers.values();
@@ -213,10 +627,24 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     stage.setPointerCapture(event.pointerId);
     const p = point(event);
     pointers.set(event.pointerId, p);
+    clearTimeout(hold);
+    if (hover) hover.hidden = true;
+    if (pointers.size > 1 && privateMode) sketch.finish();
     drag = pointers.size === 1 ? { p, left, top, moved: false } : null;
+    if (drag && controls && !privateMode && event.pointerType === "touch") hold = setTimeout(() => offerReport(p), 650);
   });
   listen(stage, "pointermove", (event) => {
-    if (!pointers.has(event.pointerId)) return;
+    if (!pointers.has(event.pointerId)) {
+      if (!hover || event.pointerType !== "mouse" || pointers.size) return;
+      const p = point(event), cell = cellAt(p);
+      hover.hidden = !cell;
+      if (cell) {
+        hover.textContent = pointText(cell) + " · " + label(at(cell));
+        hover.style.left = clamp(p.x + 14, 2, stage.clientWidth - hover.offsetWidth - 3) + "px";
+        hover.style.top = (p.y > 44 ? p.y - 36 : p.y + 16) + "px";
+      }
+      return;
+    }
     const before = pointers.size === 2 ? pinch() : null;
     const p = point(event);
     pointers.set(event.pointerId, p);
@@ -226,6 +654,14 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     } else if (drag) {
       const dx = p.x - drag.p.x, dy = p.y - drag.p.y;
       if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+      clearTimeout(hold);
+      if (privateMode && sketch.tool !== "pan") {
+        if (!drag.moved && cellAt(drag.p)) sketch.stroke(cellAt(drag.p), color);
+        drag.moved = true;
+        const cell = cellAt(p);
+        if (cell) { picked = cell; sketch.stroke(cell, color); }
+        return;
+      }
       drag.moved = true;
       fitted = false;
       left = drag.left + dx;
@@ -236,6 +672,8 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   });
   function endPointer(event) {
     if (!pointers.delete(event.pointerId)) return;
+    clearTimeout(hold);
+    if (privateMode) sketch.finish();
     const tapped = drag && !drag.moved && event.type === "pointerup";
     drag = null;
     if (!tapped) return;
@@ -243,6 +681,8 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     const x = Math.floor((p.x - left) / zoom), y = Math.floor((p.y - top) / zoom);
     if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return;
     picked = { x, y };
+    if (privateMode && sketch.tool !== "pan") { sketch.stroke(picked, color); sketch.finish(); return; }
+    if (!privateMode) moderator?.select(picked);
     if (event.pointerType === "touch" && zoom < 8) zoomAt(10, p);
     else renderSelection();
   }
@@ -253,12 +693,19 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     zoomAt(zoom * (event.deltaY < 0 ? 1.25 : .8), point(event));
   }, { passive: false });
   listen(stage, "keydown", (event) => {
+    if (privateMode && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      event.preventDefault(); sketch.undo.click(); return;
+    }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (privateMode && event.key.toLowerCase() === "c") {
+      event.preventDefault(); if (!event.repeat) sketch.cat(picked); return;
+    }
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (arrow) {
       event.preventDefault();
       const p = picked || { x: SIZE / 2, y: SIZE / 2 };
       picked = { x: clamp(p.x + arrow[0], 0, SIZE - 1), y: clamp(p.y + arrow[1], 0, SIZE - 1) };
+      if (!privateMode) moderator?.select(picked);
       keepSelectedVisible();
     } else if (event.key === "+" || event.key === "-" || event.key === "=") {
       event.preventDefault();
@@ -273,8 +720,10 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
   listen(select('[data-pw="in"]'), "click", () => zoomAt(zoom + 1, center()));
   listen(select('[data-pw="fit"]'), "click", fit);
   listen(gridButton, "click", () => {
-    gridButton.setAttribute("aria-pressed", String(gridButton.getAttribute("aria-pressed") !== "true"));
-    renderView();
+    const enabled = gridButton.getAttribute("aria-pressed") !== "true";
+    gridButton.setAttribute("aria-pressed", String(enabled));
+    if (controls && enabled && zoom < 6) zoomAt(6, center());
+    else renderView();
   });
   listen(placeButton, "click", place);
 
@@ -284,17 +733,16 @@ export function mountPixelwand(root, { lang, source, preview = false }) {
     else { limitPan(); renderView(); }
   });
   resize.observe(stage);
-  source.load(signal).then((snapshot) => {
-    if (signal.aborted) return;
-    applyBoard(snapshot);
-    source.watch?.(snapshot, applyBoard, signal);
-  }).catch(() => {
-    if (!signal.aborted) feedback.textContent = T("Leinwand konnte nicht geladen werden.", "Could not load the canvas.");
-  });
+  load();
+  if (keyboardLaunch) stage.focus({ preventScroll: true });
 
   return () => {
+    watcher?.abort();
     lifetime.abort();
     resize.disconnect();
     clearTimeout(timer);
+    clearTimeout(hold);
+    clearTimeout(lookup);
+    inspected?.abort();
   };
 }

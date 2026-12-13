@@ -93,8 +93,10 @@ export async function checkModeration(db) {
   }), { status: "resync" });
   assert.equal((await readPixelAttribution(db, x, y)).c, 15);
   const [correction] = (await log(db)).slice(originalHistory.length);
+  const actor = await db.prepare("SELECT actor FROM pixelwand_members WHERE discord_id = ?").bind(ownerId).first("actor");
+  assert.notEqual(actor, ownerId);
   assert.deepEqual(correction, {
-    id: applied.correctionId, x, y, color: 15, prev_color: 2, user_id: ownerId, request_id: input.requestId,
+    id: applied.correctionId, x, y, color: 15, prev_color: 2, user_id: actor, request_id: input.requestId,
     restore_through: through, replaces_id: paint.placementId, placed_at: correction.placed_at,
     correction_generation: corrected.generation,
   });

@@ -38,7 +38,17 @@ SELECT at, discord_id, section, item, action, before_json FROM admin_log LIMIT 0
 SELECT id, slug, title_de, title_en, status, sort, version FROM writing_series LIMIT 0;
 SELECT id, series_id, kind, chapter, slug, title_de, title_en, body_de, body_en, tags, status, published_at, version FROM writing_items LIMIT 0;
 SELECT source, edited, pr_url FROM changelog LIMIT 0;
-SELECT id, kind, state, meta, files, bytes, version, updated_at, published_at FROM studio_items LIMIT 0;"
+SELECT id, kind, state, meta, files, bytes, version, updated_at, published_at FROM studio_items LIMIT 0;
+SELECT id, generation, frozen FROM pixelwand_board LIMIT 0;
+SELECT actor, discord_id, created_at, total, blocked_until FROM pixelwand_members LIMIT 0;
+SELECT id, x, y, color, user_id, request_id, placed_at, restore_through, correction_generation FROM pixel_log LIMIT 0;
+SELECT x, y, color, user_id, placed_at, placement_id FROM pixels LIMIT 0;
+SELECT attempt_id, network_key, placed_at FROM pixelwand_admission LIMIT 0;
+SELECT session_id FROM pixelwand_verified_sessions LIMIT 0;
+SELECT digest, claim, expires_at FROM pixelwand_turnstile_tokens LIMIT 0;
+SELECT placement_id, actor, sent_at, reviewed FROM pixelwand_reports LIMIT 0;
+SELECT action, at, placement_id, generation FROM pixelwand_actions LIMIT 0;
+SELECT at, cursor, pixels FROM pixelwand_backups LIMIT 0;"
 if out=$(npx wrangler d1 execute "$DB" "$@" --command "$CHECK" 2>&1); then
   echo "Schema-Check ok"
 else
