@@ -186,7 +186,10 @@ with sync_playwright() as p:
         ok("7.200" not in t.split("Details",1)[-1], f"{w}px Details: Spielzeit formatiert statt Sekunden")
         pg.screenshot(path=f"{SH}/local-spieler-nils-{w}.png", full_page=True)
         for nm, path in (("start", "/"), ("markt", "/markt"), ("bestenlisten", "/leaderboards")): go(path); pg.wait_for_timeout(400); pg.screenshot(path=f"{SH}/local-polish-{nm}-{w}.png", full_page=True)
-        go("/"); ok(pg.locator(".qgrid .q").count() == 6 and pg.locator('.qgrid a[href="/#srv-sec"]').count() == 1 and pg.locator('.qgrid a[href="/pvp"]').count() == 1 and pg.locator('.qgrid a[href="/profile"]').count() == 1, f"{w}px Start: sechs Kacheln wie das Menü")
+        go("/")
+        tiles = pg.locator(".qgrid.q6 a.q").evaluate_all("aa=>aa.map(a=>a.getAttribute('href'))")
+        ok(tiles == ["#hs", "/markt", "/pvp", "/spieler", "/wiki", "/profile"] and pg.locator("#hs").is_visible(),
+           f"{w}px Start: alle sechs Ziele und ein immer sichtbarer Serverstatus", str(tiles))
         ok(all(pg.locator(f'#startm a[href="{h}"]').count() >= 1 for h in ("/changelog", "/wiki", "/bestellungen", "/vip")), f"{w}px Startmenü: Changelog, Wiki, Bestellungen, VIP")
         for path in ("/markt", "/wiki", "/wiki/befehle"): go(path); pg.screenshot(path=f"{SH}/local{path.replace('/','-')}-{w}.png", full_page=True)
         ok(pg.locator("#app-wiki").count() == 1 and pg.locator(".win.live").count() == 1, f"{w}px Block Edition: Wiki-Artikel im Wiki-Fenster")
