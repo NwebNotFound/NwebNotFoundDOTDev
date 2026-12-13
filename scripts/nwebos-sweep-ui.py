@@ -124,7 +124,11 @@ with sync_playwright() as p:
     qb = pg.locator("[data-quick]"); qb.click()
     qs = pg.locator(".shx.qs"); qs.wait_for()
     rows = qs.locator("ul.rows > li > a, ul.rows > li > button")
-    assert rows.count() == 3 and all(rows.nth(i).bounding_box()["height"] >= 48 for i in range(3)), "quick-sheet rows are a styled list (>= 48px each)"
+    expect(rows).to_have_count(4)
+    for selector in ('a[href="/changelog"]','a[data-awards][href="/profile?tab=badges"]','button[data-qabout]','a[href="https://github.com/NwebNotFound"]'):
+        action = qs.locator("ul.rows > li > " + selector)
+        expect(action).to_be_visible()
+        assert action.bounding_box()["height"] >= 48, f"quick-sheet action {selector} must be at least 48px high"
     t0 = pg.evaluate("document.documentElement.dataset.theme || ''")
     qs.locator("[data-qtheme]").click(); pg.wait_for_timeout(150)
     assert pg.evaluate("document.documentElement.dataset.theme || ''") != t0, "A2: Tag/Nacht switches the theme"
