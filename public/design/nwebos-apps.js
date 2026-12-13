@@ -180,7 +180,8 @@
       if (b.closest(".p3-tabs")) {
         $$("[role=tab]", grp).forEach(function (tab) { tab.tabIndex = tab === b ? 0 : -1; });
         document.dispatchEvent(new CustomEvent("nwebos:query", {
-          detail: { key: "profile", params: b.dataset.pane === "p3-badges" ? { tab: "badges" } : {}, replace: true }
+          detail: { key: "profile", params: b.dataset.pane === "p3-over" ? {} :
+            { tab: b.dataset.pane === "p3-set" ? "settings" : b.dataset.pane.slice(3) }, replace: true }
         }));
       }
       return;

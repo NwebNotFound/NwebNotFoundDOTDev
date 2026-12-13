@@ -373,9 +373,9 @@ export function profile(lang, d) {
   <p class="p3-mut" data-badge-note>${d ? T("Lokale Abzeichen bleiben in diesem Browser. Konto-Abzeichen sind auf allen Geräten verfügbar.", "Local badges stay in this browser. Account badges sync across devices.") : T("Als Gast sammelst du Abzeichen in diesem Browser.", "Guest achievements are saved in this browser.")}</p>
   <div class="p3-badges">${BADGE_SET.map((b) => sticker(b, false, streak)).join("")}</div>`;
   if (!d) {
-    const login = `<div class="p3-out"><span class="big">${DISCORD_W}</span><h2>${T("Dein Profil", "Your profile")}</h2><p>${T("Mit Discord anmelden, und NwebOS merkt sich ein paar Dinge für dich:", "Sign in with Discord and NwebOS remembers a few things for you:")}</p>
+    const login = `<div class="p3-out"><span class="big">${DISCORD_W}</span><h2>${T("Dein Profil", "Your profile")}</h2><p>${T("Mit Discord kannst du deinen Fortschritt auf anderen Geräten fortsetzen.", "Sign in with Discord to pick up where you left off on another device.")}</p>
 <ul><li>${ic("blog", 22)}${T("wo du beim Lesen warst", "where you stopped reading")}</li><li>${PX(ART.five, 22)}${T("deine Spiele-Bestwerte, auf jedem Gerät", "your game records, on every device")}</li><li>${PX(ART.sun, 22)}${T("Konto-Abzeichen aus Spielen und Gästebuch", "badges from games and the guestbook")}</li><li>${ic("guestbook", 22)}${T("deinen Gästebuch-Eintrag", "your guestbook entry")}</li></ul>
-<a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(href(lang, "/profile"))}">${T("Mit Discord anmelden", "Sign in with Discord")}</a><p class="small">${T("Nur Name und Bild. Keine E-Mail, kein Tracking.", "Name and picture only. No email, no tracking.")}</p></div>`;
+<a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(href(lang, "/profile"))}">${T("Mit Discord anmelden", "Sign in with Discord")}</a><p class="small">${T("Discord teilt deine ID, deinen Namen und dein Profilbild. Deine E-Mail bleibt privat.", "Discord shares your ID, name and profile picture. Your email stays private.")}</p></div>`;
     return `<div class="pf p3" data-p3 data-guest>${nav([["over", T("Profil", "Profile")], badgeTab])}${panel("over", login, 1)}${panel("badges", album())}</div>`;
   }
   const av = /^https:\/\//.test(d.user.avatar || "") ? d.user.avatar : "";
@@ -387,8 +387,12 @@ export function profile(lang, d) {
   const newest = [...BADGE_SET].filter((b) => got.has(b[0])).sort((a, b) => got.get(b[0]) - got.get(a[0])).slice(0, 3);
   const stat = (n, label) => `<span class="p3-stat"><b>${n}</b>${label}</span>`;
   const badgeStat = stat(`<span data-badge-count>${nGot}</span> / ${total}`, T("Abzeichen", "badges"));
-  const head = `<header class="p3-hd"><div class="tagst p3-tag"><span class="hi top">${T("HALLO, ICH BIN", "HELLO, MY NAME IS")}</span><span class="nm mid">${avImg("dav", 40)}<b>${esc(d.user.name)}</b></span></div>
-<div><div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(five ? five.streak : 0, T("Fünf-Serie", "Five streak"))}</div><p class="p3-priv"><i aria-hidden="true"></i>${T("Nur du siehst diese Seite.", "Only you can see this page.")}</p></div></header>`;
+  const head = `<header class="p3-hd">
+    <div class="tagst p3-tag">${avImg("dav", 44)}
+      <div><b dir="auto">${esc(d.user.name)}</b><span class="p3-priv">${PX(ART.lock, 14)}${T("Nur für dich sichtbar", "Only visible to you")}</span></div>
+    </div>
+    <div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(five ? five.streak : 0, T("Fünf-Serie", "Five streak"))}</div>
+  </header>`;
   const tabBar = nav([["over", T("Übersicht", "Overview")], ["games", T("Spiele", "Games")], badgeTab, ["set", T("Einstellungen", "Settings")]]);
   const r0 = (d.reads || [])[0];   /* the last post or chapter (newest first) */
   const readCard = r0 ? `<a class="p3-row p3-read" href="${esc(r0.href)}">${ic("blog", 28)}<span><b>${esc(r0.title)}</b><small>${esc(r0.kind)} · ${r0.pct} % ${T("gelesen", "read")}</small><span class="bar" style="--p:${Math.max(0, Math.min(100, r0.pct))}%"></span></span><em>›</em></a>`
@@ -400,7 +404,7 @@ export function profile(lang, d) {
   const mcCard = link ? `<div class="p3-row">${'<span class="p3-ok">✓</span>'}<span><b>${esc(link.mc_name)}</b><small>${T("verknüpft · Rang, Stats und VIP-Welten auf mc.nwebnotfound.dev", "linked · rank, stats and VIP worlds on mc.nwebnotfound.dev")}</small></span><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Öffnen ↗", "Open ↗")}</a></div>`
     : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗", "Link on mc ↗")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
-<section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}<a href="${href(lang, "/guestbook")}" data-open="guestbook">${T("schreiben", "write")}</a></h3>${gbCard}</section>
+<section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/guestbook")}" data-open="guestbook">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
 <section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b>${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b>${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
 <section class="p3-card"><h3>${trophy(22)}${T("Abzeichen", "Achievements")} <span class="p3-cnt">${nGot} / ${BADGE_SET.length}</span><a href="#p3-badges" data-p3-tab="badges">${T("alle ansehen", "see all")}</a></h3><div class="p3-strip">${newest.length ? newest.map((b) => sticker(b, 1)).join("") : `<p class="p3-mut">${T("Noch keine – schau mal in den Abzeichen-Tab.", "None yet – have a look at the badges tab.")}</p>`}</div></section>
 <section class="p3-card wide"><h3>${PX(ART.mc, 22)}Minecraft</h3>${mcCard}</section></div>`;
@@ -408,9 +412,10 @@ export function profile(lang, d) {
   const sync = (t) => `<span class="p3-sync"><i aria-hidden="true"></i>${t}</span>`;
   const gm = (cells) => `<div class="p3-gm">${cells.map(([n, l]) => `<div><b>${n}</b><small>${l}</small></div>`).join("")}</div>`;
   const gamesV = `<div class="p3-grid"><section class="p3-card"><h3>${ic("mines", 22)}${T("Pixelminen", "Pixel Mines")}${sync(T("mit Konto synchronisiert", "synced to your account"))}</h3>${gm([[mines ? mines.played : 0, T("gespielt", "played")], [mines ? mines.won : 0, T("gewonnen", "won")], [mines ? pctOf(mines.won, mines.played) : "–", T("Quote", "win rate")], [mmss(mines ? mines.best : null), T("Bestzeit", "best time")]])}
-<div class="p3-sizes"><div><span>9 × 9 · 10 ${T("Minen", "mines")}</span><b>${mmss(mines ? mines.best : null)}</b></div><div class="soon"><span>16 × 16 · 40 ${T("Minen", "mines")}</span><b>–</b><small>${T("kommt", "soon")}</small></div></div></section>
+<div class="p3-play"><span>9 × 9 · 10 ${T("Minen", "mines")}</span><button type="button" class="xpbtn" data-open="mines">${T("Pixelminen spielen", "Play Pixel Mines")}</button></div></section>
 <section class="p3-card"><h3>${ic("five", 22)}${T("Fünf", "Five")}${sync(T("synchronisiert", "synced"))}</h3>${gm([[five ? five.played : 0, T("gespielt", "played")], [five ? pctOf(five.won, five.played) : "–", T("gewonnen", "won")], [five ? five.streak : 0, T("Serie", "streak")], [five ? five.best_streak : 0, T("beste Serie", "best streak")]])}
-<p class="p3-cap">${T("Versuche bis zum Wort", "Guesses to solve")}</p><div class="p3-dist">${dist.map((n, i) => `<div${n && i === dtop ? ' class="on"' : ""}><span>${i + 1}</span><i style="--w:${Math.max(8, Math.round((n / dmax) * 100))}%">${n}</i></div>`).join("")}</div></section>
+<p class="p3-cap">${T("Versuche bis zum Wort", "Guesses to solve")}</p><div class="p3-dist">${dist.map((n, i) => `<div${n && i === dtop ? ' class="on"' : ""}><span>${i + 1}</span><i style="--w:${Math.max(8, Math.round((n / dmax) * 100))}%">${n}</i></div>`).join("")}</div>
+<div class="p3-play"><button type="button" class="xpbtn" data-open="five">${T("Fünf spielen", "Play Five")}</button></div></section>
 <section class="p3-card wide p3-merge" data-p3-merge hidden><h3>${T("Auf diesem Gerät gespeichert", "Saved on this device")}</h3><p class="p3-mut" data-p3-merge-text></p><div class="p3-acts"><button type="button" class="xpbtn go" data-p3-merge-yes>${T("Übernehmen", "Add them")}</button><button type="button" class="xpbtn" data-p3-merge-no>${T("Verwerfen", "Discard")}</button></div></section></div>`;
   const badgesV = album(five?.streak || 0);
   const p = d.prefs || {};
@@ -420,12 +425,13 @@ export function profile(lang, d) {
   const days = d.session && d.session.expires_at ? Math.max(0, Math.ceil((Date.parse(String(d.session.expires_at).replace(" ", "T") + "Z") - Date.now()) / 864e5)) : null;
   const since = d.session && d.session.created_at ? String(d.session.created_at).slice(0, 10).split("-").reverse().join(".") : "";
   const setV = `<div class="p3-set">${grp(T("Darstellung", "Display"), [
-    row(ic("about", 24), T("Sprache", "Language"), "", `<span class="p3-seg" role="group" aria-label="${T("Sprache", "Language")}"><a href="/de/profile" hreflang="de" aria-pressed="${de}" data-p3-lang="de">DE</a><a href="/en/profile" hreflang="en" aria-pressed="${!de}" data-p3-lang="en">EN</a></span>`),
+    row(ic("about", 24), T("Sprache", "Language"), "", `<span class="p3-seg" role="group" aria-label="${T("Sprache", "Language")}"><a href="/de/profile?tab=settings" hreflang="de" aria-pressed="${de}" data-p3-lang="de">DE</a><a href="/en/profile?tab=settings" hreflang="en" aria-pressed="${!de}" data-p3-lang="en">EN</a></span>`),
     row(PX(ART.sun, 24), T("Design", "Theme"), T("Automatisch folgt deinem Gerät", "Auto follows your device"), `<span class="p3-seg" role="group" aria-label="${T("Design", "Theme")}">${[["day", T("Tag", "Day")], ["night", T("Nacht", "Night")], ["auto", "Auto"]].map(([k, t]) => `<button type="button" data-p3-theme="${k}" aria-pressed="${(p.theme || "day") === k}">${t}</button>`).join("")}</span>`),
-    row(ic("about", 24), T("Start-Animation", "Boot animation"), T("NwebOS-Startbildschirm beim ersten Besuch am Tag", "NwebOS boot screen on the first visit of the day"), sw("boot", p.boot !== 0, T("Start-Animation", "Boot animation"))),
     row(PX(ART.pixel, 24), T("Bewegung reduzieren", "Reduce motion"), T("keine Fenster-, Wolken- und Pop-Animationen", "no window, cloud and pop animations"), sw("reduced_motion", p.reduced_motion === 1, T("Bewegung reduzieren", "Reduce motion"))),
   ])}${grp(T("Ton", "Sound"), [row(PX(ART.note, 24), T("Klänge", "Sounds"), T("Klicks, Start-Jingle, Spiele", "clicks, start jingle, games"), sw("sound", p.sound !== 0, T("Klänge", "Sounds")))])}
-${grp(T("Neues mitbekommen", "Stay updated"), [row(PX(ART.rss, 24), T("Per RSS abonnieren", "Subscribe via RSS"), T("Blog, Neuigkeiten, Texte", "blog, what’s new, writing"), "<em>›</em>", { href: "/blog/feed.xml", attrs: ' data-sub="blog" role="button"' })])}
+${grp(T("Per RSS abonnieren", "Subscribe via RSS"), [
+    ["blog", "Blog"], ["changelog", T("Neuigkeiten", "What’s new")], ["writing", T("Texte", "Writing")],
+  ].map(([key,title]) => row(PX(ART.rss, 24), title, "", "<em>›</em>", { href: FEED_URL[key](lang), attrs: ` data-sub="${key}" role="button"` })))}
 ${grp(T("Verbundene Konten", "Connected accounts"), [
     row(avImg("p3-acc", 24), `Discord · @${esc(d.user.username || d.user.name)}`, T("Name und Bild kommen von Discord", "name and picture come from Discord"), `<span class="p3-ok">✓ ${T("verbunden", "connected")}</span>`),
     link ? row(PX(ART.mc, 24), `Minecraft · ${esc(link.mc_name)}`, T("verknüpft · auf mc verwalten", "linked · manage on mc"), "<em>↗</em>", { href: "https://mc.nwebnotfound.dev/profile" }) : row(PX(ART.mc, 24), "Minecraft", T("noch nicht verknüpft", "not linked yet"), `<em>${T("Verknüpfen ↗", "Link ↗")}</em>`, { href: "https://mc.nwebnotfound.dev/profile" }),
@@ -433,7 +439,7 @@ ${grp(T("Verbundene Konten", "Connected accounts"), [
 ${grp(T("Sitzung", "Session"), [row(ic("profile", 24), T("Angemeldet auf diesem Gerät", "Signed in on this device"), since ? `${T("seit", "since")} ${since}${days != null ? ` · ${T("läuft ab in", "expires in")} ${days} ${days === 1 ? T("Tag", "day") : T("Tagen", "days")}` : ""}` : "", `<button type="button" class="xpbtn" data-egg="logout">${T("Abmelden", "Sign out")}</button>`)])}
 ${grp(T("Deine Daten", "Your data"), [
     row(ic("writing", 24), T("Meine Daten herunterladen", "Download my data"), T("alles, was wir über dich speichern, als JSON", "everything we store about you, as JSON"), "<em>↓</em>", { href: "/api/profile/export", attrs: " download" }),
-    `<li><button type="button" class="p3-row dz" data-pf-delete><span class="ri">${PX(ART.lock, 24)}</span><span><b>${T("Daten löschen", "Delete my data")}</b><small>${T("Gästebuch, Lesefortschritt, Reaktionen, Spiele, Abzeichen, Sitzungen", "guestbook, reading progress, reactions, games, badges, sessions")}</small></span><em>›</em></button></li>`,
+    `<li><button type="button" class="p3-row dz" data-pf-delete><span class="ri">${PX(ART.lock, 24)}</span><span><b>${T("Daten löschen", "Delete my data")}</b><small>${T("Gästebuch, Lesefortschritt, Reaktionen, Spiele, Konto-Abzeichen, Pixel-Zuordnungen und Sitzungen", "guestbook, reading progress, reactions, games, account badges, pixel attribution and sessions")}</small></span><em>›</em></button></li>`,
   ])}</div>`;
   return `<div class="pf p3" data-p3>${head}${tabBar}${panel("over", over, 1)}${panel("games", gamesV)}${panel("badges", badgesV)}${panel("set", setV)}</div>`;
 }

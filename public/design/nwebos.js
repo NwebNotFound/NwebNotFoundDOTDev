@@ -739,6 +739,7 @@
     if (op && !op.classList.contains("dicon") && (op.tagName === "BUTTON" || (!e.ctrlKey && !e.metaKey && !e.shiftKey))) { e.preventDefault(); activateApp(op.dataset.open, op.href, { opener: sb, keyboardLaunch: e.detail === 0 }); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */
     var a = e.target.closest("#desk a[href]");
+    if (a && a.matches("[data-p3-lang]")) { save(); return; }
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
     if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
@@ -865,7 +866,7 @@
       return;
     }
     if (!MCAV && img.tagName === "IMG" && img.src !== GUEST_AV &&
-        img.matches(".ad-me img,.ad-msg img,.msg>img,.p3 .dav,.shx .acct img,.shx .hero img,[data-me-av]")) img.src = GUEST_AV;
+        img.matches(".ad-me img,.ad-msg img,.msg>img,.p3 .dav,.p3 .p3-acc,.shx .acct img,.shx .hero img,[data-me-av]")) img.src = GUEST_AV;
   }, true);
   function setUser() {
     /* Account chrome (Start bar, phone quick menu, desktop shortcut) follows the confirmed Discord session, even if the shell was last opened as a guest. */
