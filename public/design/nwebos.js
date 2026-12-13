@@ -407,7 +407,9 @@
     var dxy = src && src.dataset.x ? [+src.dataset.x, +src.dataset.y] : null;
     var d = opt.pos || (OSS && dxy) || DEF[k] || dxy || [120 + 30 * (seq % 8), 60 + 24 * (seq % 8)]; seq++;
     if (src && src.dataset.menu === "no") opt.menu = false;
-    var hasMenu = opt.menu !== false && L.menu && L.menu.length;
+    // Only allocate a menu row when an app contributes commands of its own.
+    var hasMenu = opt.menu !== false && L.menu && L.menu.length &&
+      (src && src.dataset.edit || ["blog", "changelog", "mines", "five"].includes(k));
     var editPath = src && src.dataset.edit;
     var prefersEditMenu = k === "guestbook" || k === "about" || k === "portfolio";
     var showEditButton = editPath && (!prefersEditMenu || !hasMenu);
@@ -423,7 +425,7 @@
     var p = clampPos(d[0], d[1], w, h);
     el.style.setProperty("--x", p[0] + "px"); el.style.setProperty("--y", p[1] + "px"); el.style.width = w + "px"; el.style.height = Math.min(h, workspaceHeight() - 10) + "px";   /* short laptop screens: the window fits above the taskbar, its content scrolls */
     var ico = opt.icon || icon16(k), tt = esc(opt.title || title(k));
-    el.innerHTML = '<header class="wt"><button type="button" class="wb back" aria-label="' + esc(L.back) + '"><span class="wbt">‹</span>' + ic2("back") + '</button>' + ico + '<span class="tt">' + tt + '</span>' +
+    el.innerHTML = '<header class="wt">' + ico + '<span class="tt">' + tt + '</span>' +
       (showEditButton ? '<button type="button" class="wb ed" data-editgo="' + esc(editPath) + '" aria-label="' + (lang === "en" ? "Edit" : "Bearbeiten") + '">' + '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-pen"/></svg>' + '<span>' + (lang === "en" ? "Edit" : "Bearbeiten") + "</span></button>" : "") +
       '<button type="button" class="wb mn" aria-label="' + esc(L.minimize) + '">–</button><button type="button" class="wb mx" aria-label="' + esc(L.maximize) + '">' + ic2("max") + '</button><button type="button" class="wb x" aria-label="' + esc(L.close) + '"><span class="wbt">×</span>' + ic2("close") + '</button></header>' + (hasMenu ? '<nav class="wm"></nav>' : '') + '<div class="wc"></div><span class="wr" aria-hidden="true"></span>';
     var wc = $(".wc", el);
@@ -447,7 +449,6 @@
     };
     $(".x", el).onclick = function () { close(k); };
     var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
-    $(".back", el).onclick = function () { close(k); };
     $(".mn", el).onclick = function () { minimize(k); };
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
     function toggleMax() { el.classList.toggle("max"); mxSet(); save(); }
@@ -504,7 +505,7 @@
     var done = function () {
       o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on");
       var t = topWindow(); if (t) focus(t, false);
-      if (k === "terminal" && (o.el.contains(document.activeElement) || document.activeElement === document.body)) {
+      if (o.el.contains(document.activeElement) || document.activeElement === document.body) {
         (PHONE() ? $("[data-home]") : o.btn).focus({ preventScroll: true });
       }
       history.replaceState({ k: t || "" }, "", pathOf(t)); syncLangLinks(); save();

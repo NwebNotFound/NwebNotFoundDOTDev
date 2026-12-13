@@ -59,7 +59,13 @@ def projects(page, width, sidebar):
         return tasks.width > 0 && (sidebar ? tasks.right <= catalog.left : tasks.bottom <= catalog.top);
     }""", sidebar), "Project links sit beside the catalog when wide and above it when narrow"
     assert window.evaluate("""win => [...win.querySelectorAll(".wt .wb, .wm-trigger, .projects a")]
-        .filter(el => el.offsetWidth).every(el => el.offsetWidth >= 44 && el.offsetHeight >= 44)"""), "Projects controls keep a 44px target"
+        .filter(el => el.offsetWidth).every(el => {
+            const mouseChrome = el.matches(".wt .wb,.wm-trigger") &&
+                matchMedia("(min-width:701px) and (hover:hover) and (pointer:fine)").matches &&
+                !matchMedia("(any-pointer:coarse)").matches;
+            const size = mouseChrome ? 26 : 44;
+            return el.offsetWidth >= size && el.offsetHeight >= size;
+        })"""), "Projects keeps 44px touch targets and compact mouse window controls"
     return window
 
 
