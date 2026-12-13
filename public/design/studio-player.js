@@ -1,10 +1,11 @@
 // One transport across the catalog. Full mixes stream, loops and aligned stems use Web Audio.
 export function studioPlayer({ root, signal, update, excerpt }) {
+  const Context = window.AudioContext || window.webkitAudioContext;
   let context, active, animation, timer, gain = 0.85;
   const time = () => {
     const p = active;
     if (!p) return 0;
-    if (p.media) return p.media.currentTime;
+    if (p.media) return p.media.readyState ? p.media.currentTime : p.offset;
     if (!p.running) return p.offset;
     const t = p.offset + Math.max(0, context.currentTime - p.started);
     return p.repeat ? t % p.duration : Math.min(p.duration, t);
@@ -20,6 +21,11 @@ export function studioPlayer({ root, signal, update, excerpt }) {
       p.offset = 0;
       return render();
     }
+    if (p.running && m && p.stems && !p.waiting && !m.seeking && !m.ended) {
+      for (const track of p.tracks.slice(1)) {
+        if (!track.seeking && track.readyState >= 3 && Math.abs(track.currentTime - t) > .08) track.currentTime = t;
+      }
+    }
     const progress = m && m.buffered.length ? m.buffered.end(m.buffered.length - 1) : p.buffers ? p.duration : 0;
     update({ ...p, elapsed: t, buffered: progress });
     if (p.running) animation = requestAnimationFrame(render);
@@ -34,7 +40,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     clearTimeout(timer);
     p.offset = time();
     p.running = p.waiting = false;
-    p.media?.pause();
+    for (const track of p.tracks) track.pause();
     stopNodes(p);
     render();
   }
@@ -45,7 +51,11 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     if (p) {
       p.kill.abort();
       stopNodes(p);
-      if (p.media) { p.media.pause(); p.media.removeAttribute("src"); p.media.load(); }
+      for (const track of p.tracks) {
+        track.pause();
+        track.removeAttribute("src");
+        track.load();
+      }
       for (const node of p.gains) node.disconnect();
       p.master?.disconnect();
       p.buffers = null;
@@ -85,10 +95,15 @@ export function studioPlayer({ root, signal, update, excerpt }) {
   function mix(rows) {
     const p = active;
     if (!p?.stems) return;
+    p.rows = rows;
     const solo = rows.some(r => r.solo);
-    p.gains.forEach((g, i) => {
-      const row = rows[i];
-      g.gain.setTargetAtTime(row.mute || solo && !row.solo ? 0 : row.volume, context.currentTime, .008);
+    rows.forEach((row, i) => {
+      const level = row.mute || solo && !row.solo ? 0 : row.volume;
+      if (p.gains[i]) p.gains[i].gain.setTargetAtTime(level, context.currentTime, .008);
+      if (p.tracks[i]) {
+        p.tracks[i].muted = level === 0;
+        p.tracks[i].volume = level * gain;
+      }
     });
   }
   function start(p, rows) {
@@ -110,7 +125,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     playing(p);
   }
   async function buffers(p, rows) {
-    context ||= new AudioContext();
+    context ||= new Context();
     await context.resume();
     if (active !== p) return;
     const files = p.stems ? p.item.files.slice(1) : p.item.files;
@@ -121,6 +136,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
       });
       if (!response.ok || p.stems && response.status !== 206) throw new Error("Missing audio");
       const data = await response.arrayBuffer();
+      if (p.stems && data.byteLength !== length) throw new Error("Truncated preview");
       return context.decodeAudioData(p.stems ? excerpt(f, data) : data);
     }));
     if (p !== active) return;
@@ -135,25 +151,52 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     });
     start(p, rows);
   }
-  function stream(p) {
-    const a = p.media = new Audio();
-    a.preload = "none";
-    const on = (name, fun) => a.addEventListener(name, () => { if (p === active && !p.error) fun(); }, { signal:p.kill.signal });
-    on("error", () => failed(p));
-    on("loadedmetadata", () => {
-      if (Number.isFinite(a.duration) && a.duration > 0) p.duration = a.duration;
-      if (p.offset > 0) a.currentTime = p.offset;
-      render();
+  // Legacy engines may have native WAV playback but no AudioContext. Keep
+  // their media elements on one transport. Standard browsers use sample-accurate
+  // AudioBufferSourceNodes for stems, including on iOS.
+  function playTracks(p) {
+    return Promise.all(p.tracks.map(a => a.play())).then(() => {
+      if (active !== p || p.error || p.tracks.some(a => a.paused)) return;
+      for (const a of p.tracks) {
+        if (Math.abs(a.currentTime - p.offset) > .06) a.currentTime = p.offset;
+      }
+      playing(p);
     });
-    for (const event of ["waiting","stalled"]) on(event, () => { if (!a.paused && a.readyState < 3) wait(p); });
-    on("playing", () => playing(p));
-    on("pause", () => { clearTimeout(timer); p.running = p.waiting = false; render(); });
-    on("progress", render);
-    on("ended", () => { pause(); a.currentTime = 0; render(); });
-    a.loop = p.repeat;
-    a.volume = gain;
-    a.src = p.url + "0";
-    return a.play();
+  }
+  function stream(p, rows) {
+    const files = p.stems ? p.item.files.slice(1) : [p.item.files[0]];
+    p.tracks = files.map((_, i) => {
+      const a = new Audio();
+      a.preload = "none";
+      const on = (name, fun) => a.addEventListener(name, () => {
+        if (p === active && !p.error) fun();
+      }, { signal:p.kill.signal });
+      on("error", () => failed(p));
+      on("loadedmetadata", () => {
+        if (!p.stems && Number.isFinite(a.duration) && a.duration > 0) p.duration = a.duration;
+        if (p.offset > 0) a.currentTime = p.offset;
+        render();
+      });
+      for (const event of ["waiting","stalled"]) on(event, () => { if (!a.paused && a.readyState < 3) wait(p); });
+      on("playing", () => {
+        if (p.running && !p.tracks.some(t => t.readyState < 3)) playing(p);
+      });
+      on("pause", () => { if (p.running && a.paused && !a.ended) pause(); });
+      on("progress", render);
+      on("ended", () => {
+        pause();
+        p.offset = 0;
+        for (const t of p.tracks) t.currentTime = 0;
+        render();
+      });
+      a.loop = p.repeat;
+      a.volume = gain;
+      a.src = p.url + (p.stems ? (i + 1) + "?preview" : "0");
+      return a;
+    });
+    p.media = p.tracks[0];
+    if (p.stems) mix(rows);
+    return playTracks(p);
   }
   async function toggle(item, options = {}) {
     const stems = !!options.stems;
@@ -165,7 +208,7 @@ export function studioPlayer({ root, signal, update, excerpt }) {
       const p = active;
       wait(p);
       try {
-        if (p.media) await p.media.play();
+        if (p.media) await playTracks(p);
         else { await context.resume(); start(p, options.rows); }
       } catch { failed(p); }
       return;
@@ -173,32 +216,35 @@ export function studioPlayer({ root, signal, update, excerpt }) {
     stop();
     exclusive();
     const p = active = { item, url: "/api/studio/" + item.id + "/", stems, duration: options.duration || item.files[0].duration,
-      kill:new AbortController(), offset:options.offset || 0, nodes:[], gains:[], repeat:options.repeat ?? item.kind === "loop" };
+      kill:new AbortController(), offset:options.offset || 0, nodes:[], gains:[], tracks:[], repeat:options.repeat ?? item.kind === "loop" };
     wait(p);
     try {
-      if (stems || item.kind === "loop") await buffers(p, options.rows);
-      else await stream(p);
+      if (Context && (stems || item.kind === "loop")) await buffers(p, options.rows);
+      else await stream(p, options.rows);
     } catch { failed(p); }
   }
   return {
     toggle, stop, mix,
     volume(value) {
       gain = value;
-      if (active?.media) active.media.volume = gain;
+      if (active?.media && active.stems) mix(active.rows);
+      else if (active?.media) active.media.volume = gain;
       if (active?.master) active.master.gain.setTargetAtTime(gain, context.currentTime, .01);
     },
     repeat(value) {
       if (!active) return;
       const elapsed = time();
       active.repeat = value;
-      if (active.media) active.media.loop = value;
+      if (active.media) for (const track of active.tracks) track.loop = value;
       else if (active.running) { active.offset = elapsed; start(active); }
     },
     seek(seconds) {
       const p = active;
       if (!p || p.error) return;
       p.offset = Math.max(0, Math.min(p.duration - .001, seconds));
-      if (p.media?.readyState) p.media.currentTime = p.offset;
+      if (p.media) {
+        for (const track of p.tracks) if (track.readyState) track.currentTime = p.offset;
+      }
       else if (p.running && p.buffers) start(p);
       render();
     },

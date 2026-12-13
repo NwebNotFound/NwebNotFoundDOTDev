@@ -61,3 +61,15 @@ export function crc32(bytes, prev = 0) {
   for (const byte of bytes) n = table[(n ^ byte) & 255] ^ (n >>> 8);
   return ~n >>> 0;
 }
+
+// Encode the generated instrument sounds and locally exported patterns.
+export function pcmWave(samples, rate, channels = 1) {
+  const data = new ArrayBuffer(44 + samples.length*2), dv = new DataView(data);
+  const tag = (i,s) => [...s].forEach((c,j) => dv.setUint8(i+j,c.charCodeAt(0)));
+  const u32 = (i,v) => dv.setUint32(i,v,true), u16 = (i,v) => dv.setUint16(i,v,true);
+  tag(0,"RIFF"); u32(4,data.byteLength-8); tag(8,"WAVEfmt "); u32(16,16);
+  u16(20,1); u16(22,channels); u32(24,rate); u32(28,rate*channels*2); u16(32,channels*2); u16(34,16);
+  tag(36,"data"); u32(40,data.byteLength-44);
+  for (let i=0;i<samples.length;i++) dv.setInt16(44+2*i, Math.round(Math.max(-1, Math.min(1, samples[i]))*32767), true);
+  return new Blob([data],{type:"audio/wav"});
+}

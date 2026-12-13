@@ -220,12 +220,16 @@ async function deliver(req, env, item, slot, admin, download) {
     return reply({ available });
   }
   if (zip && item.files.length < 2 || !zip && (!f || (!admin && download && slot === "0" && !item.meta.download))) return missing();
-  const pack = zip ? archivePlan(item) : null, size = pack?.bytes ?? f.bytes;
+  // Native players (no Web Audio) request a small, independently playable WAV.
+  // Never send a native player to GitHub for a retained stem preview.
+  const preview = !zip && slot !== "0" && !download && new URL(req.url).searchParams.has("preview");
+  const size = zip ? archivePlan(item).bytes : preview ?
+    f.offset + Math.min(f.frames, f.rate * previewSeconds) * f.frame : f.bytes;
   const range = !zip && req.headers.get("Range");
   const bounds = byteRange(range, size);
   if (!bounds) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size, "Cache-Control":"no-store" } });
   const [from, to] = bounds, length = to - from + 1;
-  if (item.meta.archive && (zip || slot !== "0" && (download || !range || to >= f.kept))) {
+  if (!preview && item.meta.archive && (zip || slot !== "0" && (download || !range || to >= f.kept))) {
     const name = zip ? item.id + "-Stems.zip" : f.filename;
     return new Response(null, { status: 302, headers: {
       "Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer",
@@ -244,7 +248,7 @@ async function deliver(req, env, item, slot, admin, download) {
   if (range) headers["Content-Range"] = `bytes ${from}-${to}/${size}`;
   const init = { headers, status: range ? 206 : 200 };
   if (req.method === "HEAD") return new Response(null, init);
-  const stream = await media(env, item).open(item, slot, from, to);
+  const stream = await media(env, item).open(item, slot, from, to, preview ? size : 0);
   return new Response(stream, init);
 }
 

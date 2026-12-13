@@ -164,6 +164,19 @@ try {
   const sample=await call(publicMedia+"1",null,{range:"bytes=0-2047"});
   assert.equal(sample.status,206);
   assert.deepEqual(new Uint8Array(await sample.arrayBuffer()),audio.subarray(0,2048));
+  // A native media element may request the whole preview, or probe a partial WAV header.
+  const bytes = 44 + 20 * 176400;
+  const preview = await call(publicMedia+"1?preview");
+  assert.equal(preview.status, 200);
+  assert.equal(Number(preview.headers.get("content-length")), bytes);
+  const clipped = new DataView(await preview.arrayBuffer());
+  assert.equal(clipped.getUint32(4,true),bytes-8);
+  assert.equal(clipped.getUint32(40,true),bytes-44);
+  assert.ok(Buffer.from(clipped.buffer,44).equals(audio.subarray(44,bytes)));
+  const probe = await call(publicMedia+"1?preview",null,{range:"bytes=6-41"});
+  assert.equal(probe.headers.get("content-range"),"bytes 6-41/"+bytes);
+  assert.deepEqual(new Uint8Array(await probe.arrayBuffer()),new Uint8Array(clipped.buffer,6,36));
+  assert.equal((await call(publicMedia+"1?preview",null,{range:"bytes="+bytes+"-"})).status,416);
   for (const [i,slot] of ["1","2","stems.zip"].entries()) {
     const r=await call(publicMedia+slot+"?download");
     assert.equal(r.status,302);

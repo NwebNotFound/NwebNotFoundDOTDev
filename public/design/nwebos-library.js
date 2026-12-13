@@ -4,7 +4,7 @@ const clock = t => Math.floor(t/60) + ":" + String(Math.floor(t%60)).padStart(2,
 const label = (...parts) => parts.filter(Boolean).join(" · ");
 
 export async function mountLibrary(root, { lang, stamp, signal, store }) {
-  const [{ studioPlayer }, { sizeLabel, excerpt }] = await Promise.all([
+  const [{ studioPlayer }, { sizeLabel, excerpt, pcmWave }] = await Promise.all([
     import("/design/studio-player.js"+stamp), import("/design/studio-format.js"+stamp),
   ]);
   if (signal.aborted) return;
@@ -166,6 +166,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
   function stemDuration(i) {
     // Limit decoded memory for high sample rates, many stems or a mobile device.
     const lanes = i.files.slice(1);
+    if (!window.AudioContext && !window.webkitAudioContext) return Math.min(i.files[0].duration,20);
     const perSecond = lanes.reduce((sum,f)=>sum + f.rate * f.channels * 4,0);
     const budget = matchMedia("(pointer:coarse)").matches ? 35 : 72;
     return Math.min(i.files[0].duration,i.archive?.seconds || 45,Math.max(1,Math.floor(budget*1048576/perSecond)));
@@ -298,7 +299,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       el.className = "beatmaker";
       ($(".ml-content") || root).append(el);
       import("/design/studio-beat.js"+stamp).then(module=>{
-        if (!session.signal.aborted) module.mountBeat(el,{lang,store,signal:session.signal,root});
+        if (!session.signal.aborted) module.mountBeat(el,{lang,store,signal:session.signal,root,pcmWave});
       }).catch(()=>{el.textContent=T("Beat-Maker nicht verfügbar.", "Beat maker unavailable.");});
     }
     if (current?.archive) checkArchive(current, viewLife);

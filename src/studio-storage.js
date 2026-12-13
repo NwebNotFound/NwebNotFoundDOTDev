@@ -54,14 +54,25 @@ export class StudioMedia extends DurableObject {
       this.sql.exec("SELECT sum(length(content)) AS bytes FROM audio WHERE chunk = ?", key).one().bytes === chunkBytes(f, index)));
   }
 
-  async *#parts(file, from = 0, to = file.bytes - 1) {
+  async *#parts(file, from = 0, to = file.bytes - 1, previewBytes = 0) {
     // Read one block per pull, even for an entire multi-track ZIP.
     for (let at = from; at <= to;) {
       const part = Math.floor(at / PART), block = Math.floor((at % PART) / BLOCK);
       const { content } = this.sql.exec("SELECT content FROM audio WHERE chunk = ? AND block = ?", file.parts[part], block).one();
       const start = at % BLOCK, n = Math.min(content.byteLength - start, to + 1 - at);
       if (n <= 0) throw new Error("Missing audio block");
-      yield new Uint8Array(content, start, n);
+      const bytes = new Uint8Array(content, start, n);
+      if (previewBytes && at < file.offset) {
+        // Only patch the returned slice. A range may intersect part of either
+        // little-endian length field, including a split across SQL blocks.
+        for (const [pos, value] of [[4, previewBytes - 8], [file.offset - 4, previewBytes - file.offset]]) {
+          for (let i = 0; i < 4; i++) {
+            const index = pos + i - at;
+            if (index >= 0 && index < n) bytes[index] = value >>> (i * 8);
+          }
+        }
+      }
+      yield bytes;
       at += n;
     }
   }
@@ -92,9 +103,9 @@ export class StudioMedia extends DurableObject {
     return true;
   }
 
-  async open(item, slot, from, to) {
+  async open(item, slot, from, to, previewBytes = 0) {
     const pieces = slot === "stems.zip" ? archiveStream(archivePlan(item), i => this.#parts(item.files[i])) :
-      this.#parts(item.files[Number(slot)], from, to);
+      this.#parts(item.files[Number(slot)], from, to, previewBytes);
     const first = await pieces.next();
     // Fixed length preserves Safari seeking and native download progress across RPC.
     const stream = new FixedLengthStream(to - from + 1);

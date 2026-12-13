@@ -182,6 +182,7 @@ def run(browser):
     expect(tools.locator("[data-result]")).to_have_text("Published.")
     assert status(g, "/api/studio/"+KEY+"-loop/0?download") == 200
     check_player(browser, a, g)
+    check_native(browser)
     tools.locator('a[href*="?loop="]').click()
     expect(a.locator(".win.focus .ml-detail h2")).to_have_text(KEY+"-loop")
     owner_play = a.locator(".win.focus .ml-detail [data-listen]")
@@ -286,6 +287,48 @@ def check_player(browser, a, g):
     beat(pg)
     close(phone)
     print("PASS Studio: filter links, single playback, seek, stem mixer, keyboard, touch and usage dialog",flush=True)
+
+
+def check_native(browser):
+    # Some engines can play native HTTP media without AudioContext or blob: playback.
+    ctx = context(browser, width=375)
+    ctx.add_init_script("""(() => {
+        for (const key of ["AudioContext","webkitAudioContext"]) Object.defineProperty(window,key,{value:undefined});
+        window.heard = new Set();
+        window.waitForAudio = predicate => new Promise((resolve, reject) => {
+            const start = performance.now();
+            function poll() {
+                if (predicate([...heard])) return resolve(true);
+                if (performance.now() - start > 8000) return reject(new Error("Native playback timed out"));
+                requestAnimationFrame(poll);
+            }
+            poll();
+        });
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function() {
+            this.addEventListener("playing", () => heard.add(this), {once:true});
+            return play.call(this);
+        };
+    })()""")
+    page = ctx.new_page()
+    page.goto(ORIGIN+"/en/music?loop="+KEY+"-loop")
+    page.locator(".win.focus [data-listen]").first.click()
+    expect(page.locator(".ml-player time").first).to_contain_text("0:01")
+    page.locator(".ml-related").click()
+    page.locator(".ml-mixer [data-listen]").click()
+    expect(page.locator(".ml-mixer .running")).to_be_visible()
+    page.evaluate("() => waitForAudio(list => list.filter(a=>!a.paused && a.src.endsWith('?preview') && a.currentTime>0).length===2)")
+    page.locator('[data-stem="0"] [data-ml=solo]').click()
+    assert page.evaluate("[...heard].filter(a=>!a.paused && a.muted).length") == 1
+    page.locator('[data-mix] input').evaluate("e=>{e.value=2;e.dispatchEvent(new Event('input',{bubbles:true}))}")
+    page.evaluate("() => waitForAudio(list => list.filter(a=>!a.paused && a.currentTime>=1.9).length===2)")
+    page.locator("[data-tab=beat]").click()
+    page.locator("[data-beat=play]").click()
+    page.evaluate("() => waitForAudio(list => list.some(a=>a.src.includes('/design/kit/') && a.currentTime>0))")
+    page.locator("[data-beat=play]").click()
+    assert page.evaluate("[...heard].every(a=>a.paused)")
+    close(ctx)
+    print("PASS Studio: native loop, two audible previews, solo, seek, Beat Maker and transport cleanup", flush=True)
 
 
 def beat(page):
