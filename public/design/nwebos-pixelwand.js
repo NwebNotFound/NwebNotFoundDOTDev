@@ -149,6 +149,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       cursor.style.translate = `${left + picked.x * zoom}px ${top + picked.y * zoom}px`;
       cursor.style.width = cursor.style.height = `${zoom}px`;
       cursor.style.setProperty("--pw-swatch", COLORS[color]);
+      coords.style.setProperty("--pw-swatch", COLORS[color]);
     }
     const label = picked ? `x ${picked.x} · y ${picked.y} · ${controls ? T("Stift ", "Brush ") : ""}${names[color]}` : "";
     if (coords.textContent !== label) coords.textContent = label;
@@ -284,7 +285,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     const denied = live ? !canWrite() || paused || disconnected || viewing || (picked && at(picked) === color) : source.readOnly || mode !== undefined;
     if (controls) {
       login.hidden = privateMode || !live || !user || user.signed;
-      placeButton.hidden = privateMode || (live && !canWrite());
+      placeButton.hidden = privateMode || (live && (!canWrite() || remaining > 0));
       select(".pw-sketch-tools").hidden = !privateMode;
       if (live) {
         const same = picked && at(picked) === color;
@@ -515,6 +516,10 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
         }
       }
       applyCooldown(result);
+      if (controls && result.placed) {
+        wasCooling = true;
+        notify(T("Pixel gesetzt · ", "Pixel placed · ") + pointText(intent));
+      }
     } catch (error) {
       if (signal.aborted) return;
       if (controls && ["unauthorized", "stale", "blocked", "frozen", "challenge", "conflict"].includes(error.status)) await load();

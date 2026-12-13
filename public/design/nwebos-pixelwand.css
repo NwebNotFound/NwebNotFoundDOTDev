@@ -436,17 +436,23 @@
   outline-offset: 1px;
   box-shadow: 0 0 0 1px #1b2238, 0 0 0 5px #1b2238;
 }
-.pw-app .pw-cursor::before {
+.pw-app .pw-coords::before {
   content: "";
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: calc(50% - 5px);
-  width: 8px;
-  height: 8px;
+  display: inline-block;
+  margin-right: 5px;
+  width: 9px;
+  height: 9px;
   background: var(--pw-swatch);
-  border: 1px solid #1b2238;
-  box-shadow: 0 0 0 1px white;
+  border: 1px solid var(--xp-border);
 }
+.pw-app .pw-cooldown {
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--xp-well);
+  box-shadow: inset 1px 1px #0002;
+  background: var(--pn2);
+}
+.pw-app .pw-cooldown .pw-track { height: 18px; }
 .pw-app .pw-action :is(.pw-cooldown,.pw-feedback) { font-variant-numeric: tabular-nums; }
 .pw-app .pw-action .pw-feedback { overflow-wrap: anywhere; }
 .pw-app .pw-link, .pw-app .pw-status span { font-size: 12px; }

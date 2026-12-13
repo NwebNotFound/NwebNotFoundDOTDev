@@ -84,7 +84,7 @@ export function pixelPrompts(root, T, signal) {
         const { sitekey } = JSON.parse(document.getElementById("os-l").textContent);
         const invalid = () => { if (current === attempt) fail(); return true; };
         id = window.turnstile.render(slot, {
-          sitekey, action: "pixelwand", theme: "auto", size: "flexible", retry: "never",
+          sitekey, action: "pixelwand", theme: "auto", size: slot.clientWidth < 300 ? "compact" : "flexible", retry: "never",
           callback: value => {
             if (!dialog.open || current !== attempt) return;
             token = value;

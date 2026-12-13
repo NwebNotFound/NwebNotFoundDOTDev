@@ -294,6 +294,23 @@ def public_routes(browser):
     wait_for_pixel(writer, 65, 64, RED)
     expect(writer.locator(".pw-cooldown")).to_be_visible()
     shared["shot"](writer, "pixelwand-public-placed-1280-en")
+    # Real launch paths must remount the app with its server-backed cooldown.
+    def close_wall():
+        writer.locator(".win.focus:has(.pw) .wb.x").click()
+        expect(writer.locator(".pw")).to_have_count(0)
+    close_wall()
+    writer.locator('.dicon[data-open="soon"]').click()
+    wait_for_pixel(writer, 65, 64, RED)
+    close_wall()
+    writer.locator("#startb").click()
+    writer.locator('#smq').fill("pixel wall")
+    writer.locator("#smres button", has_text="Pixel wall").first.click()
+    wait_for_pixel(writer, 65, 64, RED)
+    close_wall()
+    writer.locator("#startb").click()
+    writer.locator('.progs [data-open="soon"]').click()
+    wait_for_pixel(writer, 65, 64, RED)
+    expect(writer.locator(".pw-cooldown")).to_be_visible()
     wait_for_pixel(page, 65, 64, RED)
     code, board = request_path(page, root)
     assert code == 200 and board["pixels"] == [dict(x=65, y=64, c=4)]
