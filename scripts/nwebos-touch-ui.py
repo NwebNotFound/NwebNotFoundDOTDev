@@ -324,6 +324,25 @@ with sync_playwright() as pw:
         assert pg.evaluate("visualViewport.scale") == viewport_scale, "rapid taps on Search must preserve zoom"
         expect(field).to_be_visible()
         expect(field).to_be_focused()
+        # Search can refresh an already open folder. Force the response to
+        # arrive after Close on the wide phone, independent of Worker speed.
+        if width == 844:
+            pg.evaluate("""() => {
+                const fetch = window.fetch;
+                window.fetch = async (...args) => {
+                    const response = await fetch(...args);
+                    if (new URL(response.url).pathname.endsWith('/portfolio')) {
+                        const text = response.text.bind(response);
+                        response.text = async () => {
+                            const value = await text();
+                            await new Promise(resolve => { window.releaseProjects = resolve; });
+                            return value;
+                        };
+                        window.fetch = fetch;
+                    }
+                    return response;
+                };
+            }""")
         field.fill("Projects")
         tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
         win = projects(pg, width if portrait else 640, not portrait)
@@ -331,8 +350,17 @@ with sync_playwright() as pw:
         if not portrait:
             box = header_close.bounding_box()
             assert min(box["width"], box["height"]) >= 44
+        if width == 844:
+            pg.wait_for_function("() => typeof window.releaseProjects === 'function'")
         tap_once(pg, header_close)
         expect(win).to_have_count(0)
+        if width == 844:
+            pg.evaluate("""async () => {
+                window.releaseProjects();
+                await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            }""")
+            assert pg.locator(".win").count() == 0, "a late Projects response reopened a closed folder"
+            assert urlsplit(pg.url).path in ("/en", "/en/"), "closing must keep the desktop address"
 
         if portrait:
             tap_once(pg, pg.locator("[data-quick]"))

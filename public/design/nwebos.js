@@ -565,9 +565,14 @@
     const revision = generation(), from = location.href;
     // A user launch must not inherit a pending restore's minimized state.
     var key = (opt.restore ? "restore:" : "") + u.pathname + u.search + (blog || writing || music ? "#" + revision : "");
+    // A search or taskbar tap can refresh an already open folder. Closing
+    // it cancels that visit. A new launch must not reuse the canceled request.
+    const existing = have && open.get(have);
+    if (existing) key = existing.instance + ":" + key;
     if (pending[key]) return pending[key];
     return (pending[key] = fetchSection(u, blog).catch(function () { return null; }).then(function (sec) {
       delete pending[key];
+      if (existing && open.get(have) !== existing) return null;
       // A publication overtook this navigation. Do not mount its old result or
       // pull the user back if they have already moved to another window.
       if (revision !== generation()) return from === location.href ? openUrl(url, opt) : null;
@@ -795,7 +800,7 @@
     wins.appendChild(el);
     var btn = document.createElement("button"); btn.type = "button"; btn.className = "tbb"; btn.setAttribute("role", "tab");
     btn.innerHTML = ico + "<span>" + tt + "</span>"; tb.appendChild(btn);
-    var rec = { el: el, btn: btn, title: opt.title || title(k), opener: opt.opener }; open.set(k, rec);
+    var rec = { instance: seq, el: el, btn: btn, title: opt.title || title(k), opener: opt.opener }; open.set(k, rec);
     el.addEventListener("animationend", function () { el.classList.remove("opening", "restoring"); });
     el.addEventListener("pointerdown", function () { focus(k, !el.classList.contains("focus") && !!APPS[k]); }, true);
     btn.onclick = function () {
