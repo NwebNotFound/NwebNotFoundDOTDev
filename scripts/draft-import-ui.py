@@ -489,6 +489,25 @@ def publishing(api, page, series, row):
     print("PASS private series, separate publication, share URL, withdrawal in open reader, library and news")
 
 
+def hold_blog_read(page, path):
+    """Hold only the named, real editor response until the test releases it."""
+    page.evaluate("""path => {
+        const read = window.fetch;
+        delete document.documentElement.dataset.postsHeld;
+        window.fetch = async (...args) => {
+            const r = await read(...args);
+            if (args[0] === path && args[1]?.method === 'GET') {
+                await new Promise(resolve => {
+                    window.releasePosts = resolve;
+                    document.documentElement.dataset.postsHeld = "true";
+                });
+                window.fetch = read;
+            }
+            return r;
+        };
+    }""", path)
+
+
 def blog_revision(browser, api):
     """Same slug can go to comparison. Never replace a draft by filename."""
     slug = PREFIX + "en"
@@ -541,27 +560,21 @@ def blog_revision(browser, api):
         # A repeated upload with the same body must not trigger a write.
         # Hold the Posts revalidation until *after* dismissing the review.
         # Replacing rows must keep focus on the same post's action.
-        page.evaluate("""() => {
-            const read = window.fetch;
-            window.fetch = async (...args) => {
-                const r = await read(...args);
-                if (args[0] === '/api/blog/admin/posts' && args[1]?.method === 'GET') {
-                    await new Promise(resolve => {
-                        window.releasePosts = resolve;
-                        document.documentElement.dataset.postsHeld = "true";
-                    });
-                    window.fetch = read;
-                }
-                return r;
-            };
-        }""")
+        hold_blog_read(page, POSTS)
         page.locator(".win.focus [data-ep=l]").tap()
         button = page.locator(f'[data-replace-post="{item["id"]}"]')
         box = open_import(page, button)
         upload(box, note)
         expect(box.locator('[data-rev="notice"]')).to_have_text("No changes.")
         expect(field(box, "save")).to_be_disabled()
+        # A picker can return keyboard focus to the document while a file
+        # is being read. Escape belongs to the modal even in this state.
+        field(box, "cancel").focus()
+        field(box, "cancel").blur()
+        assert page.evaluate("document.activeElement === document.body")
         page.keyboard.press("Escape")
+        expect(box).to_have_count(0)
+        expect(opener).to_be_visible()
         expect(button).to_be_focused()
         expect(page.locator("html")).to_have_attribute("data-posts-held", "true")
         # Observe replacement of the actual button. The site's CSP prohibits
@@ -572,6 +585,27 @@ def blog_revision(browser, api):
         }""")
         expect(page.locator("[data-before-refresh]")).to_have_count(0)
         expect(button).to_be_focused()
+        assert len(writes) == 2
+
+        # The owner can open the Quick menu while the saved post loads.
+        # The topmost dialog owns Tab and Escape, then returns to the menu.
+        hold_blog_read(page, path)
+        button.tap()
+        expect(page.locator("html")).to_have_attribute("data-posts-held", "true")
+        page.locator("[data-quick]").tap()
+        menu = page.locator(".shx.qs")
+        expect(menu).to_be_visible()
+        page.evaluate("releasePosts()")
+        expect(field(box, "pick")).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(field(box, "cancel")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(box).to_have_count(0)
+        expect(menu).to_be_visible()
+        expect(menu.locator(":focus")).to_have_count(1)
+        page.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
+        expect(opener).to_be_visible()
         assert len(writes) == 2
     print("PASS Blog file update: local cleanup, conflict, compare again, private version, same link, no double write")
 
@@ -615,6 +649,7 @@ def writing_revision(browser, api):
             fits(box)
             page.keyboard.press("Escape")
             expect(field(box, "confirm")).to_be_hidden()
+            expect(field(box, "save")).to_be_focused()
             assert not writes and get(api, path)["item"] == live
             field(box, "save").click()
             field(box, "apply").click()

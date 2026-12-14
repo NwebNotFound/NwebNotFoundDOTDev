@@ -208,7 +208,7 @@
     var win0 = el.closest(".win");
     var keys = function (e) {
       if (!el.isConnected) { document.removeEventListener("keydown", keys, true); return; }
-      if (!win0 || !win0.classList.contains("focus") || document.querySelector(".shx")) return;
+      if (!win0 || !win0.classList.contains("focus") || document.querySelector(".shx, dialog[open]")) return;
       var mod = e.ctrlKey || e.metaKey;
       if (mod && (e.key === "s" || e.key === "S") && cur && cur.save) { e.preventDefault(); e.stopPropagation(); cur.save(true); }
       else if (mod && e.key === "Enter" && cur && cur.publish) { e.preventDefault(); e.stopPropagation(); cur.publish(); }

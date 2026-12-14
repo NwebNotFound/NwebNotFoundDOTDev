@@ -313,7 +313,10 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
       dialog.remove();
       // Tapping a button in WebKit need not focus it, and an asynchronous
       // list refresh may have replaced the original node.
-      const owner = returnTo?.() || previous;
+      // A slow comparison can open over the phone's Quick menu. Return
+      // to that menu before allowing focus back into the underlying app.
+      const sheet = document.querySelector(".shx");
+      const owner = sheet ? (sheet.contains(previous) ? previous : sheet) : returnTo?.() || previous;
       if (owner?.isConnected) owner.focus({preventScroll:true});
       resolve(result);
     }

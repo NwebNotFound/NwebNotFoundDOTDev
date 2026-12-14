@@ -64,6 +64,8 @@
     s.tabIndex = -1;
     if (sheetKeys) document.removeEventListener("keydown", sheetKeys, true);
     sheetKeys = function (e) {
+      // A file review requested before the sheet opened may now be on top.
+      if ((e.key === "Escape" || e.key === "Tab") && $("dialog[open]")) return;
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSheet(); return; }
       if (e.key !== "Tab") return;
       var f = $$("button,a[href],input,select,textarea", s).filter(function (x) { return !x.disabled && x.offsetParent && (x.type!=="radio" || x.checked); }); if (!f.length) { e.preventDefault(); s.focus(); return; }
@@ -1431,6 +1433,9 @@
   /* ---------- keyboard ---------- */
   document.addEventListener("keydown", function (e) {
     if (!$("#boot").hidden) { skipBoot(); return; }
+    // A native picker can leave focus on body. Let the modal receive
+    // its cancel event before the desktop handles any window shortcuts.
+    if (e.defaultPrevented || e.isComposing || ((e.key === "Escape" || e.altKey) && $("dialog[open]"))) return;
     if (e.key === "Escape") { if (windowMenu) { e.preventDefault(); dismissWindowMenu(true); return; } if (!sm.hidden) { closeStart(); sb.focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
     if (e.altKey && (e.key === "w" || e.key === "W")) { e.preventDefault(); var ks = []; open.forEach(function (_, k) { ks.push(k); }); if (!ks.length) return; var n = ks[(ks.indexOf(topWindow()) + 1) % ks.length]; restore(n); focus(n); open.get(n).el.focus(); }
   });

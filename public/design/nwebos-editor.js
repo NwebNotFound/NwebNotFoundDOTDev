@@ -989,7 +989,7 @@
     });
     // A deep link can focus the window chrome instead of an input.
     st.onfind = function (e) {
-      if (e.defaultPrevented || e.isComposing || !ctx.window.classList.contains("focus")) return;
+      if (e.defaultPrevented || e.isComposing || !ctx.window.classList.contains("focus") || document.querySelector("dialog[open]")) return;
       if (el.contains(e.target) || e.target !== document.body && !ctx.window.contains(e.target)) return;
       if (st.post && $(".ed").dataset.paneEd === "w" && (e.key === "Escape" || (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f")) finder.key(e);
     };
