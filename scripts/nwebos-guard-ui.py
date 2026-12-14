@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NwebOS phone style guard (e2e-browser): every route at 375 and 430, signed in and out, day and night.
+"""NwebOS phone style guard (e2e-browser): 375 and 430, plus 320 for owners, day and night.
 Fails on and lists every offender:
 - horizontal overflow (scrollWidth > viewport);
 - an input, select, textarea or button that still looks like the browser default: the same background, border and
@@ -7,7 +7,8 @@ Fails on and lists every offender:
   text field or select (iOS draws its own pill/box then);
 - a visible tap target (button, a, input, select, textarea, [role=button], summary) smaller than MIN x MIN px;
 - markup of the old site nav/header (.u-bar, .u-brand, #u-panel, …) inside NwebOS.
-Args: BASE [COOKIE] ; env GUARD_MIN (default 44), GUARD_ROUTES (comma list, default all)."""
+Args: BASE [COOKIE] ; env GUARD_MIN (default 44), GUARD_ROUTES (comma list),
+GUARD_WHO (owner, signed-in, or default guest + signed-in)."""
 import os
 import sys
 from urllib.parse import unquote, urlsplit
@@ -27,7 +28,7 @@ H = "nwebnotfound.dev"
 GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000000000100010000020144003b")
 ROUTES = ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten", "/music", "/writing", "/guestbook",
           "/trash", "/profile", "/changelog", "/pixelwand", "/sommerfest", "/blog/admin",
-          "/writing/series/test-fixture-serie", "/writing?tag=fiction"]
+          "/writing/series/test-fixture-serie", "/writing/test-fixture-serie/2", "/writing?tag=fiction"]
 if os.environ.get("GUARD_ROUTES"):
     ROUTES = os.environ["GUARD_ROUTES"].split(",")
 
@@ -90,8 +91,13 @@ PROBE = r"""(min) => {
 
 
 def ctx_for(br, width, night, cookie=""):
-    c = br.new_context(viewport={"width": width, "height": 812 if width < 400 else 932}, device_scale_factor=2, has_touch=True, is_mobile=True)
-    c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast');%s}catch(e){}" % ("localStorage.setItem('summer-theme','summer-night');" if night else ""))
+    c = br.new_context(viewport={"width": width, "height": 812 if width < 400 else 932}, device_scale_factor=2,
+                       color_scheme="dark" if night else "light", has_touch=True, is_mobile=True)
+    c.add_init_script("""
+        localStorage.setItem('nwebos.booted', '1');
+        localStorage.setItem('nwebos.user', '%s');
+        localStorage.setItem('summer-theme', 'summer-%s');
+    """ % ("me" if cookie else "gast", "night" if night else "day"))
     if cookie:
         n, v = cookie.split("=", 1)
         c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True}])
@@ -110,47 +116,114 @@ def ctx_for(br, width, night, cookie=""):
     return c
 
 
+# Check actual content rather than measuring a loading indicator or 404
+# window. The fixture server uses disabled Wall mode here. pixelwand-ui.py
+# covers the interactive board separately.
+CHAPTER = ".chs a[href$='/writing/test-fixture-serie/1']"
+READY = {
+    "/about": ".bio", "/portfolio": ".project-catalog", "/blog": ".journal-link",
+    "/blog/eine-navigation-fuer-zwei-seiten": ".rd", "/blog/admin": "[data-replace-post]",
+    "/music": ".beatmaker [data-step]", "/writing": CHAPTER,
+    "/trash": "[data-trash-file]", "/profile": "#p3-over-tab", "/changelog": "[data-clf]",
+    "/pixelwand": ".soonw", "/writing/series/test-fixture-serie": ".fchip ~ .book-entry " + CHAPTER,
+    "/writing/test-fixture-serie/2": ".rbook h1", "/writing?tag=fiction": ".fchip ~ .book-entry " + CHAPTER,
+    "/admin": ".admin-tiles", "/admin/home": "[name=name]", "/admin/studio": "[data-sa=track]",
+    "/admin/projects": ".admin-row", "/admin/projects/new": "[name=title]",
+    "/admin/changelog": ".admin-row", "/admin/changelog/new": "[name=title]",
+    "/admin/guestbook": "[data-gf]", "/admin/writing": "[data-import-writing]",
+    "/admin/writing/new": "[data-mdv]", "/admin/series/new": "[name=title]",
+}
+
+
+def settled(pg, selector):
+    pg.locator(selector).first.evaluate("""async el => {
+        await document.fonts.ready;
+        const transitions = el.getAnimations().filter(a =>
+            a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime));
+        await Promise.allSettled(transitions.map(a => a.finished));
+    }""")
+
+
+def open_route(pg, path, who, night):
+    response = pg.goto(f"https://{H}{path}", wait_until="load")
+    # Keep the denial page in the member run. The separate owner run must
+    # reach actual posts and the Update from file buttons at the same URL.
+    denied = path == "/sommerfest" or (path == "/blog/admin" and who != "owner")
+    assert response.status == (404 if denied else 200), (path, who, response.status)
+    signed, palette = pg.evaluate("""async () => {
+        await NwebOS.session();
+        if (!window.__me) throw new Error("Unconfirmed session");
+        return [!!window.__me.user, document.documentElement.dataset.theme];
+    }""")
+    assert signed == (who != "guest"), (path, who, signed)
+    expected = "summer-night" if night else "summer-day"
+    assert palette == expected, (path, who, expected, palette)
+    if path == "/":
+        pg.locator("[data-quick]").wait_for(timeout=10000)
+        return
+    window = pg.locator(".win.focus")
+    target = ".nf" if denied else READY.get(path, ":scope > *")
+    if urlsplit(path).path == "/guestbook":
+        # A confirmed session replaces the guest prompt with the composer.
+        target = ".chat [data-gb-compose] textarea[name=message]" if signed else ".chat .say"
+    window.locator(".wc").locator(target).first.wait_for(timeout=10000)
+    if path == "/admin":
+        window.locator("[data-admin-recent] [role=status]").wait_for(state="hidden", timeout=10000)
+        assert not window.locator("[data-admin-notice]").inner_text().strip()
+    settled(pg, ".win.focus")
+
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
     br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
     found = []
-    for who in (["signed-in"] if os.environ.get("GUARD_WHO") == "signed-in" else ["guest", "signed-in"] if COOKIE else ["guest"]):
-        for width in (375, 430):
+    role = os.environ.get("GUARD_WHO")
+    roles = [role] if role in ("owner", "signed-in") else (["guest", "signed-in"] if COOKIE else ["guest"])
+    widths = (320, 375, 430) if role == "owner" else (375, 430)
+    for who in roles:
+        for width in widths:
             for night in (False, True):
-                c = ctx_for(br, width, night, COOKIE if who == "signed-in" else ""); pg = c.new_page()
+                c = ctx_for(br, width, night, COOKIE if who != "guest" else "")
+                pg = c.new_page()
+                pg.set_default_timeout(10000)
                 for path in ROUTES:
                     if path == "/blog/admin" and who == "guest":
                         continue
-                    pg.goto(f"https://{H}{path}", wait_until="load")
-                    if path != "/":
-                        pg.locator(".win.focus .wc").first.wait_for(timeout=10000)
-                    if path.startswith("/admin"):   # the Verwaltung renders after its module loaded its data
-                        pg.locator(".win.focus .admin-scroll").first.wait_for(timeout=10000); pg.wait_for_timeout(500)
-                    pg.wait_for_timeout(500)
+                    try:
+                        open_route(pg, path, who, night)
+                    except Exception as error:
+                        raise AssertionError((path, who, width, "night" if night else "day")) from error
                     for kind, what, info in pg.evaluate(PROBE, MIN):
                         found.append((path, f"{who} {width} {'night' if night else 'day'}", kind, what, info))
                     if path == "/profile" and who == "signed-in":   # the settings pane is hidden until its tab is tapped
                         tb = pg.locator('.win.focus [data-pane="pf-s"], .win.focus [data-pane="p3-set"]').first
-                        if tb.count():
-                            tb.click(); pg.wait_for_timeout(250)
-                            for kind, what, info in pg.evaluate(PROBE, MIN):
-                                if kind == "tap": found.append(("/profile (Einstellungen)", f"{who} {width} {'night' if night else 'day'}", kind, what, info))
-                            for key, hw, hh in pg.evaluate(SWITCHES):
-                                if hw < MIN or hh < MIN: found.append(("/profile (Einstellungen)", f"{who} {width} {'night' if night else 'day'}", "tap", f"switch {key}", f"{hw}x{hh}"))
+                        tb.click()
+                        pg.locator(".win.focus .p3s").first.wait_for()
+                        for kind, what, info in pg.evaluate(PROBE, MIN):
+                            if kind == "tap": found.append(("/profile (Einstellungen)", f"{who} {width} {'night' if night else 'day'}", kind, what, info))
+                        for key, hw, hh in pg.evaluate(SWITCHES):
+                            if hw < MIN or hh < MIN: found.append(("/profile (Einstellungen)", f"{who} {width} {'night' if night else 'day'}", "tap", f"switch {key}", f"{hw}x{hh}"))
                     if path == "/guestbook":   # the error toast of a failed Discord sign-in (?login=failed)
-                        pg.goto(f"https://{H}/guestbook?login=failed", wait_until="load"); pg.locator(".toast.err").wait_for(timeout=5000); pg.wait_for_timeout(200)
+                        open_route(pg, "/guestbook?login=failed", who, night)
+                        pg.locator(".toast.err").wait_for(timeout=5000)
+                        settled(pg, ".toast.err")
                         for kind, what, info in pg.evaluate(PROBE, MIN):
                             if kind == "tap" and ("xpbtn" in what or "Nochmal" in info): found.append(("/guestbook?login=failed", f"{who} {width} {'night' if night else 'day'}", kind, what, info))
                     if path == "/":   # states that only exist after a tap: the quick sheet, the search with text
                         where = f"{who} {width} {'night' if night else 'day'}"
-                        pg.locator("[data-quick]").click(); pg.locator(".shx.qs").wait_for(); pg.wait_for_timeout(300)
+                        pg.locator("[data-quick]").click()
+                        settled(pg, ".shx.qs")
                         for kind, what, info in pg.evaluate(PROBE, MIN):
                             if kind == "tap" or kind == "ua-look": found.append(("/ (quick sheet)", where, kind, what, info))
-                        pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
-                        pg.locator("#hq").fill("bl"); pg.wait_for_timeout(300)
+                        pg.keyboard.press("Escape")
+                        pg.locator(".shx.qs").wait_for(state="hidden")
+                        pg.locator("#hq").fill("bl")
+                        pg.locator("#hres li.rh").wait_for()
+                        settled(pg, "#hres")
                         for kind, what, info in pg.evaluate(PROBE, MIN):
                             if kind == "tap" and ("clr" in what or "Suche leeren" in info): found.append(("/ (search)", where, kind, what, info))
-                        pg.locator(".hsearch .cnl").click(); pg.wait_for_timeout(150)
+                        pg.locator(".hsearch .cnl").click()
+                        pg.locator("#hres").wait_for(state="hidden")
                 c.unroute_all(behavior="ignoreErrors"); c.close()
     br.close()
     # one line per offender (deduplicated over day/night and widths where identical)
@@ -163,4 +236,4 @@ with sync_playwright() as p:
         print(f"  OFFENDER {kind:14} {path:40} {what:9} {(info + ' ' + sz).strip()[:70]:70} [{', '.join(sorted(set(wheres)))}]")
     if seen:
         print(f"FAIL nwebos style guard: {len(seen)} offender(s)"); sys.exit(1)
-    print(f"PASS nwebos style guard: {len(ROUTES)} routes at 375/430, day+night, no offenders (tap >= {MIN}px)")
+    print(f"PASS nwebos style guard: {len(ROUTES)} routes ({', '.join(roles)}) at {'/'.join(map(str, widths))}, day+night, no offenders (tap >= {MIN}px)")
