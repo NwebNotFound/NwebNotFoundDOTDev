@@ -19,10 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
+          package-manager-cache: false
       - name: Install wrangler
         run: npm i -g wrangler@4.156.2
       - name: Icon-Referenzcheck
@@ -51,7 +52,7 @@ jobs:
     # Includes cold browser installation, isolated D1 and the full desktop/mobile flows.
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Docs-only change?
         id: docs
         env:
@@ -64,17 +65,18 @@ jobs:
             if ! git diff --name-only "$BASE_SHA" HEAD | grep -qvE '(\.md$|^mockups/|^docs/)'; then docs=true; fi
           fi
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         if: steps.docs.outputs.docs != 'true'
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
         if: steps.docs.outputs.docs != 'true'
         with:
           python-version: "3.12"
       - name: Playwright-Browser-Cache
         if: steps.docs.outputs.docs != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-1.64.1-chromium-webkit

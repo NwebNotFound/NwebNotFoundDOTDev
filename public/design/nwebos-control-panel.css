@@ -443,7 +443,11 @@
 }
 #wins .ed .edl .xtbl [data-live]:hover{text-decoration:underline}
 #wins .ed .edlisttools .lsearch{flex:1;min-width:min(100%,165px);max-width:none;align-items:center}
-#wins .ed .edlisttools .lsearch input{padding:6px 9px;width:100%;min-width:0;min-height:32px;font:14px var(--f)}
+#wins .ed .edlisttools .lsearch input{
+  -webkit-appearance:none;appearance:none;border-radius:0;
+  padding:6px 7px;width:100%;min-width:0;min-height:32px;font:14px var(--f)
+}
+#wins .ed .edlisttools .lsearch input::-webkit-search-cancel-button{margin-inline-start:6px}
 #wins .ed .edl .xtbl{font:13px/1.35 var(--f);border:1px solid var(--cp-edge)}
 #wins .ed .edl .xtbl th{
   background:var(--xp-face);color:var(--txt);
@@ -841,9 +845,18 @@
   #wins .ed .edl .xtbl td.acts .xpbtn{margin-block:2px}
 }
 @container editor (max-width:700px){
-  #wins .ed .edlisttools .lfil{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+  #wins .ed .edlisttools .lfil{display:flex;flex-wrap:wrap}
+  #wins .ed .edlisttools .lfil button{flex:auto}
   #wins .ed .edl .xtbl td.acts{justify-content:start}
   #wins .ed .edl .xtbl td.acts .xpbtn{flex:auto}
+}
+@container editor (max-width:480px){
+  /* Keep four status filters in even pairs. Fewer can share one line. */
+  #wins .ed .edlisttools .lfil:not(:has([hidden])) button{flex:1 1 43%}
+}
+@container editor (max-width:360px){
+  #wins .ed .edlisttools{grid-template-columns:minmax(0,1fr) auto}
+  #wins .ed .edlisttools [data-order]{width:auto}
 }
 @container control (max-width:450px){
   #wins .admin-panel .file-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}

@@ -133,6 +133,17 @@ const TS_OK = "XXXX.DUMMY.TOKEN.XXXX"; // Turnstile test secret: every token pas
 const U1 = "11111111-2222-3333-4444-555555555555", U2 = "0f3c2a1b-4d5e-6f70-8192-a3b4c5d6e7f8", D1 = "100000000000000001", D2 = "100000000000000002", O = "https://" + HOST;
 const now = Date.now(), H = 3600, HR0 = Math.floor(now / 1000 / H) * H, RESET = new Date((HR0 - 28 * H) * 1000).toISOString();
 
+// The account's saved palette wins over localStorage. Follow the emulated
+// phone's color scheme during this matrix, then restore the fixture's choice.
+function phoneGuard(label, cookie) {
+  if (!BROWSER) return;
+  const theme = sqlRows(`SELECT theme FROM user_prefs WHERE discord_id='${D1}'`)[0]?.theme;
+  const fixed = theme === "night" || theme === "day";
+  if (fixed) sql(`UPDATE user_prefs SET theme='auto' WHERE discord_id='${D1}'`);
+  try { py(label, "scripts/nwebos-guard-ui.py", BASE, cookie); }
+  finally { if (fixed) sql(`UPDATE user_prefs SET theme='${theme}' WHERE discord_id='${D1}'`); }
+}
+
 // Rang-Badges im hellen Theme: Kontrast >= 4.5:1 gegen Badge-Hintergrund
 { const css = fs.readFileSync(ROOT + "public/mc/profile.css", "utf8"), L = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }, CR = (a, b) => (Math.max(L(a), L(b)) + 0.05) / (Math.min(L(a), L(b)) + 0.05);
   const bg = (css.match(/html:not\(\.mc\) \.pk-run \.pk-rk\{[^}]*background:(#[0-9a-f]{6})/i) || [])[1], cols = [...css.matchAll(/html:not\(\.mc\) \.pk-run \.pk-rk(?:\.p\d)?\{color:(#[0-9a-f]{6})/gi)].map((m) => m[1]);
@@ -1653,8 +1664,8 @@ try {
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-01', 'website', 'Guard-Neuigkeit', 'x', 'live', 0, 1, 0)");
-  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/about"; process.env.GUARD_WHO = "signed-in";
-  py("NwebOS-Stil-Wächter Verwaltung (Tippflächen) fehlgeschlagen", "scripts/nwebos-guard-ui.py", BASE, c1);
+  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/blog/admin,/about"; process.env.GUARD_WHO = "owner";
+  phoneGuard("NwebOS-Stil-Wächter Verwaltung (Tippflächen) fehlgeschlagen", c1);
   delete process.env.GUARD_ROUTES; delete process.env.GUARD_WHO;
   sql("DELETE FROM projects WHERE title_de = 'Guard-Projekt'"); sql("DELETE FROM changelog WHERE title_de = 'Guard-Neuigkeit'");
   py("NwebOS-UX-Regressionen (Sprache, Icons, Selektion, Musik, Edit-Stift) fehlgeschlagen", "scripts/nwebos-ux-ui.py", BASE, c1);
@@ -1732,7 +1743,7 @@ try {
   py("NwebOS-Handy-Feinschliff im Browser fehlgeschlagen", "scripts/nwebos-phone-ui.py", BASE, c1);
   py("NwebOS-Handy-Sweep (Suche, Sheets, Toasts, Abonnieren) im Browser fehlgeschlagen", "scripts/nwebos-sweep-ui.py", BASE, c1);
   py("Mein Profil v3 (Tabs, Einstellungen, Spiele, Abzeichen, Einstiege) im Browser fehlgeschlagen", "scripts/nwebos-profile-ui.py", BASE, c1);
-  py("NwebOS-Stil-Wächter (Tippflächen, Browser-Look, alte Leiste, Überlauf) fehlgeschlagen", "scripts/nwebos-guard-ui.py", BASE, c1);
+  phoneGuard("NwebOS-Stil-Wächter (Tippflächen, Browser-Look, alte Leiste, Überlauf) fehlgeschlagen", c1);
   py("Fünf-Wortprüfung (DE/EN, ungültige Wörter, Umlaute) im Browser fehlgeschlagen", "scripts/fuenf-ui.py", BASE, c1);
   py("Wechsel Block Edition ⇄ Hauptseite fehlgeschlagen", "scripts/site-switch-ui.py", BASE);
   py("NwebOS Block Edition (Fenster, Shell-Look, kein Überlauf, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-mc-ui.py", BASE);
