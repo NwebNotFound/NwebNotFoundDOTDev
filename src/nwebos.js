@@ -149,12 +149,12 @@ function about(lang, site) {
 }
 
 /* The public rows come from D1. PROJ is used on a fresh, unseeded database. */
-const STATUS_LABEL = { live: ["Live", "Live"], neu: ["In Arbeit", "WIP"], bald: ["Geplant", "Planned"], idee: ["Geplant", "Planned"], paused: ["Pausiert", "Paused"], open: ["Geöffnet", "Open"] };
+const STATUS_LABEL = { live: ["Live", "Live"], neu: ["In Arbeit", "WIP"], bald: ["Geplant", "Planned"], idee: ["Idee", "Idea"], paused: ["Pausiert", "Paused"], open: ["Geöffnet", "Open"] };
 function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
   const de = lang !== "en", seed = PROJ[de ? "de" : "en"];
-  // The game gets a public listing once its project has a destination. Other notes remain readable.
-  const items = rows ? rows.filter((r) => isProjectHref(r.href) || !/^cardbound$/i.test(String(r.title_de || r.title_en).trim()))
-    .map((r) => [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href, r]) : seed;
+  // publicProjects has already applied visibility. A destination only controls whether the row is a link.
+  const items = rows ? rows.map((r) => [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status,
+    r.progress, de ? r.text_de : r.text_en || r.text_de, r.href, r]) : seed;
   return items.map(([icon, title, status, progress, text, url, row]) => {
     // Authors can point other projects at an app too. Only the original
     // bilingual app card gets automatic availability and no progress bar.
@@ -192,7 +192,10 @@ function portfolio(lang, site, pixelwand) {
 <div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
 <ul class="files">${list.map(([k, t, s, n, d, target, id]) => {
     const start = Number.isSafeInteger(id) ? `<li data-project-id="${id}">` : "<li>";
-    const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}"${n == null ? "" : ` title="${Number(n) * 10}%"`}>${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
+    const state = `<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
+    const progress = Number.isInteger(n) && n >= 0 && n <= 10
+      ? `<span class="project-progress" style="--progress:${n * 10}%" role="progressbar" aria-label="${de ? "Fortschritt" : "Progress"} · ${esc(t)}" aria-valuenow="${n * 10}">${n * 10}%</span>` : "";
+    const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state">${state}${progress}</span>`;
     if (!isProjectHref(target)) return `${start}<div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
     return `${start}<a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;

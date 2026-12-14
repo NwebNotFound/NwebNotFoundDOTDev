@@ -53,6 +53,7 @@
       stories:T("Texte", "Writing"), pixelwall:T("Pixelwand", "Pixel Wall") };
     const newsTypes = { "":T("Ohne Kennzeichnung", "No label"), new:T("Neu", "New"),
       improved:T("Verbessert", "Improved"), fixed:T("Behoben", "Fixed") };
+    const projectStates = { live:"Live", neu:T("In Arbeit", "WIP"), bald:T("Geplant", "Planned"), idee:T("Idee", "Idea") };
     var ORDER = ["home", "projects", "blog", "writing", "studio", "changelog", "guestbook", "pixelwand", "mc"];
     const owner = document.querySelector("#app-admin[data-owner]");
     if (!owner) ORDER = ORDER.filter(k => k !== "studio" && k !== "pixelwand");
@@ -263,7 +264,7 @@
         var sc = $(".admin-scroll"), keep = sc ? sc.scrollTop : 0;
         var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "") + " " + (r.text_en || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
-          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), itemTitle(r), r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
+          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), itemTitle(r), projectStates[r.status] + " · " + r.progress * 10 + "%", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
           return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + (newsAreas[r.area] || r.area) + (r.change_type && newsTypes[r.change_type] ? " · " + newsTypes[r.change_type] : ""), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft"), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
         var chips = k === "changelog" ? '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
@@ -908,18 +909,36 @@
       });
     }
 
+    function projectFields() {
+      // One labelled group per choice. A <label> around several buttons activates the first one on a caption click.
+      const group = (label, key, options) => '<div class="admin-fl"><span>' + esc(label) + "</span>" +
+        seg(key, options, options[0][0], label) + "</div>";
+      return fl("Name", '<input class="admin-in big" name="title" maxlength="60">') +
+        '<div class="admin-2">' +
+        group(T("Sichtbarkeit", "Visibility"), "published", [["0", T("Entwurf", "Draft")], ["1", T("Öffentlich", "Public")]]) +
+        group("Status", "status", Object.entries(projectStates)) + "</div>" +
+        fl(T("Fortschritt", "Progress"), '<input class="admin-rng" type="range" min="0" max="10" name="progress">', "", " data-pgl") +
+        fl(T("Beschreibung", "Description"), '<textarea class="admin-in" name="text" rows="2" maxlength="300"></textarea>') +
+        '<div class="admin-2">' +
+        fl("Link", '<input class="admin-in" name="href" maxlength="200" placeholder="' + T("Pfad oder https-Adresse", "Path or https URL") + '">', "optional") +
+        group("Icon", "icon", [["about", "Website"], ["minecraft", "MC"], ["blog", "Blog"], ["music", T("Musik", "Music")], ["writing", T("Texte", "Writing")], ["portfolio", T("Ordner", "Folder")]]) + "</div>";
+    }
+
     /* one project or news entry. `item` = the saved row (null fields while new), `work` = what the form holds (both
        languages); dirty = they differ. */
-    function editItem(k, idv, checked) {
-      if (idv === "new" && !checked) {   // the start-data check comes before the form, so nothing typed can be overwritten
+    function editItem(k, idv, loaded) {
+      // Wait for the saved version before allowing input or a save shortcut.
+      if (!loaded) {
+        cur = null;
         frame(k, '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
-        readView(k, ["/" + k], function (data) {
-          if (data.items.length) editItem(k, idv, true);
+        readView(k, ["/" + k + (idv === "new" ? "" : "/" + idv)], function (data) {
+          if (idv !== "new" || data.items.length) editItem(k, idv, data);
           else frame(k, '<div class="admin-scroll">' + seedMissing() + "</div>");
         });
         return;
       }
-      var isNew = idv === "new", news = k === "changelog", item = null, work = null, L = "de", store = local(k + "." + idv), t = null;
+      var isNew = idv === "new", news = k === "changelog", item = null, work = null, store = local(k + "." + idv), t = null;
+      var L = !news && en && loaded.item?.title_en ? "en" : "de";
       var today = new Date(Date.now() + 3600e3).toISOString().slice(0, 10);
       const choose = (key, options) => '<select class="admin-in" name="' + key + '">' +
         Object.entries(options).map(([v, label]) => '<option value="' + v + '">' + label + "</option>").join("") + "</select>";
@@ -931,10 +950,16 @@
         (news ? '<div class="admin-2">' + fl(T("Datum", "Date"), '<input class="admin-in" type="date" name="day">') + fl(T("Bereich", "Area"), choose("area", newsAreas)) + "</div>"
           + fl(T("Änderung", "Change"), choose("change_type", newsTypes))
           + fl(T("Titel", "Title"), '<input class="admin-in big" name="title" maxlength="80">') + fl(T("Text", "Text"), '<input class="admin-in" name="text" maxlength="300">', T("ein Satz", "one sentence"))
-          : fl("Name", '<input class="admin-in big" name="title" maxlength="60">') + fl(T("Sichtbarkeit", "Visibility"), seg("published", [["0", T("Entwurf", "Draft")], ["1", T("Öffentlich", "Public")]], "0", T("Sichtbarkeit", "Visibility"))) + fl("Status", seg("status", [["live", "Live"], ["neu", T("In Arbeit", "WIP")], ["bald", T("Bald", "Soon")], ["idee", T("Idee", "Idea")]], "idee")) +
-            fl(T("Fortschritt", "Progress"), '<input class="admin-rng" type="range" min="0" max="10" name="progress">', "", " data-pgl") + fl(T("Beschreibung", "Description"), '<input class="admin-in" name="text" maxlength="300">') +
-            '<div class="admin-2">' + fl("Link", '<input class="admin-in" name="href" maxlength="200" placeholder="/blog">', T("Pfad oder https-Adresse", "path or https URL")) + fl("Icon", seg("icon", [["about", "Website"], ["minecraft", "MC"], ["blog", "Blog"], ["music", T("Musik", "Music")], ["writing", T("Texte", "Writing")], ["portfolio", T("Ordner", "Folder")]], "about")) + "</div>") +
+          : projectFields()) +
         (isNew ? "" : danger(news ? T("Nur dieser Eintrag.", "Only this entry.") : T("Nur die Karte; verlinkte Inhalte bleiben.", "Only the card; linked content stays."))) + "</div></div>");
+      if (!news) $(".admin-bar").classList.add("admin-project-bar");
+      const pg = $('[name="progress"]');
+      function showProgress() {
+        const percent = pg.value * 10;
+        pg.style.setProperty("--v", percent);
+        pg.setAttribute("aria-valuetext", percent + "%");
+        $("[data-pgl] em").textContent = "· " + percent + "%";
+      }
       var read = function () {   // form (language L) -> work
         var tt = $('[name="title"]').value, tx = $('[name="text"]').value;
         work["title_" + L] = tt; work["text_" + L] = tx;
@@ -944,7 +969,13 @@
       var show = function () {   // work -> form (language L) + bar
         $('[name="title"]').value = work["title_" + L] || ""; $('[name="text"]').value = work["text_" + L] || "";
         if (news) { $('[name="day"]').value = work.day; $('[name="area"]').value = work.area; $('[name="change_type"]').value = work.change_type || ""; }
-        else { setSeg($('[data-seg="status"]'), work.status); setSeg($('[data-seg="published"]'), String(work.published)); var p = $('[name="progress"]'); p.value = work.progress; p.style.setProperty("--v", work.progress * 10); $("[data-pgl] em").textContent = "· " + work.progress + " / 10"; $('[name="href"]').value = work.href || ""; setSeg($('[data-seg="icon"]'), work.icon); $("[data-pv]").hidden = !item.published; }
+        else {
+          setSeg($('[data-seg="status"]'), work.status); setSeg($('[data-seg="published"]'), String(work.published));
+          pg.value = work.progress; showProgress();
+          $('[name="href"]').value = work.href || ""; setSeg($('[data-seg="icon"]'), work.icon);
+          $("[data-pv]").hidden = !item.published;
+        }
+        $$("[data-lt]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lt === L)));
         $("[data-enmiss]").hidden = !!work.title_en;
         $("[data-pill]").innerHTML = news ? pill(item.status === "live" ? "live" : "draft") : projectVisibility(item.published);
         $("[data-primary]").textContent = news ? (item.status === "live" ? T("Aktualisieren", "Update") : T("Veröffentlichen", "Publish")) : isNew ? T("Anlegen", "Create") : T("Aktualisieren", "Update");
@@ -983,11 +1014,20 @@
               document.dispatchEvent(new Event("nwebos:news-changed"));
             }
           }
-          if (!alive()) { if (r.s === 200 || r.s === 201) { item = r.j.item; isNew = false; store.clear(); } return r.s === 200 || r.s === 201; }   // the editor was left: no DOM, no address change
+          if (!alive()) {
+            if (r.s !== 200 && r.s !== 201) return false;
+            // After leaving, a newer unsaved edit may still need the local copy.
+            if (same(store.get()?.data || {}, sent)) store.clear();
+            item = r.j.item; isNew = false;
+            return true;
+          }
           if (r.s === 200 || r.s === 201) {
             read(); var now = pick(work); item = r.j.item; store.clear();
-            work = Object.assign({}, item); FIELDS.forEach(function (f) { if (f !== "status" && f !== "sort" && now[f] !== sent[f]) work[f] = now[f]; });
-            if (isNew) { isNew = false; idv = String(item.id); store = local(k + "." + idv); setAddr(k + "/" + item.id); var pb = $("[data-pv]"); if (pb) pb.hidden = false; }
+            // News actions set status on the server. A project's status is an editable field like its description.
+            work = Object.assign({}, item);
+            FIELDS.forEach(function (f) { if (f !== "sort" && !(news && f === "status") && now[f] !== sent[f]) work[f] = now[f]; });
+            if (isNew) { isNew = false; idv = String(item.id); store = local(k + "." + idv); setAddr(k + "/" + item.id); }
+            if (dirty()) store.set(pick(work));
             show(); saveState(dirty() ? "dirty" : auto() && !manual ? "auto" : "saved", item.updated_at); return true;
           }
           if (r.s === 409) { saveState("err"); banner(T("In einem anderen Tab geändert.", "Changed in another tab."), T("Neu laden", "Reload"), function () { store.clear(); editItem(k, idv); }); return false; }
@@ -996,19 +1036,28 @@
       };
       var publish = function () {
         if (busy) return busy;   // a second click / Ctrl+Enter while saving does nothing
-        if (!news) { var created = isNew; return save(true).then(function (ok) { if (ok) toast("ok", created ? T("Angelegt", "Created") : T("Aktualisiert", "Updated"), item.published ? T("Das Projekt ist öffentlich.", "The project is public.") : T("Das Projekt ist als Entwurf gespeichert.", "The project is saved as a draft.")); }); }
+        if (!news) {
+          var created = isNew;
+          return save(true).then(function (ok) {
+            if (!ok || !alive()) return;
+            if (dirty()) return toast("info", T("Stand gespeichert", "Saved"), T("Weitere Änderungen sind noch offen.", "Newer changes are still unsaved."));
+            toast("ok", created ? T("Angelegt", "Created") : T("Aktualisiert", "Updated"), item.published ? T("Das Projekt ist öffentlich.", "The project is public.") : T("Das Projekt ist als Entwurf gespeichert.", "The project is saved as a draft."));
+          });
+        }
         var wasLive = item.status === "live";
         return save(true, "live").then(function (ok) { if (ok) toast("ok", wasLive ? T("Aktualisiert", "Updated") : T("Veröffentlicht", "Published"), T("Der Eintrag ist jetzt in den Neuigkeiten und im RSS-Feed.", "The entry is now in What's new and the RSS feed.")); });
       };
-      $$("input", $(".admin-f")).forEach(function (x) { x.addEventListener("input", onInput); });
+      $$("input,textarea", $(".admin-f")).forEach(function (x) { x.addEventListener("input", onInput); });
       $$("select", $(".admin-f")).forEach(function (x) { x.addEventListener("change", onInput); });
       $$("[data-seg]").forEach(function (b) { wireSeg(b, onInput); });
-      var pg = $('[name="progress"]'); if (pg) pg.addEventListener("input", function () { pg.style.setProperty("--v", pg.value * 10); $("[data-pgl] em").textContent = "· " + pg.value + " / 10"; });
-      $$("[data-lt]").forEach(function (b) { b.onclick = function () { if (work) read(); L = b.getAttribute("data-lt"); $$("[data-lt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); if (work) show(); }; });
+      if (pg) pg.addEventListener("input", showProgress);
+      $$("[data-lt]").forEach(function (b) { b.onclick = function () { read(); L = b.dataset.lt; show(); }; });
       $("[data-primary]").onclick = publish;
       var wd = $("[data-withdraw]"); if (wd) wd.onclick = function () { if (busy) return; save(true, "draft").then(function (ok) { if (ok) toast("ok", T("Zurückgezogen", "Withdrawn"), T("Der Eintrag ist offline, als Entwurf.", "The entry is offline, as a draft.")); }); };
       $("[data-back]").onclick = function () { open(k); };
-      var pvb = $("[data-pv]"); if (pvb) pvb.onclick = function () { go((en ? "/en" : "") + (news ? "/changelog" : "/portfolio")); };
+      var pvb = $("[data-pv]"); if (pvb) pvb.onclick = function () {
+        go((en ? "/en" : "") + (news ? "/changelog" : "/portfolio?project=" + item.id));
+      };
       var del = $("[data-del]"); if (del) del.onclick = function () {
         NwebOS.ask({ title: news ? T("Eintrag löschen?", "Delete this entry?") : T("Projekt löschen?", "Delete this project?"), text: (news ? T("„" + item.title_de + "“ wird gelöscht. Das geht nicht rückgängig. Tipp: „Zurückziehen“ nimmt ihn nur offline.", "“" + item.title_de + "” is deleted. This can't be undone. Tip: “Withdraw” only takes it offline.") : T("Die Karte „" + item.title_de + "“ wird gelöscht; verlinkte Inhalte bleiben. Das geht nicht rückgängig.", "The card “" + item.title_de + "” is deleted; linked content stays. This can't be undone.")), yes: T("Endgültig löschen", "Delete for good"), no: T("Behalten", "Keep"), danger: true, stack: true, icon: spr("c-del", 48) })
           .then(function (ok) { if (!ok) return; call("DELETE", "/" + k + "/" + item.id).then(function (r) { if (r.s === 200) { stale(); if (!news && item.published) projectsChanged(); if (news && item.status === "live") document.dispatchEvent(new Event("nwebos:news-changed")); store.clear(); toast("ok", T("Gelöscht", "Deleted")); open(k); } else toast("err", T("Nicht gelöscht", "Not deleted")); }); });
@@ -1021,8 +1070,7 @@
         show(); saveState(isNew ? "dirty" : auto() ? "auto" : "saved", item.updated_at);
         if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".admin-banner"); if (b) b.remove(); });
       };
-      if (isNew) start(blank);
-      else readView(k, ["/" + k + "/" + idv], data => start(data.item));
+      start(isNew ? blank : loaded.item);
     }
 
     var win = el.closest(".win"), tt = win && win.querySelector(".wt .tt");

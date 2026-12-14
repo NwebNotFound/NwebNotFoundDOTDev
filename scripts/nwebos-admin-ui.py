@@ -151,23 +151,69 @@ with sync_playwright() as p:
     expect(viewer).to_have_url(f"https://{H}/portfolio?project={pid}")
     expect(window.locator(".files [aria-current=true]")).to_have_attribute("data-project-id", str(pid))
     assert viewer.evaluate("window.copied") == f"https://{H}/de/portfolio?project={pid}"
+    # A slow response must not put a newer status back to the one we sent.
+    pg.evaluate("""() => {
+        const normal = window.fetch;
+        window.fetch = async (...args) => {
+            const response = await normal(...args);
+            if (args[1]?.method === 'PATCH' && String(args[0]).startsWith('/api/admin/projects/')) {
+                window.fetch = normal;
+                await new Promise(resolve => { window.releaseProject = resolve; });
+            }
+            return response;
+        };
+    }""")
+    editor.locator('[name="href"]').fill("")
+    editor.locator('[name="title"]').fill("CardBound")
+    editor.locator("[data-primary]").click()
+    pg.wait_for_function("() => !!window.releaseProject")
+    editor.locator('[data-seg="status"] [data-v="bald"]').click()
+    editor.locator('[name="progress"]').fill("2")
+    pg.evaluate("releaseProject()")
+    expect(editor.locator("[data-primary]")).to_be_enabled()
+    expect(editor.locator('[data-seg="status"] [data-v="bald"]')).to_have_attribute("aria-pressed", "true")
+    expect(editor.locator("[data-save]")).to_have_attribute("data-state", "dirty")
+    expect(editor.locator('[name="progress"]')).to_have_attribute("aria-valuetext", "20%")
+    save_project()
+    viewer.evaluate("window.dispatchEvent(new Event('focus'))")
+    note = window.locator(f'[data-project-id="{pid}"]')
+    expect(note.locator('.project-note b')).to_have_text("CardBound")
+    expect(note.locator("a")).to_have_count(0)
+    expect(note.locator(".st")).to_have_text("Geplant")
+    expect(note.get_by_role("progressbar")).to_have_text("20%")
+    # The View action opens this specific public row, even on a small phone.
+    phone_ctx = ctx_for(br, 320, ADMIN)
+    phone = phone_ctx.new_page()
+    phone.goto(f"https://{H}/en/admin/projects/{pid}", wait_until="load")
+    phone_editor = phone.locator(".win.focus .admin-panel")
+    expect(phone_editor.locator('[name="title"]')).to_have_value("CardBound")
+    assert phone_editor.locator('[data-seg="icon"] button').evaluate_all(
+        "buttons => buttons.every(b => b.scrollWidth <= b.clientWidth + 1)")
+    phone_editor.locator("[data-pv]").tap()
+    expect(phone).to_have_url(f"https://{H}/en/portfolio?project={pid}")
+    selected = phone.locator('.win.focus .files [aria-current=true]')
+    expect(selected).to_have_attribute("data-project-id", pid)
+    expect(selected).to_be_in_viewport()
+    expect(selected.locator(".st")).to_have_text("Planned")
+    expect(selected.get_by_role("progressbar")).to_be_visible()
+    phone_ctx.unroute_all(behavior="ignoreErrors"); phone_ctx.close()
     editor.locator('[data-seg="published"] [data-v="0"]').click()
     save_project()
     expect(editor.locator("[data-pv]")).to_be_hidden()
     viewer.evaluate("document.dispatchEvent(new Event('nwebos:projects-changed'))")
-    expect(window.locator(".files").get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(0)
+    expect(note).to_have_count(0)
     expect(viewer).to_have_url(f"https://{H}/portfolio")
     expect(window.locator(".files [aria-current=true]")).to_have_count(0)
     close_folder(window)
     window = folder_projects()
-    expect(window.locator(".files").get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(0)
+    expect(window.locator(f'[data-project-id="{pid}"]')).to_have_count(0)
     close_folder(window)
     viewer_ctx.unroute_all(behavior="ignoreErrors"); viewer_ctx.close()
 
     pg.goto(f"https://{H}/admin/projects/{pid}", wait_until="load")
-    expect(editor.locator('[name="title"]')).to_have_value("UI-Projekt bearbeitet")
+    expect(editor.locator('[name="title"]')).to_have_value("CardBound")
     pg.locator(".win.focus [data-del]").click(); sh = pg.locator(".shx.ask"); sh.wait_for()
-    assert "UI-Projekt bearbeitet" in sh.inner_text(); shot(pg, "admin-1280-delete-sheet.png")
+    assert "CardBound" in sh.inner_text(); shot(pg, "admin-1280-delete-sheet.png")
     sh.locator("[data-yes]").click(); pg.wait_for_timeout(600)
     assert pg.url.endswith("/admin/projects") and pg.locator(".win.focus .admin-row").count() == n0
     print("PASS 1280 admin: overview fetched once, double-click creates one draft, publish/edit/withdraw update the already loaded visitor desktop folder, delete sheet")

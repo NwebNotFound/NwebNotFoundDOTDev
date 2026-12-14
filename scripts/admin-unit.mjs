@@ -32,23 +32,33 @@ const site = { blocks: { "home.hero": { de: { name: "Nils <b>", lead: "Ich [[bau
 const d1 = pageOf(site), d1en = pageOf(site, "en");
 assert.ok(d1.includes("Hi, ich bin Nils &lt;b&gt;.") && d1.includes("<p>Ich baue Dinge.</p>") && d1.includes("Baut</dt><dd>Neues</dd>") && !d1.includes("Mag</dt>"), "D1 blocks render, escaped, markers plain");
 assert.ok(d1.includes("<strong>fett</strong>") && !d1.includes("<script>x"), "about.text Markdown sanitised");
-assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee" title="20%">Geplant</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
-assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee" title="20%">Planned</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
+assert.ok(d1.includes("Neu-Projekt") && d1.includes('<em class="st Idee">Idee</em>') && !d1.includes("Diese Website"), "D1 projects replace PROJ");
+assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee">Idea</em>') && d1en.includes("<h1>Hi, I'm Nils.</h1>"), "EN falls back per field: project title, hero default");
 const withoutLink = pageOf({ projects: [{ ...site.projects[0], title_de: "Prototyp", href: "" }] });
 assert.match(withoutLink, /<li><div class="project-note">.*?<b>Prototyp<\/b>/);
-const game = { ...site.projects[0], title_de: "CardBound", href: "" };
-assert.doesNotMatch(pageOf({ projects: [game] }), /<b>CardBound<\/b>/, "no placeholder card for the unreleased game");
-assert.match(pageOf({ projects: [{ ...game, href: "/play" }] }), /<b>CardBound<\/b>/, "a public game with a link can appear");
+const game = { ...site.projects[0], id: 7, title_de: "CardBound", title_en: "CardBound", status: "bald", href: "" };
 for (const lang of ["de", "en"]) {
+  const card = overrides => pageOf({ projects: [{ ...game, ...overrides }] }, lang)
+    .split('<li data-project-id="7">')[1]?.split("</li>")[0];
+  const note = card({});
+  assert.match(note, /^<div class="project-note">.*<b>CardBound<\/b>/, "public projects do not need a playable destination");
+  assert.doesNotMatch(note, /<a\b|data-open=/, "no empty link or accidental Pixel Mines launch");
+  assert.ok(note.includes(lang === "de" ? "Geplant" : "Planned"));
+  assert.match(note, /role="progressbar"[^>]*aria-valuenow="20"[^>]*>20%<\//, "progress is visible without hover");
+  assert.match(card({ href: "/blog" }), new RegExp('^<a href="' + (lang === "de" ? "" : "/en") + '/blog" data-open="blog">'));
+  for (const progress of [0, 10]) {
+    assert.ok(card({ progress }).includes(`aria-valuenow="${progress * 10}">${progress * 10}%</`));
+  }
   const project = nwebosPage({ lang, pixelwand: true, site: { projects: [
     { ...site.projects[0], title_de: "Minecraft", text_de: "Eigener Text", href: "https://mc.nwebnotfound.dev/", status: "live" },
     { ...site.projects[0], title_de: "Pixelwand", icon:"portfolio", progress:1, href: "/pixelwand", status: "idee" },
     { ...site.projects[0], title_de: "Musik", icon:"music", progress:3, href: "/music", status: "bald" }
   ] } });
-  assert.match(project, /Eigener Text<\/small><\/span><em class="st paused">/);
+  assert.match(project, /Eigener Text<\/small><\/span>.*?<em class="st paused">/);
   assert.match(project, /Pixelwand<\/b>.*?<em class="st live">Live/);
   assert.match(project, /Musik<\/b>.*?<em class="st open">/);
   assert.match(project, /3 (Projekte|projects) · 1 live/);
+  assert.doesNotMatch(project, /class="project-progress"/, "automatic app availability never invents a progress percentage");
   const released = nwebosPage({ lang, app:"portfolio", site:{liveAreas:new Set(["blog","music","stories"])} });
   for (const app of ["blog","music","writing"]) {
     assert.ok(released.split('class="project-catalog"')[1].split('data-open="' + app + '"')[1].split("</li>")[0].includes('class="st live">Live'));
@@ -61,9 +71,11 @@ for (const lang of ["de", "en"]) {
   ]} });
   for (const id of [101,102,103]) {
     const custom = manual.split('data-project-id="' + id + '"')[1].split("</li>")[0];
-    assert.match(custom, /title="(10|30)%">(Geplant|Planned)/, "never replace an authored project's progress or status merely because it links to a known app");
+    const expected = id === 103 ? ["Idee", "Idea"] : ["Geplant", "Planned"];
+    assert.ok(custom.includes(`>${expected[lang === "de" ? 0 : 1]}</em>`), "keep the author's status even when linking to a known app");
+    assert.ok(custom.includes(`aria-valuenow="${id === 103 ? 10 : 30}"`), "keep the author's progress");
   }
-  assert.match(manual, /Eigene Notiz<\/small><\/span><em class="st [^"]+" title="50%">(?:In Arbeit|WIP)/);
+  assert.match(manual, /Eigene Notiz<\/small><\/span>.*?<em class="st neu">(?:In Arbeit|WIP)<\/em>.*?aria-valuenow="50"/);
 }
 assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));
 assert.ok(!pageOf({ projects: [] }).includes("Diese Website"), "an empty published catalog is not the seed");

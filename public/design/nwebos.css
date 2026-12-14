@@ -171,8 +171,15 @@ button.dicon{font:inherit}
 .files svg,.files img{width:20px;height:20px;image-rendering:pixelated}
 .files b,.files small{display:block;overflow-wrap:anywhere}
 .files b{font-size:13px}.files small{font-size:12px;color:var(--mut2)}
-.files .st{font:400 12px var(--f);text-align:end;white-space:nowrap;color:var(--mut2)}
+.files .project-state{display:grid;justify-items:center;gap:3px;min-width:0}
+.files .st{font:400 12px var(--f);text-align:center;white-space:nowrap;color:var(--mut2)}
 .files .st.live{color:var(--project-live);font-weight:700}.files .st.neu,.files .st.paused{color:var(--project-wip);font-weight:700}.files .st.open{color:var(--project-link);font-weight:700}
+.project-progress{display:grid;gap:2px;justify-items:center;font:700 12px/1.2 var(--f);font-variant-numeric:tabular-nums;color:var(--txt)}
+.project-progress::before{
+ content:"";width:60px;height:7px;box-sizing:content-box;border:1px solid var(--project-line);
+ background:repeating-linear-gradient(90deg,transparent 0 5px,var(--pn) 5px 6px),
+   linear-gradient(90deg,var(--project-live) var(--progress),var(--project-link-bg) 0);
+}
 .project-summary{border:1px solid var(--project-rule);background:var(--pn2);padding:2px 6px}
 .posts{list-style:none;margin:0;padding:0}
 .posts a{display:grid;grid-template-columns:54px 1fr;gap:2px 10px;padding:8px;border-bottom:1px solid #ece9d8;color:var(--ink);text-decoration:none}.posts a:hover{background:#dde7fb}
