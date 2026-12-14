@@ -18,6 +18,20 @@ def skin_png():
 SKIN = skin_png()
 
 
+def provider_fixture(route, path, skins=None):
+    """Provide deterministic third-party data without querying outside services."""
+    if path == "/api/mc-status":
+        route.fulfill(json={"online": False, "players": {"online": 0, "max": 0},
+                            "checked_at": "2026-12-13T19:12:34Z"})
+    elif path.startswith(("/mc-head/", "/mc-skin/")):
+        if skins is not None and path.startswith("/mc-skin/"):
+            skins.append(path)
+        route.fulfill(content_type="image/png", body=SKIN)
+    else:
+        return False
+    return True
+
+
 def local_mc_routes(context, base, *hosts, skins=None):
     """Keep the actual pages, bundles and leaderboard data on the test Worker."""
     if urlsplit(base).hostname not in ("127.0.0.1", "localhost"):
@@ -29,15 +43,8 @@ def local_mc_routes(context, base, *hosts, skins=None):
             return route.abort()
         # Real status can send two external queries on each navigation. The
         # home screen's individual state checks override this at page level.
-        if url.path == "/api/mc-status":
-            return route.fulfill(json={"online": False, "players": {"online": 0, "max": 0},
-                                       "checked_at": "2026-12-13T19:12:34Z"})
-        # The podium's fallback images participate in the load event. Looking
-        # up a synthetic name through Mojang / skin providers can take >30s.
-        if url.path.startswith(("/mc-head/", "/mc-skin/")):
-            if skins is not None and url.path.startswith("/mc-skin/"):
-                skins.append(url.path)
-            return route.fulfill(content_type="image/png", body=SKIN)
+        if provider_fixture(route, url.path, skins):
+            return
         headers = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
         headers.update({"host": url.netloc, "x-nnf-test-host": url.netloc})
         path = url.path + ("?" + url.query if url.query else "")
