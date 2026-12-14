@@ -367,13 +367,122 @@ def writing(browser, api):
             if chapter:
                 assert row["series_id"] == series["id"] and row["chapter"] == chapter
                 expect(win.locator("[name=chapter]")).to_have_value(str(chapter))
-                expect(win.locator('[data-seg=series] [aria-pressed="true"]')).to_have_text(SERIES_TITLE)
+                expect(win.locator('[data-series-name],select[name=series] option:checked')).to_have_text(SERIES_TITLE)
                 paths += ["/writing/series/" + series["slug"], f"/writing/{series['slug']}/{chapter}"]
             else:
                 assert row["series_id"] is None and row["chapter"] is None
                 assert row["title_de"] == title and row["body_de"] == row["body_en"]
             private(api, paths, "/writing/feed.xml", "/writing")
+            expect(win.locator("[data-view-writing]")).to_be_hidden()
+            if chapter:
+                expect(win.locator("[data-enable-series]")).to_be_visible()
+            if chapter == 7:
+                editor_box = win.locator("[data-md=body]")
+                expect(editor_box.locator("[data-words]")).to_contain_text("4 ")
+                text = editor_box.locator("textarea")
+                original = text.input_value()
+                expect(editor_box.locator('[data-ins="0"]')).to_be_hidden()
+                editor_box.locator("[data-formats]").tap()
+                assert editor_box.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                text.evaluate("el=>{el.focus(); const p=el.value.indexOf('Der'); el.setSelectionRange(p,p+3)}")
+                editor_box.locator('[data-ins="0"]').tap()
+                expect(text).to_have_value(original.replace("Der", "**Der**"))
+                editor_box.locator('[data-mdv="p"]').tap()
+                expect(editor_box.locator("[data-pvw] strong").first).to_have_text("Der")
+                editor_box.locator('[data-mdv="w"]').tap()
+                text.fill(original)
+                text.evaluate("el=>{const p=el.value.indexOf('Zug'); el.setSelectionRange(p,p+3)}")
+                text.press("Control+i")
+                expect(text).to_have_value(original.replace("Zug", "*Zug*"))
+                text.fill(original)
+            if chapter == 8:
+                publishing(api, page, series, row)
     print("PASS Markdown writing drafts: short, retry in one private series, next chapter via drop, 320px and 390px")
+
+
+def publishing(api, page, series, row):
+    """The new series is private. A chapter cannot claim to be live inside it."""
+    path = TEXTS + "/" + str(row["id"])
+    parent = SERIES + "/" + str(series["id"])
+    address = f"/writing/{series['slug']}/{row['chapter']}"
+    title = row["title_de"]
+    win = page.locator(".win.focus")
+    button = win.locator("[data-primary]")
+    enable = win.locator("[data-enable-series]")
+    expect(win.locator("[data-view-writing]")).to_be_hidden()
+    expect(button).to_be_disabled()
+    headers = {"origin": ORIGIN, "cookie": ADMIN}
+    denied = api.patch(path, data={"status":"live", "version":row["version"]}, headers=headers)
+    assert denied.status == 409 and denied.json()["error"] == "private_series"
+    enable.click()
+    page.locator(".ask .acts [data-x]").click()
+    expect(enable).to_be_visible()
+    assert get(api, parent)["item"]["status"] == "draft"
+    enable.click()
+    page.locator(".ask [data-yes]").click()
+    expect(button).to_be_enabled()
+    assert api.get(address).status == 404 and get(api, path)["item"]["status"] == "draft"
+
+    library, news = page.context.new_page(), page.context.new_page()
+    library.goto(ORIGIN + "/de/writing")
+    news.goto(ORIGIN + "/en/changelog")
+    listings = library.locator(".win.focus .lib")
+    entries = news.locator(".win.focus .tl")
+    expect(listings).not_to_contain_text(title)
+    expect(entries).not_to_contain_text(title)
+    button.click()
+    expect(win.locator("[data-pill]")).to_have_text("Live")
+    expect(win.locator("[data-view-writing]")).to_have_attribute("href", address)
+    expect(listings).to_contain_text(title)
+    expect(entries).to_contain_text(title)
+    assert title in api.get("/writing/feed.xml").text()
+    assert api.get(address).status == 200 and api.get(address[:-1] + "7").status == 404
+    reader = page.context.new_page()
+    reader.goto(ORIGIN + "/de" + address)
+    expect(reader.locator(".win.focus .rbook h1")).to_have_text(title)
+    expect(reader.locator(".win.focus .rtitle")).not_to_contain_text("8 von 1")
+    expect(reader.locator(".win.focus [data-copy]")).to_have_attribute("data-copy", ORIGIN + "/de" + address)
+    expect(reader.locator('meta[property="og:title"]')).to_have_attribute("content", re.compile(re.escape(title)))
+    expect(reader.locator('meta[property="og:image"]')).to_have_count(0)
+    reader.set_viewport_size({"width":320,"height":620})
+    toolbar = reader.locator(".win.focus .rbar")
+    expect(toolbar.locator("[data-copy]")).to_be_visible()
+    assert toolbar.evaluate("n=>n.scrollWidth<=n.clientWidth+1")
+    assert reader.locator(".win.focus .rtitle").is_visible()
+    assert not reader.locator(".win.focus .rbar").evaluate("n=>n.getBoundingClientRect().right>innerWidth+1")
+    # Hide the entire series. Restoring it from its own editor must warn
+    # about the chapter submitted above, even if saved with the keyboard.
+    editor = page.context.new_page()
+    editor.goto(ORIGIN + "/en/admin/series/" + str(series["id"]))
+    form = editor.locator(".win.focus")
+    form.locator('[data-seg="status"] [data-v="draft"]').click()
+    form.locator("[data-primary]").click()
+    expect(form.locator("[data-pill]")).to_have_text("Draft")
+    expect(listings).not_to_contain_text(title)
+    expect(reader.locator(".win.focus .wc")).to_contain_text("nicht mehr öffentlich")
+    form.locator('[data-seg="status"] [data-v="live"]').click()
+    editor.keyboard.press("Control+s")
+    expect(editor.locator(".ask")).to_contain_text("Restore published chapters?")
+    editor.locator(".ask .acts [data-x]").click()
+    assert api.get(address).status == 404 and title not in api.get("/writing/feed.xml").text()
+    form.locator("[data-primary]").click()
+    editor.locator(".ask [data-yes]").click()
+    expect(form.locator("[data-pill]")).to_have_text("Live")
+    expect(listings).to_contain_text(title)
+    expect(reader.locator(".win.focus .rbook h1")).to_have_text(title)
+    assert api.get(address[:-1] + "7").status == 404
+    editor.close()
+    win.locator("[data-withdraw]").click()
+    expect(win.locator("[data-view-writing]")).to_be_hidden()
+    expect(reader.locator(".win.focus .wc")).to_contain_text("nicht mehr öffentlich")
+    expect(listings).not_to_contain_text(title)
+    expect(entries).not_to_contain_text(title)
+    assert api.get(address).status == 404 and title not in api.get("/writing/feed.xml").text()
+    for tab in (reader, library, news):
+        tab.close()
+    current = get(api, parent)["item"]
+    assert api.patch(parent, data={"status":"draft","version":current["version"]}, headers=headers).status == 200
+    print("PASS private series, separate publication, share URL, withdrawal in open reader, library and news")
 
 
 def cleanup(api, baseline):

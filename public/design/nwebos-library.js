@@ -282,7 +282,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       qs.get("tab") : current?.kind || (items.some(i=>i.kind==="track") ? "track" : "loop");
     if (!items.length) {
       // Preserve the server-rendered heading, links, focus and status while enhancing the folder.
-      if (!initial) root.innerHTML = fallback;
+      if (!initial || !$(".empty")) root.innerHTML = fallback;
       const warning = $(".empty");
       if (warning) warning.textContent = offline ? T("Die Bibliothek konnte nicht geladen werden.", "The library could not be loaded.") :
         qs.has("track") || qs.has("loop") ? T("Release nicht verfügbar.", "Release unavailable.") : emptyLabel;
@@ -314,14 +314,31 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     root.scrollTop=0;
     update(null);
   }
+  let revision = 0;
   async function reload() {
+    const requested = ++revision;
+    const source = document.getElementById("app-music");
     try {
-      const r = await fetch("/api/studio", { signal });
+      const r = await fetch("/api/studio", { signal, cache:"no-store" });
       if (!r.ok) throw new Error();
-      items = (await r.json()).items;
+      const data = await r.json();
+      if (signal.aborted || revision !== requested || !Array.isArray(data.items)) return;
+      items = data.items;
       offline = false;
-    } catch { offline = true; items = []; }
-    if (!signal.aborted) show();
+      // The window can be closed and reopened without a page navigation.
+      const saved = source?.querySelector("[data-library]");
+      if (saved && source.isConnected) {
+        saved.dataset.library = JSON.stringify(items);
+        saved.removeAttribute("data-offline");
+        if (!items.length) saved.innerHTML = fallback;
+        delete source.dataset.catalogChanged;
+      }
+    } catch {
+      if (signal.aborted || revision !== requested) return;
+      offline = true;
+      items = [];
+    }
+    show();
   }
   function listen(b) {
     const i = idOf(b.dataset.listen), stems = b.hasAttribute("data-mix");
@@ -409,5 +426,6 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
   window.addEventListener("popstate",()=>{ if (/\/music$/.test(location.pathname)) show(); },{signal});
   document.addEventListener("nwebos:catalog",reload,{signal});
   signal.addEventListener("abort",()=>viewLife?.abort(),{once:true});
-  show();
+  if (document.getElementById("app-music")?.dataset.catalogChanged) reload();
+  else show();
 }

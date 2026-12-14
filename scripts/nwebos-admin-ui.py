@@ -211,7 +211,7 @@ with sync_playwright() as p:
     assert "/admin/series/" in pg.url, ("series created", pg.url)
     ser_id = pg.url.rsplit("/", 1)[1]
     pg.goto(f"https://{H}/admin/writing/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
-    assert pg.locator('.win.focus [data-seg="series"] button[aria-pressed="true"]').inner_text() == "UI Sommerfunken", "the first series is preselected"
+    assert pg.locator('.win.focus [data-series-name], .win.focus select[name=series] option:checked').text_content() == "UI Sommerfunken", "the first series is preselected"
     pg.locator('.win.focus [name="chapter"]').fill("1"); pg.locator('.win.focus [name="title"]').fill("Der erste Tag")
     pg.locator('.win.focus [data-md="body"] textarea').fill("Es war **heiß**. Ein Test-Kapitel.")
     pg.wait_for_timeout(2600)

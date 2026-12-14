@@ -987,16 +987,16 @@ async function newsResponse(req, env, lang, rss = false) {
   return new Response(req.method === "HEAD" ? null : bytes, { headers });
 }
 
-function feedResponse(req, feed) {
+function feedResponse(req, feed, dynamic) {
   const headers = {
     "content-type": `${feed.format === "atom" ? "application/atom+xml" : "application/rss+xml"}; charset=utf-8`,
-    "cache-control": "public, max-age=300",
+    "cache-control": dynamic ? "public, no-cache" : "public, max-age=300",
     etag: feed.etag,
     ...FEED_HEADERS,
   };
   if (feed.lastModified) headers["last-modified"] = feed.lastModified;
   if (matchesEtag(req.headers.get("if-none-match"), feed.etag)) return new Response(null, { status: 304, headers });
-  return new Response(feed.xml, { status: 200, headers });
+  return new Response(req.method === "HEAD" ? null : feed.xml, { status: 200, headers });
 }
 const html = (h, s = 200, extra = {}) => new Response(h.replaceAll("{{Y}}", String(new Date().getUTCFullYear())), { status: s, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...SEC_HEADERS, ...extra } });
 // 404 der Hauptdomain im v2-Look (Vorlage NotFound.html): Nachthimmel mit Twinkles, das verwirrte
@@ -1115,7 +1115,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   }
   else if (k === "chapter") {
     const se = osSeries(await writingAll(env, lang)).find((x) => x.slug === route.m[1]); const i = se ? se.chapters.findIndex((c) => String(c.n) === route.m[2]) : -1;
-    if (i >= 0) { const c = se.chapters[i]; content.chapter = osChapter(lang, se, { chapter: c.n, title: c.title }, c.item.html || "", se.chapters[i - 1], se.chapters[i + 1], { archived: !!c.item.archived, epub: c.item.d1 ? null : epubPath(c.item.slug), seriesEpub: c.item.d1 ? null : seriesEpubPath(se.slug), itemLang: c.item.lang }); title = `${se.title} · ${de ? "Kapitel" : "Chapter"} ${c.n}`; }
+    if (i >= 0) { const c = se.chapters[i]; content.chapter = osChapter(lang, se, { chapter: c.n, title: c.title }, c.item.html || "", se.chapters[i - 1], se.chapters[i + 1], { archived: !!c.item.archived, epub: c.item.d1 ? null : epubPath(c.item.slug), seriesEpub: c.item.d1 ? null : seriesEpubPath(se.slug), itemLang: c.item.lang }); title = `${c.title} · ${se.title} · ${de ? "Kapitel" : "Chapter"} ${c.n}`; }
     else k = "notfound";
   }
   else if (k === "text") { content.text = osText(lang, route.item, route.item.html || ""); title = route.item.title; }
@@ -1271,7 +1271,11 @@ async function route(req, env, ctx) {
     // Vor dem Sprach-Redirect: /de/writing/feed.xml und /writing/feed.xml liefern denselben Feed (ein
     // Feed trägt die Sprache seines Inhalts, nicht die der Oberfläche). Vorgerendert, kein Markdown
     // zur Laufzeit.
-    if (/^\/(?:de\/|en\/)?writing\/.*\.xml\/*$/.test(p)) { const feed = feedFor(await writingFeeds(env, FEEDS), p); if (feed) return feedResponse(req, feed); }
+    if (/^\/(?:de\/|en\/)?writing\/.*\.xml\/*$/.test(p)) {
+      const feeds = await writingFeeds(env, FEEDS);
+      const feed = feedFor(feeds, p);
+      if (feed) return feedResponse(req, feed, feeds !== FEEDS);
+    }
     // phone audit A14: the changelog window as RSS, per language (its rows exist in both)
     if (/^\/(?:de\/|en\/)?changelog\/feed\.xml$/.test(p)) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true);
     // ---- Creative Hub (nwebnotfound.dev) ----
@@ -1286,7 +1290,7 @@ async function route(req, env, ctx) {
     if (req.method === "GET" || req.method === "HEAD") {
       const os = nwebosChoice(url);
       if (os.setCookie) { const u = new URL(url); u.searchParams.delete("nwebos"); return new Response(null, { status: 302, headers: { location: u.pathname + u.search, "set-cookie": os.setCookie, "cache-control": "no-store" } }); }
-      const old = /^\/writing\//.test(pre.path) ? osLegacy(pre.path, await writingAll(env, pre.lang || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]))) : null;
+      const old = /^\/writing\/(?:series\/)?[a-z0-9-]+$/.test(pre.path) ? osLegacy(pre.path, await writingAll(env, pre.lang || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]))) : null;
       if (old && old.location) return new Response(null, { status: 302, headers: { location: (pre.lang ? "/" + pre.lang : "") + old.location + url.search, "cache-control": "no-store" } });
       const route = old ? old.route : nwebosRoute(pre.path);   // the blog editor too (#119): every page is a window
       if (route) {

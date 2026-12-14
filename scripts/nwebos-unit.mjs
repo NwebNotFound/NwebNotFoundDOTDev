@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS } from "../src/nwebos.js";
-import { blogList, blogPost, notfound, profile, changelog, music, writing } from "../src/nwebos-apps.js";
+import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text } from "../src/nwebos-apps.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
 
@@ -56,6 +56,11 @@ assert.match(emptyBlog, /blog\/feed/);
   assert.match(only, /Departure[\s\S]*The last train/);
   assert.doesNotMatch(only, /Arrival|Platform/);
   assert.match(writing("de", [{ ...series[0], chapters:[] }]), /lib-empty/);
+  const sparse = chapter("en", { title:"Winter", slug:"winter", chapters:[{ n:7 }] }, { title:"Snow", chapter:7 }, "Notes");
+  assert.match(sparse, /data-copy="https:\/\/nwebnotfound.dev\/en\/writing\/winter\/7"/);
+  assert.doesNotMatch(sparse, /7 of 1/);
+  assert.match(chapter("de", series[1], { title:"Abfahrt", chapter:1 }, "Text"), /Kapitel 1 von 2/);
+  assert.match(text("de", shorts[0], "Notiz"), /data-copy="https:\/\/nwebnotfound.dev\/de\/writing\/station"/);
 }
 const bl = blogList("de", [{ slug: "a", category: "bauen", tags: ["<b>"], title: "<img src=x>", summary: "s", published_at: 1794059416661, body_len: 900, hearts: 2 }]);
 assert.match(bl, /<button[^>]+data-cat="bauen"/);

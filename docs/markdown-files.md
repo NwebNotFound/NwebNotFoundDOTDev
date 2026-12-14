@@ -6,9 +6,13 @@ Use the **Blog editor** for a post or **Writing & chapters** for a short text or
 
 ## Keep a local copy
 
-Open a post, chapter or short story. Select the language you want to keep. Choose **Save .md copy** in the Blog editor footer or below the tags in Writing. On a phone, choose **Details** in the Blog editor first. The download includes the current editor text, even before autosave. Choose the other language and download again to keep both versions.
+Open a post, chapter or short story. Select the language you want to keep. Choose **Save .md copy** in the Blog editor footer or next to the language buttons in Writing. On a phone, choose **Details** in the Blog editor first. The download includes the current editor text, even before autosave. Choose the other language and download again to keep both versions.
 
 The file contains text and descriptive fields only. Covers stay on the site. Saving a copy leaves publication and preview links unchanged. Importing that copy creates a new draft and requires a free address and, for chapters, an unused chapter number.
+
+## Edit a chapter
+
+The word count and estimated reading time follow the language you’re editing. On a phone, choose **Format** to open the toolbar. **Preview** shows the rendered text. Select a phrase and use **Ctrl+B**, **Ctrl+I** or **Ctrl+K** to make it bold, italic or a link. On a Mac use **⌘** in place of **Ctrl**. For a link, fill in the destination after `https://`.
 
 ## Start with a note
 
@@ -67,6 +71,12 @@ Am Fenster lag noch ein aufgeschlagenes Buch.
 ```
 
 For a chapter, check the selected series and chapter number before saving. You can use a series name such as `series: Der Nachtzug` or its short address. If you’re starting a new series, choose that option in the import window. For a standalone short text, use `kind: short` and leave out `series` and `chapter`.
+
+## Publish a chapter
+
+An imported series starts private. In its chapter editor, choose **Enable series…** and confirm. All drafts stay private. Choose **Publish** on the individual chapter when you’re ready. Use the reading link below the address to check the published version. The reader has a **Copy link** button.
+
+If you hid an older series with previously published chapters, use **Writing & chapters → Edit series**. Check the chapter list before switching the series back to **Live**. If earlier publications would become visible, the editor asks before restoring them. To take just one chapter down, choose **Withdraw** in its editor.
 
 ## Field guide
 

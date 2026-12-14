@@ -274,8 +274,11 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
   // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
   const post = app === "blog-post" && article?.status === "published" ? article : null;
-  const desc = post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : t.desc;
-  const share = app !== "blog-post" ? `<meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
+  const story = (app === "chapter" || app === "text") && status === 200 && winTitle;
+  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : t.desc;
+  const share = story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
+<meta property="og:url" content="https://${MAIN_HOST}/${lang === "en" ? "en" : "de"}${esc(path)}">` :
+    app !== "blog-post" ? `<meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
 <meta property="og:image:alt" content="${lang === "en" ? "The studio cat on the hillside" : "Die Studiokatze am Hang"}">` :
     !post ? "" : `<meta property="og:type" content="article"><meta name="author" content="Nils">
 ${post.published_at ? `<meta property="article:published_time" content="${new Date(post.published_at).toISOString()}">` : ""}
@@ -288,12 +291,12 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
   const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${esc(post?.title || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
+<title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
 <link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What's new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
-<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : story || title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:site_name" content="NwebOS">${share}
 ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}">` : ""}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>

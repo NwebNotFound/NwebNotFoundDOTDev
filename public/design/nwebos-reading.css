@@ -427,6 +427,9 @@
     .wc .rd .rbar [data-blog-back] {flex:0 1 auto;white-space:normal;line-height:1.2}
     .wc .rd .rbar .sp {min-width:0}
     .wc .rd .rtitle { margin-left:3px }
+    .wc .rbook .rbar a.tbtn{min-width:0;white-space:normal;flex:0 1 auto}
+    .wc .rbook .rbar{flex-wrap:wrap}
+    .wc .rbook .rbar .rtitle{order:5;flex:0 0 100%;max-width:100%;margin-left:0;padding:1px 5px 3px}
     .wc .rd.rbook .rscroll { padding:0 }
     .wc .rd.rbook .rscroll .page { padding:23px 20px;margin:0;border:0;box-shadow:none;min-height:100% }
     .wc .rd .rgrid { padding-inline:14px }

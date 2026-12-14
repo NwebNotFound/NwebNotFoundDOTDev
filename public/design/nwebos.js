@@ -333,14 +333,14 @@
     }
     return o;
   }
-  function fetchSection(u, blog) {
+  function fetchSection(u, fresh) {
     var options = { credentials: "include", headers: { accept: "text/html" } };
-    if (blog) {
+    if (fresh) {
       options.cache = "no-store";
       options.referrerPolicy = "no-referrer";
     }
     return fetch(u.pathname + u.search, options).then(function (r) {
-      if (blog && !r.ok && r.status !== 404) throw new Error("Blog unavailable");
+      if (fresh && !r.ok && r.status !== 404) throw new Error("Section unavailable");
       return r.text();
     }).then(function (txt) {
       var doc = new DOMParser().parseFromString(txt, "text/html");
@@ -350,46 +350,57 @@
   function privateReader(sec) {
     return sec.dataset.app === "blog-post" && (new URLSearchParams(sec.dataset.q).has("preview") || $(".draftpill", sec));
   }
-  var blogRevision = 0;
-  function blogNotice(source, missing) {
+  var blogRevision = 0, writingRevision = 0, catalogRevision = 0;
+  function readerNotice(source, missing) {
     var sec = source.cloneNode(false), en = lang === "en";
     var post = source.dataset.app === "blog-post";
-    sec.dataset.titleEn = post ? "Blog post" : "Blog";
-    sec.dataset.titleDe = post ? "Blogbeitrag" : "Blog";
-    var message = missing
-      ? (en ? "This post has moved or is no longer public." : "Dieser Beitrag wurde verschoben oder ist nicht mehr öffentlich.")
-      : (en ? "Couldn’t update the blog." : "Der Blog konnte nicht aktualisiert werden.");
+    var writing = ["writing", "text", "chapter"].includes(source.dataset.app);
+    sec.dataset.titleEn = writing ? "Writing" : post ? "Blog post" : "Blog";
+    sec.dataset.titleDe = writing ? "Texte" : post ? "Blogbeitrag" : "Blog";
+    var message = writing
+      ? missing ? (en ? "This text has moved or is no longer public." : "Dieser Text wurde verschoben oder ist nicht mehr öffentlich.")
+        : (en ? "Couldn’t update the library." : "Die Bibliothek konnte nicht aktualisiert werden.")
+      : missing ? (en ? "This post has moved or is no longer public." : "Dieser Beitrag wurde verschoben oder ist nicht mehr öffentlich.")
+        : (en ? "Couldn’t update the blog." : "Der Blog konnte nicht aktualisiert werden.");
+    var back = (en ? "/en/" : "/") + (writing ? "writing" : "blog");
+    var label = writing ? (en ? "Library" : "Bibliothek") : (en ? "All posts" : "Alle Beiträge");
     sec.innerHTML = '<div class="bl-empty" role="status"><header><h1>' + message + '</h1></header>' +
-      (post ? '<a class="xpbtn" data-open="blog" href="' + (en ? "/en/blog" : "/blog") + '">' + (en ? "All posts" : "Alle Beiträge") + '</a> ' : "") +
+      (post || writing ? '<a class="xpbtn" data-fresh href="' + back + '">' + label + '</a> ' : "") +
       (missing ? "" : '<button type="button" class="xpbtn" data-blog-retry="' + source.dataset.app + '">' + (en ? "Try again" : "Erneut versuchen") + '</button>') + '</div>';
     return sec;
   }
-  function refreshBlogWindow(k) {
-    if (k !== "blog" && k !== "blog-post") return;
-    var source = APPS[k], revision = blogRevision;
+  function refreshReader(k) {
+    const writing = ["writing", "text", "chapter"].includes(k);
+    if (!writing && k !== "blog" && k !== "blog-post") return;
+    const generation = () => writing ? writingRevision : blogRevision;
+    const source = APPS[k], revision = generation();
     if (!source || privateReader(source)) return;
-    if (!open.has(k) && k === "blog-post") {
+    if (!open.has(k) && (writing || k === "blog-post")) {
       source.remove(); delete APPS[k]; return;
     }
     // Never send a query (potentially containing a preview key). Filter state
     // belongs to the client and may still change while this request is in flight.
     var u = new URL((lang === "en" ? "/en" : "") + source.dataset.path, location.origin);
+    if (k === "writing") {
+      const tag = new URLSearchParams(source.dataset.q).get("tag");
+      if (tag) u.searchParams.set("tag", tag);
+    }
     fetchSection(u, true).catch(function () { return null; }).then(function (sec) {
-      if (revision !== blogRevision || source !== APPS[k]) return;
+      if (revision !== generation() || source !== APPS[k]) return;
       // Even at the bare URL an admin can receive the private copy after withdrawal.
-      if (sec && k === "blog-post" && (sec.dataset.app === "notfound" || privateReader(sec))) sec = blogNotice(source, true);
-      if (!sec || sec.dataset.app !== k || sec.dataset.path !== source.dataset.path) sec = blogNotice(source, false);
+      if (sec && (writing || k === "blog-post") && (sec.dataset.app === "notfound" || privateReader(sec))) sec = readerNotice(source, true);
+      if (!sec || sec.dataset.app !== k || sec.dataset.path !== source.dataset.path) sec = readerNotice(source, false);
       if (source.hasAttribute("data-q")) sec.dataset.q = source.dataset.q;
       if (source.isEqualNode(sec)) return;
 
       var o = open.get(k), el = o && o.el;
       var input = el && $("[data-bq]", el), active = document.activeElement;
-      var scroll = el && $(".rscroll, .bl-main", el);
+      var scroll = el && $(".rscroll, .bl-main, .lib", el);
       var top = scroll && scroll.scrollTop;
       var inside = el && $(".wc", el).contains(active);
       installSection(sec, source.dataset.q);
       if (!el) return;
-      var field = $("[data-bq]", el), updated = $(".rscroll, .bl-main", el);
+      var field = $("[data-bq]", el), updated = $(".rscroll, .bl-main, .lib", el);
       if (input && field) field.value = input.value;
       if (top && updated) updated.scrollTo({ top: top, behavior: "instant" });
       if (!el.classList.contains("focus")) return;
@@ -405,34 +416,53 @@
       if (active === input && field) field.setSelectionRange(input.selectionStart, input.selectionEnd);
     });
   }
-  function blogChanged() {
-    blogRevision++;
-    refreshBlogWindow("blog");
-    refreshBlogWindow("blog-post");
+  function publicationChanged(kind) {
+    if (kind === "changed") {
+      blogRevision++;
+      refreshReader("blog");
+      refreshReader("blog-post");
+      if (blogP !== undefined) {
+        blogRows = []; blogP = null;
+        redrawSearch();
+        loadBlog();
+      }
+    } else if (kind === "writing") {
+      writingRevision++;
+      ["writing", "chapter", "text"].forEach(refreshReader);
+    } else if (kind === "music") {
+      catalogRevision++;
+      const section = APPS.music;
+      if (section) {
+        if (open.has("music")) {
+          section.dataset.catalogChanged = "1";
+          document.dispatchEvent(new Event("nwebos:catalog"));
+        } else {
+          section.remove();
+          delete APPS.music;
+        }
+      }
+    } else if (kind !== "news") return;
     if (newsWindow) checkChangelog(true);
-    if (blogP !== undefined) {
-      blogRows = []; blogP = null;
-      redrawSearch();
-      loadBlog();
-    }
   }
-  // The event and cross-tab ping carry no title, slug, post ID or preview key.
+  // Broadcast the area only. Never send titles, unpublished content or URLs.
   if (!OSS && !OSNAV) {
-    var blogChannel;
+    let channel;
     try {
-      blogChannel = new BroadcastChannel(PFX + "blog");
-      blogChannel.onmessage = function (e) { if (e.data === "changed") blogChanged(); };
+      channel = new BroadcastChannel(PFX + "blog");
+      channel.onmessage = e => publicationChanged(e.data);
     } catch (e) {}
     window.addEventListener("storage", function (e) {
-      if (e.key === PFX + "blog" && e.newValue === "changed") blogChanged();
+      if (e.key === PFX + "blog" && e.newValue) publicationChanged(e.newValue);
     });
-    document.addEventListener("nwebos:blog-changed", function () {
-      blogChanged();
-      if (blogChannel) {
-        try { blogChannel.postMessage("changed"); return; } catch (e) {}
-      }
-      store.set("blog", "changed"); store.set("blog", null);
-    });
+    for (const [area, kind] of Object.entries({ blog:"changed", writing:"writing", studio:"music", news:"news" })) {
+      document.addEventListener("nwebos:" + area + "-changed", function () {
+        publicationChanged(kind);
+        if (channel) {
+          try { channel.postMessage(kind); return; } catch (e) {}
+        }
+        store.set("blog", kind); store.set("blog", null);
+      });
+    }
   }
   // What’s New is a public fragment. Keep the menu, selected filter and
   // window intact. A new day should not push the row being read off screen.
@@ -526,26 +556,28 @@
     }
     if (b === "/" && !u.search) return Promise.resolve(null);   /* "/" is the plain desktop: never fall through to the first app */
     var blog = /^\/blog(?:\/(?!admin$)[a-z0-9-]+)?$/.test(b) && !u.searchParams.has("preview");
-    if (have && !u.search && !opt.fresh && !(blog && have === "notfound") && !privateReader(APPS[have]) && have !== "portfolio") {
+    if (have && !u.search && !opt.fresh && have !== "notfound" && !privateReader(APPS[have]) && have !== "portfolio") {
       openWin(have, opt);
       return Promise.resolve(have);
     }
-    var revision = blogRevision, from = location.href;
+    const writing = /^\/writing(?:\/|$)/.test(b), music = b === "/music";
+    const generation = () => blog ? blogRevision : writing ? writingRevision : music ? catalogRevision : 0;
+    const revision = generation(), from = location.href;
     // A user launch must not inherit a pending restore's minimized state.
-    var key = (opt.restore ? "restore:" : "") + u.pathname + u.search + (blog ? "#" + revision : "");
+    var key = (opt.restore ? "restore:" : "") + u.pathname + u.search + (blog || writing || music ? "#" + revision : "");
     if (pending[key]) return pending[key];
     return (pending[key] = fetchSection(u, blog).catch(function () { return null; }).then(function (sec) {
       delete pending[key];
       // A publication overtook this navigation. Do not mount its old result or
       // pull the user back if they have already moved to another window.
-      if (blog && revision !== blogRevision) return from === location.href ? openUrl(url, opt) : null;
+      if (revision !== generation()) return from === location.href ? openUrl(url, opt) : null;
       if (!sec) { if (!opt.restore) location.href = u.href; return null; }   /* a restored window that isn't there any more is dropped */
       // A late response may refer to a removed post, a redirect or an app
       // the user has since opened (possibly on a different document) and closed.
       if (opt.restore && (sec.dataset.app !== opt.restore || sec.dataset.path !== b || !restoringWindows.has(opt.restore))) return null;
       if (blog && privateReader(sec)) {
         if (opt.restore) return null;
-        sec = blogNotice(sec, true);
+        sec = readerNotice(sec, true);
       }
       var k = sec.dataset.app, o = installSection(sec, u.search);
       if (o) {
@@ -555,7 +587,7 @@
         syncLangLinks();
       } else openWin(k, opt);
       return k;
-    }).catch(function () { delete pending[key]; if (!opt.restore && (!blog || revision === blogRevision)) location.href = u.href; return null; }));
+    }).catch(function () { delete pending[key]; if (!opt.restore && revision === generation()) location.href = u.href; return null; }));
   }
   function activateApp(k, url, launch) {
     // The folder opens the same fresh catalog as the direct Projects address.
@@ -1126,7 +1158,7 @@
   document.addEventListener("click", function (e) {
     if (!sm.hidden && !e.target.closest("#startm,#startb")) closeStart();
     var retryBlog = e.target.closest("[data-blog-retry]");
-    if (retryBlog) { refreshBlogWindow(retryBlog.dataset.blogRetry); return; }
+    if (retryBlog) { refreshReader(retryBlog.dataset.blogRetry); return; }
     var op = e.target.closest("[data-open]");
     if (op && !op.classList.contains("dicon") && (op.tagName === "BUTTON" || (!e.ctrlKey && !e.metaKey && !e.shiftKey))) { e.preventDefault(); activateApp(op.dataset.open, op.href, { opener: sb, keyboardLaunch: e.detail === 0 }); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */

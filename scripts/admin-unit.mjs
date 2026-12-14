@@ -179,6 +179,55 @@ if (sqlite) {
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entries").get().n, 1);
   assert.equal((await call("GET", "/api/admin/guestbook?filter=x")).s, 400);
 
+  // Series activation from the chapter form cannot make other texts public.
+  {
+    const make = async (path, body) => call("POST", "/api/admin/" + path, { body });
+    const update = async (path, body) => call("PATCH", "/api/admin/" + path, { body });
+    const series = await make("series", { slug:"train", title_de:"Zug", status:"draft" });
+    assert.equal(series.s, 201);
+    const parent = "series/" + series.j.item.id;
+    // Keep an independent Worker cache warm. Purging this editor's copy has
+    // no effect on a reader on another isolate.
+    const remote = await import("../src/writing.js?reader");
+    const list = () => remote.writingIndex(env, "de", [], clock);
+    const rss = async () => (await remote.writingFeeds(env, [], clock)).find(f => f.path === "/writing/feed.xml")?.xml || "";
+    assert.deepEqual(await list(), []);
+    const chapter = { slug:"chapter-seven", series_id:series.j.item.id, chapter:7, title_de:"Einsteigen", body_de:"Sieben", status:"live" };
+    assert.equal((await make("writing", chapter)).j.error, "private_series");
+    const draft = await make("writing", { ...chapter, status:"draft" });
+    const target = "writing/" + draft.j.item.id;
+    assert.equal((await update(target, { status:"live", version:1 })).j.error, "private_series");
+    assert.equal((await update(parent, { status:"live", onlyDrafts:true, version:1 })).s, 200);
+    assert.equal((await call("GET", "/api/admin/" + target)).j.item.status, "draft");
+    const before = logN();
+    assert.equal((await update(target, { status:"live", version:1 })).s, 200);
+    assert.equal(logN(), before + 1);
+    const visible = await list();
+    assert.equal(visible[0].title, "Einsteigen");
+    assert.equal(await list(), visible, "reuse the bodies when the visibility and versions still match");
+    assert.match(await rss(), /Einsteigen/);
+    assert.equal((await call("GET", "/api/admin/overview")).j.writing.live, 1);
+    assert.equal((await update(parent, { status:"draft", version:2 })).s, 200);
+    const overview = (await call("GET", "/api/admin/overview")).j;
+    assert.equal(overview.writing.live, 0);
+    assert.equal(await rss(), "", "hiding the series also removes it from a warm reader's RSS");
+    assert.deepEqual(await list(), []);
+    assert.ok(overview.recent.some(r => r.section === "writing" && r.status === "hidden"));
+    const blocked = await update(parent, { status:"live", onlyDrafts:true, version:3 });
+    assert.equal(blocked.s, 409);
+    assert.equal(blocked.j.error, "series_has_publications");
+    assert.equal((await call("GET", "/api/admin/" + parent)).j.item.status, "draft");
+    assert.equal((await update(parent, { status:"live", version:3 })).s, 200);
+    assert.equal((await make("writing", { ...chapter, slug:"chapter-nine", chapter:9 })).s, 201);
+    assert.equal((await list()).length, 2);
+    assert.equal((await update(parent, { title_de:"Am Gleis", version:4 })).s, 200);
+    assert.equal((await list())[0].seriesTitle, "Am Gleis");
+    assert.equal((await update(target, { title_de:"Abfahrt", version:2 })).s, 200);
+    assert.match(await rss(), /Abfahrt/);
+    assert.equal((await update(target, { status:"draft", version:3 })).s, 200);
+    assert.equal((await list()).length, 1);
+    assert.doesNotMatch(await rss(), /Abfahrt/);
+  }
   // runaway guard: more than ADMIN_RATE.max writes a minute -> 429 (reads are not counted)
   const A2 = makeAdmin({ json, getUser: async () => users.a, MAIN: "nwebnotfound.dev" });
   let last = 0;

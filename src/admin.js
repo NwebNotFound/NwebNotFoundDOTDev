@@ -110,13 +110,17 @@ export function cleanWriting(b) {
     published_at: b.published_at == null ? null : int(b.published_at, 0, 4e12),
   };
   const bad = Object.keys(o).filter((k) => o[k] === undefined);
+  if (o.status === "live" && o.body_de !== undefined && !o.body_de.trim()) bad.push("body_de");
   return bad.length ? { err: bad } : { val: o };
 }
 
 // ---------------- public site data (60 s cache, purged by every admin write in this isolate) ----------------
 let SITE = null;
 export const SITE_TTL_MS = 60000;
-export function purgeSite() { SITE = null; purgeWriting(); }
+export function purgeSite(section) {
+  SITE = null;
+  if (section === "series" || section === "writing") purgeWriting(true);
+}
 /** { blocks: { key: { lang: data } }, changelog: live rows | null }. Missing data uses the code fallback. */
 export function siteData(env, now = Date.now(), refresh = false) {
   if (!refresh && SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
@@ -178,7 +182,8 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (t.length > max) return { err: out({ error: "too_large" }, 413) };
     try { const b = JSON.parse(t); return b && typeof b === "object" && !Array.isArray(b) ? { b } : { err: out({ error: "invalid_json" }, 400) }; } catch { return { err: out({ error: "invalid_json" }, 400) }; }
   }
-  const log = (env, who, section, item, action, before, now) => env.DB.prepare("INSERT INTO admin_log (at, discord_id, section, item, action, before_json) VALUES (?, ?, ?, ?, ?, ?)")
+  const log = (env, who, section, item, action, before, now, afterUpdate = false) => env.DB.prepare(
+    "INSERT INTO admin_log (at, discord_id, section, item, action, before_json) SELECT ?, ?, ?, ?, ?, ?" + (afterUpdate ? " WHERE changes() > 0" : ""))
     .bind(now, String(who.id), section, String(item), action, before == null ? null : JSON.stringify(before));
 
   async function home(req, env, who, key, now) {
@@ -210,8 +215,14 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
 
   /* a taken slug or chapter number is a field problem, not a 500 */
   const uniq = (run) => run().catch((e) => { const m = String(e?.message || ""); if (!/UNIQUE constraint failed/i.test(m)) throw e; return [{ dup: out({ error: "invalid", fields: [/chapter|series_id/.test(m) ? "chapter" : "slug"], taken: true }, 400) }]; });
-  /* a chapter belongs to an existing series */
-  const refProblem = async (env, name, v) => (name === "writing" && v.series_id != null && !(await env.DB.prepare("SELECT 1 FROM writing_series WHERE id = ?").bind(v.series_id).first()) ? out({ error: "invalid", fields: ["series_id"] }, 400) : null);
+  // The reader hides a whole private series, including its previously live chapters.
+  const refProblem = async (env, name, v) => {
+    if (name !== "writing" || v.series_id == null) return null;
+    const series = await env.DB.prepare("SELECT status FROM writing_series WHERE id = ?").bind(v.series_id).first();
+    if (!series) return out({ error: "invalid", fields: ["series_id"] }, 400);
+    if (v.status === "live" && series.status !== "live") return out({ error: "private_series" }, 409);
+    return null;
+  };
 
   async function table(req, env, who, name, id, action, now) {
     const S = SECTIONS[name];
@@ -228,11 +239,18 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
       if (S.stamp) S.stamp(c.val, now);
       const ref = await refProblem(env, name, c.val); if (ref) return ref;
       if (name === "projects" && r.b.sort == null) c.val.sort = ((await env.DB.prepare("SELECT MAX(sort) AS m FROM projects").first())?.m ?? 0) + 1;
-      const [ins] = logWrites("admin-" + name, await uniq(() => env.DB.batch([env.DB.prepare(`INSERT INTO ${S.table} (${S.cols.join(", ")}, version, updated_at) VALUES (${S.cols.map(() => "?").join(", ")}, 1, ?) RETURNING *`).bind(...S.cols.map((k) => c.val[k]), now)])));
+      const checkSeries = name === "writing" && c.val.series_id != null && c.val.status === "live";
+      const values = S.cols.map(() => "?").join(", ") + ", 1, ?";
+      const insert = checkSeries ? `SELECT ${values} WHERE EXISTS (SELECT 1 FROM writing_series WHERE id = ? AND status = 'live')` : `VALUES (${values})`;
+      const [ins] = logWrites("admin-" + name, await uniq(() => env.DB.batch([
+        env.DB.prepare(`INSERT INTO ${S.table} (${S.cols.join(", ")}, version, updated_at) ${insert} RETURNING *`)
+          .bind(...S.cols.map((k) => c.val[k]), now, ...(checkSeries ? [c.val.series_id] : []))
+      ])));
       if (ins.dup) return ins.dup;
+      if (checkSeries && !ins.results.length) return out({ error: "private_series" }, 409);
       const row = ins.results[0];
       if (S.publish && row.status === "live") logWrites("admin-" + name, await log(env, who, name, row.id, "publish", null, now).run());   // created straight to live
-      purgeSite();
+      purgeSite(name);
       return out({ ok: true, item: row }, 201);
     }
     if (!id) return out({ error: "method_not_allowed" }, 405);
@@ -241,7 +259,7 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (req.method === "DELETE") {
       if (name === "series" && (await env.DB.prepare("SELECT 1 FROM writing_items WHERE series_id = ? LIMIT 1").bind(+id).first())) return out({ error: "not_empty" }, 409);   // its chapters first
       const [res] = logWrites("admin-" + name, await env.DB.batch([env.DB.prepare(`DELETE FROM ${S.table} WHERE id = ?`).bind(+id), log(env, who, name, id, "delete", cur, now)]));
-      purgeSite();
+      purgeSite(name);
       return out({ ok: true, deleted: res.meta?.changes || 0 });
     }
     let patch;
@@ -259,12 +277,23 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (S.stamp) S.stamp(c.val, now);
     const ref = await refProblem(env, name, c.val); if (ref) return ref;
     if (S.cols.every((k) => c.val[k] === cur[k])) return out({ ok: true, item: cur, unchanged: true });   // nothing to write
-    const upd = env.DB.prepare(`UPDATE ${S.table} SET ${S.cols.map((k) => `${k} = ?`).join(", ")}${S.touch ? ", " + S.touch : ""}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?`).bind(...S.cols.map((k) => c.val[k]), now, +id, cur.version);
+    // The inline series switch must never revive another chapter. Only the
+    // separate series editor can restore a series with prior publications.
+    const emptyOnly = name === "series" && patch.onlyDrafts === true && c.val.status === "live";
+    const guard = emptyOnly ? " AND NOT EXISTS (SELECT 1 FROM writing_items WHERE series_id = writing_series.id AND status <> 'draft')" :
+      name === "writing" && c.val.series_id != null && c.val.status === "live"
+        ? " AND EXISTS (SELECT 1 FROM writing_series WHERE id = ? AND status = 'live')" : "";
+    const extra = guard && !emptyOnly ? [c.val.series_id] : [];
+    const upd = env.DB.prepare(`UPDATE ${S.table} SET ${S.cols.map((k) => `${k} = ?`).join(", ")}${S.touch ? ", " + S.touch : ""}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?${guard}`).bind(...S.cols.map((k) => c.val[k]), now, +id, cur.version, ...extra);
     const vis = S.publish && c.val.status !== cur.status ? (c.val.status === "live" ? "publish" : "withdraw") : null;   // going live or offline is logged however it is sent
-    const [res] = logWrites("admin-" + name, await uniq(() => env.DB.batch(vis ? [upd, log(env, who, name, id, vis, cur, now)] : [upd])));
+    const [res] = logWrites("admin-" + name, await uniq(() => env.DB.batch(vis ? [upd, log(env, who, name, id, vis, cur, now, true)] : [upd])));
     if (res.dup) return res.dup;
-    if (!res.meta?.changes) return out({ error: "conflict", item: await one(+id) }, 409);
-    purgeSite();
+    if (!res.meta?.changes) {
+      const current = await one(+id);
+      if (guard && current?.version === cur.version) return out({ error: emptyOnly ? "series_has_publications" : "private_series" }, 409);
+      return out({ error: "conflict", item: current }, 409);
+    }
+    purgeSite(name);
     return out({ ok: true, item: { ...cur, ...c.val, version: cur.version + 1, updated_at: now } });
   }
 
@@ -312,8 +341,11 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     const one = (r) => r.results?.[0] || {};
     /* Texte (migration 0021) on its own, so the overview still works before that migration */
     const wr = await env.DB.batch([
-      q("SELECT (SELECT COUNT(*) FROM writing_series) AS series, SUM(status = 'live') AS live, SUM(status = 'draft') AS drafts FROM writing_items"),
-      q("SELECT 'writing' AS section, id, title_de AS title, title_en, status, updated_at FROM writing_items ORDER BY updated_at DESC LIMIT 3"),
+      q(`SELECT (SELECT COUNT(*) FROM writing_series) AS series, SUM(w.status = 'live' AND (w.kind = 'short' OR s.status = 'live')) AS live,
+        SUM(w.status = 'draft') AS drafts FROM writing_items AS w LEFT JOIN writing_series AS s ON s.id = w.series_id`),
+      q(`SELECT 'writing' AS section, w.id, w.title_de AS title, w.title_en, w.updated_at,
+        CASE WHEN w.status = 'live' AND w.kind = 'story' AND s.status IS NOT 'live' THEN 'hidden' ELSE w.status END AS status
+        FROM writing_items AS w LEFT JOIN writing_series AS s ON s.id = w.series_id ORDER BY w.updated_at DESC LIMIT 3`),
     ]).catch(() => null);
     const recent = [...(rec.results || []), ...(wr ? wr[1].results || [] : [])].sort((a, b) => b.updated_at - a.updated_at).slice(0, 3);
     return out({

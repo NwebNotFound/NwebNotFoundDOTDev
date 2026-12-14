@@ -10,13 +10,13 @@
   var CSS_PROGRESS = window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()");
   function post(url, body) { return fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); }); }
 
-  async function copyPost(url) {
+  async function copyPost(url, writing) {
     try {
       await navigator.clipboard.writeText(url);
       NwebOS.toast("ok", T("Link kopiert", "Link copied"), url);
     } catch (e) {
       // The browser may block the clipboard. Give the reader a selectable URL.
-      const label = T("Beitragslink", "Post link");
+      const label = writing ? T("Link zum Text", "Reading link") : T("Beitragslink", "Post link");
       const sheet = NwebOS.sheet({ cls: "sub", label, html: '<h2>' + label + '</h2><p>' +
         T("Kopiere den markierten Link.", "Copy the selected link.") +
         '</p><div class="feedu"><input readonly aria-label="' + label + '"></div>' +
@@ -343,7 +343,7 @@
       NwebOS.sheet({ cls: "rexps", label: b.textContent, html: '<h2>' + b.textContent + "</h2>" + ex.innerHTML.replace(/class="xpbtn"/g, 'class="xpbtn wide"') + '<p class="acts"><button type="button" class="xpbtn" data-x>' + T("Schließen", "Close") + "</button></p>" });
       return;
     }   /* chapter window: print the page (print CSS shows only it) */
-    if ((b = t.closest("[data-copy]"))) { copyPost(b.dataset.copy); return; }
+    if ((b = t.closest("[data-copy]"))) { copyPost(b.dataset.copy, b.closest(".rbook")); return; }
     if ((b = t.closest(".mctl [aria-disabled=true]"))) return;   /* no tracks yet: the controls do nothing */
     if ((b = t.closest(".trt tbody tr"))) {
       var table = b.closest("table"), file = $("[data-trash-file]", b), note = $(".trnote span", b.closest(".trw"));
