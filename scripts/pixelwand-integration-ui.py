@@ -187,8 +187,10 @@ def check_phone_wall(page, width, height, *, fitted=True):
     expect(subject).to_be_in_viewport(ratio=0.99)
     problems = wall.evaluate("""root => {
         const pane = root.closest(".wc"), errors = [];
-        if (pane.scrollHeight > pane.clientHeight + 1 || pane.scrollWidth > pane.clientWidth + 1)
-            errors.push("editor overflows its window");
+        for (const box of [pane, root, root.querySelector(".pw-dock")]) {
+            if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)
+                errors.push("editor overflows " + box.className);
+        }
         const bounds = pane.getBoundingClientRect();
         if (root.querySelectorAll(".pw-palette button").length !== 16) errors.push("missing colors");
         const targets = ".pw-tools button,.pw-tools input,.pw-dock button,.pw-dock a,.pw-cooldown,.pw-feedback,.pw-status";
@@ -263,7 +265,7 @@ def public_routes(browser):
     assert page.locator(".pw").evaluate("root => root.closest('.wc').scrollWidth <= root.closest('.wc').clientWidth + 1")
     assert page.locator(".pw-owner").count() == 0
     shared["shot"](page, "pixelwand-public-375-de")
-    for width, height in [(568, 320), (568, 466), (740, 360), (932, 430)]:
+    for width, height in [(320, 454), (375, 526), (480, 360), (500, 312), (568, 320), (568, 466), (740, 360), (932, 430)]:
         check_phone_wall(page, width, height)
     page.locator('[data-pw="panel"]').tap()
     expect(page.locator(".pw-panel")).to_be_visible()
@@ -289,6 +291,8 @@ def public_routes(browser):
     page.set_viewport_size(dict(width=320, height=660))
     assert page.locator(".pw").evaluate("root => root.closest('.wc').scrollWidth <= root.closest('.wc').clientWidth + 1")
     shared["shot"](page, "pixelwand-sketch-320-de")
+    check_phone_wall(page, 320, 454)
+    check_phone_wall(page, 480, 360)
     check_phone_wall(page, 320, 568)
     check_phone_wall(page, 812, 375)
     page.locator(".pw-palette button").last.tap()
@@ -337,6 +341,8 @@ def public_routes(browser):
     assert accepted.value.status == 200 and accepted.value.json()["status"] == "placed"
     wait_for_pixel(phone, 65, 64, RED)
     expect(phone.locator(".pw-cooldown")).to_be_visible()
+    check_phone_wall(phone, 320, 454, fitted=False)
+    check_phone_wall(phone, 480, 360, fitted=False)
     check_phone_wall(phone, 568, 320, fitted=False)
     check_phone_wall(phone, 375, 812, fitted=False)
     shared["shot"](phone, "pixelwand-public-placed-375-de")
