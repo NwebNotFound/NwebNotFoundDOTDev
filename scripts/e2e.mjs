@@ -19,6 +19,7 @@ import "./nwebos-unit.mjs";
 import "./blog-unit.mjs";
 import { checkBlogCovers } from "./blog-cover-test.mjs";
 import "./draft-file-test.mjs";
+import "./studio-timing-unit.mjs";
 import "./admin-unit.mjs";
 import "./writing-unit.mjs";
 import "./changelog-unit.mjs";

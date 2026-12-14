@@ -142,6 +142,30 @@ def run(browser):
     assert status(a, private) == 404
     print("PASS Studio: multi-part project from disk, owner-only files and removal", flush=True)
 
+    # A private stream can be timed without local blob playback. Use
+    # MPEG-1 frames at 128 kb/s with silent granules, never a public file.
+    hit("track")
+    silent = (bytes([255,251,144,0]) + bytes(413)) * 64
+    main(dict(name=KEY+"-stream.mp3", mimeType="audio/mpeg", buffer=silent))
+    a.evaluate("""() => {
+        window.oldObjectURL = URL.createObjectURL;
+        URL.createObjectURL = () => { throw new Error("No local media preview"); };
+    }""")
+    try:
+        upload()
+    finally:
+        a.evaluate("() => { URL.createObjectURL = window.oldObjectURL; delete window.oldObjectURL; }")
+    expect(tools.locator("[name=download]")).to_be_hidden()
+    assert download(a, "/api/admin/studio/"+KEY+"-stream/0?download") == silent
+    assert status(g, "/api/studio/"+KEY+"-stream/0") == 404
+    duration = a.evaluate("""async id => {
+        const {items} = await (await fetch("/api/admin/studio")).json();
+        return items.find(i => i.id === id).files[0].duration;
+    }""", KEY+"-stream")
+    assert abs(duration - 64*1152/44100) < 1/44100
+    delete()
+    print("PASS Studio: original private MP3 and duration without local preview", flush=True)
+
     hit("track")
     mix = audio(KEY+"-track")
     main(mix)
@@ -154,7 +178,25 @@ def run(browser):
     expect(tools.locator("[data-result]")).to_be_empty()
     # Switching mixes should keep labels the owner already typed.
     tools.locator("[name=stem0]").fill("Drum kit")
+    # Comparing a stream with a WAV must neither attach hidden files nor
+    # discard the original stem names or grant a mix download by accident.
+    tools.locator("[name=download]").check()
+    tools.locator("[name=terms]").fill("Test terms")
+    main(dict(name="compare.mp3", mimeType="audio/mpeg", buffer=b"ID3"+bytes(60)))
+    expect(tools.locator("[data-mix-mode]")).to_contain_text("MP3 · Streaming only")
+    for name in ("stems", "stem0", "download", "terms"):
+        field = tools.locator("[name="+name+"]")
+        expect(field).to_be_hidden()
+        expect(field).to_be_disabled()
+    assert tools.locator("form").evaluate("""f => {
+        const data = new FormData(f);
+        return ["stems","stem0","terms","download"].every(k => !data.has(k));
+    }""")
     main(mix)
+    expect(tools.locator("[name=download]")).to_be_checked()
+    expect(tools.locator("[name=terms]")).to_have_value("Test terms")
+    tools.locator("[name=download]").uncheck()
+    tools.locator("[name=terms]").fill("")
     expect(tools.locator("[name=stem0]")).to_have_value("Drum kit")
     tools.locator("[name=stem0]").fill("Drums")
     expect(tools.locator(".sa-estimate")).to_contain_text("Free after upload")
@@ -340,8 +382,41 @@ def check_player(browser, a, g):
     pg.locator("[data-ml=dismiss]").tap()
     pg.locator('[data-tab=beat]').tap()
     beat(pg)
+    check_unsupported(pg)
     close(phone)
     print("PASS Studio: filter links, single playback, seek, stem mixer, keyboard, touch and usage dialog",flush=True)
+
+
+def check_unsupported(page):
+    # Simulate the missing format with an isolated, read-only catalog.
+    page.goto(ORIGIN+"/en/music")
+    root = page.locator(".win.focus .ml")
+    expect(root.locator("[data-row]").first).to_be_visible()
+    page.evaluate("""() => {
+        const canPlay = HTMLMediaElement.prototype.canPlayType, request = window.fetch;
+        HTMLMediaElement.prototype.canPlayType = function(mime) {
+            return mime.startsWith("audio/ogg") ? "" : canPlay.call(this,mime);
+        };
+        Object.defineProperty(navigator,"clipboard",{value:{writeText:s=>window.linkCopied=s}});
+        window.fetch = (url,options) => url !== "/api/studio" ? request(url,options) :
+            Promise.resolve(Response.json({items:[{
+                kind:"track",id:"sound-check",title:"Sound check",released:"2026-01-01",
+                tags:[],files:[{ext:"ogg",name:"Mix",duration:5,peaks:[]}]
+            }]}));
+        document.dispatchEvent(new Event("nwebos:catalog"));
+    }""")
+    row = root.locator("[data-row=sound-check]")
+    expect(row).to_contain_text("This browser can’t play OGG")
+    expect(row.locator("[data-listen],[data-wave]")).to_have_count(0)
+    row.locator("a[data-show]").last.tap()
+    expect(root.locator(".ml-note")).to_contain_text("Copy the link")
+    expect(root.locator("[data-listen],[data-wave],[data-ml=repeat],[data-master]")).to_have_count(0)
+    page.keyboard.press("Space")
+    root.locator("[data-ml=copy]").tap()
+    assert page.evaluate("window.linkCopied") == ORIGIN+"/en/music?track=sound-check"
+    root.locator("[data-ml=back]").tap()
+    expect(row).to_be_visible()
+    print("PASS Studio: stream-only fields, no misleading player for an unavailable codec, direct link", flush=True)
 
 
 def check_native(browser):

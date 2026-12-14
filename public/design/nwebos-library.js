@@ -4,7 +4,7 @@ const clock = t => Math.floor(t/60) + ":" + String(Math.floor(t%60)).padStart(2,
 const label = (...parts) => parts.filter(Boolean).join(" · ");
 
 export async function mountLibrary(root, { lang, stamp, signal, store }) {
-  const [{ studioPlayer }, { sizeLabel, excerpt, pcmWave }] = await Promise.all([
+  const [{ studioPlayer }, { sizeLabel, excerpt, pcmWave, TYPES }] = await Promise.all([
     import("/design/studio-player.js"+stamp), import("/design/studio-format.js"+stamp),
   ]);
   if (signal.aborted) return;
@@ -50,6 +50,21 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     return items.find(i => p.get(i.kind) === i.id);
   };
   const idOf = id => items.find(i => i.id === id);
+  // Only rule out a compressed mix when the browser reports no support
+  // for its container or common codecs. WAV previews can use Web Audio.
+  const probe = document.createElement("audio"), formats = new Map();
+  function unavailable(i) {
+    const ext = i.files[0].ext;
+    if (i.kind !== "track" || !ext || ext === "wav" || !Object.hasOwn(TYPES,ext)) return "";
+    if (!formats.has(ext)) {
+      const extra = { ogg:['audio/ogg; codecs="vorbis"','audio/ogg; codecs="opus"'],
+        m4a:['audio/mp4; codecs="mp4a.40.2"',"audio/x-m4a"], flac:["audio/x-flac"] };
+      const supported = [TYPES[ext], ...(extra[ext] || [])].some(type => probe.canPlayType(type));
+      formats.set(ext, supported ? "" : T(`Dieser Browser kann ${ext.toUpperCase()} nicht abspielen.`,
+        `This browser can’t play ${ext.toUpperCase()}.`));
+    }
+    return formats.get(ext);
+  }
   const player = studioPlayer({ root, signal, update, excerpt });
   const playLabel = T("Abspielen","Play"), pauseLabel = T("Pause","Pause"), retry = T("Nochmal","Retry");
   const stopLabel = T("Abbrechen","Cancel"), waiting = T("Lädt …","Buffering …");
@@ -91,7 +106,13 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       }
       for (const el of $$("[data-play-status]")) {
         const on = p && p.item.id === el.dataset.playStatus && p.stems === el.hasAttribute("data-mix");
-        el.textContent = !on ? "" : p.error ? T("Wiedergabe fehlgeschlagen. Zum Wiederholen auf ↻ drücken.", "Playback failed. Press ↻ to retry.") : p.waiting ? waiting :
+        const format = on && p.item.files[0].ext;
+        const compressed = format && format !== "wav";
+        const failure = compressed ? T(
+          `${format.toUpperCase()} konnte nicht geladen werden. Versuche es erneut oder öffne den Link in einem anderen Browser.`,
+          `Couldn’t load ${format.toUpperCase()}. Retry or open the link in another browser.`) :
+          T("Wiedergabe fehlgeschlagen. Zum Wiederholen auf ↻ drücken.", "Playback failed. Press ↻ to retry.");
+        el.textContent = !on ? "" : p.error ? failure : p.waiting ? waiting :
           p.interrupted ? T("Pausiert. Zum Fortsetzen auf Play tippen.", "Paused. Tap Play to continue.") : "";
       }
     }
@@ -133,10 +154,11 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       <div class="ml-results">
         <p data-result-count role="status"></p>
         ${entries.map(i=> `<article class="ml-row" data-row="${i.id}">
-          ${play(i)}
+          ${unavailable(i) ? icon("music",24) : play(i)}
           <div class="ml-title"><a data-show="${i.id}" href="${href(i)}">${esc(i.title)}</a>
             <small>${esc(info(i))}</small><small>${esc(i.tags.map(t=>"#"+t).join(" "))}</small></div>
-          <div class="ml-position">${wave(i.files[0],i.id,i.files[0].duration)}<time></time><small role="status" data-play-status="${i.id}"></small></div>
+          <div class="ml-position">${unavailable(i) ? `<small>${esc(unavailable(i))}</small>` :
+            `${wave(i.files[0],i.id,i.files[0].duration)}<time></time><small role="status" data-play-status="${i.id}"></small>`}</div>
           ${i.kind === "loop" ? download(i,0,"WAV ↓ " + size(i.files[0].bytes)) :
             `<a class="xpbtn" data-show="${i.id}" href="${href(i)}">${i.files.length > 1 ? T("Kostenlose Stems","Free stems") : T("Details","Details")} ›</a>`}
         </article>`).join("")}
@@ -188,7 +210,8 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       <h2 tabindex="-1">${esc(i.title)}</h2>
       <p class="ml-by">NwebNotFound · ${when(i)} · ${esc(info(i))}</p>
       ${i.info ? `<p class="ml-copy">${esc(i.info)}</p>` : ""}
-      <div class="ml-player">
+      ${unavailable(i) ? `<p class="ml-note">${esc(unavailable(i))} ${T("Kopiere den Link und öffne ihn in einem anderen Browser.",
+        "Copy the link and open it in another browser.")}</p>` : `<div class="ml-player">
         ${play(i)}
         <div class="ml-position">${wave(mix,i.id,mix.duration)}<time></time><small role="status" data-play-status="${i.id}"></small></div>
         ${button("repeat",T("Wiederholen","Repeat"),`aria-pressed="${repeat}"`)}
@@ -198,7 +221,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
         <div data-device-volume hidden>${T("Lautstärke am Gerät ändern", "Use your device’s volume buttons")}
           ${button("device-mute",T("Stumm","Mute"),`aria-pressed="${volume===0}"`)}</div>
         ${i.download ? download(i,0,(i.kind === "track" ? "Mix " : "Loop ")+"WAV ↓ " + size(mix.bytes)) : ""}
-      </div>
+      </div>`}
       ${i.download || stems.length ? `<details class="ml-terms" open>
         <summary>${T("Nutzungsbedingungen","Usage terms")}</summary><p class="ml-copy">${esc(i.terms)}</p>
       </details>` : ""}
@@ -421,7 +444,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     const row=e.target.closest("[data-stem]");
     if (row && ["m","s"].includes(e.key.toLowerCase())) row.querySelector(e.key.toLowerCase()==="m" ? '[data-ml="mute"]' : '[data-ml="solo"]').click();
     if (state && ["ArrowRight","ArrowLeft"].includes(e.key)) { e.preventDefault(); player.seek(state.elapsed+(e.key==="ArrowRight"?5:-5)); }
-    if (e.code==="Space" && current && !e.target.closest("button,a")) { e.preventDefault(); listen(state?.stems ? $("[data-listen][data-mix]") : $("[data-listen]")); }
+    if (e.code==="Space" && current && !unavailable(current) && !e.target.closest("button,a")) { e.preventDefault(); listen(state?.stems ? $("[data-listen][data-mix]") : $("[data-listen]")); }
   },{signal});
   window.addEventListener("popstate",()=>{ if (/\/music$/.test(location.pathname)) show(); },{signal});
   document.addEventListener("nwebos:catalog",reload,{signal});
