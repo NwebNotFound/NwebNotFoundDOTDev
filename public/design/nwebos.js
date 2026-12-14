@@ -163,7 +163,12 @@
   window.NwebOS.subscribe = subscribe;
   window.NwebOS.open = function (url, options) { return openUrl(url, { fresh: !!options?.fresh }); };
   function ctxFor(k, el, keyboardLaunch) { return { key: k, lang: lang, window: el, keyboardLaunch: keyboardLaunch, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
-    session: function () { return meP; },
+    session: function () {
+      // A score refresh or a finished round may be the first action after an outage.
+      if (!checkedSession && !checking) meP = readSession();
+      return meP;
+    },
+    sessionKnown: function () { return checkedSession; },
     store: { get: function (x) { return store.get(k + "." + x); }, set: function (x, v) { store.set(k + "." + x, v); } }, close: function () { close(k); } }; }
   function mount(k, el, keyboardLaunch) {
     var src = APPS[k], url = src && src.dataset.module; if (!url) return;
@@ -614,18 +619,20 @@
       return Promise.resolve(have);
     }
     const writing = /^\/writing(?:\/|$)/.test(b), music = b === "/music";
-    const generation = () => blog ? blogRevision : writing ? writingRevision : music ? catalogRevision : 0;
+    const projects = b === "/portfolio";
+    const generation = () => blog ? blogRevision : writing ? writingRevision : music ? catalogRevision : projects ? folderVersion : 0;
     const revision = generation(), from = location.href;
     // A user launch must not inherit a pending restore's minimized state.
-    var key = (opt.restore ? "restore:" : "") + u.pathname + u.search + (blog || writing || music ? "#" + revision : "");
+    var key = (opt.restore ? "restore:" : "") + u.pathname + u.search + (blog || writing || music || projects ? "#" + revision : "");
     // A search or taskbar tap can refresh an already open folder. Closing
     // it cancels that visit. A new launch must not reuse the canceled request.
     const existing = have && open.get(have);
     if (existing) key = existing.instance + ":" + key;
     if (pending[key]) return pending[key];
-    return (pending[key] = fetchSection(u, blog).catch(function () { return null; }).then(function (sec) {
+    return (pending[key] = fetchSection(u, blog || projects).catch(function () { return null; }).then(function (sec) {
       delete pending[key];
       if (existing && open.get(have) !== existing) return null;
+      if (projects && opt.noPush && !opt.restore && from !== location.href) return null;
       // A publication overtook this navigation. Do not mount its old result or
       // pull the user back if they have already moved to another window.
       if (revision !== generation()) return from === location.href ? openUrl(url, opt) : null;
@@ -1459,11 +1466,12 @@
   }
   // A login can finish in another tab. Only a confirmed account change may
   // replace account-bound windows. A network error keeps the current desktop.
-  let checkedSession = false, lastSessionCheck = 0, checking = false, checkAgain = false, sessionTimer;
+  let checkedSession = false, initialFailure = false, lastSessionCheck = 0, checking = false, checkAgain = false, sessionTimer;
   async function readSession() {
     checking = true;
     try {
-      const r = await fetch("/api/me", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer" });
+      const r = await fetch("/api/me", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
+        signal: window.AbortSignal?.timeout?.(10000) });
       if (!r.ok) return me;
       const d = await r.json();
       if (!d || !(d.user === null || d.user && d.user.name)) return me;
@@ -1486,6 +1494,8 @@
         setUser();
         if ($(".shx.qs")) { closeSheet(); quickSheet(); }
       }
+      if (first && initialFailure) document.dispatchEvent(new Event("nwebos:session-recovered"));
+      if (me && !changed && repaint && open.has("guestbook")) guestbook(open.get("guestbook").el);
       if (first && askLogout && me) logoutSheet(true);
       if (changed) {
         if ($(".shx.ask")) closeSheet();
@@ -1501,6 +1511,7 @@
       }
     } catch { /* Offline or a malformed response. Retry on the next foreground. */ }
     finally {
+      if (!checkedSession) initialFailure = true;
       checking = false;
       if (checkAgain) { checkAgain = false; queueSessionCheck(); }
     }
@@ -1539,6 +1550,9 @@
     var box = $("[data-gb-compose]", win), list = $("[data-gb-list]", win), de = lang !== "en";
     meP.then(function (u) {
       if (!u || !box || !box.isConnected) return;
+      // Preserve any in-progress message and the existing verification widget.
+      const author = $(".gb-caption b", box);
+      if (author) { author.textContent = u.name; return; }
       var msgId = "gb-m-" + seq;
       box.innerHTML = '<form><div class="gb-caption"><label for="' + msgId + '">' + (de ? "Öffentlich als " : "Posting publicly as ") + '<b>' + esc(u.name) + '</b></label><span class="cnt" aria-hidden="true">0 / 500</span></div>' +
         '<textarea id="' + msgId + '" name="message" maxlength="500" required placeholder="' + (de ? "Schreib mir einen Gruß …" : "Leave me a note…") + '"></textarea>' +
@@ -1651,6 +1665,12 @@
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */
     var k = appOf(location.pathname);
+    // Back can revisit an old source section after the folder was closed.
+    if (k === "portfolio" && !open.has(k)) {
+      openUrl(location.href, { noPush: true, fresh: true });
+      syncLangLinks();
+      return;
+    }
     if (k === "blog-post" && (privateReader(APPS[k]) || new URLSearchParams(location.search).has("preview"))) {
       openUrl(location.href, { noPush: true, fresh: true });
       return;

@@ -13,7 +13,7 @@
       won: "Gewonnen!", lost: "Boom! Nochmal?", stats: function (p, w, b) { return "Siege " + w + " von " + p + (b ? " · Bestzeit " + b + " s" : ""); },
       newWord: "Neues Wort", start: "Errate das Wort mit 5 Buchstaben", five: "Bitte fünf Buchstaben", bad: "Kein gültiges Wort", loading: "Wörter laden …", got: "Geschafft!", was: "Das Wort war ",
       right: "richtig", other: "anderer Platz", no: "nicht drin", enter: "Eingabe", back: "Löschen", lang: "Sprache", letter: "Buchstabe", empty5: "leer",
-      score: { loading: "Spielstand laden …", saving: "Speichern …", read: "Spielstand nicht verfügbar.", save: "Speichern nicht bestätigt.", retry: "Neu laden", memory: "Nur in diesem Tab" },
+      score: { loading: "Spielstand laden …", saving: "Speichern …", read: "Spielstand nicht verfügbar.", save: "Speichern nicht bestätigt.", retry: "Neu laden", memory: "Nur in diesem Tab", device: "Anmeldung nicht bestätigt. Lokal gespeichert." },
       fstats: function (p, w, s, b) { return "Gespielt " + p + " · Gewonnen " + w + " · Serie " + s + " (Best " + b + ")"; }
     },
     en: {
@@ -23,7 +23,7 @@
       won: "You won!", lost: "Boom! Again?", stats: function (p, w, b) { return "Wins " + w + " of " + p + (b ? " · best " + b + " s" : ""); },
       newWord: "New word", start: "Guess the 5-letter word", five: "Five letters, please", bad: "Not in word list", loading: "Loading words …", got: "Got it!", was: "The word was ",
       right: "right", other: "wrong place", no: "not in word", enter: "Enter", back: "Delete", lang: "Language", letter: "letter", empty5: "empty",
-      score: { loading: "Loading scores …", saving: "Saving …", read: "Scores unavailable.", save: "Save not confirmed.", retry: "Refresh", memory: "This tab only" },
+      score: { loading: "Loading scores …", saving: "Saving …", read: "Scores unavailable.", save: "Save not confirmed.", retry: "Refresh", memory: "This tab only", device: "Sign-in unconfirmed. Saved on this device." },
       fstats: function (p, w, s, b) { return "Played " + p + " · Won " + w + " · Streak " + s + " (best " + b + ")"; }
     }
   };
@@ -98,6 +98,7 @@
     try {
       const user = await ctx.session();
       if (!user) {
+        if (!ctx.sessionKnown()) throw new Error("session unavailable");
         fiveStats.totals = load(ctx, "stats.guest", {});
         return;
       }
@@ -127,7 +128,7 @@
         ctx.store.set("stats.guest", serialized);
         if (five) {
           fiveStats.totals = g;
-          fiveStats.error = ctx.store.get("stats.guest") === serialized ? "" : "memory";
+          fiveStats.error = ctx.store.get("stats.guest") !== serialized ? "memory" : ctx.sessionKnown() ? "" : "device";
           NwebOS.progress?.("fuenf5", g.streak || 0, 5);
           if (run.won) NwebOS.unlock?.("wordsmith");
           if (g.streak >= 5) NwebOS.unlock?.("fuenf5");
@@ -325,7 +326,7 @@
     function showStats() {
       const { totals: s, saving, error } = fiveStats, text = S[L].score;
       if (saving) { sl.textContent = text.saving; return; }
-      if (error === "save" || error === "read") {
+      if (error === "save" || error === "read" || error === "device") {
         sl.textContent = text[error] + " ";
         const retry = document.createElement("button");
         retry.type = "button";
@@ -439,7 +440,10 @@
     win.addEventListener("keydown", onkey);
     el.querySelector(".seg2").onclick = function (e) { var b = e.target.closest("button"); if (b && b.dataset.v !== L) { L = b.dataset.v; start(); } win.focus({ preventScroll: true }); };
     el.querySelector(".fvnew").onclick = function () { start(true); win.focus({ preventScroll: true }); };   // typing + Enter work right away
+    const recovered = () => readFive(ctx);
+    document.addEventListener("nwebos:session-recovered", recovered);
     fiveOff.set(el, function () {
+      document.removeEventListener("nwebos:session-recovered", recovered);
       gen++; // Ignore a word list arriving after close.
       pausedFive = {
         day, lang: L, answer: ans, words, row, col, done, grid: grid.map(letters => letters.slice()),

@@ -150,6 +150,40 @@ def project_links(browser):
             expect(rows.last).to_be_in_viewport()
             win.locator('[data-sort=name]').click()
             expect(win.locator('.files li[aria-current=true]')).to_have_attribute("data-project-id", last)
+            # A closed folder can still be in the browser's history. Back
+            # must refresh it, even if the hidden source still has old rows.
+            win.locator('.tasks [data-open="guestbook"]').click()
+            expect(p.locator(".win.focus .chat")).to_be_visible()
+            p.locator(".win:has(.projects) .wb.x").evaluate("b=>b.click()")
+            expect(p.locator(".win .projects")).to_have_count(0)
+            p.evaluate("""() => {
+                document.querySelector('#app-portfolio .files b').textContent = 'Stale project';
+                document.dispatchEvent(new Event('nwebos:projects-changed'));
+                const get = window.fetch;
+                window.folderReads = 0;
+                window.fetch = async (...args) => {
+                    const reply = await get(...args);
+                    if (!String(args[0]).split('?')[0].endsWith('/portfolio')) return reply;
+                    window.folderReads++;
+                    if (window.folderReads === 1) {
+                        await new Promise(resolve => {
+                            window.releaseFolder = resolve;
+                            document.documentElement.dataset.held = "true";
+                        });
+                    }
+                    return reply;
+                };
+            }""")
+            p.go_back()
+            expect(p.locator("html")).to_have_attribute("data-held", "true")
+            assert p.evaluate("window.folderReads > 0"), "Back reopened stale Projects"
+            p.evaluate("""() => {
+                document.dispatchEvent(new Event('nwebos:projects-changed'));
+                releaseFolder();
+            }""")
+            expect(rows.last).to_have_attribute("aria-current","true")
+            expect(win.locator(".files b").first).not_to_have_text("Stale project")
+            assert p.evaluate("window.folderReads >= 2"), "A change during the first response was missed"
             p.goto(path+"?project=999999999")
             expect(p).to_have_url(path)
             expect(win.locator("[aria-current=true]")).to_have_count(0)
@@ -157,6 +191,59 @@ def project_links(browser):
         finally:
             close_routed_context(ctx)
     print("PASS project links, blocked clipboard, touch, focus, history, reload, sort and withdrawn links", flush=True)
+
+
+def first_session_failure(browser):
+    ctx,p,_ = window(browser,375,780,True)
+    users = [None]
+    def me(r):
+        if not users[0]: return r.fulfill(status=503,json={"error":"offline"})
+        r.fulfill(json={"available":True,"user":{"id":"guest-test","name":users[0]}})
+    p.route("**/api/me",me)
+    p.route("**/api/profile/games/five",lambda r:r.fulfill(json={
+        "user":{"id":"guest-test"},"games":{"five:en":dict(played=3,won=1,streak=0,best_streak=1)}
+    }))
+    try:
+        # Keep the original desktop mounted and intercept any verification
+        # widget in the local fixture. No message is sent.
+        p.goto(ORIGIN+"/en/guestbook")
+        p.evaluate("async () => { await NwebOS.session(); window.originalDesktop = true; }")
+        composer = p.locator(".win [data-gb-compose]")
+        expect(composer.locator("form")).to_have_count(0)
+        users[0] = "Example"
+        p.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(p.locator("#smname")).to_have_text("Example")
+        expect(composer.locator(".gb-caption b")).to_have_text("Example")
+        composer.locator("textarea").evaluate("t=>t.value='Do not clear this'")
+        users[0] = "Updated name"
+        p.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(composer.locator(".gb-caption b")).to_have_text("Updated name")
+        expect(composer.locator("textarea")).to_have_value("Do not clear this")
+        assert p.evaluate("originalDesktop")
+        p.locator(".win.focus .wb.x").click()
+        users[0] = None
+        p.route("**/design/fuenf-words-en.txt*", lambda r:r.fulfill(
+            content_type="text/plain", body="[solutions]\nCLOUD\n[allowed]\nTRAIN\n"))
+        writes = []
+        p.on("request", lambda r: writes.append(r.url) if r.url.endswith("/games/run") else None)
+        p.goto(ORIGIN+"/en")
+        p.locator('.dicon[data-open="five"]').tap()
+        score = p.locator(".win.focus .g-five .mnstat")
+        expect(score).to_contain_text("Scores unavailable")
+        p.locator(".win.focus").focus()
+        p.keyboard.type("cloud")
+        p.keyboard.press("Enter")
+        expect(score).to_contain_text("Saved on this device")
+        assert p.evaluate("JSON.parse(localStorage.getItem('nwebos.five.stats.guest')).won") == 1
+        users[0] = "Recovered"
+        p.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(score).to_contain_text("Played 3 · Won 1")
+        expect(p.locator(".win.focus .fvmsg")).to_have_text("Got it!")
+        assert p.evaluate("JSON.parse(localStorage.getItem('nwebos.five.stats.guest')).won") == 1
+        assert not writes, writes
+    finally:
+        close_routed_context(ctx)
+    print("PASS first session failure, Guestbook recovery, preserved message and Five account totals", flush=True)
 
 
 def recovery(browser):
@@ -257,6 +344,7 @@ with sync_playwright() as pw:
     try:
         about(browser)
         project_links(browser)
+        first_session_failure(browser)
         recovery(browser)
         session_changes(browser)
     finally:
