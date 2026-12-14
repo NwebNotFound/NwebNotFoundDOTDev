@@ -239,6 +239,11 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     f.elements.title.oninput = () => { if (!item && automatic) f.elements.id.value = slug(f.elements.title.value); };
     if (upload) {
       const refresh = () => {
+        // A validation message belongs to the previous selection. Preserve
+        // edited labels only for stems that remain the same file.
+        const key = file => JSON.stringify([file.name, file.size, file.lastModified]);
+        const stemLabels = new Map(stems.map((file, i) => [key(file), f.elements["stem" + i]?.value]));
+        $("[data-result]").textContent = "";
         stop();
         picked = f.elements.main.files[0];
         stems = [...(f.elements.stems?.files || [])];
@@ -257,7 +262,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         $("[data-selection]").innerHTML = `<div class="sa-estimate" role="status"><strong>${size(total)} ${T("ausgewählt","selected")}</strong>${after}</div>
           ${flp ? `<p>${T("Eine FLP enthält keine externen Samples oder Plugins.", "An FLP does not bundle external samples or plug-ins.")}</p>` :
             canPreview ? `<audio controls preload="metadata" aria-label="${T("Vorschau","Preview")}" src="${previewURL}"></audio>` : ""}
-          ${stems.map((s,i) => `<label><span>${T("Spur","Stem")} ${i+1} · ${size(s.size)}</span><input maxlength="60" name="stem${i}" value="${esc(item?.files[i+1]?.name || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
+          ${stems.map((s,i) => `<label><span>${T("Spur","Stem")} ${i+1} · ${size(s.size)}</span><input maxlength="60" name="stem${i}" value="${esc(item?.files[i+1]?.name || stemLabels.get(key(s)) || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
       };
       f.elements.main.onchange = refresh;
       if (f.elements.stems) f.elements.stems.onchange = refresh;
@@ -368,14 +373,14 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
             <label class="tick"><input type="checkbox" name="backup">${T("Ich habe eine eigene Sicherung. Vollständige Stems aus Studio entfernen.", "I have backed up the originals. Remove full stems from Studio.")}</label>
             ${button("archive",T("GitHub verknüpfen und Speicher freigeben", "Link GitHub and free storage"),"go")}`;
         } else {
-          document.dispatchEvent(new Event("nwebos:catalog"));
+          document.dispatchEvent(new Event("nwebos:studio-changed"));
           await overview(current.id, T("Freigegeben", "Freed") + " · " + size(result.savings));
         }
       } else {
         const remove = action === "confirm";
         $("[data-result]").textContent = T("Speichert …", "Saving …");
         await api("/" + current.id, { ...fields, action: remove ? "delete" : action, version: current.version, confirm: remove ? current.id : "" });
-        if (action === "publish" || action === "withdraw") document.dispatchEvent(new Event("nwebos:catalog"));
+        if (action === "publish" || action === "withdraw") document.dispatchEvent(new Event("nwebos:studio-changed"));
         await overview(remove ? "" : current.id, action === "publish" ? T("Veröffentlicht.", "Published.") : T("Gespeichert.", "Saved."));
       }
     } catch (er) {

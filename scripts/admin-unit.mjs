@@ -42,8 +42,8 @@ assert.match(pageOf({ projects: [{ ...game, href: "/play" }] }), /<b>CardBound<\
 for (const lang of ["de", "en"]) {
   const project = nwebosPage({ lang, pixelwand: true, site: { projects: [
     { ...site.projects[0], title_de: "Minecraft", text_de: "Eigener Text", href: "https://mc.nwebnotfound.dev/", status: "live" },
-    { ...site.projects[0], title_de: "Pixelwand", href: "/pixelwand", status: "idee" },
-    { ...site.projects[0], title_de: "Musik", href: "/music", status: "bald" }
+    { ...site.projects[0], title_de: "Pixelwand", icon:"portfolio", progress:1, href: "/pixelwand", status: "idee" },
+    { ...site.projects[0], title_de: "Musik", icon:"music", progress:3, href: "/music", status: "bald" }
   ] } });
   assert.match(project, /Eigener Text<\/small><\/span><em class="st paused">/);
   assert.match(project, /Pixelwand<\/b>.*?<em class="st live">Live/);
@@ -55,7 +55,14 @@ for (const lang of ["de", "en"]) {
   }
   const manual = nwebosPage({ lang, app:"portfolio", site:{liveAreas:new Set(["blog"]), projects:[
     { ...site.projects[0], title_de:"Blog", text_de:"Eigene Notiz", href:"/blog", status:"neu",progress:5 },
+    { ...site.projects[0], id:101, icon:"writing", title_de:"Mein Roman", text_de:"Entwurf", href:"/writing", status:"bald",progress:3 },
+    { ...site.projects[0], id:102, icon:"music", title_de:"Tape", text_de:"B-Seite", href:"/music", status:"bald",progress:3 },
+    { ...site.projects[0], id:103, icon:"portfolio", title_de:"Zweites Bild", text_de:"Test", href:"/pixelwand", status:"idee",progress:1 },
   ]} });
+  for (const id of [101,102,103]) {
+    const custom = manual.split('data-project-id="' + id + '"')[1].split("</li>")[0];
+    assert.match(custom, /title="(10|30)%">(Geplant|Planned)/, "never replace an authored project's progress or status merely because it links to a known app");
+  }
   assert.match(manual, /Eigene Notiz<\/small><\/span><em class="st [^"]+" title="50%">(?:In Arbeit|WIP)/);
 }
 assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));
@@ -179,6 +186,60 @@ if (sqlite) {
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entries").get().n, 1);
   assert.equal((await call("GET", "/api/admin/guestbook?filter=x")).s, 400);
 
+  // Series activation from the chapter form cannot make other texts public.
+  {
+    const make = async (path, body) => call("POST", "/api/admin/" + path, { body });
+    const update = async (path, body) => call("PATCH", "/api/admin/" + path, { body });
+    const series = await make("series", { slug:"train", title_de:"Zug", status:"draft" });
+    assert.equal(series.s, 201);
+    const parent = "series/" + series.j.item.id;
+    // Keep an independent Worker cache warm. Purging this editor's copy has
+    // no effect on a reader on another isolate.
+    const remote = await import("../src/writing.js?reader");
+    const list = () => remote.writingIndex(env, "de", [], clock);
+    const rss = async () => (await remote.writingFeeds(env, [], clock)).find(f => f.path === "/writing/feed.xml")?.xml || "";
+    assert.deepEqual(await list(), []);
+    const chapter = { slug:"chapter-seven", series_id:series.j.item.id, chapter:7, title_de:"Einsteigen", body_de:"Sieben", status:"live" };
+    assert.equal((await make("writing", chapter)).j.error, "private_series");
+    const draft = await make("writing", { ...chapter, status:"draft" });
+    const target = "writing/" + draft.j.item.id;
+    assert.equal((await update(target, { status:"live", version:1 })).j.error, "private_series");
+    assert.equal((await update(parent, { status:"live", onlyDrafts:true, version:1 })).s, 200);
+    assert.equal((await call("GET", "/api/admin/" + target)).j.item.status, "draft");
+    const before = logN();
+    assert.equal((await update(target, { status:"live", version:1 })).s, 200);
+    assert.equal(logN(), before + 1);
+    const visible = await list();
+    assert.equal(visible[0].title, "Einsteigen");
+    assert.equal(await list(), visible, "reuse the bodies when the visibility and versions still match");
+    assert.match(await rss(), /Einsteigen/);
+    assert.equal((await call("GET", "/api/admin/overview")).j.writing.live, 1);
+    assert.equal((await update(parent, { status:"draft", version:2 })).s, 200);
+    const overview = (await call("GET", "/api/admin/overview")).j;
+    assert.equal(overview.writing.live, 0);
+    const hiddenRSS = await rss();
+    assert.match(hiddenRSS, /<rss /, "a hidden story leaves a valid empty channel");
+    assert.doesNotMatch(hiddenRSS, /<item>|Einsteigen|chapter-seven/);
+    const built = [{ slug: "old-public-chapter" }];
+    assert.deepEqual(await remote.writingIndex(env, "de", built, clock), [], "never bring back pre-migration stories after hiding the only series");
+    assert.deepEqual(await remote.writingIndex(env, "en", built, clock), []);
+    assert.deepEqual(await list(), []);
+    assert.ok(overview.recent.some(r => r.section === "writing" && r.status === "hidden"));
+    const blocked = await update(parent, { status:"live", onlyDrafts:true, version:3 });
+    assert.equal(blocked.s, 409);
+    assert.equal(blocked.j.error, "series_has_publications");
+    assert.equal((await call("GET", "/api/admin/" + parent)).j.item.status, "draft");
+    assert.equal((await update(parent, { status:"live", version:3 })).s, 200);
+    assert.equal((await make("writing", { ...chapter, slug:"chapter-nine", chapter:9 })).s, 201);
+    assert.equal((await list()).length, 2);
+    assert.equal((await update(parent, { title_de:"Am Gleis", version:4 })).s, 200);
+    assert.equal((await list())[0].seriesTitle, "Am Gleis");
+    assert.equal((await update(target, { title_de:"Abfahrt", version:2 })).s, 200);
+    assert.match(await rss(), /Abfahrt/);
+    assert.equal((await update(target, { status:"draft", version:3 })).s, 200);
+    assert.equal((await list()).length, 1);
+    assert.doesNotMatch(await rss(), /Abfahrt/);
+  }
   // runaway guard: more than ADMIN_RATE.max writes a minute -> 429 (reads are not counted)
   const A2 = makeAdmin({ json, getUser: async () => users.a, MAIN: "nwebnotfound.dev" });
   let last = 0;

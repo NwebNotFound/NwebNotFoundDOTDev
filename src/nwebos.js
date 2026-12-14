@@ -154,11 +154,16 @@ function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
   const de = lang !== "en", seed = PROJ[de ? "de" : "en"];
   // The game gets a public listing once its project has a destination. Other notes remain readable.
   const items = rows ? rows.filter((r) => isProjectHref(r.href) || !/^cardbound$/i.test(String(r.title_de || r.title_en).trim()))
-    .map((r) => [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href]) : seed;
-  return items.map(([icon, title, status, progress, text, url]) => {
-    // Keep editorial changes. Only update obsolete seed descriptions and availability of known apps.
-    const original = seed.find((p) => p[5] === url);
-    if (!original) return [icon, title, status, progress, text, url];
+    .map((r) => [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href, r]) : seed;
+  return items.map(([icon, title, status, progress, text, url, row]) => {
+    // Authors can point other projects at an app too. Only the original
+    // bilingual app card gets automatic availability and no progress bar.
+    const i = seed.findIndex(p => p[5] === url), original = seed[i];
+    const automatic = original && (!row ||
+      (row.icon === original[0] && row.title_de === PROJ.de[i][1] && (!row.title_en || row.title_en === PROJ.en[i][1])
+        && status === original[2] && progress === original[3]));
+    const id = row?.id;
+    if (!automatic && url !== `https://${MC_HOST}/`) return [icon, title, status, progress, text, url, id];
     if (url === `https://${MC_HOST}/`) {
       status = "paused";
       if (text === original[4]) text = de ? "Unser Survival-Server pausiert. Status und Wiki sind weiter erreichbar." : "Our survival server is paused. Check its status or browse the wiki.";
@@ -174,7 +179,7 @@ function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
     } else if (status === original[2] && url === "/writing") {
       status = liveAreas.has("stories") ? "live" : "neu";
     }
-    return [icon, title, status, status === original[2] && progress !== original[3] ? progress : null, text, url];
+    return [icon, title, status, null, text, url, id];
   });
 }
 function portfolio(lang, site, pixelwand) {
@@ -185,11 +190,12 @@ function portfolio(lang, site, pixelwand) {
 <aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten" : "What's new"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
 <div class="project-preview" aria-hidden="true">${ic("portfolio", 48)}<b>${de ? "Meine Projekte" : "My projects"}</b><small>${de ? "Webseiten, Musik und Geschichten." : "Websites, music and stories."}</small></div></aside>
 <div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
-<ul class="files">${list.map(([k, t, s, n, d, target]) => {
+<ul class="files">${list.map(([k, t, s, n, d, target, id]) => {
+    const start = Number.isSafeInteger(id) ? `<li data-project-id="${id}">` : "<li>";
     const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}"${n == null ? "" : ` title="${Number(n) * 10}%"`}>${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
-    if (!isProjectHref(target)) return `<li><div class="project-note">${body}</div></li>`;
+    if (!isProjectHref(target)) return `${start}<div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
-    return `<li><a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
+    return `${start}<a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
   }).join("")}</ul>${list.length ? "" : `<p class="pad empty">${de ? "Noch keine öffentlichen Projekte." : "No public projects yet."}</p>`}</div>
 <p class="project-summary">${ic("portfolio",16)}<span>${count}</span><span role="status" data-sorted></span></p></div>`;
 }
@@ -274,8 +280,11 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
   // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
   const post = app === "blog-post" && article?.status === "published" ? article : null;
-  const desc = post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : t.desc;
-  const share = app !== "blog-post" ? `<meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
+  const story = (app === "chapter" || app === "text") && status === 200 && winTitle;
+  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : t.desc;
+  const share = story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
+<meta property="og:url" content="https://${MAIN_HOST}/${lang === "en" ? "en" : "de"}${esc(path)}">` :
+    app !== "blog-post" ? `<meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
 <meta property="og:image:alt" content="${lang === "en" ? "The studio cat on the hillside" : "Die Studiokatze am Hang"}">` :
     !post ? "" : `<meta property="og:type" content="article"><meta name="author" content="Nils">
 ${post.published_at ? `<meta property="article:published_time" content="${new Date(post.published_at).toISOString()}">` : ""}
@@ -288,12 +297,12 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
   const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${esc(post?.title || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
+<title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
 <link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What's new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
-<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : story || title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:site_name" content="NwebOS">${share}
 ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}">` : ""}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>

@@ -8,7 +8,6 @@ import { buildFeeds } from "./feed.js";
 import { makeT } from "./i18n/index.js";
 
 export const WRITING_TTL_MS = 60000;
-export const FEED_TTL_MS = 300000;
 const SITE = "nwebnotfound.dev";   // must match `SITE` in scripts/build-content.mjs (absolute feed links)
 
 const day = (ms) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(ms));
@@ -37,41 +36,77 @@ export function toItems(series, items, lang = "de") {
 }
 
 export const FAIL_RETRY_MS = 5000;
-let IDX = null, FEED = null, LAST = null, LAST_FEEDS = null;
-export function purgeWriting(all = false) { IDX = null; FEED = null; if (all) { LAST = null; LAST_FEEDS = null; } }   // keeps LAST*: a write followed by a failed read still serves the last good state
-
-async function rows(env) {
-  const [s, i] = await env.DB.batch([
-    env.DB.prepare("SELECT id, slug, title_de, title_en, status, sort FROM writing_series ORDER BY sort, id"),
-    env.DB.prepare("SELECT id, series_id, kind, chapter, slug, title_de, title_en, body_de, body_en, tags, status, published_at, updated_at FROM writing_items WHERE status IN ('live', 'archived') LIMIT 2000"),
-  ]);
-  return { series: s.results || [], items: i.results || [] };
+// An edit clears only the isolate that handled it. Other isolates must check
+// visibility and versions in D1 before returning cached prose or an RSS 304.
+// A warm read needs just the IDs and versions, never the chapter bodies.
+// Even if every published chapter is now inside a private series, D1 still
+// owns the catalog. Keep a version marker in that case so we never switch
+// back to a build-time copy of the same (now hidden) story. Only fetch the
+// prose of visible chapters. toItems also checks the live parent.
+const VISIBLE = "(i.series_id IS NULL OR s.status = 'live')";
+const FROM = ` FROM writing_items AS i LEFT JOIN writing_series AS s ON s.id = i.series_id
+  WHERE i.status IN ('live', 'archived')
+  ORDER BY ${VISIBLE} DESC, i.id LIMIT 2000`;
+const PUBLIC_FIELDS = ["kind","chapter","slug","title_de","title_en","body_de","body_en","tags","status","published_at","updated_at"]
+  .map(k => `CASE WHEN ${VISIBLE} THEN i.${k} END AS ${k}`).join(", ");
+const COLUMNS = "i.id, i.version, s.version AS parent_version";
+const revision = rows => rows.map(r => [r.id, r.version, r.parent_version].join(".")).join(",");
+let current = null, last = null, retryAt = 0, generation = 0;
+export function purgeWriting(all = false) {
+  generation++;
+  current = null;
+  retryAt = 0;
+  if (all) last = null;
 }
 
-/** The writing index for `lang`: D1 when it has published rows, else `fallback` (the built CONTENT.writing).
- *  60 s isolate cache per language, cleared by every Verwaltung write (purgeWriting via purgeSite). */
-export function writingIndex(env, lang, fallback, now = Date.now()) {
-  if (!IDX || now - IDX.at >= WRITING_TTL_MS) {
-    const idx = { at: now, by: {} };
-    idx.p = rows(env).then((d) => { LAST = d; return d; }, () => { idx.at = now - WRITING_TTL_MS + FAIL_RETRY_MS; return LAST; });
-    IDX = idx;
+async function snapshot(env, now) {
+  if (now < retryAt) return last;
+  const before = current, seq = generation;
+  try {
+    if (before) {
+      const check = await env.DB.prepare("SELECT " + COLUMNS + FROM).all();
+      if (seq !== generation) return snapshot(env, now);
+      if (revision(check.results) !== before.rev) {
+        purgeWriting(true); // Never fall back to a known obsolete version.
+        return snapshot(env, now);
+      }
+      if (now - before.at < WRITING_TTL_MS) return before;
+    }
+    const [s, i] = await env.DB.batch([
+      env.DB.prepare("SELECT id, slug, title_de, title_en, status, sort FROM writing_series WHERE status = 'live' ORDER BY sort, id"),
+      env.DB.prepare("SELECT " + COLUMNS + ", i.series_id, " + PUBLIC_FIELDS + FROM),
+    ]);
+    // A publish/withdraw can finish while a read is in flight.
+    if (seq !== generation) return snapshot(env, now);
+    const data = { at: now, series: s.results, items: i.results, rev: revision(i.results), by: {} };
+    current = last = data;
+    return data;
+  } catch {
+    if (seq !== generation) return snapshot(env, now);
+    retryAt = now + FAIL_RETRY_MS;
+    return last;
   }
-  const L = lang === "en" ? "en" : "de";
-  if (!IDX.by[L]) IDX.by[L] = IDX.p.then((d) => (d && d.items.length ? toItems(d.series, d.items, L) : fallback));
-  return IDX.by[L];
 }
 
-/** The feeds: built at request time from D1 when it has published rows (5 min cache), else `fallback` (FEEDS). */
-export function writingFeeds(env, fallback, now = Date.now()) {
-  if (FEED && now - FEED.at < FEED_TTL_MS) return FEED.p;
-  const entry = { at: now };
-  const p = rows(env).then((d) => {
-    if (!d.items.length) return (LAST_FEEDS = fallback);
-    const writing = toItems(d.series, d.items, "de"), grouped = new Map();
+function index(data, lang) {
+  const key = lang === "en" ? "en" : "de";
+  return data.by[key] ??= toItems(data.series, data.items, key);
+}
+
+/** Share the current D1 publication across both languages and the feeds. */
+export async function writingIndex(env, lang, fallback, now = Date.now()) {
+  const data = await snapshot(env, now);
+  return data?.items.length ? index(data, lang) : fallback;
+}
+
+export async function writingFeeds(env, fallback, now = Date.now()) {
+  const data = await snapshot(env, now);
+  if (!data?.items.length) return fallback;
+  if (!data.feeds) {
+    const writing = index(data, "de"), grouped = new Map();
     for (const w of writing) if (w.kind === "story") { if (!grouped.has(w.series)) grouped.set(w.series, []); grouped.get(w.series).push(w); }
     const series = [...grouped].map(([slug, ch]) => { const o = ch.slice().sort((a, b) => a.chapter - b.chapter); return { slug, title: o[0].seriesTitle || slug, chapters: o.map((c) => c.slug), count: o.length }; });
-    return (LAST_FEEDS = buildFeeds({ writing, series, site: SITE, t: makeT }));
-  }).catch(() => { entry.at = now - FEED_TTL_MS + FAIL_RETRY_MS; return LAST_FEEDS || fallback; });
-  entry.p = p; FEED = entry;
-  return p;
+    data.feeds = buildFeeds({ writing, series, site: SITE, t: makeT });
+  }
+  return data.feeds;
 }

@@ -245,6 +245,12 @@ CREATE INDEX IF NOT EXISTS writing_items_status ON writing_items (status, publis
 ALTER TABLE changelog ADD COLUMN source TEXT;
 ALTER TABLE changelog ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE changelog ADD COLUMN pr_url TEXT;
+-- An optional release label, independent of the area. Existing entries stay
+-- NULL and retain the title-based RSS identifiers used before this migration.
+-- New unlabelled entries use the empty string and stable row-based IDs.
+ALTER TABLE changelog ADD COLUMN change_type TEXT
+  CHECK (change_type IS NULL OR change_type IN ('', 'new', 'improved', 'fixed'));
+
 CREATE UNIQUE INDEX IF NOT EXISTS changelog_source ON changelog (source) WHERE source IS NOT NULL;
 
 -- Owner-managed releases. Only an explicit publish makes a completed audio item public.

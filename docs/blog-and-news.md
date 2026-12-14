@@ -33,6 +33,12 @@ A confirmed public edit refreshes open Blog, reader and search windows in the sa
 - A successful production run of `bash scripts/deploy.sh` publishes notes from merged pull requests included in the deployed revision. A dry run, a failed upload or a merge by itself makes no website announcement.
 - If the Worker deployment succeeds but publishing the notes fails, rerun `node scripts/publish-changelog.mjs --remote --deployed-head <full-deployed-commit>` from a checkout containing the deployed history. Verify the commit against the deployment log. The publisher preserves editor changes and withdrawn notes, and reuses the same source ID on retry.
 - Manual release notes remain available in Admin. Use them for updates that have no post or deployment of their own.
+- Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. The optional Music, Writing and Pixel Wall filters appear when they have entries. Readers can share a view such as `/en/changelog?area=music`.
+- Editing a new release preserves its feed identity. The upgrade keeps the old feed identifiers for unchanged entries. Two distinct entries can share a day and title.
+
+## First deployment with release labels
+
+Apply `migrations/0029_changelog_type.sql` once before the release. The added column is nullable. Earlier versions of the site can still read the existing timeline.
 
 ## First deployment with covers
 

@@ -105,6 +105,9 @@ export function blogList(lang, posts = []) {
   </div>`;
 }
 
+const copyLink = (de, url) => `<button type="button" class="tbtn" data-copy="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6l3-3a3.5 3.5 0 0 1 5 5l-3 3m-1 1-3 3a3.5 3.5 0 0 1-5-5l3-3m0 6 6-6"/></svg><span>${de ? "Link kopieren" : "Copy link"}</span></button>`;
+const writingLink = (de, path) => copyLink(de, "https://nwebnotfound.dev/" + (de ? "de" : "en") + "/writing/" + path);
+
 // ---------------- Blog post (reader) ----------------
 /** post: { slug, category, tags[], title, summary, html, toc[], published_at, body_len, has_en, lang }, rx: { heart, star, sun, mine: Set }, nav: { older, newer } */
 export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, newer = null, preview = false, previewToken = "" } = {}) {
@@ -119,7 +122,7 @@ export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, 
 <p class="rxn">${de ? "Reaktionen ohne Kommentare. Antworten gern im" : "Reactions, no comments. Replies welcome in the"} <a class="lnk" href="${href(lang, "/guestbook")}" data-open="guestbook">${de ? "Gästebuch" : "guestbook"}</a>.${signedIn ? "" : ` <small>${de ? "Zum Reagieren mit Discord anmelden." : "Sign in with Discord to react."}</small>`}</p></footer>`;
   const pn = `<nav class="pn2">${older ? `<a href="${href(lang, "/blog/" + older.slug)}"><small>‹ ${de ? "Älter" : "Older"}</small>${esc(older.title)}</a>` : ""}${newer ? `<a href="${href(lang, "/blog/" + newer.slug)}"><small>${de ? "Neuer" : "Newer"} ›</small>${esc(newer.title)}</a>` : ""}</nav>`;
   return `<div class="rd" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" data-blog-back href="${href(lang, "/blog")}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
-<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}${preview ? "" : `<button type="button" class="tbtn" data-copy="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6l3-3a3.5 3.5 0 0 1 5 5l-3 3m-1 1-3 3a3.5 3.5 0 0 1-5-5l3-3m0 6 6-6"/></svg><span>${de ? "Link kopieren" : "Copy link"}</span></button>`}</div>
+<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}${preview ? "" : copyLink(de, url)}</div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><div class="rgrid">${toc}
 <article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2">Blog${post.category && post.category !== "notizen" ? " › " + esc(catName(post.category, lang)) : ""}</p><h1>${esc(post.title)}</h1>
 <p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
@@ -137,7 +140,8 @@ const SITE_LOG = [
   ["2026-11-06", "website", "Schnellere Website", "Faster website", "Styles, Skripte und Bilder werden besser zwischengespeichert.", "Styles, scripts and images are cached better."],
   ["2026-11-06", "website", "Eine Navigation für alles", "One navigation for everything", "Hauptseite und Server-Seite teilen sich dieselbe Leiste.", "The main site and the server site share the same bar."],
 ];
-const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"] };
+const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"], pixelwall: ["Pixelwand", "Pixel Wall"] };
+const TYPES = { new: ["Neu", "New"], improved: ["Verbessert", "Improved"], fixed: ["Behoben", "Fixed"] };
 function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
   const groups = new Map();
@@ -147,16 +151,25 @@ function changelogDays(lang, today, rows = null, extra = []) {
     if (!Object.hasOwn(TN, t)) return;
     if (!groups.has(iso)) groups.set(iso, []);
     const g = groups.get(iso);
-    if (g.some(x => more.id && x.id ? x.id === more.id : key(x.title) === key(title))) return;
+    // Distinct releases may share a title. The legacy Minecraft mirror
+    // has no ID, so only it and the fallback log need title matching.
+    if (g.some(x => more.id ? x.id === more.id : key(x.title) === key(title))) return;
     g.push({ t, title, text, ...more });
   };
   // Only the public catalog supplies links. A draft never gets copied into the release table.
   for (const e of extra) {
     if (/^\/(?:en\/)?(?:blog\/|writing\/|music\?)/.test(e.href)) {
-      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at });
+      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, type:"new" });
     }
   }
-  if (rows) for (const r of rows) add(r.day, r.area, de ? r.title_de : r.title_en || r.title_de, de ? r.text_de : r.title_en ? r.text_en || "" : r.text_de, {pr:r.pr_url});   // EN title without subline: no German subline under it   // D1 (Verwaltung), live rows
+  if (rows) for (const r of rows) {
+    // When the title is translated, do not mix in a German subline.
+    add(r.day, r.area, de ? r.title_de : r.title_en || r.title_de,
+      de ? r.text_de : r.title_en ? r.text_en || "" : r.text_de, {
+        pr: r.pr_url, id: Number.isSafeInteger(r.id) ? "release-" + r.id : null,
+        type: r.change_type, legacy: r.change_type === null,
+      });
+  }
   else for (const [iso, t, tde, ten, xde, xen] of SITE_LOG) add(iso, t, de ? tde : ten, de ? xde : xen);
   for (const e of latestEntries(24, undefined, lang, { isoDates: true })) {
     if (!e.date) continue;
@@ -171,17 +184,29 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
   // Keep the entire published timeline addressable, including dates linked from the feed.
   const days = [...groups.keys()].sort().reverse();
   const fmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
-  const extraFilters = ["music", "stories"].filter(t => extra.some(e => e.area === t)).map(t =>
-    `<button type="button" aria-pressed="false" data-clf="${t}">${TN[t][de ? 0 : 1]}</button>`).join("");
+  const counts = { "": 0 };
+  for (const group of groups.values()) for (const x of group) {
+    counts[""]++;
+    counts[x.t] = (counts[x.t] || 0) + 1;
+  }
+  const filter = t => {
+    const label = t ? TN[t][de ? 0 : 1] : de ? "Alle" : "All";
+    return `<button type="button"${t ? "" : ' class="on"'} aria-pressed="${!t}" data-clf="${t}" data-count="${counts[t] || 0}" title="${label} (${counts[t] || 0})">${label}</button>`;
+  };
+  const extras = ["music", "stories", "pixelwall"].filter(t => counts[t]);
+  const extraFilters = extras.length < 2 ? extras.map(filter).join("") :
+    `<details class="cl-more"><summary data-label="${de ? "Mehr" : "More"}">${de ? "Mehr" : "More"}</summary><div>${extras.map(filter).join("")}</div></details>`;
   const item = x => {
     const title = x.href ? `<a href="${esc(x.href)}">${esc(x.title)}</a>` : esc(x.title);
     const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
     const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
-    return `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`;
+    const type = Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][de ? 0 : 1]}</strong>` : "";
+    const detail = type || x.text ? `<p>${type}${type && x.text ? " · " : ""}${esc(x.text || "")}</p>` : "";
+    return `<li data-t="${x.t}"${x.id ? ` data-entry="${esc(x.id)}"` : ""}><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${detail}</li>`;
   };
-  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
+  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}<span class="cl-count"></span></small></div></header>
 <div>${subb("changelog", lang)}</div>
-<div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-clf="">${de ? "Alle" : "All"}</button><button type="button" aria-pressed="false" data-clf="website">Website</button><button type="button" aria-pressed="false" data-clf="server">Server</button><button type="button" aria-pressed="false" data-clf="blog">Blog</button>${extraFilters}</div>
+<div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}">${["", "website", "server", "blog"].map(filter).join("")}${extraFilters}</div>
 <ol class="tl">${days.map((iso) => `<li><h3 id="${esc(iso)}"><time datetime="${esc(iso)}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map(item).join("")}</ul></li>`).join("")}</ol>
 <p class="cl-empty" role="status" data-message="${de ? "Keine Einträge in dieser Kategorie." : "No entries in this category."}"></p>
 <p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
@@ -196,8 +221,14 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [])
   const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
     `<title>${de ? "Neuigkeiten" : "What's new"} · NwebNotFound</title>`, `<link>${page}</link>`, `<description>${x(de ? "Neues an Website und Minecraft-Server." : "New on the website and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
     `<atom:link href="${SITE}${FEED_URL.changelog(lang)}" rel="self" type="application/rss+xml"/>`];
+  const seen = new Set();
   for (const e of items.slice(0, 30)) {
-    const id = e.id || e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+    // Keep pre-upgrade subscribers' identifiers. Resolve old title collisions
+    // without re-announcing the entire feed, even when titles exceed 60 chars.
+    const slug = e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+    let id = e.id && !e.legacy ? e.id : slug;
+    if (seen.has(id)) id = e.id || slug + "-" + seen.size;
+    seen.add(id);
     out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${e.href ? x(SITE + e.href) : page + "#" + encodeURIComponent(e.iso)}</link>`, `<guid isPermaLink="false">${x("changelog:" + id)}</guid>`,
       `<pubDate>${new Date(e.published_at || e.iso + "T12:00:00Z").toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
   }
@@ -310,7 +341,7 @@ export function writing(lang, allSeries = [], allShorts = [], f = {}) {
 export function text(lang, item, html) {
   const de = lang !== "en", other = item.lang && item.lang !== lang;
   return `<div class="rd rbook"><div class="rbar"><a class="tbtn" href="${href(lang, "/writing")}" data-open="writing">‹ ${de ? "Bibliothek" : "Library"}</a><span class="rtitle">${esc(item.title)}</span><span class="sp"></span>
-<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button></div>
+<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${item.slug ? writingLink(de, encodeURIComponent(item.slug)) : ""}</div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page"${item.lang ? ` lang="${esc(item.lang)}"` : ""}><p class="kap">${item.date ? `<time datetime="${esc(item.date)}">${esc(item.date.split("-").reverse().join("."))}</time> · ` : ""}${Number(item.readingMinutes) || 1} ${de ? "Min. Lesezeit" : "min read"}</p><h1>${esc(item.title)}</h1>
 ${item.archived ? `<p class="arch" role="note">${de ? "Dieser Text wurde archiviert. Er bleibt über den direkten Link lesbar, wird aber nicht mehr in der Übersicht geführt." : "This text has been archived. It stays readable through the direct link but is no longer listed."}</p>` : ""}${other ? `<p class="arch" role="note" lang="${lang}">${de ? (item.lang === "en" ? "Original auf Englisch." : "Original in einer anderen Sprache.") : item.lang === "de" ? "Original in German." : "Original in another language."}</p>` : ""}<div class="drop">${html}</div></article></div></div>`;
 }
@@ -319,11 +350,13 @@ ${item.archived ? `<p class="arch" role="note">${de ? "Dieser Text wurde archivi
    archived note. An archived chapter is not exported. Print runs window.print() from nwebos-apps.js (no inline handler). */
 export function chapter(lang, ser, item, html, prev, next, x = {}) {
   const de = lang !== "en";
-  const total = ser.chapters.length;
+  // An author may release chapter 7 first or take a chapter offline.
+  const counted = ser.chapters.every((c, i) => c.n === i + 1);
+  const total = counted ? (de ? " von " : " of ") + ser.chapters.length : "";
   const link = (c) => href(lang, `/writing/${ser.slug}/${c.n}`);
-  return `<div class="rd rbook" data-read="writing:${esc(ser.slug)}:${item.chapter}"><div class="rbar"><a class="tbtn" href="${href(lang, "/writing")}" data-open="writing">‹ ${de ? "Bibliothek" : "Library"}</a><span class="rtitle">${esc(ser.title)} · ${de ? "Kapitel" : "Chapter"} ${item.chapter} ${de ? "von" : "of"} ${total}</span><span class="sp"></span>
-<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button><button type="button" class="tbtn" data-paper aria-pressed="false" aria-label="${de ? "Nachtpapier" : "Night paper"}">${ic("star", 14)}</button></div>
-<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page"><p class="kap">${de ? "Kapitel" : "Chapter"} ${item.chapter}</p><h1>${esc(item.title)}</h1>${x.itemLang && x.itemLang !== lang ? `<p class="arch" role="note">${de ? (x.itemLang === "en" ? "Original auf Englisch." : "Original in einer anderen Sprache.") : x.itemLang === "de" ? "Original in German." : "Original in another language."}</p>` : ""}${x.archived ? `<p class="arch" role="note">${de ? "Dieses Kapitel wurde archiviert. Es bleibt über den direkten Link lesbar, wird aber nicht mehr in der Übersicht geführt." : "This chapter has been archived. It stays readable through the direct link but is no longer listed."}</p>` : ""}<div class="drop">${html}</div>
+  return `<div class="rd rbook" data-read="writing:${esc(ser.slug)}:${item.chapter}"><div class="rbar"><a class="tbtn" href="${href(lang, "/writing")}" data-open="writing">‹ ${de ? "Bibliothek" : "Library"}</a><span class="rtitle">${esc(ser.title)} · ${de ? "Kapitel" : "Chapter"} ${item.chapter}${total}</span><span class="sp"></span>
+<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button><button type="button" class="tbtn" data-paper aria-pressed="false" aria-label="${de ? "Nachtpapier" : "Night paper"}">${ic("star", 14)}</button>${writingLink(de, encodeURIComponent(ser.slug) + "/" + item.chapter)}</div>
+<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="${x.itemLang === "de" || x.itemLang === "en" ? x.itemLang : lang}"><p class="kap">${de ? "Kapitel" : "Chapter"} ${item.chapter}</p><h1>${esc(item.title)}</h1>${x.itemLang && x.itemLang !== lang ? `<p class="arch" role="note">${de ? (x.itemLang === "en" ? "Original auf Englisch." : "Original in einer anderen Sprache.") : x.itemLang === "de" ? "Original in German." : "Original in another language."}</p>` : ""}${x.archived ? `<p class="arch" role="note">${de ? "Dieses Kapitel wurde archiviert. Es bleibt über den direkten Link lesbar, wird aber nicht mehr in der Übersicht geführt." : "This chapter has been archived. It stays readable through the direct link but is no longer listed."}</p>` : ""}<div class="drop">${html}</div>
 ${x.epub && !x.archived ? `<p class="rexpb"><button type="button" class="xpbtn" data-rexp aria-haspopup="dialog">${de ? "Herunterladen & drucken" : "Download & print"}</button></p><aside class="rexp" aria-label="${de ? "Herunterladen und drucken" : "Download and print"}"><a class="xpbtn" href="${esc(x.epub)}" download>${de ? "EPUB herunterladen" : "Download EPUB"}</a>${x.seriesEpub ? `<a class="xpbtn" href="${esc(x.seriesEpub)}" download>${de ? "Ganze Serie als EPUB" : "Whole series as EPUB"}</a>` : ""}<button type="button" class="xpbtn" data-print>${de ? "Als PDF drucken" : "Print as PDF"}</button>
 <p class="hint">${de ? "Drucken öffnet den Druckdialog – dort „Als PDF speichern“ wählen." : "Print opens the print dialog – choose “Save as PDF” there."}</p><p class="rights">${de ? "© Nils, nur zum persönlichen Lesen." : "© Nils, personal reading only."}</p></aside>` : ""}
 <nav class="pn2">${prev ? `<a href="${link(prev)}"><small>‹ ${de ? "Kapitel" : "Chapter"} ${prev.n}</small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a href="${link(next)}"><small>${de ? "Kapitel" : "Chapter"} ${next.n} ›</small>${esc(next.title)}</a>` : `<span><small>${de ? "Nächstes Kapitel" : "Next chapter"} ›</small>${de ? "in Arbeit" : "in progress"}</span>`}</nav></article></div></div>`;

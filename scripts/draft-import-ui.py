@@ -270,6 +270,7 @@ def blog(browser, api):
             created = save(page, box, POSTS, double=lang == "de")
             expect(page).to_have_url(ORIGIN + "/en/blog/admin/" + created["id"])
             win = page.locator(".win.focus .ed")
+            expect(win.locator("[data-form]")).to_have_attribute("data-view", "pv")
             expect(win.locator("[name=body]")).to_have_value(re.compile(re.escape(body)))
             expect(win.locator(f"[data-lang={lang}]")).to_have_attribute("aria-pressed", "true")
             header = download_copy(page, "blog", lang, title, slug, body)
@@ -348,6 +349,7 @@ def writing(browser, api):
             expect(page).to_have_url(re.compile(r"/admin/writing/" + str(item["id"]) + "$"))
             win = page.locator(".win.focus")
             expect(win.locator("[name=title]")).to_have_value(title)
+            expect(win.locator('[data-mdv="p"]')).to_have_attribute("aria-pressed", "true")
             expect(win.locator("[data-md=body] textarea")).to_have_value(re.compile(re.escape(body)))
             expect(win.locator(f"[data-lt={lang}]")).to_have_attribute("aria-pressed", "true")
             expect(win.locator(f"[data-seg=kind] [data-v={kind}]")).to_have_attribute("aria-pressed", "true")
@@ -367,13 +369,348 @@ def writing(browser, api):
             if chapter:
                 assert row["series_id"] == series["id"] and row["chapter"] == chapter
                 expect(win.locator("[name=chapter]")).to_have_value(str(chapter))
-                expect(win.locator('[data-seg=series] [aria-pressed="true"]')).to_have_text(SERIES_TITLE)
+                expect(win.locator('[data-series-name],select[name=series] option:checked')).to_have_text(SERIES_TITLE)
                 paths += ["/writing/series/" + series["slug"], f"/writing/{series['slug']}/{chapter}"]
             else:
                 assert row["series_id"] is None and row["chapter"] is None
                 assert row["title_de"] == title and row["body_de"] == row["body_en"]
             private(api, paths, "/writing/feed.xml", "/writing")
+            expect(win.locator("[data-view-writing]")).to_be_hidden()
+            if chapter:
+                expect(win.locator("[data-enable-series]")).to_be_visible()
+            if chapter == 7:
+                editor_box = win.locator("[data-md=body]")
+                expect(editor_box.locator("[data-pvw] strong")).to_have_text("los")
+                editor_box.locator('[data-mdv="w"]').tap()
+                expect(editor_box.locator("[data-words]")).to_contain_text("4 ")
+                text = editor_box.locator("textarea")
+                original = text.input_value()
+                expect(editor_box.locator('[data-ins="0"]')).to_be_hidden()
+                editor_box.locator("[data-formats]").tap()
+                assert editor_box.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                text.evaluate("el=>{el.focus(); const p=el.value.indexOf('Der'); el.setSelectionRange(p,p+3)}")
+                editor_box.locator('[data-ins="0"]').tap()
+                expect(text).to_have_value(original.replace("Der", "**Der**"))
+                editor_box.locator('[data-mdv="p"]').tap()
+                expect(editor_box.locator("[data-pvw] strong").first).to_have_text("Der")
+                editor_box.locator('[data-mdv="w"]').tap()
+                text.fill(original)
+                text.evaluate("el=>{const p=el.value.indexOf('Zug'); el.setSelectionRange(p,p+3)}")
+                text.press("Control+i")
+                expect(text).to_have_value(original.replace("Zug", "*Zug*"))
+                text.fill(original)
+            if chapter == 8:
+                publishing(api, page, series, row)
     print("PASS Markdown writing drafts: short, retry in one private series, next chapter via drop, 320px and 390px")
+
+
+def publishing(api, page, series, row):
+    """The new series is private. A chapter cannot claim to be live inside it."""
+    path = TEXTS + "/" + str(row["id"])
+    parent = SERIES + "/" + str(series["id"])
+    address = f"/writing/{series['slug']}/{row['chapter']}"
+    title = row["title_de"]
+    win = page.locator(".win.focus")
+    button = win.locator("[data-primary]")
+    enable = win.locator("[data-enable-series]")
+    expect(win.locator("[data-view-writing]")).to_be_hidden()
+    expect(button).to_be_disabled()
+    headers = {"origin": ORIGIN, "cookie": ADMIN}
+    denied = api.patch(path, data={"status":"live", "version":row["version"]}, headers=headers)
+    assert denied.status == 409 and denied.json()["error"] == "private_series"
+    enable.click()
+    page.locator(".ask .acts [data-x]").click()
+    expect(enable).to_be_visible()
+    assert get(api, parent)["item"]["status"] == "draft"
+    enable.click()
+    page.locator(".ask [data-yes]").click()
+    expect(button).to_be_enabled()
+    assert api.get(address).status == 404 and get(api, path)["item"]["status"] == "draft"
+
+    library, news = page.context.new_page(), page.context.new_page()
+    library.goto(ORIGIN + "/de/writing")
+    news.goto(ORIGIN + "/en/changelog")
+    listings = library.locator(".win.focus .lib")
+    entries = news.locator(".win.focus .tl")
+    expect(listings).not_to_contain_text(title)
+    expect(entries).not_to_contain_text(title)
+    button.click()
+    expect(win.locator("[data-pill]")).to_have_text("Live")
+    expect(win.locator("[data-view-writing]")).to_have_attribute("href", address)
+    expect(listings).to_contain_text(title)
+    expect(entries).to_contain_text(title)
+    assert title in api.get("/writing/feed.xml").text()
+    assert api.get(address).status == 200 and api.get(address[:-1] + "7").status == 404
+    reader = page.context.new_page()
+    reader.goto(ORIGIN + "/de" + address)
+    expect(reader.locator(".win.focus .rbook h1")).to_have_text(title)
+    expect(reader.locator(".win.focus .rtitle")).not_to_contain_text("8 von 1")
+    expect(reader.locator(".win.focus [data-copy]")).to_have_attribute("data-copy", ORIGIN + "/de" + address)
+    expect(reader.locator('meta[property="og:title"]')).to_have_attribute("content", re.compile(re.escape(title)))
+    expect(reader.locator('meta[property="og:image"]')).to_have_count(0)
+    reader.set_viewport_size({"width":320,"height":620})
+    toolbar = reader.locator(".win.focus .rbar")
+    expect(toolbar.locator("[data-copy]")).to_be_visible()
+    assert toolbar.evaluate("n=>n.scrollWidth<=n.clientWidth+1")
+    assert reader.locator(".win.focus .rtitle").is_visible()
+    assert not reader.locator(".win.focus .rbar").evaluate("n=>n.getBoundingClientRect().right>innerWidth+1")
+    # Hide the entire series. Restoring it from its own editor must warn
+    # about the chapter submitted above, even if saved with the keyboard.
+    editor = page.context.new_page()
+    editor.goto(ORIGIN + "/en/admin/series/" + str(series["id"]))
+    form = editor.locator(".win.focus")
+    form.locator('[data-seg="status"] [data-v="draft"]').click()
+    form.locator("[data-primary]").click()
+    expect(form.locator("[data-pill]")).to_have_text("Draft")
+    expect(listings).not_to_contain_text(title)
+    expect(reader.locator(".win.focus .wc")).to_contain_text("nicht mehr öffentlich")
+    form.locator('[data-seg="status"] [data-v="live"]').click()
+    editor.keyboard.press("Control+s")
+    expect(editor.locator(".ask")).to_contain_text("Restore published chapters?")
+    editor.locator(".ask .acts [data-x]").click()
+    assert api.get(address).status == 404 and title not in api.get("/writing/feed.xml").text()
+    form.locator("[data-primary]").click()
+    editor.locator(".ask [data-yes]").click()
+    expect(form.locator("[data-pill]")).to_have_text("Live")
+    expect(listings).to_contain_text(title)
+    expect(reader.locator(".win.focus .rbook h1")).to_have_text(title)
+    assert api.get(address[:-1] + "7").status == 404
+    editor.close()
+    win.locator("[data-withdraw]").click()
+    expect(win.locator("[data-view-writing]")).to_be_hidden()
+    expect(reader.locator(".win.focus .wc")).to_contain_text("nicht mehr öffentlich")
+    expect(listings).not_to_contain_text(title)
+    expect(entries).not_to_contain_text(title)
+    assert api.get(address).status == 404 and title not in api.get("/writing/feed.xml").text()
+    for tab in (reader, library, news):
+        tab.close()
+    current = get(api, parent)["item"]
+    assert api.patch(parent, data={"status":"draft","version":current["version"]}, headers=headers).status == 200
+    print("PASS private series, separate publication, share URL, withdrawal in open reader, library and news")
+
+
+def blog_revision(browser, api):
+    """Same slug can go to comparison. Never replace a draft by filename."""
+    slug = PREFIX + "en"
+    item = next(p for p in get(api, POSTS)["posts"] if p["slug"] == slug)
+    path = POSTS + "/" + item["id"]
+    saved = get(api, path)
+    marker = "private-" + RUN
+    original = "I saw [[Vault/" + marker + "|the river]].\n\n%%" + marker + "%%\n![[" + marker + ".png]]\n\nDone."
+    note = markdown("en", "Night ferry " + RUN, slug, original, "summary: Proposed summary\n")
+    with editor(browser, "blog", 390) as (page, opener, writes):
+        leaks = []
+        page.on("request", lambda r: leaks.append(r.url) if marker in (r.post_data or "") or marker in r.url else None)
+        box = open_import(page, opener)
+        upload(box, note)
+        expect(field(box, "clean")).to_contain_text("Comments removed · 1")
+        expect(field(box, "body")).not_to_have_value(re.compile(marker))
+        field(box, "compare").tap()
+        expect(field(box, "review")).to_be_visible()
+        expect(box.locator(".rev-plus").first).to_contain_text("the river")
+        expect(box.locator(".rev-minus").first).to_contain_text("Dawn")
+        expect(box.locator('[data-rev="mirror"]')).not_to_be_checked()
+        box.locator('[data-view="before"]').tap()
+        expect(box.locator(".rev-page")).to_contain_text("Quiet")
+        box.locator('[data-view="after"]').tap()
+        expect(box.locator(".rev-page")).not_to_contain_text(marker)
+        box.locator('[data-view="diff"]').tap()
+        fits(box)
+        shot(page, "post-revision")
+        assert not writes and not leaks
+        # A concurrent edit must not be overwritten. Retrying requires a fresh comparison.
+        assert api.put(path, data={"base": saved["updated_at"], "summary_en": "Concurrent edit"},
+                       headers={"cookie": ADMIN, "origin": ORIGIN}).status == 200
+        field(box, "save").tap()
+        error(box)
+        expect(field(box, "save")).to_have_text("Compare again")
+        assert get(api, path)["body_en"] == saved["body_en"]
+        field(box, "save").tap()
+        expect(field(box, "save")).to_have_text("Save changes")
+        field(box, "save").tap()
+        expect(box).to_be_hidden()
+        expect(page.locator(".win.focus [data-form]")).to_have_attribute("data-view", "pv")
+        result = get(api, path)
+        assert not leaks and marker not in str(result)
+        assert writes == [("PUT", path)] * 2
+        assert result["summary_en"] == "Concurrent edit" and "I saw the river." in result["body_en"]
+        assert result["title_en"] == "Night ferry " + RUN
+        for key in ("slug", "title_de", "body_de", "summary_de", "tags", "preview_token", "cover", "status", "published_at"):
+            assert result.get(key) == saved.get(key), key
+        private(api, ["/en/blog/" + slug], "/en/blog/feed.xml", "/en/blog")
+        # A repeated upload with the same body must not trigger a write.
+        # Hold the Posts revalidation until *after* dismissing the review.
+        # Replacing rows must keep focus on the same post's action.
+        page.evaluate("""() => {
+            const read = window.fetch;
+            window.fetch = async (...args) => {
+                const r = await read(...args);
+                if (args[0] === '/api/blog/admin/posts' && args[1]?.method === 'GET') {
+                    await new Promise(resolve => {
+                        window.releasePosts = resolve;
+                        document.documentElement.dataset.postsHeld = "true";
+                    });
+                    window.fetch = read;
+                }
+                return r;
+            };
+        }""")
+        page.locator(".win.focus [data-ep=l]").tap()
+        button = page.locator(f'[data-replace-post="{item["id"]}"]')
+        box = open_import(page, button)
+        upload(box, note)
+        expect(box.locator('[data-rev="notice"]')).to_have_text("No changes.")
+        expect(field(box, "save")).to_be_disabled()
+        page.keyboard.press("Escape")
+        expect(button).to_be_focused()
+        expect(page.locator("html")).to_have_attribute("data-posts-held", "true")
+        # Observe replacement of the actual button. The site's CSP prohibits
+        # evaluating string predicates in the page while the fetch is held.
+        button.evaluate("""b => {
+            b.setAttribute('data-before-refresh', '');
+            releasePosts();
+        }""")
+        expect(page.locator("[data-before-refresh]")).to_have_count(0)
+        expect(button).to_be_focused()
+        assert len(writes) == 2
+    print("PASS Blog file update: local cleanup, conflict, compare again, private version, same link, no double write")
+
+
+def writing_revision(browser, api):
+    rows = get(api, TEXTS)["items"]
+    chapter, story = [next(x for x in rows if x["slug"] == PREFIX + suffix) for suffix in ("chapter-7", "short")]
+    headers = {"cookie": ADMIN, "origin": ORIGIN}
+    path = TEXTS + "/" + str(chapter["id"])
+    with editor(browser, "writing", 320) as (page, opener, writes):
+        button = page.locator(f'[data-replace-writing="{chapter["id"]}"]')
+        box = open_import(page, button)
+        upload(box, markdown("de", "Ankunft", "changed-address", "Der Zug fährt **weiter**.", "series: Wrong\nchapter: 99\n"))
+        expect(field(box, "review")).to_be_visible()
+        expect(box.locator('[data-rev="keep"]')).to_contain_text("Kapitel 7")
+        fits(box)
+        shot(page, "chapter-revision")
+        assert not writes
+        page.route(ORIGIN + path, lambda route: route.abort(), times=1)
+        field(box, "save").tap()
+        error(box)
+        expect(field(box, "save")).to_be_enabled()
+        field(box, "save").tap()
+        expect(box).to_be_hidden()
+        expect(page.locator(".win.focus [data-pvw] strong")).to_have_text("weiter")
+        current = get(api, path)["item"]
+        assert current["title_de"] == "Ankunft" and "weiter" in current["body_de"]
+        for key in ("slug", "series_id", "chapter", "status", "tags", "published_at", "body_en", "title_en"):
+            assert current[key] == chapter[key], key
+    path = TEXTS + "/" + str(story["id"])
+    assert api.post(path + "/publish", data={"version":story["version"]}, headers=headers).status == 200
+    try:
+        live = get(api, path)["item"]
+        with editor(browser, "writing", 1280) as (page, opener, writes):
+            box = open_import(page, page.locator(f'[data-replace-writing="{story["id"]}"]'))
+            upload(box, b"Streetlights went out.\n", "bright-sky.en.md")
+            expect(box.locator('[data-rev="rename"]')).not_to_be_checked()
+            box.locator('[data-rev="mirror"]').check()
+            field(box, "save").evaluate("b => { b.click(); b.click(); }")
+            expect(field(box, "confirm")).to_be_visible()
+            fits(box)
+            page.keyboard.press("Escape")
+            expect(field(box, "confirm")).to_be_hidden()
+            assert not writes and get(api, path)["item"] == live
+            field(box, "save").click()
+            field(box, "apply").click()
+            expect(box).to_be_hidden()
+            updated = get(api, path)["item"]
+            assert writes == [("PATCH", path)]
+            assert updated["body_de"] == updated["body_en"] == "Streetlights went out.\n"
+            assert updated["title_en"] == live["title_en"] and updated["published_at"] == live["published_at"]
+            assert "Streetlights went out." in api.get("/en/writing/" + live["slug"]).text()
+    finally:
+        version = get(api, path)["item"]["version"]
+        assert api.post(path + "/withdraw", data={"version":version}, headers=headers).status == 200
+    print("PASS Writing file update: retry, same private chapter, confirm public replacement, same date, withdraw")
+
+
+def batch_files(browser, api):
+    # The browser only reads a selected note when it is its turn. Each save
+    # requires its own action. A failed parse must not keep an old Save alive.
+    label = SERIES_TITLE + " II"
+    def chapter(i, num=""):
+        return dict(name=f"0{i}.md", mimeType="text/markdown", buffer=markdown(
+            "de", f"Reise {i}", PREFIX+"part-"+str(i), f"Zeile {i}.", f"series: {label}\n"+num))
+    with editor(browser, "writing", 320) as (page, opener, writes):
+        box = open_import(page, opener)
+        assert field(box, "file").evaluate("e => e.multiple")
+        field(box, "file").set_input_files([
+            chapter(1,"chapter: 1\n"), dict(name="bad.md", mimeType="text/markdown", buffer=b"# Broken\n%%private"),
+            chapter(2), chapter(3,"chapter: 1\n"), chapter(4)
+        ])
+        expect(field(box, "title")).to_have_value("Reise 1")
+        expect(field(box, "series-title")).to_have_value(label)
+        expect(field(box, "progress")).to_contain_text("1 von 5")
+        fits(box)
+        assert not writes
+        with page.expect_response(lambda r:r.request.method=="POST" and urlsplit(r.url).path==TEXTS) as first:
+            field(box, "save").evaluate("b => { b.click(); b.click(); }")
+        row1 = first.value.json()["item"]
+        error(box)
+        expect(field(box, "name")).to_have_text("bad.md")
+        expect(field(box, "save")).to_be_disabled()
+        expect(field(box, "body")).to_have_value("")
+        assert writes == [("POST", SERIES), ("POST", TEXTS)]
+        field(box, "skip").tap()
+        expect(field(box, "progress")).to_contain_text("3 von 5")
+        expect(field(box, "title")).to_have_value("Reise 2")
+        expect(field(box, "series")).to_have_value(str(row1["series_id"]))
+        expect(field(box, "chapter")).to_have_value("2")
+        fits(box)
+        shot(page, "batch-320")
+        with page.expect_response(lambda r:r.request.method=="POST" and urlsplit(r.url).path==TEXTS) as second:
+            field(box, "save").tap()
+        row2 = second.value.json()["item"]
+        expect(field(box, "exists")).to_contain_text("Reise 1")
+        expect(field(box, "progress")).to_contain_text("2 gespeichert")
+        field(box, "compare").tap()
+        expect(field(box, "review")).to_be_visible()
+        field(box, "skip").tap()
+        expect(field(box, "title")).to_have_value("Reise 4")
+        expect(field(box, "review")).to_be_hidden()
+        expect(field(box, "match")).to_be_hidden()
+        expect(field(box, "chapter")).to_have_value("3")
+        field(box, "cancel").tap()
+        expect(box).to_have_count(0)
+        page.wait_for_url("**/admin/writing/" + str(row2["id"]))
+        assert writes == [("POST", SERIES), ("POST", TEXTS), ("POST", TEXTS)]
+        assert row1["series_id"] == row2["series_id"]
+        assert row1["status"] == row2["status"] == "draft"
+        assert row1["chapter"] == 1 and row2["chapter"] == 2
+        parent = get(api,SERIES+"/"+str(row1["series_id"]))["item"]
+        assert parent["status"] == "draft"
+        private(api, ["/writing/"+parent["slug"]+"/1","/writing/"+parent["slug"]+"/2"], "/writing/feed.xml","/writing")
+    with editor(browser, "blog", 1280) as (page, opener, writes):
+        # A run dropped on Posts can contain existing addresses. Skipping
+        # them never updates an existing item or creates a second copy.
+        notes = [markdown("en", "Letter " + str(i), PREFIX+"letter-"+str(i), "Text " + str(i))
+                 for i in (1,1,2)]
+        opener.evaluate("""(button, notes) => {
+            const list=button.closest('.edl'), transfer=new DataTransfer();
+            notes.forEach((v,i)=>transfer.items.add(new File([new Uint8Array(v)], 'letter'+i+'.md', {type:'text/markdown'})));
+            list.dispatchEvent(new DragEvent('drop',{bubbles:true, cancelable:true, dataTransfer:transfer}));
+        }""", [list(n) for n in notes])
+        box=page.locator("dialog[data-import]")
+        expect(field(box,"title")).to_have_value("Letter 1")
+        fits(box)
+        with page.expect_response(lambda r:r.request.method=="POST" and urlsplit(r.url).path==POSTS) as initial:
+            field(box,"save").click()
+        expect(field(box,"exists")).to_contain_text("Letter 1")
+        field(box,"skip").click()
+        expect(field(box,"title")).to_have_value("Letter 2")
+        shot(page,"batch-desk")
+        final = save(page,box,POSTS)
+        assert writes == [("POST", POSTS), ("POST", POSTS)]
+        for i,row in enumerate((initial.value.json(),final),1):
+            saved = get(api,POSTS+"/"+row["id"])
+            assert saved["status"] == "draft" and saved["slug"] == PREFIX+"letter-"+str(i)
+    print("PASS multiple selected files: independent private saves, skip invalid notes, duplicate detection, same series and early finish")
 
 
 def cleanup(api, baseline):
@@ -381,8 +718,8 @@ def cleanup(api, baseline):
     # private blog slugs via local SQL as Blog has no delete API.
     for path in (TEXTS, SERIES):
         for row in get(api, path)["items"]:
-            ours = row["title_de"] == SERIES_TITLE if path == SERIES else row["slug"] in (
-                PREFIX + "short", PREFIX + "chapter-7", PREFIX + "chapter-8")
+            ours = row["title_de"] in (SERIES_TITLE, SERIES_TITLE + " II") if path == SERIES else row["slug"] in (
+                PREFIX + "short", PREFIX + "chapter-7", PREFIX + "chapter-8", PREFIX + "part-1", PREFIX + "part-2")
             if ours and row["id"] not in baseline[path] and row["status"] == "draft":
                 r = api.delete(path + "/" + str(row["id"]), headers={"origin": ORIGIN, "cookie": ADMIN})
                 assert r.status == 200 and r.json()["deleted"] == 1, (path, r.status)
@@ -395,8 +732,11 @@ with sync_playwright() as pw:
     try:
         baseline = {path: {r["id"] for r in get(api, path)["items"]} for path in (TEXTS, SERIES)}
         blog(browser, api)
+        blog_revision(browser, api)
         try:
             writing(browser, api)
+            writing_revision(browser, api)
+            batch_files(browser, api)
         finally:
             cleanup(api, baseline)
     finally:

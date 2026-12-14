@@ -119,6 +119,18 @@ def exercise(browser, width, height, lang, night, restored=False):
     theme = "night" if night else "day"
     shot(page, f"{size}-{height}-{theme}-{lang}-help")
 
+    expect(replies.last).to_contain_text("man nwebos")
+    command.fill("man nw")
+    command.press("Tab")
+    expect(command).to_have_value("man nwebos")
+    send("man nwebos", "Alt+W")
+    expect(replies.last).to_contain_text("cat ~/notes/error.log")
+    send("cat ~/notes/error.log", "04:07")
+    expect(replies.last).to_contain_text("rewind")
+    dimensions(page, win)
+    for args in ["man", "man nwebos extra", "man unknown"]:
+        send(args, ("Beispiel: " if lang == "de" else "Use: ") + "man nwebos")
+
     command.fill("explorer")
     command.press("Enter")
     files = win.locator(".archive-files")

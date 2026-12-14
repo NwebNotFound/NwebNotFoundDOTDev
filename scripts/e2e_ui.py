@@ -3,9 +3,10 @@ import os
 # UI-Prüfung gegen das lokale wrangler dev aus e2e.mjs (wird von dort aufgerufen). argv: BASE COOKIE
 import json
 import sys, re, time
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 from playwright.sync_api import sync_playwright
-from browser_routes import close_routed_context
+from browser_routes import static_routes, close_static_context
+from mc_fixtures import provider_fixture
 BASE, COOKIE = sys.argv[1], sys.argv[2]
 H = "mc.nwebnotfound.dev"; U1x = "11111111222233334444555555555555"; fails = 0; SH = os.environ.get("E2E_SCREENS_DIR", "/workspace/screens/qa")
 os.makedirs(SH, exist_ok=True)
@@ -22,7 +23,8 @@ def route(r):
     u = r.request.url
     if "challenges.cloudflare.com/turnstile/" in u and u.split("?")[0].endswith("/api.js"):
         r.fulfill(status=200, content_type="application/javascript", body=FAKE_TURNSTILE); return
-    if u.startswith("https://" + H):
+    if urlsplit(u).netloc == H:
+        if provider_fixture(r, urlsplit(u).path): return
         h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":")}; h["host"] = H
         try: r.fulfill(response=r.fetch(url=BASE + u[len("https://" + H):], headers=h, max_redirects=0))
         except Exception:
@@ -36,7 +38,7 @@ with sync_playwright() as p:
     for w in (390, 1440):
         ctx = br.new_context(viewport={"width": w, "height": 900})
         ctx.add_cookies([{"name": cookie_name, "value": cookie_val, "domain": H, "path": "/", "secure": True, "httpOnly": True}])
-        pg = ctx.new_page(); pg.route("**/*", route); errs = []
+        pg = ctx.new_page(); static_routes(ctx, route); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "mc-heads" not in m.text and "Failed to load resource" not in m.text and "challenges.cloudflare.com" not in (m.location or {}).get("url", "") and "challenges.cloudflare.com" not in m.text and "font-size:0;color:transparent" not in m.text and m.text.strip() != "Event" else None)
         def go(path):
             pg.goto("https://" + H + path, wait_until="domcontentloaded", timeout=45000); pg.wait_for_timeout(400)
@@ -449,8 +451,8 @@ with sync_playwright() as p:
         pg.unroute("**/api/mc-pvp**"); pg.unroute("**/api/mc-parkour"); pg.unroute("**/api/mc-market/flint"); pg.unroute("**/api/mc-market/nether_star")
         errs = [e for e in errs if e.strip() != "Event"]
         ok(not errs, f"{w}px keine Konsolen-/JS-Fehler", errs[:3])
-        close_routed_context(ctx)
-        ctx = br.new_context(viewport={"width": w, "height": 900}); pg = ctx.new_page(); pg.route("**/*", route)
+        close_static_context(ctx)
+        ctx = br.new_context(viewport={"width": w, "height": 900}); pg = ctx.new_page(); static_routes(ctx, route)
         pg.goto("https://" + H + "/vip", wait_until="domcontentloaded", timeout=45000); pg.locator("#vip .vip-ranks").wait_for(timeout=10000); vt = pg.inner_text("#vip")
         ok("Mit Discord anmelden" in vt and "Vorteile" in vt and "VIP" in vt and "MVP" in vt and "900" not in vt and pg.locator("#vip a.btn.discord").count() == 1, f"{w}px VIP anonym: Ränge und Login, kein Panel", vt[:240])
         ok(pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 0, f"{w}px VIP anonym: kein horizontales Scrollen")
@@ -458,7 +460,7 @@ with sync_playwright() as p:
         pg.goto("https://" + H + "/spieler/Nils", wait_until="domcontentloaded", timeout=45000); pg.wait_for_timeout(400); t = pg.inner_text("body")
         pg.locator(".pf-kpi").wait_for(timeout=10000); t = pg.inner_text("body"); ok(pg.locator(".pf-kpi .pf-tile").count() >= 1 and "nur für Mitspieler" in t, f"{w}px Spielerseite anonym: Details gesperrt", t[:300])
         ok(pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 0, f"{w}px anonym: kein horizontales Scrollen")
-        pg.screenshot(path=f"{SH}/local-spieler-nils-anon-{w}.png", full_page=True); close_routed_context(ctx)
+        pg.screenshot(path=f"{SH}/local-spieler-nils-anon-{w}.png", full_page=True); close_static_context(ctx)
     P = "nwebnotfound.dev"; FB = "/mc-head/MHF_Steve/64?v=5"; FBP = "https://cdn.discordapp.com/embed/avatars/0.png"  # Hauptdomain: nur Discord, nie MC-Kopf
     GIF = bytes.fromhex("47494638396101000100800000ffffff00000021f90401000000002c000000000100010000020144003b")
     def chip(avatar, mc_name=None):
@@ -470,7 +472,8 @@ with sync_playwright() as p:
             if "cdn.discordapp.com" in u:
                 r.fulfill(status=200, content_type="image/gif", body=GIF)
                 return
-            if u.startswith("https://" + P):
+            if urlsplit(u).netloc == P:
+                if provider_fixture(r, urlsplit(u).path): return
                 h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":")}; h["host"] = P; h["x-nnf-test-host"] = P
                 try: r.fulfill(response=r.fetch(url=BASE + u[len("https://" + P):], headers=h, max_redirects=0))
                 except Exception:
@@ -479,12 +482,12 @@ with sync_playwright() as p:
             r.continue_()
         # main domain = NwebOS (fix/nwebos-no-optout): the account avatar is #smav (start menu) and the login tile
         # [data-me-av]; both take only an https avatar, else the guest cat (a data: URL). The name is text.
-        ctx = br.new_context(viewport={"width": 1280, "height": 800}); ctx.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','me')}catch(e){}"); pg = ctx.new_page(); pg.route("**/*", route_p)
+        ctx = br.new_context(viewport={"width": 1280, "height": 800}); ctx.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','me')}catch(e){}"); pg = ctx.new_page(); static_routes(ctx, route_p)
         pg.goto("https://" + P + "/portfolio", wait_until="domcontentloaded", timeout=45000)
         pg.wait_for_function("() => (document.querySelector('#smav').getAttribute('src') || 'data:,') !== 'data:,'", timeout=10000); pg.wait_for_timeout(200)
         info = pg.evaluate("""() => { const img = document.querySelector('#smav'), tile = document.querySelector('[data-me-av]'), nm = document.querySelector('[data-me-name]');
           return { src: img.getAttribute('src'), tile: tile ? tile.getAttribute('src') : '', xss: window.__xss || 0, handlers: document.querySelectorAll('img[onerror]').length, name: nm ? nm.textContent : '' }; }""")
-        close_routed_context(ctx); return info
+        close_static_context(ctx); return info
     CAT = "data:image/svg+xml"
     bad = chip('"><img src=x onerror=window.__xss=1>')
     ok(bad["xss"] == 0 and bad["handlers"] == 0 and bad["src"].startswith(CAT) and not bad["tile"].startswith("\"") and bad["name"] == "Nils<img>", "NwebOS-Konto: Avatar-Breakout bleibt wirkungslos, Name als Text, Gast-Katze", bad)
@@ -503,14 +506,15 @@ with sync_playwright() as p:
         if "cdn.discordapp.com" in u:
             r.fulfill(status=200, content_type="image/gif", body=GIF)
             return
-        if u.startswith("https://" + H):
+        if urlsplit(u).netloc == H:
+            if provider_fixture(r, urlsplit(u).path): return
             h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":")}; h["host"] = H
             try: r.fulfill(response=r.fetch(url=BASE + u[len("https://" + H):], headers=h, max_redirects=0))
             except Exception:
                 if "/mc-head/" not in u and "/mc-icon/" not in u: raise
             return
         r.continue_()
-    kctx = br.new_context(viewport={"width": 1280, "height": 800}); kpg = kctx.new_page(); kpg.route("**/*", route_k)
+    kctx = br.new_context(viewport={"width": 1280, "height": 800}); kpg = kctx.new_page(); static_routes(kctx, route_k)
     def konto(avatar, mc_name):
         me["avatar"], me["mc_name"] = avatar, mc_name
         kpg.goto("https://" + H + "/", wait_until="domcontentloaded", timeout=45000)
@@ -531,6 +535,6 @@ with sync_playwright() as p:
     ok(kg["src"].endswith(FB) and kg["xss"] == 0, "MC-Konto: ohne MC-Verkn?pfung Steve", kg)
     kn = konto("javascript:alert(1)", "Nils")
     ok(kn["xss"] == 0 and "/mc-head/Nils/" in kn["src"], "MC-Konto: gültiger MC-Name schlägt den Avatar", kn)
-    close_routed_context(kctx)
+    close_static_context(kctx)
     br.close()
 sys.exit(1 if fails else 0)

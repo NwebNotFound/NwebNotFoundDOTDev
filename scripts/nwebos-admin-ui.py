@@ -112,7 +112,7 @@ with sync_playwright() as p:
     expect(editor.locator('[data-seg="published"] [data-v="0"]')).to_have_attribute("aria-pressed", "true")
     expect(editor.locator("[data-pv]")).to_be_hidden()
     window = folder_projects()
-    expect(window.get_by_text("UI-Projekt", exact=True)).to_have_count(0)
+    expect(window.locator(".files").get_by_text("UI-Projekt", exact=True)).to_have_count(0)
     close_folder(window)
 
     def save_project():
@@ -125,19 +125,42 @@ with sync_playwright() as p:
     save_project()
     expect(editor.locator("[data-pv]")).to_be_visible()
     window = folder_projects()
-    expect(window.get_by_text("UI-Projekt", exact=True)).to_have_count(1)
-    close_folder(window)
+    expect(window.locator(".files").get_by_text("UI-Projekt", exact=True)).to_have_count(1)
+    # An existing visitor window should update on focus and retain both its
+    # explicit sort and the keyboard's place on the updated project.
+    order = window.locator('[data-sort="name"]')
+    order.click()
+    order.click()
+    item = window.locator(f'[data-project-id="{pid}"] a').first
+    item.focus()
     editor.locator('[name="title"]').fill("UI-Projekt bearbeitet")
     save_project()
-    window = folder_projects()
-    expect(window.get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(1)
-    expect(window.get_by_text("UI-Projekt", exact=True)).to_have_count(0)
+    viewer.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(window.locator(".files").get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(1)
+    expect(window.locator(".files").get_by_text("UI-Projekt", exact=True)).to_have_count(0)
+    expect(order).to_have_attribute("data-direction", "desc")
+    expect(item).to_be_focused()
     close_folder(window)
+    window = folder_projects()
+    expect(window.locator(".files").get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(1)
+    viewer.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>window.copied=url}})")
+    window.locator(".wm-trigger").first.click()
+    window.locator(".wm-panel:visible button").first.click()
+    viewer.locator(".project-share select").select_option(value=str(pid))
+    viewer.locator(".project-share [data-share]").click()
+    expect(viewer).to_have_url(f"https://{H}/portfolio?project={pid}")
+    expect(window.locator(".files [aria-current=true]")).to_have_attribute("data-project-id", str(pid))
+    assert viewer.evaluate("window.copied") == f"https://{H}/de/portfolio?project={pid}"
     editor.locator('[data-seg="published"] [data-v="0"]').click()
     save_project()
     expect(editor.locator("[data-pv]")).to_be_hidden()
+    viewer.evaluate("document.dispatchEvent(new Event('nwebos:projects-changed'))")
+    expect(window.locator(".files").get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(0)
+    expect(viewer).to_have_url(f"https://{H}/portfolio")
+    expect(window.locator(".files [aria-current=true]")).to_have_count(0)
+    close_folder(window)
     window = folder_projects()
-    expect(window.get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(0)
+    expect(window.locator(".files").get_by_text("UI-Projekt bearbeitet", exact=True)).to_have_count(0)
     close_folder(window)
     viewer_ctx.unroute_all(behavior="ignoreErrors"); viewer_ctx.close()
 
@@ -151,6 +174,8 @@ with sync_playwright() as p:
 
     # news: draft autosaves after 1.5 s, publish -> window, a stale tab gets the banner, withdraw, delete
     pg.goto(f"https://{H}/admin/changelog/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000)
+    pg.locator('.win.focus select[name="area"]').select_option("pixelwall")
+    pg.locator('.win.focus select[name="change_type"]').select_option("fixed")
     pg.locator('.win.focus [name="title"]').fill("UI-Neuigkeit"); pg.locator('.win.focus [name="text"]').fill("Ein Satz aus dem Test.")
     pg.wait_for_timeout(2600)
     assert "Automatisch gespeichert" in save_text(pg) and "/admin/changelog/" in pg.url and not pg.url.endswith("/new"), ("draft autosave", save_text(pg), pg.url)
@@ -160,7 +185,10 @@ with sync_playwright() as p:
     shot(pg, "admin-1280-news-published.png")
     pg.goto(f"https://{H}/changelog", wait_until="load"); pg.wait_for_timeout(300)
     assert "UI-Neuigkeit" in pg.locator(".win.focus").inner_text()
+    expect(pg.locator('.win.focus [data-t="pixelwall"]', has_text="UI-Neuigkeit").locator('.cl-type')).to_have_text("Behoben")
     pg.goto(f"https://{H}/admin/changelog/{nid}", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
+    expect(pg.locator('.win.focus select[name="area"]')).to_have_value("pixelwall")
+    expect(pg.locator('.win.focus select[name="change_type"]')).to_have_value("fixed")
     ver = pg.evaluate(f"fetch('/api/admin/changelog/{nid}').then(r => r.json()).then(j => j.item.version)")
     pg.evaluate(f"fetch('/api/admin/changelog/{nid}', {{ method: 'PATCH', credentials: 'include', headers: {{ 'content-type': 'application/json' }}, body: JSON.stringify({{ text_de: 'aus einem anderen Tab', version: {ver} }}) }})")
     pg.locator('.win.focus [name="text"]').fill("Mein Text"); pg.keyboard.press("Control+s"); pg.wait_for_timeout(700)
@@ -211,7 +239,12 @@ with sync_playwright() as p:
     assert "/admin/series/" in pg.url, ("series created", pg.url)
     ser_id = pg.url.rsplit("/", 1)[1]
     pg.goto(f"https://{H}/admin/writing/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
-    assert pg.locator('.win.focus [data-seg="series"] button[aria-pressed="true"]').inner_text() == "UI Sommerfunken", "the first series is preselected"
+    picker = pg.locator(".win.focus select[name=series]")
+    if picker.count():
+        # A local test library can already contain other draft series.
+        assert picker.evaluate("s => s.selectedIndex === 0"), "the first series is preselected"
+        picker.select_option(value=ser_id)
+    expect(pg.locator('.win.focus [data-series-name], .win.focus select[name=series] option:checked')).to_have_text("UI Sommerfunken")
     pg.locator('.win.focus [name="chapter"]').fill("1"); pg.locator('.win.focus [name="title"]').fill("Der erste Tag")
     pg.locator('.win.focus [data-md="body"] textarea').fill("Es war **heiß**. Ein Test-Kapitel.")
     pg.wait_for_timeout(2600)

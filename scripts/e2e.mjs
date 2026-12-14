@@ -1521,8 +1521,11 @@ try {
     const sd = await WA("PATCH", `/api/admin/series/${se.j.item.id}`, { status: "draft", version: 1 });
     const hid4 = await W("/writing/test-fixture-serie/4"), hidList = series((await W("/writing")).t), hidFeed = await req("/writing/feed.xml", { testHost: "nwebnotfound.dev" });
     const sl = await WA("PATCH", `/api/admin/series/${se.j.item.id}`, { status: "live", version: 2 });
-    ok(sd.s === 200 && hid4.s === 404 && !hidList.includes("Test Fixture Series") && !hidFeed.t.includes("Vier") && sl.s === 200 && (await W("/writing/test-fixture-serie/4")).s === 200,
-      "Texte (D1): Serie als Entwurf → Kapitel nicht im Fenster, nicht per Link, nicht im Feed; wieder live → sichtbar", `${sd.s} ${hid4.s} ${sl.s}`);
+    const restored4 = await W("/writing/test-fixture-serie/4");
+    ok(sd.s === 200 && hid4.s === 404 && !hidList.includes("Test Fixture Series") && hidFeed.s === 200 &&
+      !hidFeed.t.includes("Vier") && !hidFeed.t.includes("test-fixture-serie/") && sl.s === 200 && restored4.s === 200,
+      "Texte (D1): Serie als Entwurf → Kapitel nicht im Fenster, nicht per Link, nicht im Feed; wieder live → sichtbar",
+      `hide ${sd.s}, direct ${hid4.s}, list ${hidList.includes("Test Fixture Series")}, feed ${hidFeed.s} ${titles(hidFeed.t)}, restore ${sl.s}, direct ${restored4.s}`);
     const busy = await WA("DELETE", `/api/admin/series/${se.j.item.id}`);
     for (const r of [c1r, c2r, c3r, dr]) await WA("DELETE", `/api/admin/writing/${r.j.item.id}`);
     const gone = await WA("DELETE", `/api/admin/series/${se.j.item.id}`);
@@ -1629,12 +1632,16 @@ try {
   const storageTest = spawnSync(process.execPath, ["scripts/studio-http.mjs", BASE, c1, c2], { cwd: ROOT, stdio: "inherit" });
   ok(storageTest.status === 0, "Studio: private 20-MiB-Datei, Upload fortsetzen und Bytebereiche");
   py("Studio: Upload, Mixer und Downloads fehlgeschlagen", "scripts/studio-ui.py", BASE, c1, c2);
-  py("About page and app recovery failed", "scripts/nwebos-startup-ui.py", BASE, c1);
+  // Use real public row IDs for the project links. The empty-database seed
+  // has no IDs and should never offer a link based on a row's position.
+  sql("INSERT INTO projects (sort, status, href, icon, title_de, title_en, text_de, updated_at) VALUES (10,'live','/blog','blog','Share-A','Shared A','First',0),(20,'neu','','music','Share-B','Shared B','An idea',0)");
+  try { py("About, project links or app recovery failed", "scripts/nwebos-startup-ui.py", BASE, c1); }
+  finally { sql("DELETE FROM projects WHERE title_de IN ('Share-A','Share-B')"); }
   py("Mobile Admin panels and recovery failed", "scripts/nwebos-admin-mobile-ui.py", BASE, c1);
   for (const engine of enginesFor("scripts/draft-import-ui.py")) {
     const token = C.randomUUID().slice(0, 8);
     try { pyFor(engine, "Markdown drafts failed", "scripts/draft-import-ui.py", BASE, c1, c2, token); }
-    finally { sql(`DELETE FROM blog_posts WHERE status='draft' AND slug IN ('import-${token}-de','import-${token}-en')`); }
+    finally { sql(`DELETE FROM blog_posts WHERE status='draft' AND slug IN ('import-${token}-de','import-${token}-en','import-${token}-letter-1','import-${token}-letter-2')`); }
   }
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after

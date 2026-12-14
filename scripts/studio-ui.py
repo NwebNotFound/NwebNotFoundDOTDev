@@ -145,6 +145,12 @@ def run(browser):
     hit("upload")
     expect(tools.locator("[data-result]")).to_contain_text("sample counts")
     stems.set_input_files([drums, bass])
+    expect(tools.locator("[data-result]")).to_be_empty()
+    # Switching mixes should keep labels the owner already typed.
+    tools.locator("[name=stem0]").fill("Drum kit")
+    main(mix)
+    expect(tools.locator("[name=stem0]")).to_have_value("Drum kit")
+    tools.locator("[name=stem0]").fill("Drums")
     expect(tools.locator(".sa-estimate")).to_contain_text("Free after upload")
     expect(tools.locator("[name=stem1]")).to_have_value("Bass")
     tools.locator("input[name=bpm]").fill("120")
@@ -175,8 +181,14 @@ def run(browser):
     expect(tools.locator("[data-result]")).to_contain_text("terms")
     terms = "Automated local test only. No redistribution."
     tools.locator("textarea[name=terms]").fill(terms)
+    second = admin.new_page()
+    second.on("pageerror", lambda e: errors.append(str(e)))
+    second.goto(ORIGIN + "/en/music")
+    library = second.locator(".win.focus .ml")
+    expect(library.locator(".beatmaker")).to_be_visible()
     hit("publish")
     expect(tools.locator("[data-result]")).to_have_text("Published.")
+    expect(library.locator('[data-row="'+KEY+'-track"]')).to_be_visible()
     assert status(g, t+"/0?download") == 404
     assert status(g, t+"/0", "HEAD") == 200
     assert g.evaluate("""async p=>{
@@ -229,6 +241,11 @@ def run(browser):
     hit("withdraw")
     expect(tools.locator("[data-sa=publish]")).to_be_visible()
     assert status(g, t+"/0") == status(g,t+"/stems.zip") == 404
+    expect(library.locator(".beatmaker")).to_be_visible()
+    expect(library).not_to_contain_text(KEY)
+    expect(library.locator("[data-row],[data-release],[data-listen]")).to_have_count(0)
+    second.close()
+    print("PASS Studio: the library in another tab followed release and withdrawal", flush=True)
     delete()
     assert not errors, errors
     for ctx in (admin, member, guest):

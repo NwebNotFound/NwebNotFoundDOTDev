@@ -288,6 +288,13 @@ button.about-picture:hover .av {bottom:5px}
 #desk .projects .files .st {white-space:normal;overflow-wrap:anywhere}
 #desk .wc .project-summary {display:flex;align-items:center;justify-content:start;gap:6px;padding:5px 8px;margin:0;border:0;border-top:1px solid var(--xp-well);background:var(--xp-pane);font:13px/1.3 var(--f);color:var(--txt)}
 .project-summary [data-sorted]{margin-left:auto;text-align:right}
+#desk .projects li[aria-current=true] {outline:2px solid var(--xp-hot);outline-offset:-2px;background:color-mix(in srgb,var(--xp-hot) 13%,transparent)}
+.shx.project-share select {display:block;width:100%;min-width:0;margin:5px 0 12px;min-height:44px;background:var(--pn2);color:var(--txt);border:1px solid var(--edge);font:16px var(--f);padding:4px 8px}
+/* WebKit paints native selects with the OS palette, even on a night desktop. */
+[data-theme=summer-night] :is(#wins,.shx) select {color-scheme:dark}
+.shx.project-share .feedu textarea {width:100%;min-width:0;padding:7px 8px;resize:none;overflow-wrap:anywhere;appearance:none;background:var(--pn2);color:var(--txt);border:1px solid var(--edge);font:16px/1.35 var(--f);border-radius:0}
+.shx.project-share .acts.two {grid-template-columns:repeat(2,minmax(0,1fr))}
+.shx.project-share .acts .xpbtn {min-width:0;padding-inline:5px;white-space:normal}
 @container projects (max-width:520px) {
   #desk .wc .projects{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   #desk .projects .tasks {padding:0;overflow:visible;background:var(--xp-pane);border-bottom:1px solid var(--xp-well)}

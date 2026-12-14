@@ -10,13 +10,13 @@
   var CSS_PROGRESS = window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()");
   function post(url, body) { return fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); }); }
 
-  async function copyPost(url) {
+  async function copyPost(url, writing) {
     try {
       await navigator.clipboard.writeText(url);
       NwebOS.toast("ok", T("Link kopiert", "Link copied"), url);
     } catch (e) {
       // The browser may block the clipboard. Give the reader a selectable URL.
-      const label = T("Beitragslink", "Post link");
+      const label = writing ? T("Link zum Text", "Reading link") : T("Beitragslink", "Post link");
       const sheet = NwebOS.sheet({ cls: "sub", label, html: '<h2>' + label + '</h2><p>' +
         T("Kopiere den markierten Link.", "Copy the selected link.") +
         '</p><div class="feedu"><input readonly aria-label="' + label + '"></div>' +
@@ -82,37 +82,81 @@
   window.addEventListener("popstate", function () {
     if (/\/blog$/.test(location.pathname)) $$("#wins .bl").forEach(restoreBlog);
     if (/\/changelog$/.test(location.pathname)) $$("#wins .cl2").forEach(restoreChangelog);
+    if (/\/portfolio$/.test(location.pathname)) {
+      $("#wins .projects")?.dispatchEvent(new CustomEvent("nwebos:locate", { detail: location.search }));
+    }
   });
   function filterChangelog(button, restoring) {
     var changelog = button.closest(".cl2"), category = button.dataset.clf;
-    $$("[data-clf]", button.parentElement).forEach(function (item) {
+    $$("[data-clf]", changelog).forEach(function (item) {
       var selected = item === button;
       item.classList.toggle("on", selected);
       item.setAttribute("aria-pressed", String(selected));
     });
-    var timeline = $(".tl", changelog), hasEntries = false;
+    const more = $(".cl-more", changelog);
+    if (more) {
+      const summary = $("summary", more);
+      summary.textContent = more.contains(button) ? button.textContent : summary.dataset.label;
+      if (!restoring && more.open) {
+        more.open = false;
+        if (more.contains(button)) summary.focus({preventScroll:true});
+      }
+    }
+    var timeline = $(".tl", changelog), count = 0, total = 0;
     $$(".tl > li", changelog).forEach(function (day) {
       var hasMatches = false;
       $$("[data-t]", day).forEach(function (entry) {
         var matches = !category || entry.dataset.t === category;
         entry.hidden = !matches;
+        total++;
+        if (matches) count++;
         hasMatches = hasMatches || matches;
       });
       day.hidden = !hasMatches;
-      hasEntries = hasEntries || hasMatches;
     });
-    timeline.hidden = !hasEntries;
+    timeline.hidden = !count;
+    const counter = $(".cl-count", changelog);
+    if (counter) counter.textContent = " · " + (category ? count + T(" von ", " of ") : "") +
+      total + T(total === 1 ? " Eintrag" : " Einträge", total === 1 ? " update" : " updates");
     var status = $(".cl-empty", changelog);
-    status.textContent = hasEntries ? "" : status.dataset.message;
+    status.textContent = count ? "" : status.dataset.message;
     if (!restoring) document.dispatchEvent(new CustomEvent("nwebos:query", {
       detail: { key: "changelog", params: category ? { area: category } : {} }
     }));
   }
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    const more = $("#wins .cl-more[open]");
+    if (more) {
+      event.preventDefault();
+      event.stopPropagation();
+      more.open = false;
+      $("summary", more).focus({preventScroll:true});
+    }
+  }, true);
+  function closeOtherAreas(event) {
+    $$("#wins .cl-more[open]").forEach(more => { if (!more.contains(event.target)) more.open = false; });
+  }
+  // A tap on a button can focus the enclosing window in WebKit. Keep
+  // the disclosure in place until the click reaches the requested filter.
+  document.addEventListener("mousedown", event => {
+    if (event.button === 0 && event.target.closest(".cl-more [data-clf]")) event.preventDefault();
+  });
+  document.addEventListener("pointerdown", closeOtherAreas, true);
+  document.addEventListener("focusin", closeOtherAreas);
   function restoreChangelog(changelog) {
     var here = /\/changelog$/.test(location.pathname);
     var area = new URLSearchParams(here ? location.search : $("#app-changelog")?.dataset.q).get("area");
     var filters = $$("[data-clf]", changelog);
-    filterChangelog(filters.find(function (b) { return b.dataset.clf === area; }) || filters[0], true);
+    const selected = filters.find(b => b.dataset.clf === area);
+    filterChangelog(selected || filters[0], true);
+    // When the last entry in a temporary area was withdrawn, the actual
+    // view, copied URL, saved window and language links must all say All.
+    if (area !== null && (!selected || !area)) {
+      document.dispatchEvent(new CustomEvent("nwebos:query", {
+        detail: { key: "changelog", params: {}, replace: true }
+      }));
+    }
     // Keep the fragment target in the visible window, never in the hidden source section.
     $$("#app-changelog .tl h3[id]").forEach(function (h) { h.removeAttribute("id"); });
     $$(".tl h3", changelog).forEach(function (h) {
@@ -157,10 +201,53 @@
       paper.setAttribute("aria-pressed", String(nightPaper));
     }
   }
+  function shareProject(root) {
+    const title = T("Projekt teilen", "Share a project");
+    const label = T("Projektlink", "Project link");
+    const s = NwebOS.sheet({ cls: "sub project-share", label: title, html:
+      '<h2>' + title + '</h2><label>' + T("Projekt", "Project") + '<select></select></label>' +
+      '<div class="feedu"><textarea readonly rows="2" aria-label="' + label + '"></textarea></div>' +
+      '<div class="acts two"><button type="button" class="xpbtn go" data-share>' + T("Link kopieren", "Copy link") +
+      '</button><button type="button" class="xpbtn" data-x>' + T("Schließen", "Close") + '</button></div>' });
+    const picker = $("select", s), field = $("textarea", s);
+    for (const row of $$("[data-project-id]", root)) {
+      const option = new Option($("b", row).textContent, row.dataset.projectId);
+      picker.add(option);
+      if (row.hasAttribute("aria-current")) option.selected = true;
+    }
+    const update = () => {
+      field.value = "https://nwebnotfound.dev/" + (EN ? "en" : "de") + "/portfolio?project=" + picker.value;
+    };
+    picker.addEventListener("change", update);
+    update();
+    picker.focus({ preventScroll: true });
+    field.addEventListener("click", () => field.select());
+    $("[data-share]", s).onclick = async () => {
+      const id = picker.value, url = field.value;
+      document.dispatchEvent(new CustomEvent("nwebos:query", {
+        detail: { key: "portfolio", params: { project: id } }
+      }));
+      root.dispatchEvent(new CustomEvent("nwebos:locate", { detail: "?project=" + id }));
+      try {
+        await navigator.clipboard.writeText(url);
+        if (!s.isConnected || id !== picker.value) return;
+        NwebOS.closeSheet();
+        NwebOS.toast("ok", T("Projektlink kopiert", "Project link copied"), picker.selectedOptions[0].textContent);
+      } catch {
+        if (!s.isConnected || id !== picker.value) return;
+        field.focus();
+        field.select();
+        field.setSelectionRange(0, url.length);
+      }
+    };
+  }
+
   function initProjects(root) {
     const list = $(".files",root), original = [...list.children], headers=$(".project-columns",root);
     const preview = $(".project-preview",root), folder=preview.cloneNode(true);
+    let marked = null;
     function show(item) {
+      if (!item) item = marked;
       if (!item) {
         preview.replaceChildren(...folder.cloneNode(true).children);
         return;
@@ -178,6 +265,29 @@
       }
       preview.replaceChildren(picture,name,info);
     }
+    function locate(search) {
+      const id = new URLSearchParams(search).get("project");
+      marked?.removeAttribute("aria-current");
+      marked = original.find(r => r.dataset.projectId === id);
+      show(marked);
+      if (marked) {
+        marked.setAttribute("aria-current", "true");
+        const box = list.closest(".project-catalog"), row = marked.getBoundingClientRect();
+        // Keep the whole desktop still. Only the project list needs to move.
+        box.scrollTop += row.top - headers.getBoundingClientRect().bottom -
+          Math.max(0, (box.clientHeight - headers.offsetHeight - row.height) / 2);
+      } else if (id !== null) {
+        document.dispatchEvent(new CustomEvent("nwebos:query", {
+          detail: { key: "portfolio", params: {}, replace: true }
+        }));
+        if (root.closest(".win.focus")) NwebOS.toast("info", T("Projekt nicht verfügbar", "Project unavailable"),
+          T("Hier sind die öffentlichen Projekte.", "Here are the public projects."));
+      }
+    }
+    if ($(".project-share")) NwebOS.closeSheet();
+    root.addEventListener("nwebos:share-project", () => shareProject(root));
+    root.addEventListener("nwebos:locate", e => locate(e.detail));
+    locate($("#app-portfolio")?.dataset.q);
     for (const item of original) {
       item.addEventListener("pointerenter", e=>{ if(e.pointerType==="mouse") show(item); });
       item.addEventListener("focusin", ()=>show(item));
@@ -343,7 +453,7 @@
       NwebOS.sheet({ cls: "rexps", label: b.textContent, html: '<h2>' + b.textContent + "</h2>" + ex.innerHTML.replace(/class="xpbtn"/g, 'class="xpbtn wide"') + '<p class="acts"><button type="button" class="xpbtn" data-x>' + T("Schließen", "Close") + "</button></p>" });
       return;
     }   /* chapter window: print the page (print CSS shows only it) */
-    if ((b = t.closest("[data-copy]"))) { copyPost(b.dataset.copy); return; }
+    if ((b = t.closest("[data-copy]"))) { copyPost(b.dataset.copy, b.closest(".rbook")); return; }
     if ((b = t.closest(".mctl [aria-disabled=true]"))) return;   /* no tracks yet: the controls do nothing */
     if ((b = t.closest(".trt tbody tr"))) {
       var table = b.closest("table"), file = $("[data-trash-file]", b), note = $(".trnote span", b.closest(".trw"));

@@ -163,7 +163,12 @@
   window.NwebOS.subscribe = subscribe;
   window.NwebOS.open = function (url, options) { return openUrl(url, { fresh: !!options?.fresh }); };
   function ctxFor(k, el, keyboardLaunch) { return { key: k, lang: lang, window: el, keyboardLaunch: keyboardLaunch, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
-    session: function () { return meP; },
+    session: function () {
+      // A score refresh or a finished round may be the first action after an outage.
+      if (!checkedSession && !checking) meP = readSession();
+      return meP;
+    },
+    sessionKnown: function () { return checkedSession; },
     store: { get: function (x) { return store.get(k + "." + x); }, set: function (x, v) { store.set(k + "." + x, v); } }, close: function () { close(k); } }; }
   function mount(k, el, keyboardLaunch) {
     var src = APPS[k], url = src && src.dataset.module; if (!url) return;
@@ -333,14 +338,14 @@
     }
     return o;
   }
-  function fetchSection(u, blog) {
+  function fetchSection(u, fresh) {
     var options = { credentials: "include", headers: { accept: "text/html" } };
-    if (blog) {
+    if (fresh) {
       options.cache = "no-store";
       options.referrerPolicy = "no-referrer";
     }
     return fetch(u.pathname + u.search, options).then(function (r) {
-      if (blog && !r.ok && r.status !== 404) throw new Error("Blog unavailable");
+      if (fresh && !r.ok && r.status !== 404) throw new Error("Section unavailable");
       return r.text();
     }).then(function (txt) {
       var doc = new DOMParser().parseFromString(txt, "text/html");
@@ -350,46 +355,57 @@
   function privateReader(sec) {
     return sec.dataset.app === "blog-post" && (new URLSearchParams(sec.dataset.q).has("preview") || $(".draftpill", sec));
   }
-  var blogRevision = 0;
-  function blogNotice(source, missing) {
+  var blogRevision = 0, writingRevision = 0, catalogRevision = 0;
+  function readerNotice(source, missing) {
     var sec = source.cloneNode(false), en = lang === "en";
     var post = source.dataset.app === "blog-post";
-    sec.dataset.titleEn = post ? "Blog post" : "Blog";
-    sec.dataset.titleDe = post ? "Blogbeitrag" : "Blog";
-    var message = missing
-      ? (en ? "This post has moved or is no longer public." : "Dieser Beitrag wurde verschoben oder ist nicht mehr öffentlich.")
-      : (en ? "Couldn’t update the blog." : "Der Blog konnte nicht aktualisiert werden.");
+    var writing = ["writing", "text", "chapter"].includes(source.dataset.app);
+    sec.dataset.titleEn = writing ? "Writing" : post ? "Blog post" : "Blog";
+    sec.dataset.titleDe = writing ? "Texte" : post ? "Blogbeitrag" : "Blog";
+    var message = writing
+      ? missing ? (en ? "This text has moved or is no longer public." : "Dieser Text wurde verschoben oder ist nicht mehr öffentlich.")
+        : (en ? "Couldn’t update the library." : "Die Bibliothek konnte nicht aktualisiert werden.")
+      : missing ? (en ? "This post has moved or is no longer public." : "Dieser Beitrag wurde verschoben oder ist nicht mehr öffentlich.")
+        : (en ? "Couldn’t update the blog." : "Der Blog konnte nicht aktualisiert werden.");
+    var back = (en ? "/en/" : "/") + (writing ? "writing" : "blog");
+    var label = writing ? (en ? "Library" : "Bibliothek") : (en ? "All posts" : "Alle Beiträge");
     sec.innerHTML = '<div class="bl-empty" role="status"><header><h1>' + message + '</h1></header>' +
-      (post ? '<a class="xpbtn" data-open="blog" href="' + (en ? "/en/blog" : "/blog") + '">' + (en ? "All posts" : "Alle Beiträge") + '</a> ' : "") +
+      (post || writing ? '<a class="xpbtn" data-fresh href="' + back + '">' + label + '</a> ' : "") +
       (missing ? "" : '<button type="button" class="xpbtn" data-blog-retry="' + source.dataset.app + '">' + (en ? "Try again" : "Erneut versuchen") + '</button>') + '</div>';
     return sec;
   }
-  function refreshBlogWindow(k) {
-    if (k !== "blog" && k !== "blog-post") return;
-    var source = APPS[k], revision = blogRevision;
+  function refreshReader(k) {
+    const writing = ["writing", "text", "chapter"].includes(k);
+    if (!writing && k !== "blog" && k !== "blog-post") return;
+    const generation = () => writing ? writingRevision : blogRevision;
+    const source = APPS[k], revision = generation();
     if (!source || privateReader(source)) return;
-    if (!open.has(k) && k === "blog-post") {
+    if (!open.has(k) && (writing || k === "blog-post")) {
       source.remove(); delete APPS[k]; return;
     }
     // Never send a query (potentially containing a preview key). Filter state
     // belongs to the client and may still change while this request is in flight.
     var u = new URL((lang === "en" ? "/en" : "") + source.dataset.path, location.origin);
+    if (k === "writing") {
+      const tag = new URLSearchParams(source.dataset.q).get("tag");
+      if (tag) u.searchParams.set("tag", tag);
+    }
     fetchSection(u, true).catch(function () { return null; }).then(function (sec) {
-      if (revision !== blogRevision || source !== APPS[k]) return;
+      if (revision !== generation() || source !== APPS[k]) return;
       // Even at the bare URL an admin can receive the private copy after withdrawal.
-      if (sec && k === "blog-post" && (sec.dataset.app === "notfound" || privateReader(sec))) sec = blogNotice(source, true);
-      if (!sec || sec.dataset.app !== k || sec.dataset.path !== source.dataset.path) sec = blogNotice(source, false);
+      if (sec && (writing || k === "blog-post") && (sec.dataset.app === "notfound" || privateReader(sec))) sec = readerNotice(source, true);
+      if (!sec || sec.dataset.app !== k || sec.dataset.path !== source.dataset.path) sec = readerNotice(source, false);
       if (source.hasAttribute("data-q")) sec.dataset.q = source.dataset.q;
       if (source.isEqualNode(sec)) return;
 
       var o = open.get(k), el = o && o.el;
       var input = el && $("[data-bq]", el), active = document.activeElement;
-      var scroll = el && $(".rscroll, .bl-main", el);
+      var scroll = el && $(".rscroll, .bl-main, .lib", el);
       var top = scroll && scroll.scrollTop;
       var inside = el && $(".wc", el).contains(active);
       installSection(sec, source.dataset.q);
       if (!el) return;
-      var field = $("[data-bq]", el), updated = $(".rscroll, .bl-main", el);
+      var field = $("[data-bq]", el), updated = $(".rscroll, .bl-main, .lib", el);
       if (input && field) field.value = input.value;
       if (top && updated) updated.scrollTo({ top: top, behavior: "instant" });
       if (!el.classList.contains("focus")) return;
@@ -405,34 +421,94 @@
       if (active === input && field) field.setSelectionRange(input.selectionStart, input.selectionEnd);
     });
   }
-  function blogChanged() {
-    blogRevision++;
-    refreshBlogWindow("blog");
-    refreshBlogWindow("blog-post");
-    if (newsWindow) checkChangelog(true);
-    if (blogP !== undefined) {
-      blogRows = []; blogP = null;
-      redrawSearch();
-      loadBlog();
-    }
+  // Refresh only an existing folder. Keep its size, taskbar order, keyboard
+  // position and sort. This never launches or brings forward a window.
+  let folderTimer, folderVersion = 0;
+  function refreshFolder() {
+    const source = APPS.portfolio, folder = open.get("portfolio"), version = ++folderVersion;
+    clearTimeout(folderTimer);
+    if (!source || !folder || OSS || OSNAV) return;
+    folderTimer = setTimeout(async () => {
+      try {
+        const url = new URL((lang === "en" ? "/en" : "") + "/portfolio", location.origin);
+        const next = await fetchSection(url, true);
+        if (version !== folderVersion || APPS.portfolio !== source || folder !== open.get("portfolio") ||
+            next?.dataset.app !== "portfolio" || !$(".projects", next) ||
+            $(".projects", next).isEqualNode($(".projects", source))) return;
+        const el = folder.el, catalog = $(".project-catalog", el);
+        const top = catalog.scrollTop, bodyTop = $(".wc", el).scrollTop;
+        const active = $(".project-columns [data-direction]", el);
+        const focus = document.activeElement;
+        const inCatalog = catalog.contains(focus);
+        const id = focus?.closest("[data-project-id]")?.dataset.projectId;
+        const href = focus?.closest("a")?.getAttribute("href");
+        const sort = focus?.dataset.sort;
+        const shortcut = focus?.closest(".tasks [data-open]")?.dataset.open;
+        installSection(next, source.dataset.q);
+        const header = key => $$(".project-columns [data-sort]", el).find(b => b.dataset.sort === key);
+        if (active) {
+          const button = header(active.dataset.sort);
+          button?.click();
+          if (active.dataset.direction === "desc") button?.click();
+        }
+        $(".project-catalog", el).scrollTop = top;
+        $(".wc", el).scrollTop = bodyTop;
+        if (inCatalog || shortcut) {
+          const target = sort ? header(sort) : shortcut ? $$(".tasks [data-open]", el).find(a => a.dataset.open === shortcut)
+            : $$(".files a", el).find(a => id ? a.closest("li").dataset.projectId === id : a.getAttribute("href") === href);
+          (target || el).focus({preventScroll:true});
+        }
+      } catch { /* Leave a working folder in place while offline. */ }
+    }, 60);
   }
-  // The event and cross-tab ping carry no title, slug, post ID or preview key.
+  function publicationChanged(kind) {
+    if (kind === "changed") {
+      blogRevision++;
+      refreshReader("blog");
+      refreshReader("blog-post");
+      if (blogP !== undefined) {
+        blogRows = []; blogP = null;
+        redrawSearch();
+        loadBlog();
+      }
+    } else if (kind === "writing") {
+      writingRevision++;
+      ["writing", "chapter", "text"].forEach(refreshReader);
+    } else if (kind === "music") {
+      catalogRevision++;
+      const section = APPS.music;
+      if (section) {
+        if (open.has("music")) {
+          section.dataset.catalogChanged = "1";
+          document.dispatchEvent(new Event("nwebos:catalog"));
+        } else {
+          section.remove();
+          delete APPS.music;
+        }
+      }
+    } else if (kind !== "news" && kind !== "projects") return;
+    if (kind !== "news") refreshFolder();
+    if (newsWindow && kind !== "projects") checkChangelog(true);
+  }
+  // Broadcast the area only. Never send titles, unpublished content or URLs.
   if (!OSS && !OSNAV) {
-    var blogChannel;
+    let channel;
     try {
-      blogChannel = new BroadcastChannel(PFX + "blog");
-      blogChannel.onmessage = function (e) { if (e.data === "changed") blogChanged(); };
+      channel = new BroadcastChannel(PFX + "blog");
+      channel.onmessage = e => publicationChanged(e.data);
     } catch (e) {}
     window.addEventListener("storage", function (e) {
-      if (e.key === PFX + "blog" && e.newValue === "changed") blogChanged();
+      if (e.key === PFX + "blog" && e.newValue) publicationChanged(e.newValue);
     });
-    document.addEventListener("nwebos:blog-changed", function () {
-      blogChanged();
-      if (blogChannel) {
-        try { blogChannel.postMessage("changed"); return; } catch (e) {}
-      }
-      store.set("blog", "changed"); store.set("blog", null);
-    });
+    for (const [area, kind] of Object.entries({ blog:"changed", writing:"writing", studio:"music", news:"news", projects:"projects" })) {
+      document.addEventListener("nwebos:" + area + "-changed", function () {
+        publicationChanged(kind);
+        if (channel) {
+          try { channel.postMessage(kind); return; } catch (e) {}
+        }
+        store.set("blog", kind); store.set("blog", null);
+      });
+    }
   }
   // What’s New is a public fragment. Keep the menu, selected filter and
   // window intact. A new day should not push the row being read off screen.
@@ -440,29 +516,34 @@
     var wc = $(".wc", el), current = $(".cl2", wc), top = wc.scrollTop;
     var rows = ".tl [data-t]:not([hidden])", edge = wc.getBoundingClientRect().top;
     var anchor = top && $$(rows, current).find(function (r) { return r.getBoundingClientRect().bottom > edge; });
-    var rowKey = function (r) { return $("time", r.closest(".tl > li")).dateTime + "/" + r.dataset.t + "/" + r.textContent; };
+    var rowKey = function (r) { return r.dataset.entry || $("time", r.closest(".tl > li")).dateTime + "/" + r.dataset.t + "/" + r.textContent; };
     var key = anchor && rowKey(anchor), y = anchor && anchor.getBoundingClientRect().top;
 
-    // Extra filters (music, stories) come and go with public entries. Existing
-    // filter buttons retain their keyboard focus, even while a menu is open.
-    var controls = $(".clf", current), buttons = $$("[data-clf]", controls), fresh = $$(".clf [data-clf]", next);
-    var lostFocus = false;
-    buttons.forEach(function (b) {
-      if (!fresh.some(function (item) { return item.dataset.clf === b.dataset.clf; })) {
-        if (b === document.activeElement) lostFocus = true;
-        b.remove();
-      }
+    // Keep the four primary buttons mounted. Extra areas appear only while
+    // they have public entries. Restore focus even if they move into More.
+    const controls = $(".clf", current), fresh = $(".clf", next);
+    const buttons = $$(":scope > button", controls);
+    const active = controls.contains(document.activeElement) && document.activeElement;
+    const wasOpen = $(".cl-more", controls)?.open;
+    const activeArea = active && active.dataset.clf;
+    [...controls.children].slice(4).forEach(b => b.remove());
+    [...fresh.children].forEach((item, index) => {
+      if (index >= 4) return controls.appendChild(item.cloneNode(true));
+      const button = buttons[index];
+      button.dataset.count = item.dataset.count;
+      button.title = item.title;
     });
-    fresh.forEach(function (item, i) {
-      if (!buttons.some(function (b) { return b.dataset.clf === item.dataset.clf; })) {
-        controls.insertBefore(item.cloneNode(true), controls.children[i] || null);
-      }
-    });
-    $(".clh small", current).textContent = $(".clh small", next).textContent;
+    $(".clh small", current).replaceWith($(".clh small", next).cloneNode(true));
     $(".tl", current).replaceWith($(".tl", next).cloneNode(true));
     $(".cl2", APPS.changelog).replaceWith(next);
     document.dispatchEvent(new CustomEvent("nwebos:content", { detail: el }));
-    if (lostFocus) $("[data-clf].on", controls).focus({ preventScroll: true });
+    const more = $(".cl-more", controls);
+    if (more && wasOpen) more.open = true;
+    if (active && !active.isConnected) {
+      const match = $$("[data-clf]", controls).find(b => b.dataset.clf === activeArea);
+      if (more && match && more.contains(match)) more.open = true;
+      (match || (more && $("summary", more)) || $("[data-clf].on", controls)).focus({preventScroll:true});
+    }
     var match = anchor && $$(rows, current).find(function (r) { return rowKey(r) === key; });
     wc.scrollTop = match ? wc.scrollTop + match.getBoundingClientRect().top - y : top;
   }
@@ -506,8 +587,15 @@
       apply();
     } catch (e) { /* Offline or switched windows. Keep the last readable edition. */ }
   }
-  document.addEventListener("visibilitychange", function () { checkChangelog(false); });
-  window.addEventListener("focus", function () { if (newsWindow) checkChangelog(true); });
+  document.addEventListener("visibilitychange", function () {
+    checkChangelog(false);
+    if (!document.hidden) refreshFolder();
+  });
+  window.addEventListener("focus", function () {
+    if (newsWindow) checkChangelog(true);
+    refreshFolder();
+  });
+  window.addEventListener("pageshow", e => { if (e.persisted) refreshFolder(); });
   /* Open the window for an address: its section is in the page, or it is fetched from that address (the server renders
      the window there) and added. A window already open for that app gets the new content (another post). */
   var pending = {};
@@ -526,31 +614,35 @@
     }
     if (b === "/" && !u.search) return Promise.resolve(null);   /* "/" is the plain desktop: never fall through to the first app */
     var blog = /^\/blog(?:\/(?!admin$)[a-z0-9-]+)?$/.test(b) && !u.searchParams.has("preview");
-    if (have && !u.search && !opt.fresh && !(blog && have === "notfound") && !privateReader(APPS[have]) && have !== "portfolio") {
+    if (have && !u.search && !opt.fresh && have !== "notfound" && !privateReader(APPS[have]) && have !== "portfolio") {
       openWin(have, opt);
       return Promise.resolve(have);
     }
-    var revision = blogRevision, from = location.href;
+    const writing = /^\/writing(?:\/|$)/.test(b), music = b === "/music";
+    const projects = b === "/portfolio";
+    const generation = () => blog ? blogRevision : writing ? writingRevision : music ? catalogRevision : projects ? folderVersion : 0;
+    const revision = generation(), from = location.href;
     // A user launch must not inherit a pending restore's minimized state.
-    var key = (opt.restore ? "restore:" : "") + u.pathname + u.search + (blog ? "#" + revision : "");
+    var key = (opt.restore ? "restore:" : "") + u.pathname + u.search + (blog || writing || music || projects ? "#" + revision : "");
     // A search or taskbar tap can refresh an already open folder. Closing
     // it cancels that visit. A new launch must not reuse the canceled request.
     const existing = have && open.get(have);
     if (existing) key = existing.instance + ":" + key;
     if (pending[key]) return pending[key];
-    return (pending[key] = fetchSection(u, blog).catch(function () { return null; }).then(function (sec) {
+    return (pending[key] = fetchSection(u, blog || projects).catch(function () { return null; }).then(function (sec) {
       delete pending[key];
       if (existing && open.get(have) !== existing) return null;
+      if (projects && opt.noPush && !opt.restore && from !== location.href) return null;
       // A publication overtook this navigation. Do not mount its old result or
       // pull the user back if they have already moved to another window.
-      if (blog && revision !== blogRevision) return from === location.href ? openUrl(url, opt) : null;
+      if (revision !== generation()) return from === location.href ? openUrl(url, opt) : null;
       if (!sec) { if (!opt.restore) location.href = u.href; return null; }   /* a restored window that isn't there any more is dropped */
       // A late response may refer to a removed post, a redirect or an app
       // the user has since opened (possibly on a different document) and closed.
       if (opt.restore && (sec.dataset.app !== opt.restore || sec.dataset.path !== b || !restoringWindows.has(opt.restore))) return null;
       if (blog && privateReader(sec)) {
         if (opt.restore) return null;
-        sec = blogNotice(sec, true);
+        sec = readerNotice(sec, true);
       }
       var k = sec.dataset.app, o = installSection(sec, u.search);
       if (o) {
@@ -560,7 +652,7 @@
         syncLangLinks();
       } else openWin(k, opt);
       return k;
-    }).catch(function () { delete pending[key]; if (!opt.restore && (!blog || revision === blogRevision)) location.href = u.href; return null; }));
+    }).catch(function () { delete pending[key]; if (!opt.restore && revision === generation()) location.href = u.href; return null; }));
   }
   function activateApp(k, url, launch) {
     // The folder opens the same fresh catalog as the direct Projects address.
@@ -570,7 +662,7 @@
   }
 
   /* ---------- windows ---------- */
-  var windowMenu = null;
+  var windowMenu = null, nextMenuId = 0;
   function dismissWindowMenu(returnFocus) {
     if (!windowMenu) return;
     var trigger = windowMenu;
@@ -587,6 +679,10 @@
       { label: L.minimize, run: function () { minimize(k); (PHONE() ? $("[data-home]") : open.get(k).btn).focus({ preventScroll: true }); } },
       { label: L.maximize, className: "wm-size", run: toggleMax }
     ];
+    if (k === "portfolio" && $(".projects [data-project-id]", el)) {
+      file.unshift({ label: en ? "Share a project…" : "Projekt teilen…",
+        run: () => $(".projects", el).dispatchEvent(new Event("nwebos:share-project")) });
+    }
     if (publication) {
       // The server-rendered link remains in the source for direct visits without JavaScript.
       var link = $(".wc a.subb[data-sub]", el);
@@ -625,7 +721,7 @@
       trigger.className = "wm-trigger";
       trigger.textContent = label;
       trigger.setAttribute("aria-expanded", "false");
-      panel.id = "wm-" + seq + "-" + bar.childElementCount;
+      panel.id = "wm-" + (++nextMenuId);
       panel.className = "wm-panel";
       panel.hidden = true;
       trigger.setAttribute("aria-controls", panel.id);
@@ -742,7 +838,7 @@
     if (src && src.dataset.menu === "no") opt.menu = false;
     // Only allocate a menu row when an app contributes commands of its own.
     var hasMenu = opt.menu !== false && L.menu && L.menu.length &&
-      (src && src.dataset.edit || ["blog", "changelog", "mines", "five"].includes(k));
+      (src && src.dataset.edit || ["blog", "changelog", "mines", "five", "portfolio"].includes(k));
     var editPath = src && src.dataset.edit;
     var prefersEditMenu = k === "guestbook" || k === "about" || k === "portfolio";
     var showEditButton = editPath && (!prefersEditMenu || !hasMenu);
@@ -789,7 +885,7 @@
     var menuBar = $(".wm", el);
     if (menuBar) {
       bindWindowMenus(menuBar, k, el, edit, toggleMax);
-      if (k === "blog" || k === "changelog") rec.refreshMenus = function () {
+      if (k === "blog" || k === "changelog" || k === "portfolio") rec.refreshMenus = function () {
         var triggers = $$(".wm-trigger", menuBar);
         var opened = menuBar.contains(windowMenu) ? windowMenu : null;
         var focusIndex = triggers.indexOf(opened || document.activeElement);
@@ -899,7 +995,7 @@
 
   /* ---------- start menu ---------- */
   function closeStart() { sm.hidden = true; sb.setAttribute("aria-expanded", "false"); }
-  sb.onclick = function (e) { e.stopPropagation(); sound.click(); var o = sm.hidden; sm.hidden = !o; sb.setAttribute("aria-expanded", String(o)); if (o) { var f = $("#smq", sm) || $("a,button", sm); if (f) f.focus(); } };
+  sb.onclick = function (e) { e.stopPropagation(); sound.click(); var o = sm.hidden; sm.hidden = !o; sb.setAttribute("aria-expanded", String(o)); if (o) { queueSessionCheck(true); var f = $("#smq", sm) || $("a,button", sm); if (f) f.focus(); } };
   /* search (start menu, phone home): windows, mc wiki and links from the page, blog posts from /api/blog on first use */
   var IDX = (L.idx || []).slice(), blogP;  // undefined before first use, null after a failed read
   /* edition: <script type="application/json" id="os-index"> = rows {t,d,p|url,ic,kw}; the page's windows come first */
@@ -1131,7 +1227,7 @@
   document.addEventListener("click", function (e) {
     if (!sm.hidden && !e.target.closest("#startm,#startb")) closeStart();
     var retryBlog = e.target.closest("[data-blog-retry]");
-    if (retryBlog) { refreshBlogWindow(retryBlog.dataset.blogRetry); return; }
+    if (retryBlog) { refreshReader(retryBlog.dataset.blogRetry); return; }
     var op = e.target.closest("[data-open]");
     if (op && !op.classList.contains("dicon") && (op.tagName === "BUTTON" || (!e.ctrlKey && !e.metaKey && !e.shiftKey))) { e.preventDefault(); activateApp(op.dataset.open, op.href, { opener: sb, keyboardLaunch: e.detail === 0 }); return; }
     /* an internal link inside the desktop opens its window instead of reloading the page */
@@ -1283,7 +1379,7 @@
       activateApp(d.dataset.open, d.href, { opener: d, keyboardLaunch: e.detail === 0 });
     });
   });
-  var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); quickSheet(); };
+  var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); queueSessionCheck(true); quickSheet(); };
   function showHome() {
     keepDesktop = true;
     open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });
@@ -1368,17 +1464,71 @@
       } else if (img) img.remove();
     }
   }
-  var meP = fetch("/api/me", { credentials: "include" }).then(function (r) { return r.json(); }).then(function (d) {
-    me = d && d.user ? d.user : null; window.__me = d;
-    if (me && me.prefs) applyPrefs(me.prefs, false);   /* profile v3: settings follow the account */
-    var li = $("[data-login-me]"), dl = $("[data-login-discord]");
-    if (me) { li.hidden = false; dl.hidden = true; $("[data-me-name]").textContent = me.name; var ma = avatarOf(me); if (ma !== GUEST_AV) $("[data-me-av]").src = ma; }
-    else if (d && !d.available) dl.hidden = true;
-    setUser();
-    if (askLogout && me) logoutSheet(true);   /* phone audit A8 */
-
+  // A login can finish in another tab. Only a confirmed account change may
+  // replace account-bound windows. A network error keeps the current desktop.
+  let checkedSession = false, initialFailure = false, lastSessionCheck = 0, checking = false, checkAgain = false, sessionTimer;
+  async function readSession() {
+    checking = true;
+    try {
+      const r = await fetch("/api/me", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
+        signal: window.AbortSignal?.timeout?.(10000) });
+      if (!r.ok) return me;
+      const d = await r.json();
+      if (!d || !(d.user === null || d.user && d.user.name)) return me;
+      const first = !checkedSession, next = d.user;
+      const changed = !first && String(me?.id ?? "") !== String(next?.id ?? "");
+      const repaint = first || changed || next?.avatar !== me?.avatar ||
+        next?.name !== me?.name || next?.mc_name !== me?.mc_name;
+      checkedSession = true;
+      lastSessionCheck = Date.now();
+      me = next;
+      window.__me = d;
+      if ((first || changed) && me?.prefs) applyPrefs(me.prefs, false);
+      const li = $("[data-login-me]"), dl = $("[data-login-discord]");
+      if (li) li.hidden = !me;
+      if (dl) dl.hidden = !!me || !d.available;
+      if (repaint) {
+        const name = $("[data-me-name]"), image = $("[data-me-av]");
+        if (name) name.textContent = me?.name || "";
+        if (image) image.src = me ? avatarOf(me) : GUEST_AV;
+        setUser();
+        if ($(".shx.qs")) { closeSheet(); quickSheet(); }
+      }
+      if (first && initialFailure) document.dispatchEvent(new Event("nwebos:session-recovered"));
+      if (me && !changed && repaint && open.has("guestbook")) guestbook(open.get("guestbook").el);
+      if (first && askLogout && me) logoutSheet(true);
+      if (changed) {
+        if ($(".shx.ask")) closeSheet();
+        // Recreate private server-rendered controls with the new cookie.
+        // Never navigate a signed-out tab back into an OAuth redirect.
+        const author = $("#ic-admin");
+        if (author && /^(?:\/admin(?:\/|$)|\/blog\/admin(?:\/|$))/.test(bare(location.pathname))) {
+          location.replace(L.home || "/");
+        } else if (author || me?.mc_name || APPS.profile || MODS.five || MODS.soon ||
+                   open.has("guestbook") || open.has("admin") || open.has("blog-edit")) {
+          location.reload();
+        }
+      }
+    } catch { /* Offline or a malformed response. Retry on the next foreground. */ }
+    finally {
+      if (!checkedSession) initialFailure = true;
+      checking = false;
+      if (checkAgain) { checkAgain = false; queueSessionCheck(); }
+    }
     return me;
-  }).catch(function () { return null; });
+  }
+  function queueSessionCheck(ifStale) {
+    if (document.hidden || (ifStale && (checking || Date.now() - lastSessionCheck < 60000))) return;
+    clearTimeout(sessionTimer);
+    sessionTimer = setTimeout(function () {
+      if (checking) checkAgain = true;
+      else if (!document.hidden) meP = readSession();
+    }, 75);
+  }
+  var meP = readSession();
+  document.addEventListener("visibilitychange", () => queueSessionCheck());
+  window.addEventListener("focus", () => queueSessionCheck());
+  window.addEventListener("pageshow", e => { if (e.persisted) queueSessionCheck(); });
   window.NwebOS.session = function () { return meP; };
   $("[data-login-link]").href = L.login + encodeURIComponent(location.href);
 
@@ -1400,6 +1550,9 @@
     var box = $("[data-gb-compose]", win), list = $("[data-gb-list]", win), de = lang !== "en";
     meP.then(function (u) {
       if (!u || !box || !box.isConnected) return;
+      // Preserve any in-progress message and the existing verification widget.
+      const author = $(".gb-caption b", box);
+      if (author) { author.textContent = u.name; return; }
       var msgId = "gb-m-" + seq;
       box.innerHTML = '<form><div class="gb-caption"><label for="' + msgId + '">' + (de ? "Öffentlich als " : "Posting publicly as ") + '<b>' + esc(u.name) + '</b></label><span class="cnt" aria-hidden="true">0 / 500</span></div>' +
         '<textarea id="' + msgId + '" name="message" maxlength="500" required placeholder="' + (de ? "Schreib mir einen Gruß …" : "Leave me a note…") + '"></textarea>' +
@@ -1512,6 +1665,12 @@
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */
     var k = appOf(location.pathname);
+    // Back can revisit an old source section after the folder was closed.
+    if (k === "portfolio" && !open.has(k)) {
+      openUrl(location.href, { noPush: true, fresh: true });
+      syncLangLinks();
+      return;
+    }
     if (k === "blog-post" && (privateReader(APPS[k]) || new URLSearchParams(location.search).has("preview"))) {
       openUrl(location.href, { noPush: true, fresh: true });
       return;
@@ -1533,7 +1692,7 @@
     toast("err", en0 ? "Sign-in didn't work." : "Anmeldung hat nicht geklappt.", en0 ? "Discord cancelled or the link expired." : "Discord hat abgebrochen oder der Link war alt.", { label: en0 ? "Try again" : "Nochmal", href: L.login + encodeURIComponent(location.origin + location.pathname) });
     var u0 = new URL(location.href); u0.searchParams.delete("login"); history.replaceState(history.state, "", u0.pathname + u0.search + u0.hash);
   }  var deep = appOf(location.pathname);
-  if (deep && (deep === "profile" || deep === "blog" || deep === "changelog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
+  if (deep && (deep === "profile" || deep === "portfolio" || deep === "blog" || deep === "changelog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
   var atDesk = bare(location.pathname) === "/";   /* before restored windows change the address */
   var firstVisit = !store.get("booted");
   // Reserve layers in saved order before network responses can arrive. A

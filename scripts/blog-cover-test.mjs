@@ -58,6 +58,13 @@ export async function checkBlogCovers(send, inspect) {
   const editor = (target, data, method = "POST", status = 200) =>
     call(target, status, { user: "admin", method, headers: { origin, "content-type": "application/json" }, body: JSON.stringify(data) });
   const doc = { slug: "fixture-blog-cover", title_de: "Titel", body_de: "Ein Text", title_en: "Title", body_en: "A longer English text." };
+  const render = "/api/blog/admin/render";
+  const ending = "\n\n**At the end**";
+  const md = "line ".repeat(29996) + ending;
+  const chapterPreview = await editor(render, { kind:"writing", md });
+  assert.match(chapterPreview.html, /<strong>At the end<\/strong>/);
+  await editor(render, { kind:"writing", md:"a".repeat(150001) }, "POST", 413);
+  await editor(render, { md }, "POST", 413);
   const created = await editor("/api/blog/admin/posts", doc, "POST", 201);
   const post = "/api/blog/admin/posts/" + created.id, endpoint = post + "/cover";
   const publicPost = "/api/blog/post/" + doc.slug, image = "/api/blog/cover/" + doc.slug;

@@ -13,7 +13,7 @@
 import { renderMarkdown, escapeHtml as esc, htmlToText } from "./markdown.js";
 import { xmlEscape, cdata, rfc822, feedEtag, matchesEtag } from "./feed.js";
 import { AV } from "./asset-version.js";
-import { isAdmin } from "./admin.js";
+import { isAdmin, WRITING_BODY_MAX } from "./admin.js";
 import { changeCover, blogCoverPath } from "./blog-cover.js";
 
 export const CATEGORIES = ["bauen", "server", "musik", "notizen"];
@@ -292,8 +292,12 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     if (rest === "/render") {
       if (req.method !== "POST") return deny(405, "method_not_allowed");
       const r = await readJson(req); if (r.err) return deny(...r.err);
-      const md = typeof r.body?.md === "string" ? r.body.md.slice(0, LIMITS.body) : "";
-      return json(renderBody(md));
+      const md = typeof r.body?.md === "string" ? r.body.md : "";
+      // The writing editor accepts longer texts and uses the plain chapter
+      // renderer. Never show a truncated preview as if it were the full draft.
+      const writing = r.body?.kind === "writing";
+      if (md.length > (writing ? WRITING_BODY_MAX : LIMITS.body)) return deny(413, "too_large");
+      return json(writing ? { html: renderMarkdown(md) } : renderBody(md), 200, { "cache-control": "private, no-store" });
     }
     const m = /^\/posts\/([0-9a-f-]{36})(\/status|\/preview-token|\/cover)?$/.exec(rest);
     if (!m || !ID.test(m[1])) return deny(404, "not_found");

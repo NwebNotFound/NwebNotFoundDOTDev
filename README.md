@@ -1,13 +1,17 @@
 # nwebnotfound-site
 
-Website für [nwebnotfound.dev](https://nwebnotfound.dev) – ein einzelner Cloudflare Worker (Startseite, Gästebuch, Minecraft-Status).
+[NwebOS](https://nwebnotfound.dev) ist Nils’ persönlicher Desktop für Musik, Texte und Projekte. Die deutsche und die englische Oberfläche laufen im selben Cloudflare Worker wie die eigenständige [Block Edition](https://mc.nwebnotfound.dev).
+
+## Schreiben und veröffentlichen
+- Im [Blog-Editor](https://nwebnotfound.dev/blog/admin) entstehen Beiträge mit optionalem Titelbild. [Blog und automatische Neuigkeiten](docs/blog-and-news.md) erklärt Vorschau, Veröffentlichung und Feeds.
+- Unter [Texte & Kapitel](https://nwebnotfound.dev/admin/writing) lassen sich Kurztexte und Serien bearbeiten. Du kannst [in Obsidian schreiben, Markdown-Dateien hochladen und Änderungen vergleichen](docs/markdown-files.md).
+- Im [Studio](https://nwebnotfound.dev/admin/studio) bleiben Projekte und neue Audiodateien zunächst privat. Die [Studio-Anleitung](docs/studio.md) beschreibt Uploads, Hörproben, Stems und das optionale Archiv.
 
 ## Struktur
-- `src/worker.js` – Routing + HTML der Portfolio- und Minecraft-Seiten (Routen `/portfolio`, `/guestbook`, `/minecraft`, `/api/…`)
-- `src/hub.js` – Creative-Hub-Shell und Hub-Seiten (`/`, `/about`, `/music`, `/writing`, `/reviews`)
-- `src/i18n/` – Oberflächentexte (`de.js`, `en.js`) plus Sprachwahl, `/de/…`–`/en/…`-Präfixe und `t()`
-- `wrangler.jsonc` – Worker-Konfiguration (Routen, D1-Binding)
-- `schema.sql` – D1-Datenbankschema für das Gästebuch
+- `src/index.js` und `src/worker.js` bilden den Einstieg für den Worker und das Routing.
+- `src/nwebos.js` und `src/nwebos-apps.js` liefern den Desktop und die Fenster. Das Verhalten im Browser und die Gestaltung liegen unter `public/design/`.
+- `src/i18n/` enthält die Sprachwahl und Übersetzungen. `/de/…` und `/en/…` wählen die Sprache direkt.
+- `wrangler.jsonc` definiert die Bindungen. `schema.sql` enthält das D1-Schema für neue lokale Datenbanken.
 
 ## Lokal entwickeln
 ```bash
@@ -15,15 +19,28 @@ npx wrangler dev
 ```
 Für das Captcha lokal eine `.dev.vars` anlegen (wird nicht committet): `TURNSTILE_SECRET=...`
 
-## Deployen
+## Tests
+
+`node scripts/e2e.mjs` startet einen eigenen lokalen Worker. Für den GitHub-Durchlauf mit Chromium und WebKit werden Node 22, Python 3.12, Playwright und Wrangler verwendet. Die genauen Versionen stehen im [Workflow](.github/workflows/e2e.yml).
+
 ```bash
-npx wrangler deploy
+python -m playwright install chromium webkit
+E2E_WEBKIT=1 node scripts/e2e.mjs
+node scripts/skin-sql.mjs
 ```
 
-## D1-Schema
+`E2E_BROWSER=0 node scripts/e2e.mjs` führt die schnelle Variante ohne Browser aus.
+
+## Deployen
+
+Aus einem geprüften Checkout von `main` mit vollständiger Git-Historie zuerst die Vorschau ausführen, dann die Veröffentlichung.
+
 ```bash
-npx wrangler d1 execute <DB-NAME> --remote --file=schema.sql
+bash scripts/deploy.sh --dry-run
+bash scripts/deploy.sh
 ```
+
+Das Skript baut die Inhalte, prüft das Schema und veröffentlicht nach dem erfolgreichen Produktions-Deploy die deutschen und englischen Neuigkeiten. Ein direkter Aufruf von `wrangler deploy` überspringt diese Schritte. Die Vorschau veröffentlicht nichts.
 
 ## D1-Migrationen (Produktion)
 Neue Tabellen und Spalten liegen als Datei in `migrations/NNNN_name.sql` und stehen ebenfalls in `schema.sql` (frische e2e-DB).
@@ -47,10 +64,3 @@ Der Sitekey in `worker.js` ist öffentlich und darf im Code stehen.
 - Hosts: `nwebnotfound.dev` (Portfolio, Gästebuch), `mc.nwebnotfound.dev` (Minecraft-Bereich, Worker Custom Domain; SRV `_minecraft._tcp.mc` bleibt unberührt). `/minecraft` → 301 auf mc.
 - Auth: `/auth/discord/login|callback|logout`, `/api/me`. Secrets: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET`. Redirect-URI: `https://nwebnotfound.dev/auth/discord/callback`.
 - MC-Daten: `POST /api/mc-ingest` (Header `x-ingest-token: <MC_INGEST_TOKEN>`), `GET /api/mc-data` (nur frisch < 5 Min).
-
-## Creative Hub Phase 2 (Shell, `/about`, DE/EN)
-- Neues Theme nur auf dem Hub: `public/design/summer.css` (`.sm-root`, §11 in `DESIGN.md`), Theme-Umschalter über `public/design/summer-theme.js`, Platzhalter-Maskottchen aus `public/design/summer-sprites.svg`. Minecraft- und Portfolio-Seiten laden dieses Stylesheet nicht.
-- Routen auf `nwebnotfound.dev`: `/` (neue Startseite mit Hero und Bereichskacheln), `/about`, die noch leeren Bereiche `/music`, `/writing`, `/reviews` (Leerzustand mit Maskottchen-Platzhalter) sowie `/de/…` und `/en/…` als kanonische Sprach-URLs (`hreflang`, `<html lang>`).
-- Die frühere Startseite bleibt unverändert unter **`/portfolio`**; `/guestbook`, `/profile`, `/feedback`, alle `/api/…`- und `/auth/…`-Routen sowie `mc.nwebnotfound.dev` sind unverändert.
-- Sprache: `Accept-Language`, gemerkt in der Cookie `nnf_lang`; `/` leitet nie um (kein Redirect-Loop). Ein Sprachpräfix vor einer Hub-fremden Route antwortet mit 301 auf den Pfad ohne Präfix.
-- Gates vor jedem Push: `node scripts/icon-check.mjs && node scripts/contrast-check.mjs && node scripts/summer-scope-check.mjs && node scripts/i18n-check.mjs && node scripts/hub-unit.mjs` (laufen auch in der CI), danach `node scripts/e2e.mjs`.

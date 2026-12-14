@@ -79,7 +79,13 @@ def album(page):
     cards = view.locator("[data-badge]")
     assert cards.count() >= 20
     assert view.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-    assert view.locator(".p3-album progress").evaluate("el => el.value") == view.locator(".p3-bdg:not(.lock)").count()
+    # A Web Lock can resolve and add a badge between separate Playwright calls.
+    counts = view.evaluate("""root => {
+        const meter = root.querySelector(".p3-album progress");
+        return [meter.value, root.querySelectorAll(".p3-bdg:not(.lock)").length,
+                meter.max, root.querySelectorAll("[data-badge]").length];
+    }""")
+    assert counts[0] == counts[1] and counts[2] == counts[3], counts
     return view
 
 
@@ -197,7 +203,8 @@ def games(browser):
         expect(page.locator(".wordsmith-notice")).to_have_count(0)
     earned(page, "fuenf5")
     win.locator(".wb.x").press("Enter")
-    for key in ("wordsmith", "fuenf5"):
+    earned(page, "manager")
+    for key in ("wordsmith", "fuenf5", "manager"):
         expect(album(page).locator(f'[data-badge="{key}"]')).to_have_class("p3-bdg")
     page.reload()
     expect(album(page).locator('[data-badge="wordsmith"]')).to_have_class("p3-bdg")

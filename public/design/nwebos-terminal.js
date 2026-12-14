@@ -14,7 +14,28 @@
       unknown: "Unknown command. Run help for available commands.", usage: "Use",
       missingDir: "Directory not found. Run ls to see available names.",
       missingFile: "File not found. Run ls to see available names.",
+      manual: `NWEBOS(1)       Desk reference       NWEBOS(1)
+
+NAME
+  NwebOS · a desktop that fits in a browser
+
+KEYS
+  Alt+W    Switch to the next open window
+  Esc      Close the top menu or window
+  ↑ ↓      Recall a Terminal command
+  Tab      Complete a unique name
+  Ctrl+C   Stop the cat or leave the archive
+
+DIAGNOSTICS
+  cat ~/notes/error.log
+  Please keep the cat off the tape deck.`,
+      errors: `02:18  Recycle Bin full. Deleted warning.
+02:18  Recycle Bin full.
+03:32  Cat stepped on the kick drum. Kept take.
+04:07  Tape wound all the way to the end.
+04:08  Looking for a pencil to rewind it.`,
       help: `help         List commands
+man nwebos   Desktop manual
 ls [-a]      Files (-a for all)
 pwd          Current folder
 cd <folder>  Enter a folder
@@ -91,7 +112,28 @@ source code. I am now trying to reproduce the cat.
       unknown: "Unbekannter Befehl. help zeigt die verfügbaren Befehle.", usage: "Beispiel",
       missingDir: "Ordner nicht gefunden. ls zeigt die verfügbaren Namen.",
       missingFile: "Datei nicht gefunden. ls zeigt die verfügbaren Namen.",
+      manual: `NWEBOS(1)       Handbuch       NWEBOS(1)
+
+NAME
+  NwebOS · ein Schreibtisch im Browser
+
+TASTEN
+  Alt+W    Zum nächsten offenen Fenster
+  Esc      Menü oder Fenster schließen
+  ↑ ↓      Letzte Befehle durchgehen
+  Tab      Eindeutigen Namen ergänzen
+  Strg+C   Katze stoppen oder Archiv verlassen
+
+DIAGNOSE
+  cat ~/notes/error.log
+  Bitte die Katze vom Kassettendeck nehmen.`,
+      errors: `02:18  Papierkorb voll. Warnung gelöscht.
+02:18  Papierkorb voll.
+03:32  Katze auf die Kick getreten. Take behalten.
+04:07  Kassette am Ende angekommen.
+04:08  Suche Bleistift zum Zurückspulen (rewind).`,
       help: `help         Befehle
+man nwebos   Handbuch
 ls [-a]      Dateien (-a alle)
 pwd          Aktueller Ordner
 cd <ordner>  Ordner öffnen
@@ -165,10 +207,11 @@ die Katze zu reproduzieren.
   const NOTES = "~/notes/";
   const FILES = new Map([
     ["readme.txt", "readme"], ["notes/lighthouse.txt", "lighthouse"], ["cake.txt", "cake"],
-    ["notes/p-vs-np.txt", "proof"], ["notes/flight.txt", "flight"], [".cat", "cat"], ["notes/.dial", "dial"], ["notes/.tuesday", "tape"]
+    ["notes/p-vs-np.txt", "proof"], ["notes/flight.txt", "flight"], ["notes/error.log", "errors"],
+    [".cat", "cat"], ["notes/.dial", "dial"], ["notes/.tuesday", "tape"]
   ]);
   const USAGE = new Map([
-    ["help", "help"], ["ls", "ls -a"], ["pwd", "pwd"], ["cd", "cd notes"],
+    ["help", "help"], ["man", "man nwebos"], ["ls", "ls -a"], ["pwd", "pwd"], ["cd", "cd notes"],
     ["cat", "cat readme.txt"], ["clear", "clear"], ["systeminfo", "systeminfo"],
     ["history", "history"], ["whoami", "whoami"], ["echo", "echo hello"],
     ["explorer", "explorer"], ["exit", "exit"]
@@ -409,7 +452,8 @@ die Katze zu reproduzieren.
       const command = raw.trim();
       const [verb, argument, ...extra] = command.split(/\s+/);
       const name = ALIASES.get(verb) || verb;
-      const validArgs = name === "echo" || (name === "tune"
+      const validArgs = name === "echo" || (name === "man" ? argument === "nwebos" && !extra.length
+        : name === "tune"
         ? argument && (!extra.length || (extra.length === 1 && extra[0] === "play"))
         : name === "cat" || name === "cd" ? argument && !extra.length
         : name === "ls" ? (!argument || argument === "-a") && !extra.length
@@ -476,7 +520,8 @@ Boot   1 × 3.5" floppy`;
             show.hidden = false;
             find(".term-show button").focus({ preventScroll: true });
             break;
-          case "help": reply = text.help; NwebOS.unlock?.("manual"); break;
+          case "man":
+          case "help": reply = name === "man" ? text.manual : text.help; NwebOS.unlock?.("manual"); break;
           case "ls": reply = list(folder, argument === "-a").join("  "); break;
           case "pwd": reply = folder; break;
           case "cd":
@@ -552,10 +597,10 @@ Boot   1 × 3.5" floppy`;
       if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key === "Tab") {
         // Never capture Tab on an empty line or when no further completion is possible.
-        const match = input.value.match(/^(?:(cat|cd|type) +)?([^\s]*)$/);
+        const match = input.value.match(/^(?:(cat|cd|type|man) +)?([^\s]*)$/);
         if (!match || !input.value || input.selectionStart !== input.value.length) return;
         const [, verb, part] = match;
-        const choices = !verb ? [...USAGE.keys()] : list(folder, part.startsWith("."));
+        const choices = !verb ? [...USAGE.keys()] : verb === "man" ? ["nwebos"] : list(folder, part.startsWith("."));
         const hits = choices.filter(name => name.startsWith(part) && (verb !== "cd" || name.endsWith("/")));
         if (hits.length !== 1 || hits[0] === part) return;
         event.preventDefault();
