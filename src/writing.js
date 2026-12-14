@@ -39,9 +39,16 @@ export const FAIL_RETRY_MS = 5000;
 // An edit clears only the isolate that handled it. Other isolates must check
 // visibility and versions in D1 before returning cached prose or an RSS 304.
 // A warm read needs just the IDs and versions, never the chapter bodies.
+// Even if every published chapter is now inside a private series, D1 still
+// owns the catalog. Keep a version marker in that case so we never switch
+// back to a build-time copy of the same (now hidden) story. Only fetch the
+// prose of visible chapters. toItems also checks the live parent.
+const VISIBLE = "(i.series_id IS NULL OR s.status = 'live')";
 const FROM = ` FROM writing_items AS i LEFT JOIN writing_series AS s ON s.id = i.series_id
-  WHERE i.status IN ('live', 'archived') AND (i.series_id IS NULL OR s.status = 'live')
-  ORDER BY i.id LIMIT 2000`;
+  WHERE i.status IN ('live', 'archived')
+  ORDER BY ${VISIBLE} DESC, i.id LIMIT 2000`;
+const PUBLIC_FIELDS = ["kind","chapter","slug","title_de","title_en","body_de","body_en","tags","status","published_at","updated_at"]
+  .map(k => `CASE WHEN ${VISIBLE} THEN i.${k} END AS ${k}`).join(", ");
 const COLUMNS = "i.id, i.version, s.version AS parent_version";
 const revision = rows => rows.map(r => [r.id, r.version, r.parent_version].join(".")).join(",");
 let current = null, last = null, retryAt = 0, generation = 0;
@@ -67,7 +74,7 @@ async function snapshot(env, now) {
     }
     const [s, i] = await env.DB.batch([
       env.DB.prepare("SELECT id, slug, title_de, title_en, status, sort FROM writing_series WHERE status = 'live' ORDER BY sort, id"),
-      env.DB.prepare("SELECT " + COLUMNS + ", i.series_id, i.kind, i.chapter, i.slug, i.title_de, i.title_en, i.body_de, i.body_en, i.tags, i.status, i.published_at, i.updated_at" + FROM),
+      env.DB.prepare("SELECT " + COLUMNS + ", i.series_id, " + PUBLIC_FIELDS + FROM),
     ]);
     // A publish/withdraw can finish while a read is in flight.
     if (seq !== generation) return snapshot(env, now);

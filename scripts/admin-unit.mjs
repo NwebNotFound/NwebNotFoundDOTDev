@@ -210,7 +210,12 @@ if (sqlite) {
     assert.equal((await update(parent, { status:"draft", version:2 })).s, 200);
     const overview = (await call("GET", "/api/admin/overview")).j;
     assert.equal(overview.writing.live, 0);
-    assert.equal(await rss(), "", "hiding the series also removes it from a warm reader's RSS");
+    const hiddenRSS = await rss();
+    assert.match(hiddenRSS, /<rss /, "a hidden story leaves a valid empty channel");
+    assert.doesNotMatch(hiddenRSS, /<item>|Einsteigen|chapter-seven/);
+    const built = [{ slug: "old-public-chapter" }];
+    assert.deepEqual(await remote.writingIndex(env, "de", built, clock), [], "never bring back pre-migration stories after hiding the only series");
+    assert.deepEqual(await remote.writingIndex(env, "en", built, clock), []);
     assert.deepEqual(await list(), []);
     assert.ok(overview.recent.some(r => r.section === "writing" && r.status === "hidden"));
     const blocked = await update(parent, { status:"live", onlyDrafts:true, version:3 });

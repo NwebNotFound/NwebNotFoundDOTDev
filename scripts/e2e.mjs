@@ -1521,8 +1521,11 @@ try {
     const sd = await WA("PATCH", `/api/admin/series/${se.j.item.id}`, { status: "draft", version: 1 });
     const hid4 = await W("/writing/test-fixture-serie/4"), hidList = series((await W("/writing")).t), hidFeed = await req("/writing/feed.xml", { testHost: "nwebnotfound.dev" });
     const sl = await WA("PATCH", `/api/admin/series/${se.j.item.id}`, { status: "live", version: 2 });
-    ok(sd.s === 200 && hid4.s === 404 && !hidList.includes("Test Fixture Series") && !hidFeed.t.includes("Vier") && sl.s === 200 && (await W("/writing/test-fixture-serie/4")).s === 200,
-      "Texte (D1): Serie als Entwurf → Kapitel nicht im Fenster, nicht per Link, nicht im Feed; wieder live → sichtbar", `${sd.s} ${hid4.s} ${sl.s}`);
+    const restored4 = await W("/writing/test-fixture-serie/4");
+    ok(sd.s === 200 && hid4.s === 404 && !hidList.includes("Test Fixture Series") && hidFeed.s === 200 &&
+      !hidFeed.t.includes("Vier") && !hidFeed.t.includes("test-fixture-serie/") && sl.s === 200 && restored4.s === 200,
+      "Texte (D1): Serie als Entwurf → Kapitel nicht im Fenster, nicht per Link, nicht im Feed; wieder live → sichtbar",
+      `hide ${sd.s}, direct ${hid4.s}, list ${hidList.includes("Test Fixture Series")}, feed ${hidFeed.s} ${titles(hidFeed.t)}, restore ${sl.s}, direct ${restored4.s}`);
     const busy = await WA("DELETE", `/api/admin/series/${se.j.item.id}`);
     for (const r of [c1r, c2r, c3r, dr]) await WA("DELETE", `/api/admin/writing/${r.j.item.id}`);
     const gone = await WA("DELETE", `/api/admin/series/${se.j.item.id}`);
