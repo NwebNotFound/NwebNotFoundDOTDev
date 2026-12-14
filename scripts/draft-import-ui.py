@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from browser_routes import close_routed_context
+from browser_routes import close_routed_context, launch_browser
 
 
 BASE, ADMIN, USER = sys.argv[1:4]
@@ -70,6 +70,11 @@ def editor(browser, kind, width):
             return route.abort()
         h = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
         h.update(HEADERS)
+        # WebKit drops secure cookies on the intercepted HTTPS → local HTTP hop.
+        # Only the owner UI goes through this proxy. Guest/member checks below
+        # use independent API requests and must never carry this synthetic ID.
+        if browser.browser_type.name == "webkit":
+            h["cookie"] = ADMIN
         target = BASE + u.path + ("?" + u.query if u.query else "")
         route.fulfill(response=route.fetch(url=target, headers=h, max_redirects=0))
 
@@ -217,6 +222,23 @@ def check_cancel(page, opener, writes):
     assert not writes, "choosing a file, rejecting it and cancelling must not write"
 
 
+def download_copy(page, kind, lang, title, slug, body):
+    win = page.locator(".win.focus")
+    if kind == "blog" and page.viewport_size["width"] < 700:
+        win.locator("[data-edv=meta]").click()
+    copy = win.locator("[data-copy-md]")
+    expect(copy).to_be_enabled()
+    with page.expect_download() as started:
+        copy.click()
+    file = started.value
+    assert file.suggested_filename == f"{kind}-{slug}.{lang}.md"
+    header, text = file.path().read_text(encoding="utf-8").split("\n---\n", 1)
+    assert 'title: "' + title + '"' in header and f'language: "{lang}"' in header
+    assert text.strip("\n") == body
+    assert not re.search(r"preview|status:|published:|token|^(?:author_)?id:", header, re.M | re.I)
+    return header
+
+
 def blog(browser, api):
     original = None
     for lang, width in [("de", 1280), ("en", 390)]:
@@ -250,6 +272,8 @@ def blog(browser, api):
             win = page.locator(".win.focus .ed")
             expect(win.locator("[name=body]")).to_have_value(re.compile(re.escape(body)))
             expect(win.locator(f"[data-lang={lang}]")).to_have_attribute("aria-pressed", "true")
+            header = download_copy(page, "blog", lang, title, slug, body)
+            assert 'summary: "' + summary + '"' in header
             assert writes == [("POST", POSTS), ("POST", POSTS)], "one failed request and one successful save"
             row = get(api, POSTS + "/" + created["id"])
             assert row["status"] == "draft" and row["published_at"] is None
@@ -327,6 +351,11 @@ def writing(browser, api):
             expect(win.locator("[data-md=body] textarea")).to_have_value(re.compile(re.escape(body)))
             expect(win.locator(f"[data-lt={lang}]")).to_have_attribute("aria-pressed", "true")
             expect(win.locator(f"[data-seg=kind] [data-v={kind}]")).to_have_attribute("aria-pressed", "true")
+            header = download_copy(page, "chapter" if chapter else "short", lang, title, slug, body)
+            if chapter:
+                assert f'chapter: {chapter}' in header and f'series: "{series["slug"]}"' in header
+            else:
+                assert "series:" not in header and "chapter:" not in header
             path = TEXTS + "/" + str(item["id"])
             row = get(api, path)["item"]
             assert row["status"] == "draft" and row["published_at"] is None
@@ -361,7 +390,7 @@ def cleanup(api, baseline):
 
 with sync_playwright() as pw:
     chrome = "/usr/bin/google-chrome"
-    browser = pw.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else pw.chromium.launch()
+    browser = launch_browser(pw, chrome)
     api = pw.request.new_context(base_url=BASE, extra_http_headers=HEADERS, max_redirects=0)
     try:
         baseline = {path: {r["id"] for r in get(api, path)["items"]} for path in (TEXTS, SERIES)}

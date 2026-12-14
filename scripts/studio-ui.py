@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise real local Studio uploads, owner-only project storage and public downloads."""
+from contextlib import nullcontext
 import io
 import re
 import os
@@ -12,6 +13,8 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 from playwright.sync_api import sync_playwright, expect
+from browser_routes import launch_browser
+from studio_loopback import media_origin
 
 BASE, OWNER, OTHER = sys.argv[1:4]
 assert urlsplit(BASE).hostname == "127.0.0.1" and urlsplit(BASE).scheme == "http"
@@ -28,6 +31,12 @@ def shot(page, name):
 
 def context(browser, cookie="", width=1280):
     ctx = browser.new_context(viewport={"width": width, "height": 812}, has_touch=width < 700, is_mobile=width < 700)
+    if browser.browser_type.name == "webkit":
+        if cookie:
+            name, value = cookie.split("=", 1)
+            ctx.add_cookies([dict(name=name, value=unquote(value), url=ORIGIN + "/", httpOnly=True)])
+        ctx.route(re.compile("^https?://(?!" + re.escape(urlsplit(ORIGIN).netloc) + "/)"), lambda r: r.abort())
+        return ctx
     if cookie:
         name, value = cookie.split("=", 1)
         ctx.add_cookies([dict(name=name, value=unquote(value), domain=HOST, path="/", secure=True, httpOnly=True)])
@@ -487,6 +496,10 @@ def beat(page):
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        run(browser)
-        browser.close()
+        browser = launch_browser(pw)
+        try:
+            connection = media_origin(BASE, HOST) if browser.browser_type.name == "webkit" else nullcontext(ORIGIN)
+            with connection as ORIGIN:
+                run(browser)
+        finally:
+            browser.close()

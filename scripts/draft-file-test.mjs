@@ -1,7 +1,7 @@
 // Standalone, in-memory tests. No editor, account or network required.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseDraft, readDraftFile } from "../public/design/draft-file.js";
+import { draftCopy, parseDraft, readDraftFile } from "../public/design/draft-file.js";
 
 const max = 600 * 1024;
 const file = (data, name = "draft.md") => new File([data], name, { type: "application/octet-stream" });
@@ -121,4 +121,29 @@ for (const s of [
   header("tags: [a,]"), header("tags:\n - good\n - [nested]"), header("tags: [1, {x: 2}]"),
   header("chapter: {number: 1}"), header("summary: |\n  multi"), header("title: !!js/function")
 ]) bad("metadata", s);
+// Downloads are portable, language-specific Markdown. No private fields leak
+// through serializing the whole record, even if a future caller passes more.
+{
+  const sample = { title: "Test \"Bahn\" & Rock'n'Roll", language: "en", slug: "hello-world",
+    body: "## Station\n\n    indented\n\n**two**  \nlines\n", tags: ["day", "nice trip"],
+    summary: "Sound of the S-Bahn", preview_token: "do-not-export", status: "published", id: 33 };
+  const original = draftCopy(sample);
+  assert.equal(original.name, "blog-hello-world.en.md");
+  assert.doesNotMatch(original.text, /do-not-export|published|preview_token|status:|id: /);
+  const parsed = parseDraft(original.text);
+  for (const k of ["title", "language", "slug", "summary", "tags", "body"]) assert.deepEqual(parsed[k], sample[k]);
+  const chapter = draftCopy({ ...sample, kind: "story", series: "night-shift", chapter: 8 });
+  assert.equal(chapter.name, "chapter-hello-world.en.md");
+  assert.equal(parseDraft(chapter.text).series, "night-shift");
+  assert.equal(parseDraft(chapter.text).chapter, 8);
+  assert.equal(parseDraft(chapter.text).summary, "");
+  const short = draftCopy({ ...sample, language: "de", slug: "/secret.txt", kind: "short", title: "First\nstatus: live" });
+  assert.equal(short.name, "short.de.md");
+  assert.doesNotMatch(short.text, /secret.txt|\nstatus:/);
+  assert.equal(parseDraft(short.text).kind, "short");
+  for (const note of ["# Same title", "\n# Same title\nWords\n", "# Inside\nOther text"]) {
+    const saved = draftCopy({ ...sample, body: note, title: "Same title" });
+    assert.equal(parseDraft(saved.text).body, note);
+  }
+}
 console.log("draft-file-test ok");

@@ -3,7 +3,7 @@
 const LIMIT = 600 * 1024;
 const EXT = /\.(?:md|markdown|mdown|txt)$/i;
 const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]/u;
-const KEYS = new Set(["title", "summary", "slug", "tags", "language", "series", "chapter", "kind"]);
+const KEYS = new Set(["keep_heading", "title", "summary", "slug", "tags", "language", "series", "chapter", "kind"]);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function fail(code) {
@@ -124,7 +124,10 @@ function readHeader(text, draft) {
     const [value] = values(raw);
     if (!value) continue;
     const lower = value.toLowerCase();
-    if (field === "chapter") {
+    if (field === "keep_heading") {
+      if (lower === "true") draft.keepHeading = true;
+      else if (lower !== "false") ignored.add(name);
+    } else if (field === "chapter") {
       if (/^\d+$/.test(value) && +value >= 1 && +value <= 999) draft.chapter = +value;
       else ignored.add(name);
     } else if (field === "language" || field === "kind") {
@@ -149,7 +152,10 @@ export function parseDraft(text, filename = "") {
   const draft = { title: "", body: "", summary: "", tags: [], slug: "", language: "",
     series: "", chapter: null, kind: "", ignored: [] };
   let body = readHeader(text.replace(/^\ufeff/, ""), draft);
+  const keepHeading = draft.keepHeading;
+  delete draft.keepHeading;
   for (const { line, start, end } of lines(body)) {
+    if (keepHeading) break;
     if (!line.trim()) continue;
     const h1 = /^ {0,3}#[ \t]+([^\r\n]+)$/.exec(line);
     const heading = h1?.[1].trim().replace(/[ \t]#+$/, "").trimEnd();
@@ -169,4 +175,42 @@ export function parseDraft(text, filename = "") {
   }
   if (!draft.title) draft.title = name.replace(/[ _-]+/g, " ").trim();
   return draft;
+}
+
+// Save exactly one editor language. Never serialize the editor's record,
+// preview token, local path, publication settings or authenticated images.
+export function draftCopy({ title, slug, language, summary, tags, kind, series, chapter, body }) {
+  const languageCode = language === "en" ? "en" : "de";
+  const type = kind === "story" ? "chapter" : kind === "short" ? "short" : "blog";
+  const path = SLUG.test(slug || "") ? slug : "";
+  const line = s => String(s ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim();
+  const header = ["---"];
+  for (const [k,v] of Object.entries({
+    title, language: languageCode, slug: path, summary: type === "blog" ? summary : "",
+    kind: type === "blog" ? "" : kind, series: type === "chapter" ? series : ""
+  })) {
+    if (line(v)) header.push(k + ": " + JSON.stringify(line(v)));
+  }
+  if (type === "chapter" && Number.isInteger(chapter) && chapter > 0) header.push("chapter: " + chapter);
+  const words = (tags || []).map(line).filter(Boolean);
+  if (words.length) header.push("tags: " + JSON.stringify(words));
+  // An intentional first heading may match the title, or be the only line.
+  if (/^\s*#[ \t]/.test(body)) header.push("keep_heading: true");
+  header.push("---", body);
+  return { name: type + (path ? "-" + path : "") + "." + languageCode + ".md", text: header.join("\n") };
+}
+
+// Bind before the tap. Safari may discard the download gesture after an await.
+export function bindDraftCopy(button, read) {
+  button.onclick = () => {
+    const file = draftCopy(read());
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([file.text], {type: "text/markdown;charset=utf-8"}));
+    link.download = file.name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  };
+  button.hidden = false;
 }

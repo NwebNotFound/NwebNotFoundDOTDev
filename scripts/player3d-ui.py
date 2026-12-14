@@ -5,24 +5,14 @@ Runs against the local worker after e2e.mjs has seeded the player "Nils". Only t
 external hosts are mocked; the profile page, its APIs and player3d.js are the real local ones.
 """
 import os
-import struct
 import sys
-import zlib
-from urllib.parse import urlsplit
+from mc_fixtures import local_mc_routes
+from browser_routes import close_static_context
 from playwright.sync_api import sync_playwright
 
 BASE, HOST, NAME = sys.argv[1], "mc.nwebnotfound.dev", "Nils"
 
 
-def skin_png():
-    # 64x64 RGBA skin, opaque in every pixel so all body parts render.
-    row = b"\x00" + bytes((40 + x * 3, 90, 160 - x * 2, 255)[i] for x in range(64) for i in range(4))
-    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(row * 64)) + chunk(b"IEND", b""))
-
-
-SKIN = skin_png()
 # Counts animation frames with at least one WebGL draw call (the viewer is the only WebGL user here).
 COUNT = """
 window.__draws=0;let tick=0,last=-1;(function t(){tick++;requestAnimationFrame(t)})();
@@ -41,19 +31,7 @@ with sync_playwright() as p:
         page = context.new_page()
         skins = []
 
-        def intercept(route):
-            url = urlsplit(route.request.url)
-            if url.netloc != HOST:
-                route.abort()
-            elif url.path.startswith("/mc-skin/"):
-                skins.append(url.path)
-                route.fulfill(content_type="image/png", body=SKIN)
-            else:
-                headers = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
-                headers["host"] = HOST
-                route.fulfill(response=route.fetch(url=BASE + url.path + ("?" + url.query if url.query else ""), headers=headers))
-
-        page.route("**/*", intercept)
+        local_mc_routes(context, BASE, HOST, skins=skins)
         page.goto(f"https://{HOST}/spieler/{NAME}", wait_until="domcontentloaded")
         page.locator(".pf-hd .m3d.ready").wait_for(timeout=30000)
         assert skins and skins[0] == f"/mc-skin/{NAME}", skins
@@ -82,6 +60,5 @@ with sync_playwright() as p:
             back = page.evaluate("__draws")
             assert 5 <= back <= 40, f"viewer did not resume ({back}/s)"
             print(f"PASS {width}px live viewer {on}/s, off-screen {off}/s, resumed {back}/s")
-        page.unroute_all(behavior="ignoreErrors")
-        context.close()
+        close_static_context(context)
     browser.close()

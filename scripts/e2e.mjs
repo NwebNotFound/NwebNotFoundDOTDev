@@ -80,10 +80,39 @@ const sqlRows = (q) => (sqliteDb ? sqliteDb.prepare(q).all().map((r) => ({ ...r 
 // Browser checks (Playwright, python): skipped with E2E_BROWSER=0 (the fast CI job). Arguments as an array, no shell:
 // cmd.exe kept the single quotes around the cookie, so on Windows the scripts ran signed out.
 const BROWSER = process.env.E2E_BROWSER !== "0";
+// Set E2E_WEBKIT=1 with Playwright's chromium and webkit installed. Each suite
+// still runs in Chromium, including the stricter user-gesture audio checks.
+const phoneSuites = new Set([
+  "scripts/nwebos-admin-mobile-ui.py", "scripts/nwebos-startup-ui.py", "scripts/nwebos-touch-ui.py",
+  "scripts/studio-ui.py", "scripts/fuenf-ui.py", "scripts/draft-import-ui.py",
+]);
+const enginesFor = script => !BROWSER ? [] :
+  process.env.E2E_WEBKIT === "1" && phoneSuites.has(script) ? ["chromium", "webkit"] : ["chromium"];
+const pyFor = (engine, label, script, ...args) => {
+  const env = { ...process.env, PYTHONIOENCODING: "utf-8", NWEBOS_TEST_ENGINE: engine };
+  delete env.WEBKIT_EXECUTABLE_PATH;
+  if (engine === "webkit") {
+    if (env.E2E_WEBKIT_EXECUTABLE) env.WEBKIT_EXECUTABLE_PATH = env.E2E_WEBKIT_EXECUTABLE;
+    if (env.E2E_SCREENS_DIR) {
+      env.E2E_SCREENS_DIR = path.join(env.E2E_SCREENS_DIR, "webkit");
+      fs.mkdirSync(env.E2E_SCREENS_DIR, { recursive: true });
+    }
+  }
+  const start = Date.now();
+  const title = `${engine} · ${script}`;
+  console.log((env.GITHUB_ACTIONS ? "::group::" : "\n") + title);
+  const r = spawnSync(env.PYTHON || "python3", [script, ...args], { cwd: ROOT, stdio: "inherit", env });
+  console.log(`${title} (${((Date.now() - start) / 1000).toFixed(1)} s)`);
+  if (env.GITHUB_ACTIONS) console.log("::endgroup::");
+  if (r.status === 0) pass++;
+  else {
+    fail++;
+    console.log(`  ✗ ${title} — ${label}`);
+    if (env.GITHUB_ACTIONS) console.log(`::error file=${script},title=${engine}::${label}`);
+  }
+};
 const py = (label, script, ...args) => {
-  if (!BROWSER) return;
-  const r = spawnSync(process.env.PYTHON || "python3", [script, ...args], { cwd: ROOT, stdio: "inherit", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
-  if (r.status === 0) pass++; else { fail++; console.log("  ✗ " + label); }
+  for (const engine of enginesFor(script)) pyFor(engine, label, script, ...args);
 };
 const b64u = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 async function cookieFor(sid) { const k = await C.subtle.importKey("raw", new TextEncoder().encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return "nnf_session=" + encodeURIComponent(sid + "." + b64u(await C.subtle.sign("HMAC", k, new TextEncoder().encode(sid)))); }
@@ -1602,9 +1631,9 @@ try {
   py("Studio: Upload, Mixer und Downloads fehlgeschlagen", "scripts/studio-ui.py", BASE, c1, c2);
   py("About page and app recovery failed", "scripts/nwebos-startup-ui.py", BASE, c1);
   py("Mobile Admin panels and recovery failed", "scripts/nwebos-admin-mobile-ui.py", BASE, c1);
-  {
+  for (const engine of enginesFor("scripts/draft-import-ui.py")) {
     const token = C.randomUUID().slice(0, 8);
-    try { py("Markdown drafts failed", "scripts/draft-import-ui.py", BASE, c1, c2, token); }
+    try { pyFor(engine, "Markdown drafts failed", "scripts/draft-import-ui.py", BASE, c1, c2, token); }
     finally { sql(`DELETE FROM blog_posts WHERE status='draft' AND slug IN ('import-${token}-de','import-${token}-en')`); }
   }
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);

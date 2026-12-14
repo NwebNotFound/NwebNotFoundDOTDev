@@ -66,7 +66,7 @@
             <input class="ttl" name="title" aria-label="${title}" maxlength="140" placeholder="${title}">
             <label>${T("Adresse","Address")} <span class="slug"><span data-prefix>/blog/</span><input name="slug" aria-label="Slug" maxlength="80"></span></label>
             <span class="tagsin" data-tags>
-              <input placeholder="${T("Thema + Enter", "Topic + Enter")}" aria-label="${T("Optionales Thema oder Tag", "Optional topic or tag")}" maxlength="30" data-tagin list="blog-suggestions">
+              <input placeholder="${T("Thema + Enter", "Topic + Enter")}" aria-label="${T("Optionales Thema oder Tag", "Optional topic or tag")}" maxlength="32" data-tagin list="blog-suggestions">
               <datalist id="blog-suggestions"><option value="devlog"><option value="tech"><option value="${T("schreiben","writing")}"><option value="${T("privat","personal")}"></datalist>
             </span>
             <span class="seg" role="group" aria-label="${T("Sprache des Beitrags", "Post language")}">
@@ -75,7 +75,7 @@
             </span>
             <span class="pill" data-pill></span>
             <button type="button" class="xpbtn mplink" data-plink disabled>${T("Vorschau-Link kopieren","Copy preview link")}</button>
-            <label class="sum">${summary} <input name="summary" maxlength="300" aria-label="${summary}"></label>
+            <label class="sum">${summary} <input name="summary" maxlength="400" aria-label="${summary}"></label>
             <div data-ed-cover></div>
           </div>
           <div class="tool">
@@ -125,7 +125,7 @@
             <span class="pill" data-pill></span><button type="button" class="xpbtn" data-savenow aria-label="${T("Entwurf speichern","Save draft")}">${T("Speichern","Save")}</button>
             <button type="button" class="xpbtn go" data-publish disabled>${T("Veröffentlichen","Publish")}</button>
           </div>
-          <p class="edfoot"><span data-wc></span><span><span class="edshortcut">Markdown · ${T("Strg+S speichert sofort", "Ctrl+S to save")}</span>
+          <p class="edfoot"><span data-wc></span><span><button type="button" class="lnk" hidden data-copy-md title="${T("Diese Sprachfassung als Markdown-Datei speichern", "Download this language as Markdown")}">${T("Kopie als .md", "Save .md copy")}</button>
             <button type="button" class="lnk" data-status="draft" hidden>${T("Zurück zu Entwurf", "Revert to draft")}</button>
             <button type="button" class="lnk" data-status="withdrawn" hidden>${T("Zurückziehen","Withdraw")}</button>
             <button type="button" class="lnk" data-rotate>${T("Vorschau-Link ersetzen","Replace preview link")}</button>
@@ -593,6 +593,7 @@
       inp.disabled = st.tags.length >= MAX_TAGS;
     }
     function wc() {
+      $("[data-copy-md]").disabled = !field("body").value.trim();
       var n = (field("body").value.match(/\S+/g) || []).filter(function (word) {
         return !/^([#*>-]+|\d+\.)$/.test(word);
       }).length;
@@ -696,6 +697,14 @@
     }
     st.importer = new AbortController();
     const imports = st.importer.signal;
+    const download = $("[data-copy-md]");
+    import("/design/draft-file.js" + stamp).then(({bindDraftCopy}) => {
+      if (imports.aborted) return;
+      bindDraftCopy(download, () => ({
+        title: field("title").value, slug: field("slug").value, summary: field("summary").value,
+        language: st.lang, body: field("body").value, tags: st.tags
+      }));
+    }).catch(() => { download.hidden = true; });
     let importing = false;
     async function importPost(file) {
       if (importing || imports.aborted) return;

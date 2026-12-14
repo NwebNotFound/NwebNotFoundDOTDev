@@ -6,7 +6,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from browser_routes import close_routed_context
+from browser_routes import close_routed_context, launch_browser
 
 BASE, COOKIE = sys.argv[1:3]
 assert urlsplit(BASE).hostname == "127.0.0.1" and urlsplit(BASE).scheme == "http"
@@ -234,8 +234,7 @@ def run(browser):
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        wk = os.environ.get("WEBKIT_EXECUTABLE_PATH")
-        browser = pw.webkit.launch(executable_path=wk) if wk else pw.chromium.launch()
+        browser = launch_browser(pw)
         try:
             run(browser)
         finally:

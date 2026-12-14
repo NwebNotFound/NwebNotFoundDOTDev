@@ -45,6 +45,7 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
  .wt .wb:active{background:rgba(0,0,0,.18)}.wt .wb.x{margin-left:auto}.wt .wb.x:active{background:rgba(217,69,47,.6)}
  .wt .wb .ic2{width:22px;height:22px}.wt>svg,.wt>img{width:20px;height:20px}
  .wt .tt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .nwebos:not(.edb) .wt .tt{margin-inline:5px 3px}
  /* (5) bottom bar: home, search, clock; no duplicate title, no blob */
  .task{height:calc(56px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}#wins{inset:0 0 calc(56px + env(safe-area-inset-bottom)) 0}
  .mbar{height:56px;padding:0 10px;gap:8px}.mbar button,.mbar .msrch{display:grid;place-items:center;width:48px;height:40px;border:2px solid var(--edge);border-radius:12px;background:var(--start1);box-shadow:var(--c-sh);color:#fff}

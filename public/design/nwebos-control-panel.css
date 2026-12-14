@@ -509,6 +509,10 @@
   padding:4px 9px;background:var(--xp-pane);border-top:1px solid var(--cp-edge);color:var(--txt);font:12px/1.4 var(--f);
 }
 #wins .ed .edfoot .lnk{color:var(--cp-mark);font:12px var(--f)}
+#wins .ed .edfoot [data-copy-md].lnk::before{content:none}
+#wins [data-copy-md][hidden]{display:none!important}
+#wins .ed .edfoot [data-copy-md]:disabled{color:var(--mut2);cursor:default}
+#wins .admin-panel [data-copy-md]{justify-self:start}
 #wins .ed .edfoot .lnk:hover{text-decoration:underline}
 #wins .ed .edfoot .lnk::before{color:var(--txt)}
 @container editor (min-width:900px){
@@ -612,7 +616,7 @@
   #wins .wc>.ed .edbar .xpbtn{flex:1 1 auto;padding-inline:6px;height:44px;min-height:44px;white-space:nowrap}
   #wins .ed .edfoot{flex:none;padding:3px 8px}
   #wins .ed .edfoot .lnk{min-height:40px}
-  #wins .ed .edfoot .edshortcut,#wins .ed [data-form]:not([data-view=meta]) .edfoot>span:last-child{display:none}
+  #wins .ed [data-form]:not([data-view=meta]) .edfoot>span:last-child{display:none}
   #wins .ed .edfoot .lnk::before{content:none}
   #wins .ed [data-view=meta] .edfoot>span:last-child{display:flex;flex-wrap:wrap;gap:3px 9px}
   #wins .ed [data-view=meta] .edfoot [data-wc]{display:none}

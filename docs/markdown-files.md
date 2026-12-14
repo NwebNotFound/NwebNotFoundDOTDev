@@ -4,6 +4,12 @@ Use the **Blog editor** for a post or **Writing & chapters** for a short text or
 
 **Saving creates a new, private draft.** If the address or chapter number is taken, choose another one. Publish separately when you’re ready. Your original file stays on your device.
 
+## Keep a local copy
+
+Open a post, chapter or short story. Select the language you want to keep. Choose **Save .md copy** in the Blog editor footer or below the tags in Writing. On a phone, choose **Details** in the Blog editor first. The download includes the current editor text, even before autosave. Choose the other language and download again to keep both versions.
+
+The file contains text and descriptive fields only. Covers stay on the site. Saving a copy leaves publication and preview links unchanged. Importing that copy creates a new draft and requires a free address and, for chapters, an unused chapter number.
+
 ## Start with a note
 
 Save your note as UTF-8 with a `.md`, `.markdown`, `.mdown` or `.txt` extension. You can select an individual Markdown note from an Obsidian vault. The maximum file size is 600 KiB. Each editor also has limits on the length of the title, text and tags.
@@ -64,7 +70,7 @@ For a chapter, check the selected series and chapter number before saving. You c
 
 ## Field guide
 
-- **Title** — `title` takes priority over a heading. A matching plain first heading is removed once so it doesn’t appear twice.
+- **Title** — `title` takes priority over a heading. A matching plain first heading is removed once so it doesn’t appear twice. Set `keep_heading: true` to keep it. The editor adds this line when you save a copy that starts with a heading.
 - **Summary** — use `summary` or `description` for a blog post.
 - **Language** — use `language` or `lang`, with `de` or `en`. This takes priority over the filename.
 - **Address** — use lower-case letters from a to z, digits and single hyphens for `slug`. Leave out the domain and slashes.

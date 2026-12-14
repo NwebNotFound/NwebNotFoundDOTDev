@@ -5,11 +5,12 @@ import os
 import sys
 from urllib.parse import urlsplit
 
+from browser_routes import close_static_context, static_routes
 from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
 HOST = "nwebnotfound.dev"
-ENGINE = os.environ.get("NWEBOS_TOUCH_ENGINE", "chromium")
+ENGINE = os.environ.get("NWEBOS_TEST_ENGINE") or os.environ.get("NWEBOS_TOUCH_ENGINE", "chromium")
 WIDE = {"width": 1370, "height": 800}
 SAVED_NARROW = [{"k": "portfolio", "p": "/portfolio", "x": 330, "y": 70, "w": 360, "h": 430, "z": 1}]
 
@@ -37,13 +38,8 @@ def new_page(browser, width, height, *, touch=False, stored=None, motion="reduce
         url_path = url.path + ("?" + url.query if url.query else "")
         route.fulfill(response=route.fetch(url=BASE + url_path, headers=headers, max_redirects=0))
 
-    ctx.route("**/*", proxy)
+    static_routes(ctx, proxy)
     return ctx, ctx.new_page()
-
-
-def close(ctx):
-    ctx.unroute_all(behavior="ignoreErrors")
-    ctx.close()
 
 
 def projects(page, width, sidebar):
@@ -224,12 +220,12 @@ def search_eggs(browser, width, reduced, lang):
         field.press("Enter")
     expect(page.get_by_role("dialog", name="Projects" if lang == "en" else "Projekte", exact=True)).to_be_visible()
     assert page.evaluate("window.searchMotionCalls.length") == (0 if reduced else 3)
-    close(ctx)
+    close_static_context(ctx)
     print(f"PASS {ENGINE} Search eggs at {width}px {lang}, reduced motion={reduced}: exact submit, work, focus and normal results")
 
 
 with sync_playwright() as pw:
-    browser = getattr(pw, ENGINE).launch()
+    browser = getattr(pw, ENGINE).launch(executable_path=os.environ.get("WEBKIT_EXECUTABLE_PATH") if ENGINE == "webkit" else None)
     for stored in (None, SAVED_NARROW, [{**SAVED_NARROW[0], "w": 408}]):
         ctx, pg = new_page(browser, 375, 812, stored=stored)
         pg.goto(f"https://{HOST}/en/portfolio")
@@ -250,7 +246,7 @@ with sync_playwright() as pw:
             projects(pg, 640, True)
             pg.reload()
             projects(pg, 640, True)
-        close(ctx)
+        close_static_context(ctx)
     ctx, pg = new_page(browser, 1370, 800)
     pg.goto(f"https://{HOST}/en")
     pg.locator('.dicon[data-open="portfolio"]').press("Enter")
@@ -264,7 +260,7 @@ with sync_playwright() as pw:
     assert pg.locator("#startm .smmid a").first.bounding_box()["height"] >= 44
     pg.keyboard.press("Escape")
     expect(pg.locator("#startm")).to_be_hidden()
-    close(ctx)
+    close_static_context(ctx)
     print(f"PASS {ENGINE}: fresh Projects, restored width on resize/reload, mouse drag/maximise, keyboard open")
 
     for width, height in ((375, 812), (390, 844), (812, 375), (844, 390)):
@@ -328,6 +324,25 @@ with sync_playwright() as pw:
         assert pg.evaluate("visualViewport.scale") == viewport_scale, "rapid taps on Search must preserve zoom"
         expect(field).to_be_visible()
         expect(field).to_be_focused()
+        # Search can refresh an already open folder. Force the response to
+        # arrive after Close on the wide phone, independent of Worker speed.
+        if width == 844:
+            pg.evaluate("""() => {
+                const fetch = window.fetch;
+                window.fetch = async (...args) => {
+                    const response = await fetch(...args);
+                    if (new URL(response.url).pathname.endsWith('/portfolio')) {
+                        const text = response.text.bind(response);
+                        response.text = async () => {
+                            const value = await text();
+                            await new Promise(resolve => { window.releaseProjects = resolve; });
+                            return value;
+                        };
+                        window.fetch = fetch;
+                    }
+                    return response;
+                };
+            }""")
         field.fill("Projects")
         tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
         win = projects(pg, width if portrait else 640, not portrait)
@@ -335,8 +350,17 @@ with sync_playwright() as pw:
         if not portrait:
             box = header_close.bounding_box()
             assert min(box["width"], box["height"]) >= 44
+        if width == 844:
+            pg.wait_for_function("() => typeof window.releaseProjects === 'function'")
         tap_once(pg, header_close)
         expect(win).to_have_count(0)
+        if width == 844:
+            pg.evaluate("""async () => {
+                window.releaseProjects();
+                await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            }""")
+            assert pg.locator(".win").count() == 0, "a late Projects response reopened a closed folder"
+            assert urlsplit(pg.url).path in ("/en", "/en/"), "closing must keep the desktop address"
 
         if portrait:
             tap_once(pg, pg.locator("[data-quick]"))
@@ -362,7 +386,7 @@ with sync_playwright() as pw:
 
         meta = pg.locator('meta[name="viewport"]').get_attribute("content").lower()
         assert "user-scalable" not in meta and "maximum-scale" not in meta
-        close(ctx)
+        close_static_context(ctx)
         print(f"PASS {ENGINE} touch emulation {width}x{height}: launcher, Search, taskbar, one click per tap, window chrome")
 
     for width, lang in ((375, "de"), (1280, "en")):
