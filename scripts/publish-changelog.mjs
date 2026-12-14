@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { rowFromEvent } from "../src/changelog-ingest.js";
+import { rowFromEvent, unlessDeleted } from "../src/changelog-ingest.js";
 
 const DEFAULT_REPO = "NwebNotFound/NwebNotFoundDOTDev";
 const isFullSha = (value) => typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
@@ -62,7 +62,8 @@ export function collectRows(prs, { repo = DEFAULT_REPO, isAncestor = () => false
 export function upsertSql(rows, now = Date.now()) {
   const ts = Number.isFinite(Number(now)) ? Math.floor(Number(now)) : Date.now();
   return rows.map((x) => `INSERT INTO changelog (day, area, title_de, title_en, text_de, text_en, status, sort, version, updated_at, source, pr_url, change_type)
-VALUES (${sqlVal(x.day)}, ${sqlVal(x.area)}, ${sqlVal(x.title_de)}, ${sqlVal(x.title_en)}, ${sqlVal(x.text_de)}, ${sqlVal(x.text_en)}, 'live', 0, 1, ${ts}, ${sqlVal(x.source)}, ${sqlVal(x.pr_url)}, ${sqlVal(x.change_type || "")})
+SELECT ${sqlVal(x.day)}, ${sqlVal(x.area)}, ${sqlVal(x.title_de)}, ${sqlVal(x.title_en)}, ${sqlVal(x.text_de)}, ${sqlVal(x.text_en)}, 'live', 0, 1, ${ts}, ${sqlVal(x.source)}, ${sqlVal(x.pr_url)}, ${sqlVal(x.change_type || "")}
+${unlessDeleted(sqlVal(x.source))}
 ON CONFLICT(source) WHERE source IS NOT NULL DO UPDATE SET
   area = excluded.area, title_de = excluded.title_de, title_en = excluded.title_en,
   text_de = excluded.text_de, text_en = excluded.text_en, pr_url = excluded.pr_url, change_type = excluded.change_type,

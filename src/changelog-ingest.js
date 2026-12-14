@@ -70,6 +70,13 @@ export function rowFromEvent(ev) {
   } };
 }
 
+// A release removed in Admin must stay removed when a deployment replays
+// the merged PRs. The existing deletion log records the original source.
+export const unlessDeleted = sourceSql => `WHERE NOT EXISTS (
+  SELECT 1 FROM admin_log WHERE section = 'changelog' AND action = 'delete'
+    AND json_extract(before_json, '$.source') = ${sourceSql}
+)`;
+
 /** POST /api/changelog/ingest. Bearer CHANGELOG_TOKEN (Worker secret); without the secret the endpoint is off (404). */
 export function makeChangelogIngest({ json, safeEq, onWrite = () => {}, logWrites = (s, r) => r }) {
   return async function ingest(req, env, now = Date.now()) {
@@ -88,12 +95,12 @@ export function makeChangelogIngest({ json, safeEq, onWrite = () => {}, logWrite
     let res;
     try {
     res = logWrites("changelog-ingest", await env.DB.prepare(`INSERT INTO changelog (day, area, title_de, title_en, text_de, text_en, status, sort, version, updated_at, source, pr_url, change_type)
-      VALUES (?, ?, ?, ?, ?, ?, 'live', 0, 1, ?, ?, ?, ?)
+      SELECT ?, ?, ?, ?, ?, ?, 'live', 0, 1, ?, ?, ?, ? ${unlessDeleted("?")}
       ON CONFLICT(source) WHERE source IS NOT NULL DO UPDATE SET area = excluded.area, title_de = excluded.title_de, title_en = excluded.title_en,
         text_de = excluded.text_de, text_en = excluded.text_en, pr_url = excluded.pr_url, change_type = excluded.change_type, version = version + 1, updated_at = excluded.updated_at
       WHERE changelog.edited = 0 AND changelog.status = 'live' AND (coalesce(changelog.change_type, '') IS NOT excluded.change_type OR changelog.area IS NOT excluded.area OR changelog.title_de IS NOT excluded.title_de OR changelog.title_en IS NOT excluded.title_en
         OR changelog.text_de IS NOT excluded.text_de OR changelog.text_en IS NOT excluded.text_en)`)
-      .bind(x.day, x.area, x.title_de, x.title_en, x.text_de, x.text_en, now, x.source, x.pr_url, x.change_type).run());
+      .bind(x.day, x.area, x.title_de, x.title_en, x.text_de, x.text_en, now, x.source, x.pr_url, x.change_type, x.source).run());
     } catch (e) {   // before migration 0022 (no source column): a clear 503 the workflow retries, not a 500 with a stack
       if (/no such (table|column)/i.test(String(e?.message || ""))) return json({ error: "migration_missing" }, 503);
       throw e;

@@ -767,14 +767,19 @@ def batch_files(browser, api):
 
 
 def cleanup(api, baseline):
-    # Delete our synthetic chapter before its series. e2e.mjs removes the two
-    # private blog slugs via local SQL as Blog has no delete API.
+    # Delete only this run's private imports. Chapters precede their series.
+    for row in get(api, POSTS)["posts"]:
+        if row["slug"] in {PREFIX + suffix for suffix in ("de", "en", "letter-1", "letter-2")} and row["status"] == "draft":
+            r = api.delete(POSTS + "/" + row["id"], headers={"origin": ORIGIN, "cookie": ADMIN},
+                           data={"confirm": row["id"], "base": row["updated_at"]})
+            assert r.status == 200 and r.json()["deleted"] == row["id"]
     for path in (TEXTS, SERIES):
         for row in get(api, path)["items"]:
             ours = row["title_de"] in (SERIES_TITLE, SERIES_TITLE + " II") if path == SERIES else row["slug"] in (
                 PREFIX + "short", PREFIX + "chapter-7", PREFIX + "chapter-8", PREFIX + "part-1", PREFIX + "part-2")
             if ours and row["id"] not in baseline[path] and row["status"] == "draft":
-                r = api.delete(path + "/" + str(row["id"]), headers={"origin": ORIGIN, "cookie": ADMIN})
+                r = api.delete(path + "/" + str(row["id"]), headers={"origin": ORIGIN, "cookie": ADMIN},
+                               data={"version": row["version"]})
                 assert r.status == 200 and r.json()["deleted"] == 1, (path, r.status)
 
 

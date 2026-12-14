@@ -128,11 +128,14 @@ export function siteData(env, now = Date.now(), refresh = false) {
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
     env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status, pr_url, change_type FROM changelog WHERE status = 'live' ORDER BY day DESC, sort, id DESC LIMIT 200"),
-  ]).then(([b, cl]) => {
+  ]).then(async ([b, cl]) => {
     const blocks = {};
     for (const r of b.results || []) { try { (blocks[r.key] ||= {})[r.lang] = JSON.parse(r.json); } catch { /* skip a broken row */ } }
-    const news = cl.results || [];
-    return { blocks, changelog: news.some((r) => r.status === "live") ? news.filter((r) => r.status === "live") : null };
+    const news = (cl.results || []).filter(r => r.status === "live");
+    // A genuinely new installation still has the bundled release list. Once
+    // the owner empties it, do not bring those releases back as a fallback.
+    const managed = news.length || await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = 'changelog' AND action IN ('withdraw', 'delete') LIMIT 1").first();
+    return { blocks, changelog: managed ? news : null };
   }).catch(() => ({ blocks: {}, changelog: null }));
   SITE = { at: now, p };
   return p;
@@ -144,7 +147,7 @@ export async function publicProjects(env) {
   try {
     const [rows, presence] = await env.DB.batch([
       env.DB.prepare("SELECT id, sort, status, progress, href, icon, title_de, title_en, text_de, text_en FROM projects WHERE published = 1 ORDER BY sort, id"),
-      env.DB.prepare("SELECT EXISTS(SELECT 1 FROM projects) AS configured"),
+      env.DB.prepare("SELECT CASE WHEN EXISTS(SELECT 1 FROM projects) THEN 1 ELSE EXISTS(SELECT 1 FROM admin_log WHERE section = 'projects' AND action = 'delete') END AS configured"),
     ]);
     return presence.results[0].configured ? rows.results : null;
   } catch {
@@ -232,6 +235,10 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (req.method === "GET") {
       if (id) { const row = await one(+id); return row ? out({ item: row }) : out({ error: "not_found" }, 404); }
       const { results } = await env.DB.prepare(`SELECT * FROM ${S.table} ORDER BY ${S.order} LIMIT 500`).all();
+      if (!results?.length && (name === "changelog" || name === "projects")) {
+        const managed = await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = ? AND action = 'delete' LIMIT 1").bind(name).first();
+        return out({ items: [], configured: !!managed });
+      }
       return out({ items: results || [] });
     }
     if (req.method === "POST" && !id) {   // create
@@ -257,11 +264,28 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (!id) return out({ error: "method_not_allowed" }, 405);
     const cur = await one(+id);
     if (!cur) return out({ error: "not_found" }, 404);
-    if (req.method === "DELETE") {
-      if (name === "series" && (await env.DB.prepare("SELECT 1 FROM writing_items WHERE series_id = ? LIMIT 1").bind(+id).first())) return out({ error: "not_empty" }, 409);   // its chapters first
-      const [res] = logWrites("admin-" + name, await env.DB.batch([env.DB.prepare(`DELETE FROM ${S.table} WHERE id = ?`).bind(+id), log(env, who, name, id, "delete", cur, now)]));
+    if (req.method === "DELETE" && !action) {
+      const r = await body(req); if (r.err) return r.err;
+      if (!Number.isInteger(r.b.version)) return out({ error: "version_required" }, 400);
+      if (r.b.version !== cur.version) return out({ error: "conflict" }, 409);
+      // Check the revision and the absence of chapters in the write itself,
+      // and only log a deletion if this transaction actually removed the row.
+      const guard = name === "series" ? " AND NOT EXISTS (SELECT 1 FROM writing_items WHERE series_id = writing_series.id)" : "";
+      const statements = [
+        env.DB.prepare(`DELETE FROM ${S.table} WHERE id = ? AND version = ?${guard}`).bind(+id, cur.version),
+        log(env, who, name, id, "delete", cur, now, true),
+      ];
+      if (name === "writing" && cur.kind === "story") {
+        // A D1 number bound directly into a concatenation can become "4.0".
+        statements.push(env.DB.prepare("DELETE FROM blog_reads WHERE changes() > 0 AND post_id = (SELECT 'writing:' || slug || ':' || ? FROM writing_series WHERE id = ?)").bind(String(cur.chapter), cur.series_id));
+      }
+      const [res] = logWrites("admin-" + name, await env.DB.batch(statements));
+      if (!res.meta?.changes) {
+        if (name === "series" && await env.DB.prepare("SELECT 1 FROM writing_items WHERE series_id = ? LIMIT 1").bind(+id).first()) return out({ error: "not_empty" }, 409);
+        return out({ error: "conflict" }, 409);
+      }
       purgeSite(name);
-      return out({ ok: true, deleted: res.meta?.changes || 0 });
+      return out({ ok: true, deleted: 1 });
     }
     let patch;
     if (req.method === "POST" && action && S.publish && (action === "publish" || action === "withdraw")) {

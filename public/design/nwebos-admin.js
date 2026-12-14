@@ -61,6 +61,11 @@
     var counts = null, countsAt = 0, cur = null;
     let pendingCounts, route = "", view = 0, closed = false;
     function stale() { countsAt = 0; pendingCounts = null; }
+    function blogUpdated() {
+      stale();
+      if (!closed && !route) overview();
+    }
+    document.addEventListener("nwebos:blog-changed", blogUpdated);
     const projectsChanged = () => document.dispatchEvent(new Event("nwebos:projects-changed"));
     const writingChanged = () => document.dispatchEvent(new Event("nwebos:writing-changed"));
     function writingPath(row, series) {
@@ -257,9 +262,82 @@
       });
     }
 
+    const deleteTitles = {
+      projects: T("Projekt löschen?", "Delete project?"),
+      changelog: T("Eintrag löschen?", "Delete entry?"),
+      writing: T("Text löschen?", "Delete text?"),
+      series: T("Serie löschen?", "Delete series?")
+    };
+    let removing = false;
+    async function removeItem(k, item, { editor, resume, refresh } = {}) {
+      if (!item || removing) return;
+      const current = view, version = item.version;
+      const here = () => !closed && current === view && (!editor || cur === editor);
+      removing = true;
+      editor?.stop();
+      try {
+        let chapters = 0;
+        if (k === "series") {
+          const r = await call("GET", "/writing");
+          if (!here()) return;
+          if (r.s !== 200 || !Array.isArray(r.j.items)) return toast("err", T("Kapitel konnten nicht geprüft werden.", "Could not check the chapters."));
+          chapters = r.j.items.filter(x => x.series_id === item.id).length;
+        }
+        const title = itemTitle(item);
+        const hint = k === "projects" ? T(" Verlinkte Inhalte bleiben erhalten.", " Linked content stays.")
+          : item.status === "live" && k !== "series" ? T(" Mit „Zurückziehen“ nimmst du den Inhalt nur offline.", " Use Withdraw to take it offline and keep a copy.") : "";
+        const answer = NwebOS.ask({
+          title: deleteTitles[k], icon: spr("c-del", 48), danger: true,
+          text: chapters ? T("Die Serie hat noch " + chapters + " Kapitel – erst die Kapitel löschen.",
+            "The series still has " + chapters + (chapters === 1 ? " chapter." : " chapters.") + " Delete the chapters first.")
+            : T("„" + title + "“ wird endgültig gelöscht.", "Permanently delete “" + title + "”?") + hint,
+          no: chapters ? T("Schließen", "Close") : T("Behalten", "Keep"),
+          yes: T("Endgültig löschen", "Delete permanently")
+        });
+        if (chapters) document.querySelector(".shx.ask [data-yes]").disabled = true;
+        if (!await answer || chapters || !here()) return;
+        el.inert = true;
+        const r = await call("DELETE", "/" + k + "/" + item.id, { version });
+        if (r.s !== 200 || r.j.deleted !== 1) {
+          toast("err", r.j.error === "not_empty" ? T("Die Serie hat noch Kapitel.", "The series still has chapters.")
+            : r.s === 409 ? T("Inhalt geändert. Prüfe die neue Fassung vor dem Löschen.", "Content changed. Review the latest version before deleting.")
+            : r.s === 404 ? T("Eintrag nicht mehr vorhanden.", "This item no longer exists.")
+            : T("Löschen nicht bestätigt.", "Deletion unconfirmed."));
+          if (here() && !editor && (r.s === 404 || r.s === 409)) refresh();
+          return;
+        }
+        stale();
+        local(k + "." + item.id).clear();
+        if (k === "projects" && item.published) projectsChanged();
+        if (k === "changelog" && item.status === "live") document.dispatchEvent(new Event("nwebos:news-changed"));
+        if ((k === "writing" || k === "series") && item.status !== "draft") writingChanged();
+        toast("ok", T("Gelöscht", "Deleted"));
+        if (!here()) return;
+        // Do not flush a deleted draft on the way back to the list.
+        if (editor) cur = null;
+        if (refresh) refresh();
+        else open(k === "series" ? "writing" : k);
+      } finally {
+        removing = false;
+        el.inert = false;
+        if (editor && here() && editor.dirty()) resume();
+      }
+    }
+    function deleteButtons(k, items, refresh) {
+      const rows = new Map(items.map(item => [String(item.id), item]));
+      $$('[data-open-item^="' + k + '/"]').forEach(node => {
+        const item = rows.get(node.dataset.openItem.split("/")[1]);
+        if (!item) return;
+        const host = k === "series" ? node.parentElement : $(".end", node);
+        const label = T("Löschen", "Delete") + " · " + itemTitle(item);
+        host.insertAdjacentHTML("beforeend", ib("c-del", label, ' data-remove-item="' + k + '/' + item.id + '" title="' + esc(label) + '"', "dz"));
+        host.lastElementChild.onclick = e => { e.stopPropagation(); removeItem(k, item, { refresh }); };
+      });
+    }
+
     /* ---------- lists ---------- */
     function list(k) {
-      var items = [], filter = "", q = "";
+      var items = [], filter = "", q = "", configured = false;
       var draw = function () {
         var sc = $(".admin-scroll"), keep = sc ? sc.scrollTop : 0;
         var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "") + " " + (r.text_en || "")).toLowerCase().indexOf(q) >= 0); });
@@ -273,10 +351,13 @@
           '<div class="admin-tools"><input type="search" placeholder="' + T("Suchen …", "Search …") + '" aria-label="' + T("Suchen", "Search") + '" value="' + esc(q) + '" data-q></div>' + chips +
           (rows ? '<ul class="admin-list">' + rows + "</ul>" : '<p class="admin-empty">' + (items.length ? T("Nichts gefunden.", "Nothing found.") : T("Noch nichts hier. Lege den ersten Eintrag an.", "Nothing here yet. Add the first one.")) + "</p>") + "</div>";
         frame(k, main);
+        deleteButtons(k, items, load);
         if (!items.length) {
-          var nb = $("[data-new]"); if (nb) nb.remove();
           $(".admin-tools").hidden = true; if ($(".admin-chips")) $(".admin-chips").hidden = true;
-          $(".admin-empty").outerHTML = seedMissing();
+          if (!configured) {
+            $("[data-new]").remove();
+            $(".admin-empty").outerHTML = seedMissing();
+          }
         }
         var s2 = $(".admin-scroll"); if (s2) s2.scrollTop = keep;
         var qi = $("[data-q]"); qi.addEventListener("input", function () { q = qi.value.trim().toLowerCase(); var pos = qi.selectionStart; draw(); var n = $("[data-q]"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} });
@@ -290,7 +371,7 @@
         var jobs = a.map(function (r, n) { return r.sort === n + 1 ? null : function () { return call("PATCH", "/projects/" + r.id, { sort: n + 1, version: r.version }).then(function (x) { if (x.s === 200) { r.sort = n + 1; r.version = x.j.item.version; } else throw x; }); }; }).filter(Boolean);
         jobs.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { stale(); projectsChanged(); items = a; draw(); toast("ok", T("Reihenfolge gespeichert", "Order saved")); }, function () { toast("err", T("Nicht gespeichert – lade die Liste neu.", "Not saved – reload the list.")); load(); });
       };
-      var load = function () { readView(k, ["/" + k], data => { items = data.items; draw(); }); };
+      var load = function () { readView(k, ["/" + k], data => { items = data.items; configured = data.configured; draw(); }); };
       frame(k, '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
       load();
     }
@@ -630,6 +711,8 @@
         $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
         $("[data-new]").onclick = function () { open("writing/new"); };
         $("[data-newseries]").onclick = function () { open("series/new"); };
+        deleteButtons("writing", items, () => open("writing"));
+        deleteButtons("series", series, () => open("writing"));
         $("[data-import-writing]").onclick = () => importWriting();
         $$("[data-replace-writing]").forEach(b => b.onclick = e => {
           e.stopPropagation();
@@ -800,7 +883,7 @@
       var busy = null, me = null;
       var alive = function () { return cur === me; };
       var buttons = function (on) {
-        $$("[data-primary],[data-withdraw]").forEach(function (b) { b.disabled = !on; });
+        $$("[data-primary],[data-withdraw],[data-del]").forEach(function (b) { b.disabled = !on; });
         if (on) updateWritingActions();
       };
       var save = function (manual, status) {
@@ -873,13 +956,9 @@
         var wd = $("[data-withdraw]"); if (wd) wd.onclick = function () { if (busy) return; save(true, "draft").then(function (ok) { if (ok) toast("ok", T("Zurückgezogen", "Withdrawn"), T("Der Text ist offline, als Entwurf.", "The text is offline, as a draft.")); }); };
         $("[data-back]").onclick = function () { open("writing"); };
         if (wr) $("[data-enable-series]").onclick = enableSeries;
-        var del = $("[data-del]"); if (del) del.onclick = function () {
-          /* a series with chapters can't be deleted (the server answers 409): say so up front, confirm disabled */
-          (wr ? Promise.resolve(0) : call("GET", "/writing").then(function (r) { return r.s === 200 ? (r.j.items || []).filter(function (x) { return x.series_id === item.id; }).length : 0; })).then(function (n) {
-          var asked = NwebOS.ask({ title: wr ? T("Text löschen?", "Delete this text?") : T("Serie löschen?", "Delete this series?"), text: n ? T("Die Serie hat noch " + n + " Kapitel – erst die Kapitel löschen.", "The series still has " + n + (n === 1 ? " chapter" : " chapters") + " – delete the chapters first.") : T("„" + item.title_de + "“ wird gelöscht. Das geht nicht rückgängig.", "“" + item.title_de + "” is deleted. This can't be undone.") + (wr ? T(" Tipp: „Zurückziehen“ nimmt ihn nur offline.", " Tip: “Withdraw” only takes it offline.") : ""), yes: T("Endgültig löschen", "Delete for good"), no: n ? T("Schließen", "Close") : T("Behalten", "Keep"), danger: true, stack: true, icon: spr("c-del", 48) });
-          if (n) { var ys = document.querySelectorAll(".ask [data-yes]"), y = ys[ys.length - 1]; if (y) { y.disabled = true; y.setAttribute("aria-disabled", "true"); } }
-          asked.then(function (ok) { if (!ok) return; call("DELETE", "/" + k + "/" + item.id).then(function (r) { if (r.s === 200) { stale(); if (item.status !== "draft") writingChanged(); store.clear(); toast("ok", T("Gelöscht", "Deleted")); open("writing"); } else toast("err", r.s === 409 ? T("Die Serie hat noch Kapitel.", "The series still has chapters.") : T("Nicht gelöscht", "Not deleted")); }); });
-          });
+        const del = $("[data-del]");
+        if (del) del.onclick = function () {
+          if (!busy) removeItem(k, item, { editor: me, resume: onInput });
         };
       };
       me = cur = { dirty: dirty, save: function () { return save(true); }, publish: publish, back: function () { open("writing"); }, localOnly: true,
@@ -932,7 +1011,7 @@
         cur = null;
         frame(k, '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
         readView(k, ["/" + k + (idv === "new" ? "" : "/" + idv)], function (data) {
-          if (idv !== "new" || data.items.length) editItem(k, idv, data);
+          if (idv !== "new" || data.items.length || data.configured) editItem(k, idv, data);
           else frame(k, '<div class="admin-scroll">' + seedMissing() + "</div>");
         });
         return;
@@ -992,7 +1071,7 @@
       };
       var busy = null, me = null;
       var alive = function () { return cur === me; };
-      var buttons = function (on) { $$("[data-primary],[data-withdraw]").forEach(function (b) { b.disabled = !on; }); };
+      var buttons = function (on) { $$("[data-primary],[data-withdraw],[data-del]").forEach(function (b) { b.disabled = !on; }); };
       var save = function (manual, status) {   // serialised: a save while one runs waits, then sends the current version
         clearTimeout(t);
         var run = function () { busy = doSave(manual, status).then(function (ok) { busy = null; if (alive()) buttons(true); return ok; }, function () { busy = null; if (alive()) buttons(true); return false; }); return busy; };
@@ -1058,9 +1137,9 @@
       var pvb = $("[data-pv]"); if (pvb) pvb.onclick = function () {
         go((en ? "/en" : "") + (news ? "/changelog" : "/portfolio?project=" + item.id));
       };
-      var del = $("[data-del]"); if (del) del.onclick = function () {
-        NwebOS.ask({ title: news ? T("Eintrag löschen?", "Delete this entry?") : T("Projekt löschen?", "Delete this project?"), text: (news ? T("„" + item.title_de + "“ wird gelöscht. Das geht nicht rückgängig. Tipp: „Zurückziehen“ nimmt ihn nur offline.", "“" + item.title_de + "” is deleted. This can't be undone. Tip: “Withdraw” only takes it offline.") : T("Die Karte „" + item.title_de + "“ wird gelöscht; verlinkte Inhalte bleiben. Das geht nicht rückgängig.", "The card “" + item.title_de + "” is deleted; linked content stays. This can't be undone.")), yes: T("Endgültig löschen", "Delete for good"), no: T("Behalten", "Keep"), danger: true, stack: true, icon: spr("c-del", 48) })
-          .then(function (ok) { if (!ok) return; call("DELETE", "/" + k + "/" + item.id).then(function (r) { if (r.s === 200) { stale(); if (!news && item.published) projectsChanged(); if (news && item.status === "live") document.dispatchEvent(new Event("nwebos:news-changed")); store.clear(); toast("ok", T("Gelöscht", "Deleted")); open(k); } else toast("err", T("Nicht gelöscht", "Not deleted")); }); });
+      const del = $("[data-del]");
+      if (del) del.onclick = function () {
+        if (!busy) removeItem(k, item, { editor: me, resume: onInput });
       };
       me = cur = { dirty: dirty, save: function () { return save(true); }, publish: publish, back: function () { open(k); }, localOnly: true,
         stop: function () { clearTimeout(t); }, flush: function () { if (item && auto() && dirty() && (!isNew || work.title_de)) save(false); } };
@@ -1085,6 +1164,7 @@
     document.addEventListener("keydown", keys, true);
     return { unmount: function () {
       closed = true;
+      document.removeEventListener("nwebos:blog-changed", blogUpdated);
       el.removeEventListener("click", navigate);
       document.removeEventListener("keydown", keys, true);
       var c = cur; cur = null;

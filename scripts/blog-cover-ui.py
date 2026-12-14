@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the cover editor on one unpublished draft in the local Worker.
+"""Exercise the cover editor and post deletion in the local Worker.
 Usage: python scripts/blog-cover-ui.py BASE ADMIN_COOKIE
 """
 import base64
@@ -236,10 +236,72 @@ def test(browser, api):
     expect(win.locator("[name=body]")).to_have_value(text)
     win.locator("[data-edv=pv]").click()
     expect(win.locator("img[data-reading-cover]")).to_be_hidden()
+    win.locator("[data-edv=meta]").click()
+    remove = win.locator("[data-form] [data-delete-post]")
+    remove.tap()
+    sheet = page.locator(".shx.ask")
+    expect(sheet).to_contain_text("Am Fenster")
+    expect(sheet.locator("[data-x]")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(sheet).to_have_count(0)
+    assert read()["body_de"] == text
+    with page.expect_response(lambda r: r.request.method == "GET" and urlsplit(r.url).path == POSTS) as refresh:
+        win.locator("[data-ep=l]").tap()
+    assert refresh.value.ok
+    row_delete = win.locator(f'[data-delete-post="{post["id"]}"]')
+    expect(row_delete).to_be_visible()
+    expect(row_delete).to_have_css("min-height", "44px")
+    row_delete.tap()
+    expect(sheet).to_contain_text("Entwurf löschen?")
+    sheet.evaluate("s => Promise.all(s.getAnimations().map(a => a.finished))")
+    shot(page, "delete-draft")
+    result = write(page, sheet.locator("[data-yes]"), "DELETE", path)
+    assert result["deleted"] == post["id"]
+    expect(row_delete).to_have_count(0)
+    expect(win.locator("[data-ep=w]")).to_be_hidden()
+    expect(page).to_have_url(ORIGIN + "/blog/admin")
+    assert api.get(path, headers={"cookie": ADMIN}).status == 404
     page.context.unroute_all(behavior="ignoreErrors")
     page.context.close()
     assert not errors, errors
-    print("PASS cover on phone: replace, alt text, save writing, confirm removal, reload unpublished draft")
+    print("PASS phone: save and reload cover edits, cancel deletion, delete draft from list")
+
+
+def published_deletion(browser, api):
+    errors = []
+    auth = {"origin": ORIGIN, "cookie": ADMIN}
+    slug = "remove-test-" + uuid.uuid4().hex[:12]
+    post = api.post(POSTS, data=dict(slug=slug, title_de="Am See", title_en="At the lake",
+                                    body_de="Sommer.", body_en="Summer."), headers=auth).json()
+    path = POSTS + "/" + post["id"]
+    public = "/api/blog/post/" + slug
+    published = api.post(path + "/status", headers=auth, data=dict(status="published", base=post["updated_at"]))
+    assert published.status == 200 and api.get(public).status == 200
+    page, win = editor(browser, False, post["id"], errors)
+    remove = win.locator("[data-form] [data-delete-post]")
+    sheet = page.locator(".shx.ask")
+    remove.click()
+    expect(sheet).to_contain_text("At the lake")
+    expect(sheet).to_contain_text("Withdraw")
+    fresh = api.put(path, data=dict(base=published.json()["updated_at"], title_en="New version"), headers=auth)
+    assert fresh.status == 200
+    with page.expect_response(lambda r: r.request.method == "DELETE") as stale:
+        sheet.locator("[data-yes]").click()
+    assert stale.value.status == 409 and api.get(public).status == 200
+    win.locator("[data-reload]").click()
+    expect(win.locator("[name=title]")).to_have_value("New version")
+    remove.click()
+    expect(sheet).to_contain_text("New version")
+    write(page, sheet.locator("[data-yes]"), "DELETE", path)
+    expect(page).to_have_url(ORIGIN + "/en/blog/admin")
+    expect(win.locator(f'[data-edit="{post["id"]}"]')).to_have_count(0)
+    assert api.get(public).status == 404
+    assert api.get(public + "?preview=" + post["preview_token"]).status == 404
+    assert page.evaluate("publicChanges") == 1
+    page.context.unroute_all(behavior="ignoreErrors")
+    page.context.close()
+    assert not errors, errors
+    print("PASS desktop: stale delete conflicts, review and delete the newer post, public and preview URLs close")
 
 
 with sync_playwright() as pw:
@@ -248,6 +310,7 @@ with sync_playwright() as pw:
     api = pw.request.new_context(base_url=BASE, extra_http_headers=HEADERS, max_redirects=0)
     try:
         test(browser, api)
+        published_deletion(browser, api)
     finally:
         api.dispose()
         browser.close()
