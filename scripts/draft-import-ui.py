@@ -546,7 +546,10 @@ def blog_revision(browser, api):
             window.fetch = async (...args) => {
                 const r = await read(...args);
                 if (args[0] === '/api/blog/admin/posts' && args[1]?.method === 'GET') {
-                    await new Promise(resolve => { window.releasePosts = resolve; });
+                    await new Promise(resolve => {
+                        window.releasePosts = resolve;
+                        document.documentElement.dataset.postsHeld = "true";
+                    });
                     window.fetch = read;
                 }
                 return r;
@@ -560,16 +563,14 @@ def blog_revision(browser, api):
         expect(field(box, "save")).to_be_disabled()
         page.keyboard.press("Escape")
         expect(button).to_be_focused()
-        page.wait_for_function("typeof window.releasePosts === 'function'")
+        expect(page.locator("html")).to_have_attribute("data-posts-held", "true")
+        # Observe replacement of the actual button. The site's CSP prohibits
+        # evaluating string predicates in the page while the fetch is held.
         button.evaluate("""b => {
-           const observer = new MutationObserver(() => {
-             observer.disconnect();
-             window.listRedrawn = true;
-           });
-           observer.observe(b.closest('[data-rows]'), {childList:true});
-           releasePosts();
+            b.setAttribute('data-before-refresh', '');
+            releasePosts();
         }""")
-        page.wait_for_function("window.listRedrawn")
+        expect(page.locator("[data-before-refresh]")).to_have_count(0)
         expect(button).to_be_focused()
         assert len(writes) == 2
     print("PASS Blog file update: local cleanup, conflict, compare again, private version, same link, no double write")
