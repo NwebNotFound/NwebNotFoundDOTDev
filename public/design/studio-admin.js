@@ -187,6 +187,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
   function form(type, item = null, note = "") {
     stop();
     kind = type; current = item;
+    picked = null; stems = [];
     const m = item || {}, flp = type === "project", live = item?.state === "live";
     const upload = !item || !item.ready, loop = type === "loop";
     const locked = item?.archive ? "readonly" : "";
@@ -199,9 +200,10 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         ${upload ? `<fieldset class="sa-upload"><legend>${item ? T("Upload fortsetzen","Resume upload") : T("Dateien auswählen","Choose files")}</legend>
         <label>${flp ? T("FL-Studio-Projekt (.flp)","FL Studio project (.flp)") : loop ? "Loop · WAV" : "Mix · WAV, MP3, M4A, FLAC, OGG"}
           <input required type="file" name="main" accept="${flp ? ".flp" : loop ? ".wav" : ".wav,.mp3,.m4a,.flac,.ogg"}"></label>
-        ${type === "track" ? `<label>${T("Stems · bis zu 8 WAVs (zusammen 216 MiB), gleicher Start und gleiche Länge wie der WAV-Mix", "Stems · up to 8 WAVs (216 MiB total). Match the start and length of the WAV mix.")}<input type="file" name="stems" multiple accept=".wav"></label>` : ""}
+        ${type === "track" ? `<small role="status" data-mix-mode hidden></small><label>${T("Stems · bis zu 8 WAVs (zusammen 216 MiB), gleicher Start und gleiche Länge wie der WAV-Mix", "Stems · up to 8 WAVs (216 MiB total). Match the start and length of the WAV mix.")}<input type="file" name="stems" multiple accept=".wav"></label>` : ""}
         <small>${T("Pro Datei bis zu", "Up to")} ${size(LIMIT)} ${T("·", "per file ·")} ${size(Math.max(0,list.quota-list.used))} ${T("frei", "free")}</small>
         <div data-selection></div></fieldset>` : ""}
+        ${ready && type === "track" ? '<p class="sa-note" data-mix-mode hidden></p>' : ""}
         ${ready ? `<div class="sa-preview">${!flp && !canPreview ? `<small>${listenOffline}</small>` : ""}${item.files.map((file,i) => `<div><a href="${API}/${item.id}/${i}?download" download>${esc(file.filename)} ↓ ${size(file.bytes)}</a>
             ${flp || !canPreview || i && m.archive ? "" : `<audio preload="none" controls src="${API}/${item.id}/${i}" aria-label="${esc(file.name)}"></audio>`}</div>`).join("")}</div>` : ""}
         ${resuming ? `<p>${T("Wähle die ursprünglichen Dateien in derselben Reihenfolge. Du kannst die Angaben nach dem Upload bearbeiten.",
@@ -237,6 +239,26 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     let automatic = true;
     f.elements.id.oninput = () => { automatic = false; };
     f.elements.title.oninput = () => { if (!item && automatic) f.elements.id.value = slug(f.elements.title.value); };
+    // Keep WAV selections in the picker while comparing exports. Hidden
+    // options must never reserve space, attach files or grant a download.
+    function mixMode(format) {
+      const note = $("[data-mix-mode]");
+      if (!note) return false;
+      const stream = !!format && format !== "wav" && format !== "flp" && Object.hasOwn(TYPES,format);
+      for (const control of [f.elements.stems, f.elements.download, f.elements.terms]) {
+        if (!control) continue;
+        control.closest("label").hidden = stream;
+        control.disabled = stream;
+      }
+      note.hidden = !stream;
+      if (!stream) { note.textContent = ""; return false; }
+      const advice = format === "mp3" ? "" :
+        T(" Für mehr Geräte empfiehlt sich MP3 oder WAV.", " For wider support, export MP3 or WAV.");
+      note.textContent = format.toUpperCase() + T(" · Nur Streaming.", " · Streaming only.") +
+        (upload ? T(" Stems und Downloads brauchen einen WAV-Mix.", " Stems and downloads need a WAV mix.") : "") + advice;
+      return true;
+    }
+    if (item) mixMode(item.files[0].ext);
     if (upload) {
       const refresh = () => {
         // A validation message belongs to the previous selection. Preserve
@@ -247,13 +269,14 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         stop();
         picked = f.elements.main.files[0];
         stems = [...(f.elements.stems?.files || [])];
+        const stream = mixMode(picked ? ext(picked) : item?.files[0].ext);
         if (!picked) { $("[data-selection]").replaceChildren(); return; }
         if (!item && !f.elements.title.value) {
           f.elements.title.value = basename(picked.name).slice(0, 120);
           f.elements.title.oninput();
         }
         if (!flp && canPreview) previewURL = URL.createObjectURL(picked);
-        const total = [picked,...stems].reduce((n,x) => n+x.size,0);
+        const total = stream ? picked.size : [picked,...stems].reduce((n,x) => n+x.size,0);
         const remaining = list.quota - list.used - total;
         // Interrupted uploads already reserve their full size. Do not count them twice.
         const after = resuming ? "" : remaining < 0 ?
@@ -262,20 +285,32 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         $("[data-selection]").innerHTML = `<div class="sa-estimate" role="status"><strong>${size(total)} ${T("ausgewählt","selected")}</strong>${after}</div>
           ${flp ? `<p>${T("Eine FLP enthält keine externen Samples oder Plugins.", "An FLP does not bundle external samples or plug-ins.")}</p>` :
             canPreview ? `<audio controls preload="metadata" aria-label="${T("Vorschau","Preview")}" src="${previewURL}"></audio>` : ""}
-          ${stems.map((s,i) => `<label><span>${T("Spur","Stem")} ${i+1} · ${size(s.size)}</span><input maxlength="60" name="stem${i}" value="${esc(item?.files[i+1]?.name || stemLabels.get(key(s)) || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
+          ${stems.map((s,i) => `<label ${stream ? "hidden" : ""}><span>${T("Spur","Stem")} ${i+1} · ${size(s.size)}</span><input maxlength="60" ${stream ? "disabled" : ""} name="stem${i}" value="${esc(item?.files[i+1]?.name || stemLabels.get(key(s)) || basename(s.name).slice(0,60))}" ${resuming ? "readonly" : "required"}></label>`).join("")}`;
       };
       f.elements.main.onchange = refresh;
       if (f.elements.stems) f.elements.stems.onchange = refresh;
     }
   }
 
+  async function durationOf(file, type) {
+    if (canPreview) {
+      try { return await metadata(file); }
+      catch { /* A local blob may be unreadable even for a supported stream. */ }
+    }
+    signal.throwIfAborted();
+    const { fileDuration } = await import("/design/studio-timing.js" + stamp);
+    const seconds = await fileDuration(file, type, signal);
+    if (!seconds) throw new Error("invalid_audio");
+    return seconds;
+  }
+
   async function sendFiles(formData, fields) {
-    const files = [picked, ...stems], infos = [];
+    const files = [picked, ...(formData.has("stems") ? stems : [])], infos = [];
     const meter = $("progress"), status = $("[data-result]");
     const total = files.reduce((s,f) => s+f.size,0);
     if (files.length > 9 || files.some(f => f.size < 12 || f.size > LIMIT || !Object.hasOwn(TYPES,ext(f)))) throw new Error("invalid_files");
     if (kind === "project" !== (ext(picked) === "flp")) throw new Error("invalid_audio");
-    if ((stems.length || fields.download || kind === "loop") && files.some(f => ext(f) !== "wav")) throw new Error("wav_only");
+    if ((files.length > 1 || fields.download || kind === "loop") && files.some(f => ext(f) !== "wav")) throw new Error("wav_only");
     if (total - picked.size > STEM_LIMIT) throw new Error("stems_too_large");
     if (!current && list.used + total > list.quota) throw new Error("storage_full");
     meter.hidden = false;
@@ -299,10 +334,11 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
         meter.value += chunk.byteLength;
         await new Promise(resolve => setTimeout(resolve, 0));
       }
-      const duration = kind === "project" ? 0 : format.duration || await metadata(file);
+      const duration = kind === "project" ? 0 : format.duration || await durationOf(file, type);
       infos.push({ ...format, name: i ? formData.get("stem" + (i-1)) : labels[kind], bytes: file.size, ext:type, duration, crc, peaks });
     }
     if (current && (infos.length !== current.files.length || infos.some((f,i) => f.bytes !== current.files[i].bytes || f.crc !== current.files[i].checksum))) throw new Error("different");
+    signal.throwIfAborted();
     const id = current?.id || fields.id;
     let { version } = current || await api("", { ...fields, files: infos, kind });
     try {
@@ -352,6 +388,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     const fields = Object.fromEntries([...fd].filter(([,v]) => typeof v === "string"));
     fields.tags = (fields.tags || "").split(",").map(t => t.trim()).filter(Boolean);
     fields.download = fd.has("download");
+    if (current?.terms && !fd.has("terms")) fields.terms = current.terms;
     fields.cleared = fd.has("cleared");
     if (action === "archive" && !current.archive && !fd.has("backup")) {
       $("[data-result]").textContent=msg.backup_required;

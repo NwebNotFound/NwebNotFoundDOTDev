@@ -13,6 +13,13 @@ Open [Studio](https://nwebnotfound.dev/en/admin/studio) using the owner's Discor
 
 The per-file limit is 192 MiB. Combined stems may total 216 MiB. Studio reserves the whole upload against its 4 GiB cap, including incomplete uploads. The account shares a [5 GB free SQLite allowance](https://developers.cloudflare.com/durable-objects/platform/pricing/) across Durable Objects. The cap leaves headroom for database pages and other objects. Daily request and compute limits also apply. An owner should keep original exports separately.
 
+## Picking a mix for phones
+
+- **MP3** is a compact option for streaming. A **PCM WAV** mix also allows stems and a free mix download.
+- **M4A, Ogg and FLAC** depend on the browser and the codec used for the export. For these and MP3, Studio offers streaming only. Switching from WAV to a compressed mix excludes the stems, download permission and terms from that upload. Switching back before uploading restores your selections.
+- If the browser can’t preview a local file, Studio can read timing from common MP3, M4A, Ogg Vorbis, Opus and FLAC exports. This is a duration check. Listen to the private copy before publishing. The original bytes stay intact.
+- When a listener’s browser reports no format support, the track link and release details are still available. Choose **Copy link** and open it in a different browser. If the browser advertises support but playback fails, you can retry.
+
 ## Listening on a phone
 
 Open [Music](https://nwebnotfound.dev/en/music) and tap **Play**. You can try the beat maker even before any songs are available. The pattern and the WAV it plays stay on your device.
