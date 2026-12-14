@@ -332,7 +332,7 @@
       if (o.refreshMenus) o.refreshMenus();
       o.title = title(k);
       $(".tt", o.el).textContent = o.title;
-      $("span", o.btn).textContent = o.title;
+      $("span", o.btn).textContent = o.btn.title = o.title;
       o.el.setAttribute("aria-label", o.title);
       document.dispatchEvent(new CustomEvent("nwebos:content", { detail: o.el }));
     }
@@ -676,7 +676,7 @@
     var publication = k === "blog" || k === "changelog";
     var file = [{ label: L.close, run: function () { close(k); } }];
     var view = [
-      { label: L.minimize, run: function () { minimize(k); (PHONE() ? $("[data-home]") : open.get(k).btn).focus({ preventScroll: true }); } },
+      { label: L.minimize, run: function () { minimize(k); } },
       { label: L.maximize, className: "wm-size", run: toggleMax }
     ];
     if (k === "portfolio" && $(".projects [data-project-id]", el)) {
@@ -783,9 +783,33 @@
   document.addEventListener("pointerdown", dismissOutsideWindowMenu, true);
   document.addEventListener("focusin", dismissOutsideWindowMenu);
 
+  // Only scroll the task strip. Revealing a tab must not move the zoomed page.
+  function showTask(btn) {
+    if (!btn || PHONE() || tb.childElementCount < 2 || tb.scrollWidth <= tb.clientWidth) return;
+    var bar = tb.getBoundingClientRect(), box = btn.getBoundingClientRect();
+    if (box.left < bar.left) tb.scrollLeft -= Math.ceil(bar.left - box.left);
+    else if (box.right > bar.right) tb.scrollLeft += Math.ceil(box.right - bar.right);
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    showTask($(".tbb:focus-visible", tb) || $(".tbb.on", tb));
+  }).observe(tb);
+  tb.addEventListener("keydown", function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !e.target.matches(".tbb")) return;
+    var next;
+    if (e.key === "ArrowRight") next = e.target.nextElementSibling || tb.firstElementChild;
+    else if (e.key === "ArrowLeft") next = e.target.previousElementSibling || tb.lastElementChild;
+    else if (e.key === "Home") next = tb.firstElementChild;
+    else if (e.key === "End") next = tb.lastElementChild;
+    else return;
+    e.preventDefault();
+    next.focus({ preventScroll: true });
+    showTask(next);
+  });
+
   function focus(k, doPush, keepLayer) {
     var w = open.get(k); if (!w) return;
     if (windowMenu && !w.el.contains(windowMenu)) dismissWindowMenu();
+    if (!w.btn.classList.contains("on")) showTask(w.btn);
     open.forEach(function (o) { o.el.classList.remove("focus"); o.btn.classList.remove("on"); o.btn.setAttribute("aria-selected", "false"); });
     if (!keepLayer) w.el.style.zIndex = ++z;
     w.el.classList.add("focus"); w.btn.classList.add("on"); w.btn.setAttribute("aria-selected", "true");
@@ -863,6 +887,8 @@
     else wc.innerHTML = opt.html || "";
     wins.appendChild(el);
     var btn = document.createElement("button"); btn.type = "button"; btn.className = "tbb"; btn.setAttribute("role", "tab");
+    btn.title = opt.title || title(k);
+    btn.setAttribute("aria-selected", "false");
     btn.innerHTML = ico + "<span>" + tt + "</span>"; tb.appendChild(btn);
     var rec = { instance: seq, el: el, btn: btn, title: opt.title || title(k), opener: opt.opener }; open.set(k, rec);
     el.addEventListener("animationend", function () { el.classList.remove("opening", "restoring"); });
@@ -957,8 +983,11 @@
       if (!t) keepDesktop = true;
       if (t) focus(t, false); else $("#mtitle").textContent = "NwebOS";
       document.title = pageTitle(t);
-      if (o.el.contains(document.activeElement) || document.activeElement === document.body) {
-        (PHONE() ? $("[data-home]") : o.btn).focus({ preventScroll: true });
+      if (o.el.contains(document.activeElement) || document.activeElement === o.btn || document.activeElement === document.body) {
+        // On a full strip the next app may have scrolled the old button out of view.
+        var target = PHONE() ? $("[data-home]") : t && tb.scrollWidth > tb.clientWidth ? open.get(t).btn : o.btn;
+        target.focus({ preventScroll: true });
+        if (target === o.btn) showTask(target);
       }
       history.replaceState({ k: t || "" }, "", pathOf(t)); syncLangLinks(); save();
     };

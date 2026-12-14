@@ -38,14 +38,14 @@ input[type=range].seek::-moz-range-thumb,.mvol input::-moz-range-thumb{width:16p
 @media (pointer:coarse){.mvol{display:none}} /* iOS ignores volume on <audio>; the hardware buttons do it */
 .pl{margin:0;border:2px solid var(--edge);border-radius:var(--c-r);background:var(--pn)}.pl button{min-height:44px;color:var(--txt)}.pl li+li button{border-top:1px dashed var(--line);border-radius:0}
 .pl li.on button{border-radius:6px}.plh{margin:0 0 -6px;font:700 12px var(--f);color:var(--mut2)}
-/* (4) title bar on phones: small ghost icon buttons, no glossy squares */
+/* Leave space next to the window icon in both touch orientations. */
+.nwebos:not(.edb) .wt .tt{margin-inline:5px 3px}
 @media (max-width:700px){
  .wt{height:52px;gap:8px;padding:0 6px;font-size:16px;filter:none}
  .wt .wb,.wt .wb.x,.wt .wb.back{width:40px;height:40px;border:0;border-radius:12px;background:transparent;font-size:0;box-shadow:none;color:#fff}
  .wt .wb:active{background:rgba(0,0,0,.18)}.wt .wb.x{margin-left:auto}.wt .wb.x:active{background:rgba(217,69,47,.6)}
  .wt .wb .ic2{width:22px;height:22px}.wt>svg,.wt>img{width:20px;height:20px}
  .wt .tt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .nwebos:not(.edb) .wt .tt{margin-inline:5px 3px}
  /* (5) bottom bar: home, search, clock; no duplicate title, no blob */
  .task{height:calc(56px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}#wins{inset:0 0 calc(56px + env(safe-area-inset-bottom)) 0}
  .mbar{height:56px;padding:0 10px;gap:8px}.mbar button,.mbar .msrch{display:grid;place-items:center;width:48px;height:40px;border:2px solid var(--edge);border-radius:12px;background:var(--start1);box-shadow:var(--c-sh);color:#fff}

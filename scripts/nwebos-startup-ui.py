@@ -148,8 +148,25 @@ def project_links(browser):
             p.reload()
             expect(rows.last).to_have_attribute("aria-current","true")
             expect(rows.last).to_be_in_viewport()
-            win.locator('[data-sort=name]').click()
-            expect(win.locator('.files li[aria-current=true]')).to_have_attribute("data-project-id", last)
+            marked = win.locator('.files li[aria-current=true]')
+            if phone:
+                p.set_viewport_size({"width": 812, "height": 375})
+                expect(marked).to_be_in_viewport(ratio=0.98)
+                p.reload()
+                expect(marked).to_be_in_viewport(ratio=0.98)
+            for expected in [rows.last, rows.first, rows.last]:
+                win.locator('[data-sort=name]').click()
+                expect(expected).to_have_attribute("data-project-id", last)
+                expect(marked).to_have_attribute("data-project-id", last)
+                expect(marked).to_be_in_viewport(ratio=0.98)
+            if phone:
+                for width, height in [(320, 284), (844, 390), (w, h)]:
+                    p.set_viewport_size({"width": width, "height": height})
+                    expect(marked).to_be_in_viewport(ratio=0.98)
+                    assert marked.evaluate("""row => {
+                        const r = row.getBoundingClientRect();
+                        return row.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+                    }"""), "the selected row should not be hidden behind the header"
             # A closed folder can still be in the browser's history. Back
             # must refresh it, even if the hidden source still has old rows.
             win.locator('.tasks [data-open="guestbook"]').click()
