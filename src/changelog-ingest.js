@@ -34,14 +34,17 @@ export function parseChangelog(body) {
   if (!lines.length) return { error: "empty" };
   if (/^none\b/i.test(lines[0]) || /^[-*]\s*none\b/i.test(lines[0])) return { none: true };
   const get = (k) => { const l = lines.find((x) => new RegExp(`^[-*]?\\s*${k}\\s*:`, "i").test(x)); return l ? l.replace(new RegExp(`^[-*]?\\s*${k}\\s*:`, "i"), "").trim() : null; };
-  const areaRaw = String(get("area") || "").toLowerCase().replace(/[^a-z |]/g, "").trim();
-  const area = { site: "website", website: "website", mc: "server", server: "server", blog: "blog" }[areaRaw] || null;
-  if (!area) return { error: "area" };
+  const areaRaw = String(get("area") || "").toLowerCase().trim();
+  const areas = { site: "website", website: "website", mc: "server", server: "server", blog: "blog",
+    music: "music", stories: "stories", pixelwall: "pixelwall" };
+  if (!Object.hasOwn(areas, areaRaw)) return { error: "area" };
+  const area = areas[areaRaw], type = String(get("type") || "").trim().toLowerCase();
+  if (type && !["new", "improved", "fixed"].includes(type)) return { error: "type" };
   const de = titleSub(get("de"));
   if (!de) return { error: "de" };
   const enRaw = get("en");
   const en = enRaw ? titleSub(enRaw) : null;
-  return { area, de, en };
+  return { area, de, en, ...(type && { type }) };
 }
 
 /** Day of the merge in Berlin (the changelog groups by day). */
@@ -62,7 +65,7 @@ export function rowFromEvent(ev) {
   if (c.error) return { skip: "changelog_" + c.error };
   const real = repo === "NwebNotFound/NwebNotFound" ? "NwebNotFound/NwebNotFoundDOTDev" : repo;   // renamed 08.11.
   return { row: {
-    source: `${real}#${n}`, day: berlinDay(pr.merged_at), area: c.area, title_de: c.de.title, text_de: c.de.sub,
+    source: `${real}#${n}`, day: berlinDay(pr.merged_at), area: c.area, change_type: c.type || "", title_de: c.de.title, text_de: c.de.sub,
     title_en: c.en ? c.en.title : null, text_en: c.en ? c.en.sub || null : null, pr_url: /^https:\/\/github\.com\//.test(pr.html_url || "") ? pr.html_url : null,
   } };
 }
@@ -84,13 +87,13 @@ export function makeChangelogIngest({ json, safeEq, onWrite = () => {}, logWrite
     // one row per PR; an edited row (Verwaltung) is never overwritten; an identical re-send writes nothing
     let res;
     try {
-    res = logWrites("changelog-ingest", await env.DB.prepare(`INSERT INTO changelog (day, area, title_de, title_en, text_de, text_en, status, sort, version, updated_at, source, pr_url)
-      VALUES (?, ?, ?, ?, ?, ?, 'live', 0, 1, ?, ?, ?)
+    res = logWrites("changelog-ingest", await env.DB.prepare(`INSERT INTO changelog (day, area, title_de, title_en, text_de, text_en, status, sort, version, updated_at, source, pr_url, change_type)
+      VALUES (?, ?, ?, ?, ?, ?, 'live', 0, 1, ?, ?, ?, ?)
       ON CONFLICT(source) WHERE source IS NOT NULL DO UPDATE SET area = excluded.area, title_de = excluded.title_de, title_en = excluded.title_en,
-        text_de = excluded.text_de, text_en = excluded.text_en, pr_url = excluded.pr_url, version = version + 1, updated_at = excluded.updated_at
-      WHERE changelog.edited = 0 AND changelog.status = 'live' AND (changelog.area IS NOT excluded.area OR changelog.title_de IS NOT excluded.title_de OR changelog.title_en IS NOT excluded.title_en
+        text_de = excluded.text_de, text_en = excluded.text_en, pr_url = excluded.pr_url, change_type = excluded.change_type, version = version + 1, updated_at = excluded.updated_at
+      WHERE changelog.edited = 0 AND changelog.status = 'live' AND (coalesce(changelog.change_type, '') IS NOT excluded.change_type OR changelog.area IS NOT excluded.area OR changelog.title_de IS NOT excluded.title_de OR changelog.title_en IS NOT excluded.title_en
         OR changelog.text_de IS NOT excluded.text_de OR changelog.text_en IS NOT excluded.text_en)`)
-      .bind(x.day, x.area, x.title_de, x.title_en, x.text_de, x.text_en, now, x.source, x.pr_url).run());
+      .bind(x.day, x.area, x.title_de, x.title_en, x.text_de, x.text_en, now, x.source, x.pr_url, x.change_type).run());
     } catch (e) {   // before migration 0022 (no source column): a clear 503 the workflow retries, not a 500 with a stack
       if (/no such (table|column)/i.test(String(e?.message || ""))) return json({ error: "migration_missing" }, 503);
       throw e;

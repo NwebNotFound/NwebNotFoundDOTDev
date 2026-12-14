@@ -115,10 +115,50 @@ try {
   fs.rmSync(fixture, { recursive: true, force: true });
 }
 
+// Titles are copy, never release identity. Each item must be individually
+// readable in both languages even after editing or two similarly named fixes.
+const newsDay = "2099-12-19", newsDate = new Date(newsDay + "T12:00:00Z");
+const sameTitle = ["website", "pixelwall"].map((area,i) => ({
+  id: 700+i, area, day: newsDay, title_de: "Holiday", text_de: "Update "+area, change_type: "fixed"
+}));
+const guids = rows => Array.from(changelogFeed("en", newsDate, rows).matchAll(/<guid[^>]*>([^<]+)<\/guid>/g), m=>m[1]).slice(0,rows.length);
+for (const render of [changelog, changelogFeed]) {
+  const view = render("en", newsDate, sameTitle);
+  assert.match(view, /Update website/);
+  assert.match(view, /Update pixelwall/);
+}
+const ids = guids(sameTitle);
+assert.deepEqual(ids, ["changelog:release-700","changelog:release-701"]);
+assert.deepEqual(guids(sameTitle.map((r,i) => ({...r,title_de:"a".repeat(62)+i}))),ids);
+const old = sameTitle.map(r=>({...r,change_type:null}));
+assert.deepEqual(guids(old), ["changelog:2099-12-19-holiday","changelog:release-701"]);
+assert.match(changelog("de", newsDate, sameTitle), /Behoben/);
+assert.match(changelog("en", newsDate, sameTitle), /Fixed/);
+for (const area of ["music","stories","pixelwall"]) {
+  const release = parseChangelog(`## Changelog\narea: ${area}\ntype: improved\nde: Beispiel\nen: Example`);
+  assert.equal(release.area,area);
+  assert.equal(release.type,"improved");
+}
+assert.equal(parseChangelog("## Changelog\narea: site\ntype: other\nde: Titel").error,"type");
+assert.equal(parseChangelog("## Changelog\narea: constructor\nde: Titel").error,"area");
+
 // ---- the endpoint on SQLite ----
 let sqlite = null;
 try { sqlite = await import("node:sqlite"); } catch { console.log("changelog-unit: node:sqlite unavailable, endpoint part skipped"); }
 if (sqlite) {
+  const upgrade = new sqlite.DatabaseSync(":memory:");
+  const labelMigration = fs.readFileSync(new URL("../migrations/0029_changelog_type.sql", import.meta.url), "utf8");
+  const schema = fs.readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
+  assert.ok(schema.includes(labelMigration), "fresh and upgraded databases must have the same columns");
+  upgrade.exec(schema.replace(labelMigration, ""));
+  upgrade.exec("INSERT INTO changelog(day,title_de,status,updated_at) VALUES ('2099-12-19','Holiday','live',1000)");
+  upgrade.exec(labelMigration);
+  const upgraded = upgrade.prepare("SELECT * FROM changelog").get();
+  assert.equal(upgraded.change_type, null);
+  assert.equal(upgraded.version, 1);
+  assert.equal(guids([upgraded])[0],"changelog:2099-12-19-holiday");
+  assert.throws(() => upgrade.exec("UPDATE changelog SET change_type='not-a-label'"), /CHECK/);
+  upgrade.close();
   const db = new sqlite.DatabaseSync(":memory:");
   db.exec(fs.readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
   const D1 = { prepare(sql) { const st = db.prepare(sql); let a = []; const o = { bind(...x) { a = x; return o; }, run: async () => ({ meta: { changes: Number(st.run(...a).changes) } }) }; return o; } };
@@ -176,6 +216,10 @@ if (sqlite) {
   assert.ok(changelogFeed("de", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server-Seite als NwebOS Block Edition"), "main DE RSS shows #144");
   assert.ok(changelogFeed("en", new Date("2026-12-03T18:00:00Z"), liveRows).includes("Server site as NwebOS Block Edition"), "main EN RSS shows #144");
   assert.ok(rowsToMd(liveRows.filter((x) => x.area === "server")).includes("Server-Seite als NwebOS Block Edition"), "Block Edition /changelog shows #144");
+  const tagged = [{ ...collected.rows[0], change_type:"fixed" }];
+  assert.equal(runChanges(upsertSql(tagged, 3100)), 1, "type changes are synchronised");
+  assert.equal(runChanges(upsertSql(tagged, 3200)), 0, "a repeated type preserves the version");
+  assert.equal(pubDb.prepare("SELECT change_type FROM changelog").get().change_type, "fixed");
   // Manually edited or withdrawn rows are preserved across re-runs
   pubDb.exec("UPDATE changelog SET title_de = 'Manuell angepasst', edited = 1");
   assert.equal(runChanges(upsertSql(collected.rows, 4000)), 0, "edited row preserved on deploy publish");

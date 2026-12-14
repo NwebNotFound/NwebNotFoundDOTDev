@@ -140,7 +140,8 @@ const SITE_LOG = [
   ["2026-11-06", "website", "Schnellere Website", "Faster website", "Styles, Skripte und Bilder werden besser zwischengespeichert.", "Styles, scripts and images are cached better."],
   ["2026-11-06", "website", "Eine Navigation für alles", "One navigation for everything", "Hauptseite und Server-Seite teilen sich dieselbe Leiste.", "The main site and the server site share the same bar."],
 ];
-const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"] };
+const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"], pixelwall: ["Pixelwand", "Pixel Wall"] };
+const TYPES = { new: ["Neu", "New"], improved: ["Verbessert", "Improved"], fixed: ["Behoben", "Fixed"] };
 function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
   const groups = new Map();
@@ -150,16 +151,25 @@ function changelogDays(lang, today, rows = null, extra = []) {
     if (!Object.hasOwn(TN, t)) return;
     if (!groups.has(iso)) groups.set(iso, []);
     const g = groups.get(iso);
-    if (g.some(x => more.id && x.id ? x.id === more.id : key(x.title) === key(title))) return;
+    // Distinct releases may share a title. The legacy Minecraft mirror
+    // has no ID, so only it and the fallback log need title matching.
+    if (g.some(x => more.id ? x.id === more.id : key(x.title) === key(title))) return;
     g.push({ t, title, text, ...more });
   };
   // Only the public catalog supplies links. A draft never gets copied into the release table.
   for (const e of extra) {
     if (/^\/(?:en\/)?(?:blog\/|writing\/|music\?)/.test(e.href)) {
-      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at });
+      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, type:"new" });
     }
   }
-  if (rows) for (const r of rows) add(r.day, r.area, de ? r.title_de : r.title_en || r.title_de, de ? r.text_de : r.title_en ? r.text_en || "" : r.text_de, {pr:r.pr_url});   // EN title without subline: no German subline under it   // D1 (Verwaltung), live rows
+  if (rows) for (const r of rows) {
+    // When the title is translated, do not mix in a German subline.
+    add(r.day, r.area, de ? r.title_de : r.title_en || r.title_de,
+      de ? r.text_de : r.title_en ? r.text_en || "" : r.text_de, {
+        pr: r.pr_url, id: Number.isSafeInteger(r.id) ? "release-" + r.id : null,
+        type: r.change_type, legacy: r.change_type === null,
+      });
+  }
   else for (const [iso, t, tde, ten, xde, xen] of SITE_LOG) add(iso, t, de ? tde : ten, de ? xde : xen);
   for (const e of latestEntries(24, undefined, lang, { isoDates: true })) {
     if (!e.date) continue;
@@ -174,17 +184,29 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
   // Keep the entire published timeline addressable, including dates linked from the feed.
   const days = [...groups.keys()].sort().reverse();
   const fmt = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
-  const extraFilters = ["music", "stories"].filter(t => extra.some(e => e.area === t)).map(t =>
-    `<button type="button" aria-pressed="false" data-clf="${t}">${TN[t][de ? 0 : 1]}</button>`).join("");
+  const counts = { "": 0 };
+  for (const group of groups.values()) for (const x of group) {
+    counts[""]++;
+    counts[x.t] = (counts[x.t] || 0) + 1;
+  }
+  const filter = t => {
+    const label = t ? TN[t][de ? 0 : 1] : de ? "Alle" : "All";
+    return `<button type="button"${t ? "" : ' class="on"'} aria-pressed="${!t}" data-clf="${t}" data-count="${counts[t] || 0}" title="${label} (${counts[t] || 0})">${label}</button>`;
+  };
+  const extras = ["music", "stories", "pixelwall"].filter(t => counts[t]);
+  const extraFilters = extras.length < 2 ? extras.map(filter).join("") :
+    `<details class="cl-more"><summary data-label="${de ? "Mehr" : "More"}">${de ? "Mehr" : "More"}</summary><div>${extras.map(filter).join("")}</div></details>`;
   const item = x => {
     const title = x.href ? `<a href="${esc(x.href)}">${esc(x.title)}</a>` : esc(x.title);
     const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
     const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
-    return `<li data-t="${x.t}"><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${x.text ? `<p>${esc(x.text)}</p>` : ""}</li>`;
+    const type = Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][de ? 0 : 1]}</strong>` : "";
+    const detail = type || x.text ? `<p>${type}${type && x.text ? " · " : ""}${esc(x.text || "")}</p>` : "";
+    return `<li data-t="${x.t}"${x.id ? ` data-entry="${esc(x.id)}"` : ""}><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${detail}</li>`;
   };
-  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}</small></div></header>
+  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}<span class="cl-count"></span></small></div></header>
 <div>${subb("changelog", lang)}</div>
-<div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}"><button type="button" class="on" aria-pressed="true" data-clf="">${de ? "Alle" : "All"}</button><button type="button" aria-pressed="false" data-clf="website">Website</button><button type="button" aria-pressed="false" data-clf="server">Server</button><button type="button" aria-pressed="false" data-clf="blog">Blog</button>${extraFilters}</div>
+<div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}">${["", "website", "server", "blog"].map(filter).join("")}${extraFilters}</div>
 <ol class="tl">${days.map((iso) => `<li><h3 id="${esc(iso)}"><time datetime="${esc(iso)}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map(item).join("")}</ul></li>`).join("")}</ol>
 <p class="cl-empty" role="status" data-message="${de ? "Keine Einträge in dieser Kategorie." : "No entries in this category."}"></p>
 <p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
@@ -199,8 +221,14 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [])
   const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
     `<title>${de ? "Neuigkeiten" : "What's new"} · NwebNotFound</title>`, `<link>${page}</link>`, `<description>${x(de ? "Neues an Website und Minecraft-Server." : "New on the website and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
     `<atom:link href="${SITE}${FEED_URL.changelog(lang)}" rel="self" type="application/rss+xml"/>`];
+  const seen = new Set();
   for (const e of items.slice(0, 30)) {
-    const id = e.id || e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+    // Keep pre-upgrade subscribers' identifiers. Resolve old title collisions
+    // without re-announcing the entire feed, even when titles exceed 60 chars.
+    const slug = e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+    let id = e.id && !e.legacy ? e.id : slug;
+    if (seen.has(id)) id = e.id || slug + "-" + seen.size;
+    seen.add(id);
     out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${e.href ? x(SITE + e.href) : page + "#" + encodeURIComponent(e.iso)}</link>`, `<guid isPermaLink="false">${x("changelog:" + id)}</guid>`,
       `<pubDate>${new Date(e.published_at || e.iso + "T12:00:00Z").toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
   }

@@ -50,7 +50,9 @@ for (const lang of ["en", "de"]) {
                    published_at:1801569600000, href:"/en/music?track=abc"};
     const blog = {day:"2027-02-02", area:"blog", title:"Harmonica 1", text:"New post", id:"blog:one",
                   published_at:1801569600000, href:"/en/blog/one"};
-    pages[lang].news[n] = changelog(lang, new Date("2027-02-03"), rows, n === 2 ? [music, blog] : []);
+    const story = {day:"2027-02-02", area:"stories", title:"The new chapter", text:"Night Train",
+                   id:"stories:train", published_at:1801569600000, href:"/en/writing/train/4"};
+    pages[lang].news[n] = changelog(lang, new Date("2027-02-03"), rows, n === 2 ? [music, blog, story] : []);
   }
   pages[lang].startPage = page("changelog", "/changelog", pages[lang].news[1]);
   pages[lang].writing = page("writing", "/writing", writing(lang));
@@ -88,14 +90,14 @@ try { localStorage.removeItem("nwebos.wins"); localStorage.setItem("nwebos.mute"
 
 
 class Blog:
-    def __init__(self, browser, mode, saved=None, hold=()):
+    def __init__(self, browser, mode, saved=None, hold=(), touch=False):
         self.state = "start"
         self.requests = []
         self.version = 1
         self.conditional = 0
         self.errors = []
         self.ctx = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce",
-                                       service_workers="block")
+                                       service_workers="block", has_touch=touch, is_mobile=touch)
         self.ctx.route("**/*", self.route)
         self.ctx.add_init_script(INIT + {
             "channel": 'Object.defineProperty(window,"localStorage",{get(){throw new DOMException("Denied")}});',
@@ -421,6 +423,51 @@ def changelog(browser):
     print("PASS What's New conditional requests, active-only refresh, reading position, filters, menus and selection")
 
 
+def changing_areas(browser):
+    for phone in (False, True):
+        live = Blog(browser,"channel", touch=phone)
+        p = live.page("/en/changelog?area=stories", phone=phone, clock=True)
+        view = p.locator(".win.focus .cl2")
+        p.wait_for_function("document.querySelector('#app-changelog').dataset.etag")
+        # A stale shared URL should show All and copy the real, current URL.
+        p.wait_for_function("!location.search && !document.querySelector('#app-changelog').dataset.q")
+        before = p.evaluate("history.length")
+        expect(view.locator(".clf .on")).to_have_attribute("data-clf","")
+        initial = view.locator(".tl [data-t]").count()
+        count = view.locator(".clf [data-clf='']")
+        expect(count).to_have_attribute("data-count", str(initial))
+        live.version = 2
+        live.publish(p, "added")
+        more = view.locator(".cl-more summary")
+        expect(more).to_be_visible()
+        expect(count).to_have_attribute("data-count", str(initial+3))
+        if phone:
+            more.tap()
+            view.locator('[data-clf="stories"]').tap()
+        else:
+            more.press("Enter")
+            view.locator('[data-clf="music"]').focus()
+            p.keyboard.press("Escape")
+            expect(more).to_be_focused()
+            more.press("Space")
+            view.locator('[data-clf="stories"]').press("Enter")
+        expect(view.locator(".tl [data-t]:visible")).to_have_count(1)
+        expect(view.locator(".tl [data-t]:visible")).to_contain_text("The new chapter")
+        expect(more).to_have_text("Writing")
+        assert p.url.endswith("?area=stories")
+        assert view.evaluate("e => e.scrollWidth <= e.clientWidth+1")
+        live.version = 3
+        live.publish(p,"edited")
+        expect(more).to_have_count(0)
+        expect(view.locator(".tl [data-t]:visible")).to_have_count(initial)
+        expect(count).to_have_attribute("aria-pressed","true")
+        assert p.evaluate("!location.search && !document.querySelector('#app-changelog').dataset.q")
+        assert p.evaluate("history.length") == before+1
+        assert p.evaluate("!document.querySelector('[hreflang][href*=stories]')")
+        live.close()
+    print("PASS What's New includes only available extra areas and clears stale shared filters in place")
+
+
 def session_restore(browser):
     def saved(k, z, path=None, minimized=False):
         return dict(k=k, p=path or "/" + k, x=140, y=55, w=700, h=500, z=z, min=minimized)
@@ -524,6 +571,7 @@ if __name__ == "__main__":
             preview_and_recovery(browser)
             pending_navigation(browser)
             changelog(browser)
+            changing_areas(browser)
             session_restore(browser)
         finally:
             browser.close()

@@ -85,34 +85,75 @@
   });
   function filterChangelog(button, restoring) {
     var changelog = button.closest(".cl2"), category = button.dataset.clf;
-    $$("[data-clf]", button.parentElement).forEach(function (item) {
+    $$("[data-clf]", changelog).forEach(function (item) {
       var selected = item === button;
       item.classList.toggle("on", selected);
       item.setAttribute("aria-pressed", String(selected));
     });
-    var timeline = $(".tl", changelog), hasEntries = false;
+    const more = $(".cl-more", changelog);
+    if (more) {
+      const summary = $("summary", more);
+      summary.textContent = more.contains(button) ? button.textContent : summary.dataset.label;
+      if (!restoring && more.open) {
+        more.open = false;
+        if (more.contains(button)) summary.focus({preventScroll:true});
+      }
+    }
+    var timeline = $(".tl", changelog), count = 0, total = 0;
     $$(".tl > li", changelog).forEach(function (day) {
       var hasMatches = false;
       $$("[data-t]", day).forEach(function (entry) {
         var matches = !category || entry.dataset.t === category;
         entry.hidden = !matches;
+        total++;
+        if (matches) count++;
         hasMatches = hasMatches || matches;
       });
       day.hidden = !hasMatches;
-      hasEntries = hasEntries || hasMatches;
     });
-    timeline.hidden = !hasEntries;
+    timeline.hidden = !count;
+    const counter = $(".cl-count", changelog);
+    if (counter) counter.textContent = " · " + (category ? count + T(" von ", " of ") : "") +
+      total + T(total === 1 ? " Eintrag" : " Einträge", total === 1 ? " update" : " updates");
     var status = $(".cl-empty", changelog);
-    status.textContent = hasEntries ? "" : status.dataset.message;
+    status.textContent = count ? "" : status.dataset.message;
     if (!restoring) document.dispatchEvent(new CustomEvent("nwebos:query", {
       detail: { key: "changelog", params: category ? { area: category } : {} }
     }));
   }
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    const more = $("#wins .cl-more[open]");
+    if (more) {
+      event.preventDefault();
+      event.stopPropagation();
+      more.open = false;
+      $("summary", more).focus({preventScroll:true});
+    }
+  }, true);
+  function closeOtherAreas(event) {
+    $$("#wins .cl-more[open]").forEach(more => { if (!more.contains(event.target)) more.open = false; });
+  }
+  // A tap on a button can focus the enclosing window in WebKit. Keep
+  // the disclosure in place until the click reaches the requested filter.
+  document.addEventListener("mousedown", event => {
+    if (event.button === 0 && event.target.closest(".cl-more [data-clf]")) event.preventDefault();
+  });
+  document.addEventListener("pointerdown", closeOtherAreas, true);
+  document.addEventListener("focusin", closeOtherAreas);
   function restoreChangelog(changelog) {
     var here = /\/changelog$/.test(location.pathname);
     var area = new URLSearchParams(here ? location.search : $("#app-changelog")?.dataset.q).get("area");
     var filters = $$("[data-clf]", changelog);
-    filterChangelog(filters.find(function (b) { return b.dataset.clf === area; }) || filters[0], true);
+    const selected = filters.find(b => b.dataset.clf === area);
+    filterChangelog(selected || filters[0], true);
+    // When the last entry in a temporary area was withdrawn, the actual
+    // view, copied URL, saved window and language links must all say All.
+    if (area !== null && (!selected || !area)) {
+      document.dispatchEvent(new CustomEvent("nwebos:query", {
+        detail: { key: "changelog", params: {}, replace: true }
+      }));
+    }
     // Keep the fragment target in the visible window, never in the hidden source section.
     $$("#app-changelog .tl h3[id]").forEach(function (h) { h.removeAttribute("id"); });
     $$(".tl h3", changelog).forEach(function (h) {

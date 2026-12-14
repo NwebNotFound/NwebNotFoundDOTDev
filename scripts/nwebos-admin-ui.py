@@ -164,6 +164,8 @@ with sync_playwright() as p:
 
     # news: draft autosaves after 1.5 s, publish -> window, a stale tab gets the banner, withdraw, delete
     pg.goto(f"https://{H}/admin/changelog/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000)
+    pg.locator('.win.focus select[name="area"]').select_option("pixelwall")
+    pg.locator('.win.focus select[name="change_type"]').select_option("fixed")
     pg.locator('.win.focus [name="title"]').fill("UI-Neuigkeit"); pg.locator('.win.focus [name="text"]').fill("Ein Satz aus dem Test.")
     pg.wait_for_timeout(2600)
     assert "Automatisch gespeichert" in save_text(pg) and "/admin/changelog/" in pg.url and not pg.url.endswith("/new"), ("draft autosave", save_text(pg), pg.url)
@@ -173,7 +175,10 @@ with sync_playwright() as p:
     shot(pg, "admin-1280-news-published.png")
     pg.goto(f"https://{H}/changelog", wait_until="load"); pg.wait_for_timeout(300)
     assert "UI-Neuigkeit" in pg.locator(".win.focus").inner_text()
+    expect(pg.locator('.win.focus [data-t="pixelwall"]', has_text="UI-Neuigkeit").locator('.cl-type')).to_have_text("Behoben")
     pg.goto(f"https://{H}/admin/changelog/{nid}", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
+    expect(pg.locator('.win.focus select[name="area"]')).to_have_value("pixelwall")
+    expect(pg.locator('.win.focus select[name="change_type"]')).to_have_value("fixed")
     ver = pg.evaluate(f"fetch('/api/admin/changelog/{nid}').then(r => r.json()).then(j => j.item.version)")
     pg.evaluate(f"fetch('/api/admin/changelog/{nid}', {{ method: 'PATCH', credentials: 'include', headers: {{ 'content-type': 'application/json' }}, body: JSON.stringify({{ text_de: 'aus einem anderen Tab', version: {ver} }}) }})")
     pg.locator('.win.focus [name="text"]').fill("Mein Text"); pg.keyboard.press("Control+s"); pg.wait_for_timeout(700)

@@ -45,7 +45,7 @@ export function cleanBlock(key, lang, data) {
 }
 
 export const PROJECT_STATUS = ["live", "neu", "bald", "idee"];
-export const NEWS_AREAS = ["website", "server", "blog"];
+export const NEWS_AREAS = ["website", "server", "blog", "music", "stories", "pixelwall"];
 const HREF = /^(?:\/(?!\/)[a-z0-9/_-]*|https:\/\/[a-z0-9.-]+(?:\/[\w./%?=&#-]*)?)$/i;
 export const isProjectHref = (value) => typeof value === "string" && value.length <= 200 && HREF.test(value);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,6 +71,7 @@ export function cleanNews(b) {
   const o = {
     day: typeof b.day === "string" && okDay(b.day) ? b.day : undefined,
     area: NEWS_AREAS.includes(b.area) ? b.area : undefined,
+    change_type: ["", "new", "improved", "fixed"].includes(b.change_type ?? "") ? b.change_type ?? "" : undefined,
     title_de: str(b.title_de, 80, { req: true }), title_en: str(b.title_en, 80, { nul: true }),
     text_de: str(b.text_de, 300), text_en: str(b.text_en, 300, { nul: true }),
     status: b.status == null ? "draft" : ["draft", "live"].includes(b.status) ? b.status : undefined,
@@ -126,7 +127,7 @@ export function siteData(env, now = Date.now(), refresh = false) {
   if (!refresh && SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
-    env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status, pr_url FROM changelog WHERE status = 'live' ORDER BY day DESC, sort, id DESC LIMIT 200"),
+    env.DB.prepare("SELECT id, day, area, title_de, title_en, text_de, text_en, status, pr_url, change_type FROM changelog WHERE status = 'live' ORDER BY day DESC, sort, id DESC LIMIT 200"),
   ]).then(([b, cl]) => {
     const blocks = {};
     for (const r of b.results || []) { try { (blocks[r.key] ||= {})[r.lang] = JSON.parse(r.json); } catch { /* skip a broken row */ } }
@@ -158,7 +159,7 @@ const SECTIONS = {
   // a text goes live with a first-publication date (the feeds and the "date" of the item)
   writing: { publish: true, table: "writing_items", cols: ["series_id", "kind", "chapter", "slug", "title_de", "title_en", "body_de", "body_en", "tags", "status", "published_at"], clean: cleanWriting,
     order: "series_id, chapter, id", max: 2 * WRITING_BODY_MAX + 8000, stamp: (v, now) => { if (v.status !== "draft" && !v.published_at) v.published_at = now; } },
-  changelog: { publish: true, touch: "edited = 1", table: "changelog", cols: ["day", "area", "title_de", "title_en", "text_de", "text_en", "status", "sort"], clean: cleanNews, order: "day DESC, sort, id" },
+  changelog: { publish: true, touch: "edited = 1", table: "changelog", cols: ["day", "area", "change_type", "title_de", "title_en", "text_de", "text_en", "status", "sort"], clean: cleanNews, order: "day DESC, sort, id" },
 };
 const ROUTE = /^\/api\/admin\/(overview|home|projects|changelog|guestbook|series|writing)(?:\/([a-z0-9.]{1,40}))?(?:\/(publish|withdraw|hide|unhide))?$/;
 export const ADMIN_RATE = { max: 120, windowMs: 60000 };

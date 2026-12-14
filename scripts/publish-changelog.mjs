@@ -61,14 +61,15 @@ export function collectRows(prs, { repo = DEFAULT_REPO, isAncestor = () => false
 /** Build one idempotent SQL script for all rows; preserves edited=1 and status!='live' (withdrawn/draft). */
 export function upsertSql(rows, now = Date.now()) {
   const ts = Number.isFinite(Number(now)) ? Math.floor(Number(now)) : Date.now();
-  return rows.map((x) => `INSERT INTO changelog (day, area, title_de, title_en, text_de, text_en, status, sort, version, updated_at, source, pr_url)
-VALUES (${sqlVal(x.day)}, ${sqlVal(x.area)}, ${sqlVal(x.title_de)}, ${sqlVal(x.title_en)}, ${sqlVal(x.text_de)}, ${sqlVal(x.text_en)}, 'live', 0, 1, ${ts}, ${sqlVal(x.source)}, ${sqlVal(x.pr_url)})
+  return rows.map((x) => `INSERT INTO changelog (day, area, title_de, title_en, text_de, text_en, status, sort, version, updated_at, source, pr_url, change_type)
+VALUES (${sqlVal(x.day)}, ${sqlVal(x.area)}, ${sqlVal(x.title_de)}, ${sqlVal(x.title_en)}, ${sqlVal(x.text_de)}, ${sqlVal(x.text_en)}, 'live', 0, 1, ${ts}, ${sqlVal(x.source)}, ${sqlVal(x.pr_url)}, ${sqlVal(x.change_type || "")})
 ON CONFLICT(source) WHERE source IS NOT NULL DO UPDATE SET
   area = excluded.area, title_de = excluded.title_de, title_en = excluded.title_en,
-  text_de = excluded.text_de, text_en = excluded.text_en, pr_url = excluded.pr_url,
+  text_de = excluded.text_de, text_en = excluded.text_en, pr_url = excluded.pr_url, change_type = excluded.change_type,
   version = version + 1, updated_at = excluded.updated_at
 WHERE changelog.edited = 0 AND changelog.status = 'live'
-  AND (changelog.area IS NOT excluded.area OR changelog.title_de IS NOT excluded.title_de
+  AND (coalesce(changelog.change_type, '') IS NOT excluded.change_type
+    OR changelog.area IS NOT excluded.area OR changelog.title_de IS NOT excluded.title_de
     OR changelog.title_en IS NOT excluded.title_en OR changelog.text_de IS NOT excluded.text_de
     OR changelog.text_en IS NOT excluded.text_en);`).join("\n");
 }

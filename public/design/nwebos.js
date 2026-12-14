@@ -511,29 +511,34 @@
     var wc = $(".wc", el), current = $(".cl2", wc), top = wc.scrollTop;
     var rows = ".tl [data-t]:not([hidden])", edge = wc.getBoundingClientRect().top;
     var anchor = top && $$(rows, current).find(function (r) { return r.getBoundingClientRect().bottom > edge; });
-    var rowKey = function (r) { return $("time", r.closest(".tl > li")).dateTime + "/" + r.dataset.t + "/" + r.textContent; };
+    var rowKey = function (r) { return r.dataset.entry || $("time", r.closest(".tl > li")).dateTime + "/" + r.dataset.t + "/" + r.textContent; };
     var key = anchor && rowKey(anchor), y = anchor && anchor.getBoundingClientRect().top;
 
-    // Extra filters (music, stories) come and go with public entries. Existing
-    // filter buttons retain their keyboard focus, even while a menu is open.
-    var controls = $(".clf", current), buttons = $$("[data-clf]", controls), fresh = $$(".clf [data-clf]", next);
-    var lostFocus = false;
-    buttons.forEach(function (b) {
-      if (!fresh.some(function (item) { return item.dataset.clf === b.dataset.clf; })) {
-        if (b === document.activeElement) lostFocus = true;
-        b.remove();
-      }
+    // Keep the four primary buttons mounted. Extra areas appear only while
+    // they have public entries. Restore focus even if they move into More.
+    const controls = $(".clf", current), fresh = $(".clf", next);
+    const buttons = $$(":scope > button", controls);
+    const active = controls.contains(document.activeElement) && document.activeElement;
+    const wasOpen = $(".cl-more", controls)?.open;
+    const activeArea = active && active.dataset.clf;
+    [...controls.children].slice(4).forEach(b => b.remove());
+    [...fresh.children].forEach((item, index) => {
+      if (index >= 4) return controls.appendChild(item.cloneNode(true));
+      const button = buttons[index];
+      button.dataset.count = item.dataset.count;
+      button.title = item.title;
     });
-    fresh.forEach(function (item, i) {
-      if (!buttons.some(function (b) { return b.dataset.clf === item.dataset.clf; })) {
-        controls.insertBefore(item.cloneNode(true), controls.children[i] || null);
-      }
-    });
-    $(".clh small", current).textContent = $(".clh small", next).textContent;
+    $(".clh small", current).replaceWith($(".clh small", next).cloneNode(true));
     $(".tl", current).replaceWith($(".tl", next).cloneNode(true));
     $(".cl2", APPS.changelog).replaceWith(next);
     document.dispatchEvent(new CustomEvent("nwebos:content", { detail: el }));
-    if (lostFocus) $("[data-clf].on", controls).focus({ preventScroll: true });
+    const more = $(".cl-more", controls);
+    if (more && wasOpen) more.open = true;
+    if (active && !active.isConnected) {
+      const match = $$("[data-clf]", controls).find(b => b.dataset.clf === activeArea);
+      if (more && match && more.contains(match)) more.open = true;
+      (match || (more && $("summary", more)) || $("[data-clf].on", controls)).focus({preventScroll:true});
+    }
     var match = anchor && $$(rows, current).find(function (r) { return rowKey(r) === key; });
     wc.scrollTop = match ? wc.scrollTop + match.getBoundingClientRect().top - y : top;
   }

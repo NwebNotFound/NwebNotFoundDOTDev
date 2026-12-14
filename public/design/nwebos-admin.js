@@ -49,6 +49,10 @@
       pixelwand: { icon: "soon", t: T("Pixelwand", "Pixel wall"), url: (en ? "/en" : "") + "/pixelwand" },
       mc: { icon: "minecraft", t: "Minecraft VIP", out: "https://mc.nwebnotfound.dev/vip" },
     };
+    const newsAreas = { website:"Website", server:"Server", blog:"Blog", music:T("Musik", "Music"),
+      stories:T("Texte", "Writing"), pixelwall:T("Pixelwand", "Pixel Wall") };
+    const newsTypes = { "":T("Ohne Kennzeichnung", "No label"), new:T("Neu", "New"),
+      improved:T("Verbessert", "Improved"), fixed:T("Behoben", "Fixed") };
     var ORDER = ["home", "projects", "blog", "writing", "studio", "changelog", "guestbook", "pixelwand", "mc"];
     const owner = document.querySelector("#app-admin[data-owner]");
     if (!owner) ORDER = ORDER.filter(k => k !== "studio" && k !== "pixelwand");
@@ -258,7 +262,7 @@
         var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "") + " " + (r.text_en || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
           if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), itemTitle(r), r.status + " · " + r.progress + " / 10", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
-          return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + ({ website: "Website", server: "Server", blog: "Blog" }[r.area] || r.area), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft"), ' data-open-item="changelog/' + r.id + '"');
+          return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + (newsAreas[r.area] || r.area) + (r.change_type && newsTypes[r.change_type] ? " · " + newsTypes[r.change_type] : ""), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft"), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
         var chips = k === "changelog" ? '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
         var main = '<div class="admin-scroll">' + (k === "projects" ? head(T("Projekte", "Projects"), T("Die Reihenfolge gilt auch auf der Website.", "The site uses this order."), T("Neues Projekt", "New project"))
@@ -918,12 +922,15 @@
       }
       var isNew = idv === "new", news = k === "changelog", item = null, work = null, L = "de", store = local(k + "." + idv), t = null;
       var today = new Date(Date.now() + 3600e3).toISOString().slice(0, 10);
-      var FIELDS = news ? ["day", "area", "title_de", "title_en", "text_de", "text_en", "status", "sort"] : ["sort", "status", "progress", "href", "icon", "title_de", "title_en", "text_de", "text_en", "published"];
-      var blank = news ? { day: today, area: "website", title_de: "", title_en: null, text_de: "", text_en: null, status: "draft", sort: 0, version: 0 } : { sort: null, status: "idee", progress: 0, href: "", icon: "about", title_de: "", title_en: null, text_de: "", text_en: null, published: 0, version: 0 };
-      var pick = function (o) { var p = {}; FIELDS.forEach(function (f) { p[f] = o[f] == null || o[f] === "" && /_en$/.test(f) ? null : o[f]; }); return p; };
+      const choose = (key, options) => '<select class="admin-in" name="' + key + '">' +
+        Object.entries(options).map(([v, label]) => '<option value="' + v + '">' + label + "</option>").join("") + "</select>";
+      var FIELDS = news ? ["day", "area", "change_type", "title_de", "title_en", "text_de", "text_en", "status", "sort"] : ["sort", "status", "progress", "href", "icon", "title_de", "title_en", "text_de", "text_en", "published"];
+      var blank = news ? { day: today, area: "website", change_type: "", title_de: "", title_en: null, text_de: "", text_en: null, status: "draft", sort: 0, version: 0 } : { sort: null, status: "idee", progress: 0, href: "", icon: "about", title_de: "", title_en: null, text_de: "", text_en: null, published: 0, version: 0 };
+      var pick = function (o) { var p = {}; FIELDS.forEach(function (f) { p[f] = f === "change_type" ? o[f] || "" : o[f] == null || o[f] === "" && /_en$/.test(f) ? null : o[f]; }); return p; };
       var same = function (a, b) { var x = pick(a), y = pick(b); return FIELDS.every(function (f) { return x[f] === y[f]; }); };
       frame(k, bar({ back: news ? T("Neuigkeiten", "What's new") : T("Projekte", "Projects"), primary: "…", pv: !news || !isNew, pvHidden: !news, extra: news ? '<button type="button" class="xpbtn" data-withdraw hidden>' + T("Zurückziehen", "Withdraw") + "</button>" : "" }) + '<div class="admin-scroll">' + tabs() + '<div class="admin-f">' +
-        (news ? '<div class="admin-2">' + fl(T("Datum", "Date"), '<input class="admin-in" type="date" name="day">') + fl(T("Bereich", "Area"), seg("area", [["website", "Website"], ["server", "Server"], ["blog", "Blog"]], "website")) + "</div>"
+        (news ? '<div class="admin-2">' + fl(T("Datum", "Date"), '<input class="admin-in" type="date" name="day">') + fl(T("Bereich", "Area"), choose("area", newsAreas)) + "</div>"
+          + fl(T("Änderung", "Change"), choose("change_type", newsTypes))
           + fl(T("Titel", "Title"), '<input class="admin-in big" name="title" maxlength="80">') + fl(T("Text", "Text"), '<input class="admin-in" name="text" maxlength="300">', T("ein Satz", "one sentence"))
           : fl("Name", '<input class="admin-in big" name="title" maxlength="60">') + fl(T("Sichtbarkeit", "Visibility"), seg("published", [["0", T("Entwurf", "Draft")], ["1", T("Öffentlich", "Public")]], "0", T("Sichtbarkeit", "Visibility"))) + fl("Status", seg("status", [["live", "Live"], ["neu", T("In Arbeit", "WIP")], ["bald", T("Bald", "Soon")], ["idee", T("Idee", "Idea")]], "idee")) +
             fl(T("Fortschritt", "Progress"), '<input class="admin-rng" type="range" min="0" max="10" name="progress">', "", " data-pgl") + fl(T("Beschreibung", "Description"), '<input class="admin-in" name="text" maxlength="300">') +
@@ -932,12 +939,12 @@
       var read = function () {   // form (language L) -> work
         var tt = $('[name="title"]').value, tx = $('[name="text"]').value;
         work["title_" + L] = tt; work["text_" + L] = tx;
-        if (news) { work.day = $('[name="day"]').value; work.area = segVal($('[data-seg="area"]')); }
+        if (news) { work.day = $('[name="day"]').value; work.area = $('[name="area"]').value; work.change_type = $('[name="change_type"]').value; }
         else { work.status = segVal($('[data-seg="status"]')); work.progress = +$('[name="progress"]').value; work.href = $('[name="href"]').value.trim(); work.icon = segVal($('[data-seg="icon"]')); work.published = Number(segVal($('[data-seg="published"]'))); }
       };
       var show = function () {   // work -> form (language L) + bar
         $('[name="title"]').value = work["title_" + L] || ""; $('[name="text"]').value = work["text_" + L] || "";
-        if (news) { $('[name="day"]').value = work.day; setSeg($('[data-seg="area"]'), work.area); }
+        if (news) { $('[name="day"]').value = work.day; $('[name="area"]').value = work.area; $('[name="change_type"]').value = work.change_type || ""; }
         else { setSeg($('[data-seg="status"]'), work.status); setSeg($('[data-seg="published"]'), String(work.published)); var p = $('[name="progress"]'); p.value = work.progress; p.style.setProperty("--v", work.progress * 10); $("[data-pgl] em").textContent = "· " + work.progress + " / 10"; $('[name="href"]').value = work.href || ""; setSeg($('[data-seg="icon"]'), work.icon); $("[data-pv]").hidden = !item.published; }
         $("[data-enmiss]").hidden = !!work.title_en;
         $("[data-pill]").innerHTML = news ? pill(item.status === "live" ? "live" : "draft") : projectVisibility(item.published);
@@ -995,6 +1002,7 @@
         return save(true, "live").then(function (ok) { if (ok) toast("ok", wasLive ? T("Aktualisiert", "Updated") : T("Veröffentlicht", "Published"), T("Der Eintrag ist jetzt in den Neuigkeiten und im RSS-Feed.", "The entry is now in What's new and the RSS feed.")); });
       };
       $$("input", $(".admin-f")).forEach(function (x) { x.addEventListener("input", onInput); });
+      $$("select", $(".admin-f")).forEach(function (x) { x.addEventListener("change", onInput); });
       $$("[data-seg]").forEach(function (b) { wireSeg(b, onInput); });
       var pg = $('[name="progress"]'); if (pg) pg.addEventListener("input", function () { pg.style.setProperty("--v", pg.value * 10); $("[data-pgl] em").textContent = "· " + pg.value + " / 10"; });
       $$("[data-lt]").forEach(function (b) { b.onclick = function () { if (work) read(); L = b.getAttribute("data-lt"); $$("[data-lt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); if (work) show(); }; });
