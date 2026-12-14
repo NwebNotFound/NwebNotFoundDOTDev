@@ -1010,7 +1010,6 @@
         item = it; work = Object.assign({}, it);
         var ld = store.get();
         show(); saveState(isNew ? "dirty" : auto() ? "auto" : "saved", item.updated_at);
-        if (wr && editorLang) $('[data-mdv="p"]').click();
         if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".admin-banner"); if (b) b.remove(); });
       };
       if (isNew) start(blank);
