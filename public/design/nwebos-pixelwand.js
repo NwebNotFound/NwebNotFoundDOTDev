@@ -95,6 +95,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       <div class="pw-palette" role="group" aria-label="${T("Palette", "Palette")}"></div>
       <div class="pw-action">
         ${controls ? `<a class="xpbtn discord pw-login" hidden href="/auth/discord/login?next=${encodeURIComponent("/" + lang + "/pixelwand")}">${T("Mit Discord anmelden", "Sign in with Discord")}</a>
+        <button class="xpbtn go" type="button" data-pw="retry" hidden>${T("Erneut versuchen", "Retry")}</button>
         <div class="pw-sketch-tools" hidden></div>` : ""}
         <button type="button" class="xpbtn go" data-pw="place" aria-disabled="true">${T("Pixel setzen", "Place pixel")}</button>
         <div class="pw-cooldown" role="timer" hidden><span class="pw-track"><i></i></span><span class="pw-time"></span></div>
@@ -104,7 +105,6 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     </div>
     ${controls ? `<div class="pw-status">
       <span class="pw-link" role="status"></span>
-      <button class="xpbtn" type="button" data-pw="retry" hidden>${T("Erneut versuchen", "Retry")}</button>
       <span class="pw-location" aria-hidden="true"></span><span class="pw-detail"></span><span class="pw-dims">128 × 128</span>
     </div>` : ""}`;
   const select = (s) => root.querySelector(s);
@@ -327,7 +327,6 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
         : T("Pfeiltasten · Eingabe zeichnet · Strg+Z", "Arrow keys · Enter to draw · Ctrl+Z to undo")) :
       T("Ziehen · Zoomen mit zwei Fingern", "Drag to pan · Pinch or scroll to zoom");
     if (details.textContent !== text) details.textContent = text;
-    el("retry").hidden = privateMode || !(disconnected || accountError || mode === "disabled");
     el("report").hidden = privateMode || !canWrite() || !picked || at(picked) === 255;
     el("report").disabled = !!(saving || disconnected || viewing);
     el("save").hidden = privateMode ? sketch.pixels.every(c => c === 255) : !filled;
@@ -356,13 +355,16 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
   function renderPlace() {
     clearTimeout(timer);
     const remaining = privateMode ? 0 : Math.max(0, deadline - performance.now());
-    cooldown.hidden = remaining === 0;
+    const retry = controls && !privateMode && (disconnected || accountError || mode === "disabled");
+    cooldown.hidden = remaining === 0 || retry;
     const live = controls && mode === "public";
     const denied = live ? !canWrite() || paused || disconnected || viewing || (picked && at(picked) === color) : source.readOnly || mode !== undefined;
     if (controls) {
       guidePlacement();
-      login.hidden = privateMode || !live || !user || user.signed;
-      placeButton.hidden = privateMode || (live && (!canWrite() || remaining > 0));
+      el("retry").hidden = !retry;
+      el("retry").disabled = viewing || saving;
+      login.hidden = privateMode || retry || !live || !user || user.signed;
+      placeButton.hidden = privateMode || retry || (live && (!canWrite() || remaining > 0));
       select(".pw-sketch-tools").hidden = !privateMode;
       if (live) {
         const same = picked && at(picked) === color;
@@ -555,7 +557,9 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     } catch {
       if (local.aborted) return;
       disconnected = true;
-      if (!privateMode) notify(T("Leinwand konnte nicht geladen werden.", "Could not load the canvas."));
+      if (!privateMode) notify(controls
+        ? T("Der Skizzenblock funktioniert offline.", "The sketchpad works offline.")
+        : T("Leinwand konnte nicht geladen werden.", "Could not load the canvas."));
     } finally {
       if (!local.aborted) {
         viewing = false;
@@ -629,7 +633,13 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       try { sessionStorage.setItem("pw-next", JSON.stringify({ ...picked, c: color, until: Date.now() + 600000 })); }
       catch { /* Sign-in still works when storage is disabled. */ }
     });
-    listen(el("retry"), "click", load);
+    listen(el("retry"), "click", () => {
+      stage.focus({ preventScroll: true });
+      load();
+    });
+    listen(window, "online", () => {
+      if ((disconnected || accountError) && !viewing && !saving && !privateMode && !behind()) load();
+    });
     listen(el("report"), "click", () => write(true));
     listen(el("cat"), "click", () => {
       if (!privateMode) return;
@@ -663,6 +673,10 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     function switchMode(local) {
       if (saving || local === privateMode) return;
       privateMode = local;
+      if (privateMode) {
+        watcher?.abort();
+        viewing = false;
+      }
       closePanel();
       picked = null;
       hover.hidden = true;

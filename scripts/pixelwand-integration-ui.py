@@ -214,16 +214,17 @@ def public_routes(browser):
     """Use the production source, account, challenge lifecycle and owner controls against local D1."""
     root = "/api/pixelwand"
     posts, failures = [], []
-    drop_once = True
+    failed_reads = [503, 503]
+    snapshots = []
 
     def proxy(route):
-        nonlocal drop_once
         url = urlsplit(route.request.url)
         if url.path == "/mc-icon/v2/grass_block":
             return route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg"/>')
-        if drop_once and url.path == root:
-            drop_once = False
-            return route.fulfill(status=503, json={"status": "unavailable"})
+        if url.path == root:
+            snapshots.append(route.request.method)
+            if failed_reads:
+                return route.fulfill(status=failed_reads.pop(), json={"status": "unavailable"})
         headers = {key: value for key, value in route.request.all_headers().items()
                    if key in {"cookie", "content-type", "origin", "accept-language"}}
         headers.update({"X-Pixelwand-Fixture-Key": os.environ["PIXELWAND_FIXTURE_KEY"], "X-Pixelwand-Fixture-Mode": "public"})
@@ -259,7 +260,20 @@ def public_routes(browser):
 
     guest, page = visit(mobile=True)
     expect(page.locator(".pw-hint")).to_have_text("Die Wand ist nicht erreichbar.")
+    expect(page.locator(".pw-feedback")).to_have_text("Der Skizzenblock funktioniert offline.")
+    assert snapshots == ["GET", "GET"], "retry a dropped first read once, then offer a manual retry"
+    expect(page.locator('[data-pw="place"]')).to_be_hidden()
+    for width, height in ((320, 454), (480, 360), (568, 320), (375, 812)):
+        check_phone_wall(page, width, height)
+        expect(page.locator('[data-pw="retry"]')).to_be_in_viewport(ratio=0.99)
     page.locator('[data-pw="retry"]').tap()
+    expect(page.locator(".pw-login")).to_be_visible()
+    assert snapshots == ["GET"] * 3 and not posts
+    failed_reads.append(503)
+    page.reload()
+    expect(page.locator(".pw-login")).to_be_visible()
+    expect(page.locator('[data-pw="retry"]')).to_be_hidden()
+    assert snapshots == ["GET"] * 5 and not posts, "recover from a transient failure without a tap"
     expect(page.locator(".pw-login")).to_have_attribute("href", "/auth/discord/login?next=%2Fde%2Fpixelwand")
     expect(page.locator(".pw-hint")).to_contain_text("Noch leer")
     assert page.locator(".pw").evaluate("root => root.closest('.wc').scrollWidth <= root.closest('.wc').clientWidth + 1")

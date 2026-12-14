@@ -10,10 +10,12 @@ export function pixelwandSource() {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     } : {}) });
     const result = await response.json().catch(() => null);
-    if (!result || (!response.ok && response.status !== 429) || result.status === "slow_down") {
+    const cooldown = data && response.status === 429 && result?.status === "cooldown";
+    if (!result || (!response.ok && !cooldown) || result.status === "slow_down") {
       const error = new Error("Pixelwand placement unavailable");
       error.status = result?.status;
       error.retryable = response.status >= 500 || !result;
+      error.retrySnapshot = !response.headers.has("retry-after") && (response.status >= 500 || (response.ok && !result));
       error.until = result?.until;
       throw error;
     }
@@ -21,7 +23,17 @@ export function pixelwandSource() {
   }
 
   async function load(signal) {
-    const result = await request("", signal);
+    // A failed initial read has no diff watcher to recover it. Allow one
+    // extra GET on a dropped connection or temporary server failure.
+    let result;
+    try {
+      result = await request("", signal);
+    } catch (error) {
+      if (signal.aborted || !(error instanceof TypeError || error.retrySnapshot)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 750));
+      if (signal.aborted) throw error;
+      result = await request("", signal);
+    }
     mode = result.mode;
     return result;
   }
