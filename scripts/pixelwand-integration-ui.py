@@ -177,6 +177,37 @@ def guarded_routes(browser):
     print("PASS Pixelwand website routes: disabled, read-only and frozen, write denial, live diff, stale resync and localized desktop/phone canvas")
 
 
+def check_phone_wall(page, width, height, *, fitted=True):
+    """Check the visible app, not an element scrolled into view by Playwright."""
+    page.set_viewport_size(dict(width=width, height=height))
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    wall = page.locator(".win.focus .pw-app")
+    # Fit and selected pixels must be inside the actual clipped drawing surface.
+    subject = wall.locator("canvas" if fitted else ".pw-cursor")
+    expect(subject).to_be_in_viewport(ratio=0.99)
+    problems = wall.evaluate("""root => {
+        const pane = root.closest(".wc"), errors = [];
+        if (pane.scrollHeight > pane.clientHeight + 1 || pane.scrollWidth > pane.clientWidth + 1)
+            errors.push("editor overflows its window");
+        const bounds = pane.getBoundingClientRect();
+        if (root.querySelectorAll(".pw-palette button").length !== 16) errors.push("missing colors");
+        const targets = ".pw-tools button,.pw-tools input,.pw-dock button,.pw-dock a,.pw-cooldown,.pw-feedback,.pw-status";
+        for (const el of root.querySelectorAll(targets)) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            const name = el.getAttribute("aria-label") || el.textContent;
+            if (r.top < bounds.top - 1 || r.bottom > bounds.bottom + 1 || r.left < bounds.left - 1 || r.right > bounds.right + 1)
+                errors.push("clipped " + name);
+            if (!el.matches("button,a,input")) continue;
+            if (r.width < 43.9 || r.height < 43.9) errors.push("too small " + name);
+            if (!el.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2)))
+                errors.push("covered " + name);
+        }
+        return errors;
+    }""")
+    assert not problems, (width, height, problems)
+
+
 def public_routes(browser):
     """Use the production source, account, challenge lifecycle and owner controls against local D1."""
     root = "/api/pixelwand"
@@ -232,6 +263,12 @@ def public_routes(browser):
     assert page.locator(".pw").evaluate("root => root.closest('.wc').scrollWidth <= root.closest('.wc').clientWidth + 1")
     assert page.locator(".pw-owner").count() == 0
     shared["shot"](page, "pixelwand-public-375-de")
+    for width, height in [(568, 320), (568, 466), (740, 360), (932, 430)]:
+        check_phone_wall(page, width, height)
+    page.locator('[data-pw="panel"]').tap()
+    expect(page.locator(".pw-panel")).to_be_visible()
+    page.locator('[data-pw="close"]').tap()
+    page.set_viewport_size(dict(width=375, height=812))
     page.locator('[data-pw="sketch"]').tap()
     page.get_by_role("button", name="Rot", exact=True).tap()
     stage = page.locator(".pw-stage")
@@ -252,6 +289,14 @@ def public_routes(browser):
     page.set_viewport_size(dict(width=320, height=660))
     assert page.locator(".pw").evaluate("root => root.closest('.wc').scrollWidth <= root.closest('.wc').clientWidth + 1")
     shared["shot"](page, "pixelwand-sketch-320-de")
+    check_phone_wall(page, 320, 568)
+    check_phone_wall(page, 812, 375)
+    page.locator(".pw-palette button").last.tap()
+    expect(page.locator(".pw-palette button").last).to_have_attribute("aria-pressed", "true")
+    page.locator('[data-pw="in"]').tap()
+    page.locator('[data-pw="fit"]').tap()
+    check_phone_wall(page, 568, 320)
+    wait_for_pixel(page, 65, 64, RED)
     page.set_viewport_size(dict(width=375, height=812))
     page.locator('[data-pw="public"]').tap()
     wait_for_pixel(page, 65, 64, EMPTY)
@@ -282,6 +327,9 @@ def public_routes(browser):
     phone.touchscreen.tap(round(rect["x"] + 65.5 * rect["width"] / 128), round(rect["y"] + 64.5 * rect["height"] / 128))
     expect(phone.locator(".pw-coords")).to_contain_text("x 65 · y 64")
     expect(phone.get_by_role("slider")).to_have_value("10")
+    check_phone_wall(phone, 812, 375, fitted=False)
+    expect(phone.locator(".pw-coords")).to_contain_text("x 65 · y 64")
+    expect(phone.get_by_role("slider")).to_have_value("10")
     assert len(posts) == count, "touch selection must never publish"
     phone.locator('[data-pw="place"]').tap()
     with phone.expect_response("**" + root + "/place") as accepted:
@@ -289,7 +337,10 @@ def public_routes(browser):
     assert accepted.value.status == 200 and accepted.value.json()["status"] == "placed"
     wait_for_pixel(phone, 65, 64, RED)
     expect(phone.locator(".pw-cooldown")).to_be_visible()
+    check_phone_wall(phone, 568, 320, fitted=False)
+    check_phone_wall(phone, 375, 812, fitted=False)
     shared["shot"](phone, "pixelwand-public-placed-375-de")
+    print("PASS Pixel Wall: full canvas, all 16 colors and the selected square stay in view when rotating")
     close(phone_ctx)
     wait_for_pixel(writer, 65, 64, RED)
     writer.reload()

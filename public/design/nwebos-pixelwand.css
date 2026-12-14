@@ -1,6 +1,7 @@
 ﻿/* Pixelwand: reuse the shell's surfaces and control colors. The canvas transform
    is independent of the screen-space grid and focus indicators. */
 .wc:has(>.pw) { padding: 0; }
+.wc:has(>.pw-app) { container: wall-window / size; }
 .pw {
   --pw-check-a: #d9d5c3;
   --pw-check-b: #ece9dd;
@@ -154,7 +155,7 @@
    other NwebOS editors. The narrow layout keeps a full-width drawing surface. */
 .pw-app {
   position: relative;
-  grid-template: auto minmax(140px,1fr) auto auto / minmax(0,1fr) auto;
+  grid-template: auto minmax(152px,1fr) auto auto / minmax(0,1fr) auto;
   background: var(--xp-pane);
   font: 12px/1.4 var(--f);
   --pw-mat: #9299a5;
@@ -519,10 +520,10 @@
 .pw-dialog > div:last-child { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
 .pw-dialog .xpbtn { min-height: 38px; min-width: 80px; }
 
-@container (max-width: 944px) {
+@container wall-window (max-width: 944px) or (max-height: 460px) {
   .pw-app .pw-brush { display: none; }
 }
-@container (max-width: 875px) {
+@container wall-window (max-width: 875px) or (max-height: 460px) {
   .pw-app .pw-panel { display: none; }
   .pw-app.pw-show .pw-panel {
     display: block;
@@ -557,10 +558,18 @@
   .pw-app .pw-bench { grid-template: 0 minmax(0,1fr) / 0 minmax(0,1fr); }
   .pw-app .pw-bench :is(.pw-unit,.pw-scale) { display: none; }
   .pw-app .pw-dock { display: grid; padding: 5px 4px; }
-  .pw-app .pw-palette { gap: 0; grid-template-columns: repeat(8,minmax(0,1fr)); }
   .pw-app .pw-action > .xpbtn { width: 100%; }
-  .pw-app .pw-palette button, .pw-app .pw-palette button[aria-pressed=true] { border: none; box-shadow: none; }
+}
+@container wall-window (max-width: 570px) or (max-height: 460px) {
+  .pw-app .pw-palette { gap: 0; grid-template-columns: repeat(8,minmax(0,1fr)); }
+  .pw-app .pw-palette button, .pw-app .pw-palette button[aria-pressed=true] {
+    position: relative; min-height: 44px; border: none; box-shadow: none; background: transparent;
+  }
   .pw-app .pw-palette button::before {
+    position: absolute;
+    inset: 3px;
+    content: "";
+    background: var(--pw-swatch);
     border: 1px solid var(--xp-border);
     border-radius: 1px;
     box-shadow: inset 1px 1px #0005,inset -1px -1px #fff8;
@@ -575,6 +584,64 @@
   .pw-app .pw-tabs .xpbtn::before { display: none; }
   .pw-app .pw-tools .xpbtn { padding-inline: 5px; }
   .pw-app .pw-status .pw-detail { font-size: 11px; }
+}
+
+/* At less than 360px, eight 44px targets plus margins won’t fit.
+   Center the last four on a third row. Keep the two zoom rows compact. */
+@container wall-window (max-width: 359px) {
+  .pw-app { grid-template-rows: auto minmax(130px,1fr) auto auto; }
+  .pw-app .pw-palette { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .pw-app .pw-palette button:nth-child(13) { grid-column: 2; }
+  .pw-app .pw-tools { padding-block: 2px; gap: 2px; }
+  .pw-app .pw-tools input { margin-block: 0; }
+  .pw-app .pw-dock { padding-block: 1px; gap: 2px; }
+  .pw-app .pw-action .xpbtn { min-height: 44px; }
+}
+
+/* The stacked mobile toolbars and full board need 460px of height.
+   Use the space beside the drawing in shorter windows. */
+@container wall-window (min-width: 492px) and (max-height: 460px) {
+  .pw-app {
+    grid-template: auto minmax(130px,1fr) auto / minmax(0,1fr) clamp(362px,44%,414px);
+  }
+  .pw-app .pw-tools { flex-wrap: nowrap; gap: 3px; padding: 2px 5px; }
+  .pw-app .pw-tools .pw-tabs, .pw-app .pw-tools .pw-tabs .xpbtn { flex: none; }
+  .pw-app .pw-tools .xpbtn { min-width: 44px; min-height: 44px; padding-inline: 7px; }
+  .pw-app .pw-tools input { flex: 1 1 84px; min-width: 44px; max-width: 150px; margin: 0; min-height: 44px; }
+  .pw-app .pw-zoom { min-width: 38px; }
+  .pw-app .pw-dock {
+    display: grid;
+    grid-column: 2;
+    grid-row: 2 / 4;
+    align-content: safe center;
+    gap: 4px;
+    padding: 3px 5px;
+    overflow: auto;
+  }
+  .pw-app .pw-action { margin: 0; }
+  .pw-app .pw-action .xpbtn { min-height: 44px; }
+  .pw-app .pw-sketch-tools .xpbtn { min-width: 44px; }
+  .pw-app .pw-status { grid-column: 1; grid-row: 3; }
+  .pw-app .pw-status .pw-dims { display: none; }
+}
+@container wall-window (min-width: 492px) and (max-height: 233px) {
+  .pw-app .pw-bench { grid-template: 0 minmax(0,1fr) / 0 minmax(0,1fr); }
+  .pw-app .pw-bench :is(.pw-unit,.pw-scale) { display: none; }
+  .pw-app .pw-tools { padding-block: 1px; }
+  .pw-app .pw-dock { padding-block: 0; gap: 2px; }
+}
+@container wall-window (max-width: 359px) or ((min-width: 492px) and (max-height: 233px)) {
+  .pw-app .pw-status { padding-block: 1px; }
+  .pw-app .pw-status > span { padding: 0 3px; }
+  .pw-app .pw-action { gap: 1px; }
+}
+@container wall-window (492px <= width < 610px) and (max-height: 460px) {
+  .pw-app { grid-template-columns: minmax(0,1fr) 354px; }
+  .pw-app .pw-dock { padding-inline: 1px; }
+  .pw-app .pw-tools { gap: 2px; padding-inline: 2px; }
+  .pw-app .pw-tabs .xpbtn::before { display: none; }
+  .pw-app .pw-bench { margin-inline: 2px; }
+  .pw-app .pw-tools .xpbtn { padding-inline: 4px; }
 }
 
 /* Leave the actual pixel visible when reviewing, sampling or reporting a cell. */
@@ -607,4 +674,9 @@
 .pw-app .pw-sketch-tools button { cursor: pointer; }
 @media (pointer: coarse) {
   .pw-app .pw-panel :is(.xpbtn,.pw-recent button,select,summary) { min-height: 44px; }
+  @container wall-window (min-width: 571px) and (height > 460px) {
+    .pw-app .pw-palette { grid-template-columns: repeat(8,44px); gap: 2px; }
+    .pw-app .pw-tools .xpbtn, .pw-app .pw-sketch-tools .xpbtn,
+    .pw-app .pw-tools input, .pw-app .pw-palette button { min-width: 44px; min-height: 44px; }
+  }
 }
