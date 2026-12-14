@@ -142,7 +142,7 @@ export function siteData(env, now = Date.now(), refresh = false) {
 export async function publicProjects(env) {
   try {
     const [rows, presence] = await env.DB.batch([
-      env.DB.prepare("SELECT id, sort, status, progress, href, icon, title_de, title_en, text_de, text_en FROM projects WHERE published = 1 ORDER BY sort, id LIMIT 100"),
+      env.DB.prepare("SELECT id, sort, status, progress, href, icon, title_de, title_en, text_de, text_en FROM projects WHERE published = 1 ORDER BY sort, id"),
       env.DB.prepare("SELECT EXISTS(SELECT 1 FROM projects) AS configured"),
     ]);
     return presence.results[0].configured ? rows.results : null;

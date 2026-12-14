@@ -42,8 +42,8 @@ assert.match(pageOf({ projects: [{ ...game, href: "/play" }] }), /<b>CardBound<\
 for (const lang of ["de", "en"]) {
   const project = nwebosPage({ lang, pixelwand: true, site: { projects: [
     { ...site.projects[0], title_de: "Minecraft", text_de: "Eigener Text", href: "https://mc.nwebnotfound.dev/", status: "live" },
-    { ...site.projects[0], title_de: "Pixelwand", href: "/pixelwand", status: "idee" },
-    { ...site.projects[0], title_de: "Musik", href: "/music", status: "bald" }
+    { ...site.projects[0], title_de: "Pixelwand", icon:"portfolio", progress:1, href: "/pixelwand", status: "idee" },
+    { ...site.projects[0], title_de: "Musik", icon:"music", progress:3, href: "/music", status: "bald" }
   ] } });
   assert.match(project, /Eigener Text<\/small><\/span><em class="st paused">/);
   assert.match(project, /Pixelwand<\/b>.*?<em class="st live">Live/);
@@ -55,7 +55,14 @@ for (const lang of ["de", "en"]) {
   }
   const manual = nwebosPage({ lang, app:"portfolio", site:{liveAreas:new Set(["blog"]), projects:[
     { ...site.projects[0], title_de:"Blog", text_de:"Eigene Notiz", href:"/blog", status:"neu",progress:5 },
+    { ...site.projects[0], id:101, icon:"writing", title_de:"Mein Roman", text_de:"Entwurf", href:"/writing", status:"bald",progress:3 },
+    { ...site.projects[0], id:102, icon:"music", title_de:"Tape", text_de:"B-Seite", href:"/music", status:"bald",progress:3 },
+    { ...site.projects[0], id:103, icon:"portfolio", title_de:"Zweites Bild", text_de:"Test", href:"/pixelwand", status:"idee",progress:1 },
   ]} });
+  for (const id of [101,102,103]) {
+    const custom = manual.split('data-project-id="' + id + '"')[1].split("</li>")[0];
+    assert.match(custom, /title="(10|30)%">(Geplant|Planned)/, "never replace an authored project's progress or status merely because it links to a known app");
+  }
   assert.match(manual, /Eigene Notiz<\/small><\/span><em class="st [^"]+" title="50%">(?:In Arbeit|WIP)/);
 }
 assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));

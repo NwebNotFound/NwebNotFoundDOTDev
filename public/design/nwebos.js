@@ -416,6 +416,46 @@
       if (active === input && field) field.setSelectionRange(input.selectionStart, input.selectionEnd);
     });
   }
+  // Refresh only an existing folder. Keep its size, taskbar order, keyboard
+  // position and sort. This never launches or brings forward a window.
+  let folderTimer, folderVersion = 0;
+  function refreshFolder() {
+    const source = APPS.portfolio, folder = open.get("portfolio"), version = ++folderVersion;
+    clearTimeout(folderTimer);
+    if (!source || !folder || OSS || OSNAV) return;
+    folderTimer = setTimeout(async () => {
+      try {
+        const url = new URL((lang === "en" ? "/en" : "") + "/portfolio", location.origin);
+        const next = await fetchSection(url, true);
+        if (version !== folderVersion || APPS.portfolio !== source || folder !== open.get("portfolio") ||
+            next?.dataset.app !== "portfolio" || !$(".projects", next) ||
+            $(".projects", next).isEqualNode($(".projects", source))) return;
+        const el = folder.el, catalog = $(".project-catalog", el);
+        const top = catalog.scrollTop, bodyTop = $(".wc", el).scrollTop;
+        const active = $(".project-columns [data-direction]", el);
+        const focus = document.activeElement;
+        const inCatalog = catalog.contains(focus);
+        const id = focus?.closest("[data-project-id]")?.dataset.projectId;
+        const href = focus?.closest("a")?.getAttribute("href");
+        const sort = focus?.dataset.sort;
+        const shortcut = focus?.closest(".tasks [data-open]")?.dataset.open;
+        installSection(next, source.dataset.q);
+        const header = key => $$(".project-columns [data-sort]", el).find(b => b.dataset.sort === key);
+        if (active) {
+          const button = header(active.dataset.sort);
+          button?.click();
+          if (active.dataset.direction === "desc") button?.click();
+        }
+        $(".project-catalog", el).scrollTop = top;
+        $(".wc", el).scrollTop = bodyTop;
+        if (inCatalog || shortcut) {
+          const target = sort ? header(sort) : shortcut ? $$(".tasks [data-open]", el).find(a => a.dataset.open === shortcut)
+            : $$(".files a", el).find(a => id ? a.closest("li").dataset.projectId === id : a.getAttribute("href") === href);
+          (target || el).focus({preventScroll:true});
+        }
+      } catch { /* Leave a working folder in place while offline. */ }
+    }, 60);
+  }
   function publicationChanged(kind) {
     if (kind === "changed") {
       blogRevision++;
@@ -441,8 +481,9 @@
           delete APPS.music;
         }
       }
-    } else if (kind !== "news") return;
-    if (newsWindow) checkChangelog(true);
+    } else if (kind !== "news" && kind !== "projects") return;
+    if (kind !== "news") refreshFolder();
+    if (newsWindow && kind !== "projects") checkChangelog(true);
   }
   // Broadcast the area only. Never send titles, unpublished content or URLs.
   if (!OSS && !OSNAV) {
@@ -454,7 +495,7 @@
     window.addEventListener("storage", function (e) {
       if (e.key === PFX + "blog" && e.newValue) publicationChanged(e.newValue);
     });
-    for (const [area, kind] of Object.entries({ blog:"changed", writing:"writing", studio:"music", news:"news" })) {
+    for (const [area, kind] of Object.entries({ blog:"changed", writing:"writing", studio:"music", news:"news", projects:"projects" })) {
       document.addEventListener("nwebos:" + area + "-changed", function () {
         publicationChanged(kind);
         if (channel) {
@@ -536,8 +577,15 @@
       apply();
     } catch (e) { /* Offline or switched windows. Keep the last readable edition. */ }
   }
-  document.addEventListener("visibilitychange", function () { checkChangelog(false); });
-  window.addEventListener("focus", function () { if (newsWindow) checkChangelog(true); });
+  document.addEventListener("visibilitychange", function () {
+    checkChangelog(false);
+    if (!document.hidden) refreshFolder();
+  });
+  window.addEventListener("focus", function () {
+    if (newsWindow) checkChangelog(true);
+    refreshFolder();
+  });
+  window.addEventListener("pageshow", e => { if (e.persisted) refreshFolder(); });
   /* Open the window for an address: its section is in the page, or it is fetched from that address (the server renders
      the window there) and added. A window already open for that app gets the new content (another post). */
   var pending = {};
@@ -602,7 +650,7 @@
   }
 
   /* ---------- windows ---------- */
-  var windowMenu = null;
+  var windowMenu = null, nextMenuId = 0;
   function dismissWindowMenu(returnFocus) {
     if (!windowMenu) return;
     var trigger = windowMenu;
@@ -657,7 +705,7 @@
       trigger.className = "wm-trigger";
       trigger.textContent = label;
       trigger.setAttribute("aria-expanded", "false");
-      panel.id = "wm-" + seq + "-" + bar.childElementCount;
+      panel.id = "wm-" + (++nextMenuId);
       panel.className = "wm-panel";
       panel.hidden = true;
       trigger.setAttribute("aria-controls", panel.id);
@@ -931,7 +979,7 @@
 
   /* ---------- start menu ---------- */
   function closeStart() { sm.hidden = true; sb.setAttribute("aria-expanded", "false"); }
-  sb.onclick = function (e) { e.stopPropagation(); sound.click(); var o = sm.hidden; sm.hidden = !o; sb.setAttribute("aria-expanded", String(o)); if (o) { var f = $("#smq", sm) || $("a,button", sm); if (f) f.focus(); } };
+  sb.onclick = function (e) { e.stopPropagation(); sound.click(); var o = sm.hidden; sm.hidden = !o; sb.setAttribute("aria-expanded", String(o)); if (o) { queueSessionCheck(true); var f = $("#smq", sm) || $("a,button", sm); if (f) f.focus(); } };
   /* search (start menu, phone home): windows, mc wiki and links from the page, blog posts from /api/blog on first use */
   var IDX = (L.idx || []).slice(), blogP;  // undefined before first use, null after a failed read
   /* edition: <script type="application/json" id="os-index"> = rows {t,d,p|url,ic,kw}; the page's windows come first */
@@ -1315,7 +1363,7 @@
       activateApp(d.dataset.open, d.href, { opener: d, keyboardLaunch: e.detail === 0 });
     });
   });
-  var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); quickSheet(); };
+  var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); queueSessionCheck(true); quickSheet(); };
   function showHome() {
     keepDesktop = true;
     open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });
@@ -1400,17 +1448,67 @@
       } else if (img) img.remove();
     }
   }
-  var meP = fetch("/api/me", { credentials: "include" }).then(function (r) { return r.json(); }).then(function (d) {
-    me = d && d.user ? d.user : null; window.__me = d;
-    if (me && me.prefs) applyPrefs(me.prefs, false);   /* profile v3: settings follow the account */
-    var li = $("[data-login-me]"), dl = $("[data-login-discord]");
-    if (me) { li.hidden = false; dl.hidden = true; $("[data-me-name]").textContent = me.name; var ma = avatarOf(me); if (ma !== GUEST_AV) $("[data-me-av]").src = ma; }
-    else if (d && !d.available) dl.hidden = true;
-    setUser();
-    if (askLogout && me) logoutSheet(true);   /* phone audit A8 */
-
+  // A login can finish in another tab. Only a confirmed account change may
+  // replace account-bound windows. A network error keeps the current desktop.
+  let checkedSession = false, lastSessionCheck = 0, checking = false, checkAgain = false, sessionTimer;
+  async function readSession() {
+    checking = true;
+    try {
+      const r = await fetch("/api/me", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer" });
+      if (!r.ok) return me;
+      const d = await r.json();
+      if (!d || !(d.user === null || d.user && d.user.name)) return me;
+      const first = !checkedSession, next = d.user;
+      const changed = !first && String(me?.id ?? "") !== String(next?.id ?? "");
+      const repaint = first || changed || next?.avatar !== me?.avatar ||
+        next?.name !== me?.name || next?.mc_name !== me?.mc_name;
+      checkedSession = true;
+      lastSessionCheck = Date.now();
+      me = next;
+      window.__me = d;
+      if ((first || changed) && me?.prefs) applyPrefs(me.prefs, false);
+      const li = $("[data-login-me]"), dl = $("[data-login-discord]");
+      if (li) li.hidden = !me;
+      if (dl) dl.hidden = !!me || !d.available;
+      if (repaint) {
+        const name = $("[data-me-name]"), image = $("[data-me-av]");
+        if (name) name.textContent = me?.name || "";
+        if (image) image.src = me ? avatarOf(me) : GUEST_AV;
+        setUser();
+        if ($(".shx.qs")) { closeSheet(); quickSheet(); }
+      }
+      if (first && askLogout && me) logoutSheet(true);
+      if (changed) {
+        if ($(".shx.ask")) closeSheet();
+        // Recreate private server-rendered controls with the new cookie.
+        // Never navigate a signed-out tab back into an OAuth redirect.
+        const author = $("#ic-admin");
+        if (author && /^(?:\/admin(?:\/|$)|\/blog\/admin(?:\/|$))/.test(bare(location.pathname))) {
+          location.replace(L.home || "/");
+        } else if (author || me?.mc_name || APPS.profile || MODS.five || MODS.soon ||
+                   open.has("guestbook") || open.has("admin") || open.has("blog-edit")) {
+          location.reload();
+        }
+      }
+    } catch { /* Offline or a malformed response. Retry on the next foreground. */ }
+    finally {
+      checking = false;
+      if (checkAgain) { checkAgain = false; queueSessionCheck(); }
+    }
     return me;
-  }).catch(function () { return null; });
+  }
+  function queueSessionCheck(ifStale) {
+    if (document.hidden || (ifStale && (checking || Date.now() - lastSessionCheck < 60000))) return;
+    clearTimeout(sessionTimer);
+    sessionTimer = setTimeout(function () {
+      if (checking) checkAgain = true;
+      else if (!document.hidden) meP = readSession();
+    }, 75);
+  }
+  var meP = readSession();
+  document.addEventListener("visibilitychange", () => queueSessionCheck());
+  window.addEventListener("focus", () => queueSessionCheck());
+  window.addEventListener("pageshow", e => { if (e.persisted) queueSessionCheck(); });
   window.NwebOS.session = function () { return meP; };
   $("[data-login-link]").href = L.login + encodeURIComponent(location.href);
 

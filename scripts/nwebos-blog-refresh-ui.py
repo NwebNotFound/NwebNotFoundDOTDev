@@ -195,6 +195,8 @@ def cross_tab(browser):
     listing.evaluate("NwebOS.open('/en/blog/one')")
     listing.locator(".win.focus .mn").click()
     listing.evaluate("NwebOS.open('/en/about')")
+    listing.locator('.dicon[data-open="mines"]').click()
+    expect(listing.locator(".win.focus .wm-trigger").first).to_be_visible()
     listing.locator("#startb").click()
     listing.locator("#smq").fill("harmon")
     results = listing.locator("#smres button[data-i]")
@@ -216,6 +218,12 @@ def cross_tab(browser):
     expect(results).to_contain_text("Harmonica 2")
     expect(listing.locator(".win.min .tt")).to_have_text("Harmonica 2")
     assert listing.evaluate(snapshot) == before
+    # Each refreshed menu must control only its own window, even while
+    # several readers and About are mounted.
+    assert listing.locator(".win .wm-trigger").evaluate_all("""buttons => buttons.length > 3 && buttons.every(b => {
+      const elements = document.querySelectorAll('#' + b.getAttribute('aria-controls'));
+      return elements.length === 1 && elements[0].closest('.win') === b.closest('.win');
+    })""")
     assert phone.title().startswith("Harmonika 2")
     blog.publish(phone, "moved")
     expect(listing.locator(".win.min .wc")).to_contain_text("no longer public")

@@ -154,11 +154,16 @@ function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
   const de = lang !== "en", seed = PROJ[de ? "de" : "en"];
   // The game gets a public listing once its project has a destination. Other notes remain readable.
   const items = rows ? rows.filter((r) => isProjectHref(r.href) || !/^cardbound$/i.test(String(r.title_de || r.title_en).trim()))
-    .map((r) => [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href]) : seed;
-  return items.map(([icon, title, status, progress, text, url]) => {
-    // Keep editorial changes. Only update obsolete seed descriptions and availability of known apps.
-    const original = seed.find((p) => p[5] === url);
-    if (!original) return [icon, title, status, progress, text, url];
+    .map((r) => [r.icon, de ? r.title_de : r.title_en || r.title_de, r.status, r.progress, de ? r.text_de : r.text_en || r.text_de, r.href, r]) : seed;
+  return items.map(([icon, title, status, progress, text, url, row]) => {
+    // Authors can point other projects at an app too. Only the original
+    // bilingual app card gets automatic availability and no progress bar.
+    const i = seed.findIndex(p => p[5] === url), original = seed[i];
+    const automatic = original && (!row ||
+      (row.icon === original[0] && row.title_de === PROJ.de[i][1] && (!row.title_en || row.title_en === PROJ.en[i][1])
+        && status === original[2] && progress === original[3]));
+    const id = row?.id;
+    if (!automatic && url !== `https://${MC_HOST}/`) return [icon, title, status, progress, text, url, id];
     if (url === `https://${MC_HOST}/`) {
       status = "paused";
       if (text === original[4]) text = de ? "Unser Survival-Server pausiert. Status und Wiki sind weiter erreichbar." : "Our survival server is paused. Check its status or browse the wiki.";
@@ -174,7 +179,7 @@ function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
     } else if (status === original[2] && url === "/writing") {
       status = liveAreas.has("stories") ? "live" : "neu";
     }
-    return [icon, title, status, status === original[2] && progress !== original[3] ? progress : null, text, url];
+    return [icon, title, status, null, text, url, id];
   });
 }
 function portfolio(lang, site, pixelwand) {
@@ -185,11 +190,12 @@ function portfolio(lang, site, pixelwand) {
 <aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten" : "What's new"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
 <div class="project-preview" aria-hidden="true">${ic("portfolio", 48)}<b>${de ? "Meine Projekte" : "My projects"}</b><small>${de ? "Webseiten, Musik und Geschichten." : "Websites, music and stories."}</small></div></aside>
 <div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
-<ul class="files">${list.map(([k, t, s, n, d, target]) => {
+<ul class="files">${list.map(([k, t, s, n, d, target, id]) => {
+    const start = Number.isSafeInteger(id) ? `<li data-project-id="${id}">` : "<li>";
     const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}"${n == null ? "" : ` title="${Number(n) * 10}%"`}>${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
-    if (!isProjectHref(target)) return `<li><div class="project-note">${body}</div></li>`;
+    if (!isProjectHref(target)) return `${start}<div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
-    return `<li><a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
+    return `${start}<a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
   }).join("")}</ul>${list.length ? "" : `<p class="pad empty">${de ? "Noch keine öffentlichen Projekte." : "No public projects yet."}</p>`}</div>
 <p class="project-summary">${ic("portfolio",16)}<span>${count}</span><span role="status" data-sorted></span></p></div>`;
 }

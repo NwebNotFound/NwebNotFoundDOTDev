@@ -56,6 +56,7 @@
     var counts = null, countsAt = 0, cur = null;
     let pendingCounts, route = "", view = 0, closed = false;
     function stale() { countsAt = 0; pendingCounts = null; }
+    const projectsChanged = () => document.dispatchEvent(new Event("nwebos:projects-changed"));
     const writingChanged = () => document.dispatchEvent(new Event("nwebos:writing-changed"));
     function writingPath(row, series) {
       const prefix = (en ? "/en" : "") + "/writing/";
@@ -280,7 +281,7 @@
         var j = i + d; if (j < 0 || j >= items.length) return;
         var a = items.slice(); var t = a[i]; a[i] = a[j]; a[j] = t;
         var jobs = a.map(function (r, n) { return r.sort === n + 1 ? null : function () { return call("PATCH", "/projects/" + r.id, { sort: n + 1, version: r.version }).then(function (x) { if (x.s === 200) { r.sort = n + 1; r.version = x.j.item.version; } else throw x; }); }; }).filter(Boolean);
-        jobs.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { stale(); items = a; draw(); toast("ok", T("Reihenfolge gespeichert", "Order saved")); }, function () { toast("err", T("Nicht gespeichert – lade die Liste neu.", "Not saved – reload the list.")); load(); });
+        jobs.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { stale(); projectsChanged(); items = a; draw(); toast("ok", T("Reihenfolge gespeichert", "Order saved")); }, function () { toast("err", T("Nicht gespeichert – lade die Liste neu.", "Not saved – reload the list.")); load(); });
       };
       var load = function () { readView(k, ["/" + k], data => { items = data.items; draw(); }); };
       frame(k, '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
@@ -971,6 +972,7 @@
         return req.then(function (r) {
           if (r.s === 200 || r.s === 201) {
             stale();
+            if (!news && !r.j.unchanged && (item.published || r.j.item.published)) projectsChanged();
             if (news && !r.j.unchanged && (item.status === "live" || r.j.item.status === "live")) {
               document.dispatchEvent(new Event("nwebos:news-changed"));
             }
@@ -1002,7 +1004,7 @@
       var pvb = $("[data-pv]"); if (pvb) pvb.onclick = function () { go((en ? "/en" : "") + (news ? "/changelog" : "/portfolio")); };
       var del = $("[data-del]"); if (del) del.onclick = function () {
         NwebOS.ask({ title: news ? T("Eintrag löschen?", "Delete this entry?") : T("Projekt löschen?", "Delete this project?"), text: (news ? T("„" + item.title_de + "“ wird gelöscht. Das geht nicht rückgängig. Tipp: „Zurückziehen“ nimmt ihn nur offline.", "“" + item.title_de + "” is deleted. This can't be undone. Tip: “Withdraw” only takes it offline.") : T("Die Karte „" + item.title_de + "“ wird gelöscht; verlinkte Inhalte bleiben. Das geht nicht rückgängig.", "The card “" + item.title_de + "” is deleted; linked content stays. This can't be undone.")), yes: T("Endgültig löschen", "Delete for good"), no: T("Behalten", "Keep"), danger: true, stack: true, icon: spr("c-del", 48) })
-          .then(function (ok) { if (!ok) return; call("DELETE", "/" + k + "/" + item.id).then(function (r) { if (r.s === 200) { stale(); if (news && item.status === "live") document.dispatchEvent(new Event("nwebos:news-changed")); store.clear(); toast("ok", T("Gelöscht", "Deleted")); open(k); } else toast("err", T("Nicht gelöscht", "Not deleted")); }); });
+          .then(function (ok) { if (!ok) return; call("DELETE", "/" + k + "/" + item.id).then(function (r) { if (r.s === 200) { stale(); if (!news && item.published) projectsChanged(); if (news && item.status === "live") document.dispatchEvent(new Event("nwebos:news-changed")); store.clear(); toast("ok", T("Gelöscht", "Deleted")); open(k); } else toast("err", T("Nicht gelöscht", "Not deleted")); }); });
       };
       me = cur = { dirty: dirty, save: function () { return save(true); }, publish: publish, back: function () { open(k); }, localOnly: true,
         stop: function () { clearTimeout(t); }, flush: function () { if (item && auto() && dirty() && (!isNew || work.title_de)) save(false); } };

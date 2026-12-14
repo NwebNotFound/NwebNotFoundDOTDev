@@ -1120,11 +1120,11 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   }
   else if (k === "text") { content.text = osText(lang, route.item, route.item.html || ""); title = route.item.title; }
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
-  // Only an open Projects window needs availability. Use the same publication
-  // checks as What's New so private uploads and withdrawn entries never count.
+  // The desktop contains the same Projects folder as its direct route. Check
+  // availability for both. Other apps fetch a fresh folder on first open.
   const [entries, site, projects, publications] = await Promise.all([
     guestEntries(env).catch(() => []), siteData(env), publicProjects(env),
-    k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
+    !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
@@ -1160,7 +1160,9 @@ async function guestbookApi(req, env) {
 async function me(req, env) {
   const origin = req.headers.get("origin");
   const cors = origin === `https://${MCD}` || origin === `https://${MAIN}` ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", vary: "origin" } : {};
-  const u = await getUser(req, env).catch(() => null);
+  // A failed read is not proof of logout. Let the client retain its session
+  // when the session store is unavailable.
+  const u = await getUser(req, env);
   const l = u ? await env.DB.prepare("SELECT mc_name FROM mc_links WHERE discord_id = ? AND verified = 1").bind(String(u.id)).first().catch(() => null) : null;
   const prefs = u ? await env.DB.prepare("SELECT lang, theme, sound, boot, reduced_motion FROM user_prefs WHERE discord_id = ?").bind(String(u.id)).first().catch(() => null) : null;
   return json({ available: authReady(env), user: u ? { id: u.id, name: u.name, username: u.username, avatar: u.avatar, mc_name: l?.mc_name || null, prefs: prefs || null } : null }, 200, cors);

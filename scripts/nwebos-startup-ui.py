@@ -119,10 +119,67 @@ def recovery(browser):
     print("PASS failed script and rejected mount, in-window recovery without a reload", flush=True)
 
 
+def session_changes(browser):
+    # No real sign-in. A second tab can log in, sign out, or temporarily
+    # fail to reach the session store while this desktop stays open.
+    for phone in (False, True):
+        ctx,p,_ = window(browser,393 if phone else 1280,790,phone)
+        responses = []
+        current = [{"name": "Sample account", "id": "10001", "avatar": "https://cdn.discordapp.com/avatars/10001/x.png"}]
+        def session(route):
+            responses.append(route.request.url)
+            if current[0] == "offline":
+                return route.fulfill(status=503, json={"error":"offline"})
+            return route.fulfill(json={"available":True, "user":current[0]})
+        p.route("**/api/me", session)
+        p.route("https://cdn.discordapp.com/**", lambda r: r.fulfill(
+            content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"></svg>'))
+        def wake():
+            with p.expect_response(lambda r:r.url.endswith("/api/me")):
+                p.evaluate("""() => {
+                    window.dispatchEvent(new Event('focus'));
+                    document.dispatchEvent(new Event('visibilitychange'));
+                    window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))
+                }""")
+        try:
+            p.goto(ORIGIN+("/de" if phone else "/en"))
+            expect(p.locator("#smname")).to_have_text("Sample account")
+            p.evaluate("window.originalDesktop = true")
+            if phone:
+                p.locator("[data-quick]").tap()
+                expect(p.locator(".qs .acct")).to_contain_text("Sample account")
+            else:
+                p.locator("#startb").click()
+            current[0] = "offline"
+            wake()
+            assert p.evaluate("async () => (await NwebOS.session()).name") == "Sample account"
+            current[0] = None
+            wake()
+            expect(p.locator("#smname")).to_have_text("Gast" if phone else "Guest")
+            expect(p.locator("[data-p3i] img")).to_have_count(0)
+            assert p.evaluate("async () => (await NwebOS.session()) === null && __me.user === null")
+            if phone:
+                expect(p.locator(".qs .acct b")).to_have_text("Anmelden")
+            current[0] = {"name":"New account","id":"10002","avatar":"https://cdn.discordapp.com/avatars/10002/local.png"}
+            wake()
+            expect(p.locator("#smname")).to_have_text("New account")
+            for img in ("#smav","[data-me-av]","[data-qav]","[data-p3i] img"):
+                expect(p.locator(img)).to_have_attribute("src",current[0]["avatar"])
+            if phone:
+                expect(p.locator(".qs .acct")).to_contain_text("New account")
+                expect(p.locator(".qs [data-qlogout]")).to_be_visible()
+            assert p.evaluate("originalDesktop && __me.user.id === '10002'")
+            assert len(responses) == 4, responses
+        finally:
+            close_routed_context(ctx)
+    print("PASS account change, foreground checks, offline, Start and phone quick menu", flush=True)
+
+
 with sync_playwright() as pw:
     browser = launch_browser(pw)
     try:
         about(browser)
         recovery(browser)
+        session_changes(browser)
     finally:
         browser.close()
