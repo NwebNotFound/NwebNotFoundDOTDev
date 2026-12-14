@@ -1451,13 +1451,19 @@ try {
     const projectPath = `/api/admin/projects/${pr.j?.item?.id}`;
     const projectPages = () => Promise.all(["/portfolio", "/", "/en/portfolio", "/en"].map((p) => req(p, { testHost: "nwebnotfound.dev", os: true })));
     const hasCard = (pages, titles) => pages.every((page, i) => page.s === 200 && page.t.split(`<b>${titles[i < 2 ? 0 : 1]}</b>`).length === 2);
-    const hasNoProject = (pages) => pages.every((page) => page.s === 200 && !page.t.includes("E2E-Projekt") && !page.t.includes("E2E project") && !page.t.includes("Diese Website") && !page.t.includes("This website"));
+    const hasNoProject = (pages) => pages.every((page) => page.s === 200 && !page.t.includes("E2E-Projekt") && !page.t.includes("E2E project") && !page.t.includes("CardBound") && !page.t.includes("Diese Website") && !page.t.includes("This website"));
     const isDraft = await projectPages();
     const publicProject = await AP("PATCH", projectPath, { published: 1, version: 1 });
     const after = await projectPages();
     const renamed = await AP("PATCH", projectPath, { title_de: "Neues E2E-Projekt", title_en: "Updated E2E project", version: 2 });
     const edited = await projectPages();
-    const withdraw = await AP("PATCH", projectPath, { published: 0, version: 3 });
+    const noLink = await AP("PATCH", projectPath, { title_de: "CardBound", title_en: "CardBound", href: "", progress: 2, status: "bald", version: 3 });
+    const notes = await projectPages();
+    ok(noLink.s === 200 && hasCard(notes, ["CardBound", "CardBound"]) && notes.every(({ t }) => {
+      const row = t.split(`<li data-project-id="${pr.j.item.id}">`)[1]?.split("</li>")[0];
+      return row?.startsWith('<div class="project-note">') && row.includes('aria-valuenow="20">20%') && !row.includes("<a ");
+    }), "Verwaltung: öffentliches Projekt ohne Link bleibt in beiden Katalogen sichtbar (DE/EN)");
+    const withdraw = await AP("PATCH", projectPath, { published: 0, version: 4 });
     const offline = await projectPages();
     ok(before.t.includes("Diese Website") && pr.s === 201 && pr.j?.item?.published === 0 && hasNoProject(isDraft) &&
       publicProject.s === 200 && hasCard(after, ["E2E-Projekt", "E2E project"]) && after[2].t.includes('href="/en/blog" data-open="blog"') &&

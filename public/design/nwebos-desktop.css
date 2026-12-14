@@ -279,8 +279,9 @@ button.about-picture:hover .av {bottom:5px}
 .project-preview small,.project-preview small span {display:block;font:12px/1.45 var(--f);color:var(--txt)}
 .project-preview small span {margin-top:5px}
 #desk .wc:has(> .projects) {container-type:size;position:relative}
-#desk .projects .project-catalog {position:relative;min-height:0;overflow:auto;align-self:stretch;border-radius:0;border:0;border-left:1px solid var(--project-line)}
-#desk .projects .project-columns {position:sticky;top:0;z-index:1;display:grid;grid-template-columns:1fr minmax(95px,20%);padding:0;border:0;background:var(--xp-pane)}
+#desk .projects .project-catalog {position:relative;min-height:0;overflow:auto;align-self:stretch;border-radius:0;border:0;border-left:1px solid var(--project-line);--status-col:90px;--row-gap:11px}
+#desk .projects .project-columns {position:sticky;top:0;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) var(--status-col);padding:0;border:0;background:var(--xp-pane)}
+#desk .projects .project-columns :last-child {justify-content:center}
 #desk .projects .project-columns :is(button,span) {margin:0;padding:5px 10px;display:flex;align-items:center;gap:8px;min-height:30px;text-align:left;background:var(--project-head);border:0;border-right:1px solid var(--project-line);border-bottom:1px solid var(--project-line);border-radius:0;font:13px var(--f);color:var(--txt)}
 #desk .projects .project-columns button {touch-action:manipulation;cursor:pointer}
 #desk .projects .project-columns button:is(:hover,:focus-visible) {box-shadow:inset 0 -3px var(--xp-hot)}
@@ -288,7 +289,7 @@ button.about-picture:hover .av {bottom:5px}
 #desk .project-columns [data-direction]::after {content:"";border-inline:5px solid transparent;border-top:6px solid currentColor}
 #desk .project-columns [data-direction=asc]::after {transform:rotate(180deg)}
 #desk .projects .files :is(svg,img){width:32px;height:32px}
-#desk .projects .files :is(a,.project-note){grid-template-columns:32px minmax(0,1fr) auto;gap:11px;min-height:70px;padding:8px 11px}
+#desk .projects .files :is(a,.project-note){grid-template-columns:var(--row-icon,32px) minmax(0,1fr) calc(var(--status-col) - var(--row-gap) * 2);gap:var(--row-gap);min-height:70px;padding:8px var(--row-gap)}
 #desk .projects .files b {font-size:14px}
 #desk .projects .files small {font:13px/1.35 var(--f);margin-top:3px}
 #desk .projects .files .st {white-space:normal;overflow-wrap:anywhere}
@@ -308,8 +309,7 @@ button.about-picture:hover .av {bottom:5px}
   #desk .projects .tp a {justify-content:center;font-size:13px}
   #desk .projects .tp a+a {border-left:1px solid var(--xp-well)}
   #desk .projects .tp b,.project-preview,#desk .projects .project-preview {display:none}
-  #desk .projects .project-catalog {border:0}
-  #desk .projects .files :is(a,.project-note) {padding:8px;grid-template-columns:27px minmax(0,1fr) auto;gap:8px}
+  #desk .projects .project-catalog {border:0;--row-icon:27px;--row-gap:8px;--status-col:82px}
   #desk .projects .files :is(svg,img){width:27px;height:27px}
 }
 @media (max-width:700px),(any-pointer:coarse) {

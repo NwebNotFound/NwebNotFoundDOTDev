@@ -209,6 +209,7 @@
 #wins .admin-panel .admin-fl>span em{font-weight:400}
 #wins .admin-panel .admin-in:not([type=checkbox],[type=range]){min-height:34px;padding:6px 8px;font:14px/1.4 var(--f)}
 #wins .admin-panel .admin-in.big:not([type=checkbox],[type=range]){font-size:18px;font-weight:bold}
+#wins .admin-panel textarea.admin-in{resize:vertical}
 #wins .admin-panel .admin-ta{min-height:120px;padding:8px 10px;font:14px/1.55 Consolas,monospace}
 #wins .admin-panel :is(.admin-md,.admin-2){grid-template-columns:repeat(2,minmax(0,1fr))}
 #wins .admin-panel .admin-md .admin-ta{min-height:200px}
@@ -260,11 +261,24 @@
   #wins .admin-panel .admin-f .admin-ta{min-height:145px}
   #wins .admin-panel .admin-bar .save{order:5;flex-basis:100%}
   #wins .admin-panel .admin-bar .pv{display:none}
+  /* Keep the saved project's View action reachable on phones. Put the saved
+     visibility and save feedback together on the second line. */
+  #wins .admin-panel .admin-project-bar{
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;
+  }
+  #wins .admin-panel .admin-project-bar .sp{display:none}
+  #wins .admin-panel .admin-project-bar [data-back]{justify-self:start}
+  #wins .admin-panel .admin-project-bar [data-pill]{grid-row:2;grid-column:1}
+  #wins .admin-panel .admin-project-bar .save{grid-row:2;grid-column:2/4;justify-self:end;margin:0}
+  #wins .admin-panel .admin-project-bar .pv:not([hidden]){display:inline-flex;align-items:center;gap:4px;grid-row:1;grid-column:2}
+  #wins .admin-panel .admin-project-bar [data-primary]{grid-row:1;grid-column:3}
   #wins .admin-panel .admin-bar .xpbtn{white-space:normal;overflow-wrap:anywhere;max-width:100%;padding-inline:6px}
   #wins .admin-panel .admin-up{gap:3px}
   #wins .admin-panel .admin-md .tb button:not([data-formats])::after{display:none}
 }
 @container control (max-width:390px){
+  #wins .admin-panel .admin-project-bar .pv svg{display:none}
+  #wins .wc>.admin-panel .admin-fl [data-seg=icon]{display:grid;grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
   #wins .admin-panel .admin-bar:has([data-withdraw][hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px}
   #wins .admin-panel .admin-bar:has([data-withdraw][hidden]) .sp{display:none}
   #wins .admin-panel .admin-bar:has([data-withdraw][hidden]) [data-back]{grid-column:1/3;justify-self:start}
