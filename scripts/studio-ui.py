@@ -7,6 +7,7 @@ import os
 import math
 import struct
 import sys
+from tempfile import TemporaryDirectory
 import uuid
 import wave
 import zipfile
@@ -118,12 +119,17 @@ def run(browser):
     expect(tools.locator('[data-sa="track"]')).to_be_visible()
     shot(a, "studio-admin")
     hit("project")
-    project = dict(name=KEY+"-private.flp", mimeType="application/octet-stream", buffer=b"FLhd"+bytes(80))
-    main(project)
-    upload()
+    # A browser-created File from a buffer masks WebKit's disk-backed
+    # slice offset bug. Use a real path and make the second chunk distinct.
+    project = b"FLhd" + bytes(6 * 1024 * 1024 - 4) + b"last pattern" * 73
+    with TemporaryDirectory() as temp:
+        path = Path(temp, KEY + "-private.flp")
+        path.write_bytes(project)
+        main(str(path.resolve()))
+        upload()
     assert tools.locator("[data-sa=publish]").count() == 0
     private = "/api/admin/studio/" + KEY + "-private/0"
-    assert download(a, private + "?download") == project["buffer"]
+    assert download(a, private + "?download") == project
     assert status(g, private) == status(g, private.replace("/admin", "")) == 404
     title = tools.locator("[name=title]")
     title.fill("Unsaved track notes")
@@ -134,7 +140,7 @@ def run(browser):
     expect(tools.locator("[data-sa=delete]")).to_be_focused()
     delete()
     assert status(a, private) == 404
-    print("PASS Studio: private project, owner-only files and removal", flush=True)
+    print("PASS Studio: multi-part project from disk, owner-only files and removal", flush=True)
 
     hit("track")
     mix = audio(KEY+"-track")
