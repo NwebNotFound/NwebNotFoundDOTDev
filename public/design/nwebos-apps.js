@@ -125,7 +125,7 @@
     }));
   }
   document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || $("dialog[open]")) return;
     const more = $("#wins .cl-more[open]");
     if (more) {
       event.preventDefault();
@@ -245,7 +245,21 @@
   function initProjects(root) {
     const list = $(".files",root), original = [...list.children], headers=$(".project-columns",root);
     const preview = $(".project-preview",root), folder=preview.cloneNode(true);
+    const catalog = list.closest(".project-catalog"), pane = root.closest(".wc");
     let marked = null;
+    // Use layout offsets so the opening animation cannot change the destination.
+    // In a very short window the entire pane scrolls instead of the list.
+    function revealProject() {
+      if (!marked || !pane.clientHeight) return;
+      const whole = catalog.offsetTop + catalog.offsetHeight > pane.clientHeight;
+      const box = whole ? pane : catalog, bar = whole ? 0 : headers.offsetHeight;
+      const top = marked.offsetTop + (whole ? catalog.offsetTop : 0);
+      box.scrollTop = top - bar - Math.max(0, (box.clientHeight - bar - marked.offsetHeight) / 2);
+    }
+    const observer = window.ResizeObserver && new ResizeObserver(() => {
+      if (!root.isConnected) observer.disconnect();
+      else revealProject();
+    });
     function show(item) {
       if (!item) item = marked;
       if (!item) {
@@ -267,15 +281,15 @@
     }
     function locate(search) {
       const id = new URLSearchParams(search).get("project");
+      observer?.disconnect();
       marked?.removeAttribute("aria-current");
       marked = original.find(r => r.dataset.projectId === id);
       show(marked);
       if (marked) {
         marked.setAttribute("aria-current", "true");
-        const box = list.closest(".project-catalog"), row = marked.getBoundingClientRect();
-        // Keep the whole desktop still. Only the project list needs to move.
-        box.scrollTop += row.top - headers.getBoundingClientRect().bottom -
-          Math.max(0, (box.clientHeight - headers.offsetHeight - row.height) / 2);
+        observer?.observe(pane);
+        observer?.observe(catalog);
+        revealProject();
       } else if (id !== null) {
         document.dispatchEvent(new CustomEvent("nwebos:query", {
           detail: { key: "portfolio", params: {}, replace: true }
@@ -287,14 +301,14 @@
     if ($(".project-share")) NwebOS.closeSheet();
     root.addEventListener("nwebos:share-project", () => shareProject(root));
     root.addEventListener("nwebos:locate", e => locate(e.detail));
-    locate($("#app-portfolio")?.dataset.q);
+    const query = $("#app-portfolio")?.dataset.q;
     for (const item of original) {
       item.addEventListener("pointerenter", e=>{ if(e.pointerType==="mouse") show(item); });
       item.addEventListener("focusin", ()=>show(item));
     }
     list.addEventListener("pointerleave",()=>show(list.contains(document.activeElement) ? document.activeElement.closest("li") : null));
     list.addEventListener("focusout",e=>{ if(!list.contains(e.relatedTarget)) show(null); });
-    if (original.length < 2) return;
+    if (original.length < 2) return locate(query);
     let active=null, direction=0;
     const collator = new Intl.Collator(EN?"en":"de", {sensitivity:"base", numeric:true});
     const names = $$(".project-columns span",root).map(span=>span.textContent);
@@ -317,10 +331,12 @@
         const dir=direction===1?T("aufsteigend","ascending"):T("absteigend","descending");
         label.textContent=direction ? name+" · "+dir : T("Originalreihenfolge", "Original order");
         show(null);
-        headers.closest(".project-catalog").scrollTop=0;
+        if (marked) revealProject();
+        else catalog.scrollTop = 0;
       });
       return b;
     }));
+    locate(query);
   }
   function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
 
@@ -513,7 +529,7 @@
       files[Math.max(0, Math.min(last, next))].focus();
       return;
     }
-    if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) { var w = $(".win.focus [data-bq]"); if (w && w.getClientRects().length) { e.preventDefault(); w.focus(); } }
+    if (e.key === "/" && !$("dialog[open]") && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) { var w = $(".win.focus [data-bq]"); if (w && w.getClientRects().length) { e.preventDefault(); w.focus(); } }
   });
   $$("#wins .win").forEach(initWin);
   try { if (sessionStorage.getItem("nwebos.deleted")) { sessionStorage.removeItem("nwebos.deleted"); setTimeout(function () { if (window.NwebOS && NwebOS.toast) NwebOS.toast("ok", T("Deine Daten sind gelöscht.", "Your data is deleted.")); }, 300); } } catch (e) {}

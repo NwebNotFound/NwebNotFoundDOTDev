@@ -224,8 +224,73 @@ def search_eggs(browser, width, reduced, lang):
     print(f"PASS {ENGINE} Search eggs at {width}px {lang}, reduced motion={reduced}: exact submit, work, focus and normal results")
 
 
+def crowded_taskbar(browser):
+    # Landscape uses the real taskbar. Force more windows than it can fit.
+    ctx, page = new_page(browser, 740, 360, touch=True)
+    page.goto(f"https://{HOST}/en")
+    buttons = page.locator("#tbtns [role=tab]")
+    for app in ("about", "terminal", "music", "five", "mines", "trash", "guestbook", "blog", "writing"):
+        page.locator("#startb").tap()
+        link = page.locator(f'#startm .progs [data-open="{app}"]')
+        name = link.locator("span").last.inner_text()
+        link.tap()
+        expect(page.locator(".win.focus .wt .tt")).to_have_text(name)
+    expect(buttons).to_have_count(9)
+    assert page.locator("#tbtns").evaluate("bar => bar.scrollWidth > bar.clientWidth")
+
+    def fully_visible(button):
+        expect(button).to_be_in_viewport(ratio=0.99)
+        assert button.evaluate("""button => {
+            const box = button.getBoundingClientRect(), bar = button.parentElement.getBoundingClientRect();
+            const icon = button.querySelector('img,svg').getBoundingClientRect();
+            return box.left >= bar.left - 1 && box.right <= bar.right + 1 && box.width >= 44 &&
+                Math.abs(icon.left + icon.right - box.left - box.right) <= 2;
+        }"""), "the whole icon button should be within the taskbar"
+
+    fully_visible(buttons.last)
+    expect(buttons.last).to_have_accessible_name("Writing")
+    expect(buttons.last).to_have_attribute("title", "Writing")
+    buttons.last.focus()
+    for key, index in [("Home", 0), ("ArrowLeft", -1), ("ArrowRight", 0), ("End", -1), ("ArrowLeft", -2)]:
+        page.keyboard.press(key)
+        expect(buttons.nth(index)).to_be_focused()
+        fully_visible(buttons.nth(index))
+        expect(buttons.last).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Enter")
+    expect(page.locator(".win.focus .wt .tt")).to_have_text("Blog")
+    for index in (-1, 0):
+        page.keyboard.press("Alt+w")
+        expect(buttons.nth(index)).to_have_attribute("aria-selected", "true")
+        fully_visible(buttons.nth(index))
+    # Minimizing the first app reveals the last one. Keyboard focus must
+    # not stay on an offscreen button when the strip follows the new app.
+    buttons.first.press("Enter")
+    expect(buttons.last).to_be_focused()
+    fully_visible(buttons.last)
+    page.keyboard.press("Home")
+    page.keyboard.press("Enter")
+    expect(buttons.first).to_have_attribute("aria-selected", "true")
+    page.locator(".win.focus .wb.mn").press("Enter")
+    expect(buttons.last).to_be_focused()
+    fully_visible(buttons.last)
+    page.set_viewport_size(WIDE)
+    expect(buttons.first.locator("span")).to_have_text("About me")
+    assert buttons.first.locator("span").evaluate("s => s.offsetWidth >= s.scrollWidth")
+    buttons.first.tap()
+    expect(buttons.first).to_have_attribute("aria-selected", "true")
+    buttons.last.tap()
+    expect(buttons.last).to_have_attribute("aria-selected", "true")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(buttons.last).to_be_hidden()
+    page.set_viewport_size({"width": 740, "height": 360})
+    fully_visible(buttons.last)
+    close_static_context(ctx)
+    print(f"PASS {ENGINE}: crowded taskbar icon labels, keyboard navigation, activation and phone rotation")
+
+
 with sync_playwright() as pw:
     browser = getattr(pw, ENGINE).launch(executable_path=os.environ.get("WEBKIT_EXECUTABLE_PATH") if ENGINE == "webkit" else None)
+    crowded_taskbar(browser)
     for stored in (None, SAVED_NARROW, [{**SAVED_NARROW[0], "w": 408}]):
         ctx, pg = new_page(browser, 375, 812, stored=stored)
         pg.goto(f"https://{HOST}/en/portfolio")
@@ -284,6 +349,10 @@ with sync_playwright() as pw:
         tap_once(pg, shortcut)
         win = projects(pg, width if portrait else 640, not portrait)
         assert win.locator(".wt").evaluate("el => getComputedStyle(el).touchAction") == "auto"
+        assert win.locator(".wt").evaluate("""bar =>
+            bar.querySelector(".tt").getBoundingClientRect().left -
+            bar.firstElementChild.getBoundingClientRect().right >= 5
+        """), "window title must clear its icon in both orientations"
         assert win.locator(".wc").evaluate("el => getComputedStyle(el).touchAction") == "auto"
         if ENGINE == "chromium" and width == 375:
             cdp = ctx.new_cdp_session(pg)
