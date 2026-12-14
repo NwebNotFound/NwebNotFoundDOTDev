@@ -189,7 +189,12 @@ with sync_playwright() as p:
         t = go("/abholungen"); ok("Abholfach" in t and "abgelehnt" in t and "erledigt" in t and "Diamant" in t, f"{w}px Bestellungen: Stufen + Abholfach in einer Liste", t[:400])
         ok(pg.locator("#olist").count() == 1 and pg.locator(".card").count() == 1, f"{w}px Bestellungen: genau eine Liste")
         if pg.locator("[data-hide]").count():
-            a = pg.locator("[data-hide]").first.bounding_box(); ok(a and a["height"] >= 32, f"{w}px Ausblenden-Button tippbar")
+            # The opening window scales from 90%. Wait for a stable, clickable
+            # target without actually hiding an order, then measure its hit box.
+            hide_button = pg.locator("[data-hide]").first
+            hide_button.click(trial=True, timeout=10000)
+            a = hide_button.bounding_box()
+            ok(a and a["height"] >= 32, f"{w}px Ausblenden-Button tippbar", a)
         r1 = pg.locator("#olist .po").first; r1.hover(); pg.wait_for_timeout(200)
         ok(r1.evaluate("e=>getComputedStyle(e).backgroundColor") == hov[0].split("|")[0], f"{w}px Hover: Listenzeile nutzt dasselbe Token")
         # 6) Bank-Direktkauf auf der Item-Seite
