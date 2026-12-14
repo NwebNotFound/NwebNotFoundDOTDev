@@ -4,6 +4,8 @@ import struct
 import zlib
 from urllib.parse import urlsplit
 
+from browser_routes import static_routes
+
 
 def skin_png():
     # 64x64 RGBA skin, opaque in every pixel so all body parts render.
@@ -41,4 +43,4 @@ def local_mc_routes(context, base, *hosts, skins=None):
         path = url.path + ("?" + url.query if url.query else "")
         route.fulfill(response=route.fetch(url=base + path, headers=headers, max_redirects=0))
 
-    context.route("**/*", intercept)
+    static_routes(context, intercept)

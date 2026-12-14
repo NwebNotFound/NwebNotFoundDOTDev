@@ -6,6 +6,7 @@ Optional second argument: a folder for screenshots of the switch bar."""
 import os
 import sys
 from mc_fixtures import local_mc_routes
+from browser_routes import close_static_context
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1]
@@ -55,7 +56,7 @@ with sync_playwright() as p:
             assert page.locator("html.nwebos").count() == 1, f"{tag}: the target edition loaded"
             assert (page.locator("html.edb").count() == 1) == (target == MC), f"{tag}: the right edition"
             assert not errors, f"{tag}: page errors {errors}"
-            ctx.unroute_all(behavior="wait"); ctx.close()
+            close_static_context(ctx)
             print(f"PASS {tag}: switch bar ({text}) then {target}")
     # reduced motion: the target loads at once (no 0.7 s bar)
     ctx = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
@@ -67,7 +68,7 @@ with sync_playwright() as p:
     page.wait_for_selector("#desk:not([hidden])", timeout=8000)
     page.locator(".dicon.home").click()
     page.wait_for_url(f"https://{MAIN}/", timeout=600)
-    ctx.unroute_all(behavior="wait"); ctx.close()
+    close_static_context(ctx)
     print("PASS reduced motion: switch without delay")
     browser.close()
 print("site-switch-ui ok")

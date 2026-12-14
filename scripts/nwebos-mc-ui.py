@@ -6,6 +6,7 @@ Optional second argument: a folder for screenshots."""
 import os
 import sys
 from mc_fixtures import local_mc_routes
+from browser_routes import close_static_context
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1]
@@ -135,7 +136,7 @@ with sync_playwright() as p:
         pg.goto(f"https://{H}/parkour?course=test", wait_until="load"); pg.wait_for_timeout(1500)
         assert pg.url.endswith("/parkour?course=test") and pg.locator(".win.live").count() == 1, f"{tag}: /parkour?course=test stays, one window"
         assert not errors, f"{tag}: page errors {errors[:3]}"
-        ctx.unroute_all(behavior="wait"); ctx.close()
+        close_static_context(ctx)
         print(f"PASS {tag}: Block Edition windows, shell look kept, no overflow")
     # no JS: the page body is a plain dark page, text readable
     ctx = br.new_context(viewport={"width": 375, "height": 812}, java_script_enabled=False)
@@ -148,7 +149,7 @@ with sync_playwright() as p:
     assert pg.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, "no-JS: no horizontal scroll"
     if SHOTS:
         pg.screenshot(path=os.path.join(SHOTS, "mc-vip-nojs-375.png"))
-    ctx.unroute_all(behavior="wait"); ctx.close()
+    close_static_context(ctx)
     print(f"PASS no-JS: dark readable page (h1 {c:.1f}:1)")
     br.close()
 print("nwebos-mc-ui ok")

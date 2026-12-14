@@ -7,6 +7,7 @@ external hosts are mocked; the profile page, its APIs and player3d.js are the re
 import os
 import sys
 from mc_fixtures import local_mc_routes
+from browser_routes import close_static_context
 from playwright.sync_api import sync_playwright
 
 BASE, HOST, NAME = sys.argv[1], "mc.nwebnotfound.dev", "Nils"
@@ -59,6 +60,5 @@ with sync_playwright() as p:
             back = page.evaluate("__draws")
             assert 5 <= back <= 40, f"viewer did not resume ({back}/s)"
             print(f"PASS {width}px live viewer {on}/s, off-screen {off}/s, resumed {back}/s")
-        context.unroute_all(behavior="wait")
-        context.close()
+        close_static_context(context)
     browser.close()

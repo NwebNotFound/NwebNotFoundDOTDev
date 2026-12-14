@@ -5,6 +5,7 @@ import os
 import sys
 from urllib.parse import urlsplit
 
+from browser_routes import close_static_context, static_routes
 from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
@@ -37,13 +38,8 @@ def new_page(browser, width, height, *, touch=False, stored=None, motion="reduce
         url_path = url.path + ("?" + url.query if url.query else "")
         route.fulfill(response=route.fetch(url=BASE + url_path, headers=headers, max_redirects=0))
 
-    ctx.route("**/*", proxy)
+    static_routes(ctx, proxy)
     return ctx, ctx.new_page()
-
-
-def close(ctx):
-    ctx.unroute_all(behavior="wait")
-    ctx.close()
 
 
 def projects(page, width, sidebar):
@@ -224,7 +220,7 @@ def search_eggs(browser, width, reduced, lang):
         field.press("Enter")
     expect(page.get_by_role("dialog", name="Projects" if lang == "en" else "Projekte", exact=True)).to_be_visible()
     assert page.evaluate("window.searchMotionCalls.length") == (0 if reduced else 3)
-    close(ctx)
+    close_static_context(ctx)
     print(f"PASS {ENGINE} Search eggs at {width}px {lang}, reduced motion={reduced}: exact submit, work, focus and normal results")
 
 
@@ -250,7 +246,7 @@ with sync_playwright() as pw:
             projects(pg, 640, True)
             pg.reload()
             projects(pg, 640, True)
-        close(ctx)
+        close_static_context(ctx)
     ctx, pg = new_page(browser, 1370, 800)
     pg.goto(f"https://{HOST}/en")
     pg.locator('.dicon[data-open="portfolio"]').press("Enter")
@@ -264,7 +260,7 @@ with sync_playwright() as pw:
     assert pg.locator("#startm .smmid a").first.bounding_box()["height"] >= 44
     pg.keyboard.press("Escape")
     expect(pg.locator("#startm")).to_be_hidden()
-    close(ctx)
+    close_static_context(ctx)
     print(f"PASS {ENGINE}: fresh Projects, restored width on resize/reload, mouse drag/maximise, keyboard open")
 
     for width, height in ((375, 812), (390, 844), (812, 375), (844, 390)):
@@ -362,7 +358,7 @@ with sync_playwright() as pw:
 
         meta = pg.locator('meta[name="viewport"]').get_attribute("content").lower()
         assert "user-scalable" not in meta and "maximum-scale" not in meta
-        close(ctx)
+        close_static_context(ctx)
         print(f"PASS {ENGINE} touch emulation {width}x{height}: launcher, Search, taskbar, one click per tap, window chrome")
 
     for width, lang in ((375, "de"), (1280, "en")):
