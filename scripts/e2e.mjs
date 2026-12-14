@@ -1632,7 +1632,11 @@ try {
   const storageTest = spawnSync(process.execPath, ["scripts/studio-http.mjs", BASE, c1, c2], { cwd: ROOT, stdio: "inherit" });
   ok(storageTest.status === 0, "Studio: private 20-MiB-Datei, Upload fortsetzen und Bytebereiche");
   py("Studio: Upload, Mixer und Downloads fehlgeschlagen", "scripts/studio-ui.py", BASE, c1, c2);
-  py("About page and app recovery failed", "scripts/nwebos-startup-ui.py", BASE, c1);
+  // Use real public row IDs for the project links. The empty-database seed
+  // has no IDs and should never offer a link based on a row's position.
+  sql("INSERT INTO projects (sort, status, href, icon, title_de, title_en, text_de, updated_at) VALUES (10,'live','/blog','blog','Share-A','Shared A','First',0),(20,'neu','','music','Share-B','Shared B','An idea',0)");
+  try { py("About, project links or app recovery failed", "scripts/nwebos-startup-ui.py", BASE, c1); }
+  finally { sql("DELETE FROM projects WHERE title_de IN ('Share-A','Share-B')"); }
   py("Mobile Admin panels and recovery failed", "scripts/nwebos-admin-mobile-ui.py", BASE, c1);
   for (const engine of enginesFor("scripts/draft-import-ui.py")) {
     const token = C.randomUUID().slice(0, 8);

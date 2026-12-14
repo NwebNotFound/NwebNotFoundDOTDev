@@ -82,6 +82,9 @@
   window.addEventListener("popstate", function () {
     if (/\/blog$/.test(location.pathname)) $$("#wins .bl").forEach(restoreBlog);
     if (/\/changelog$/.test(location.pathname)) $$("#wins .cl2").forEach(restoreChangelog);
+    if (/\/portfolio$/.test(location.pathname)) {
+      $("#wins .projects")?.dispatchEvent(new CustomEvent("nwebos:locate", { detail: location.search }));
+    }
   });
   function filterChangelog(button, restoring) {
     var changelog = button.closest(".cl2"), category = button.dataset.clf;
@@ -198,10 +201,53 @@
       paper.setAttribute("aria-pressed", String(nightPaper));
     }
   }
+  function shareProject(root) {
+    const title = T("Projekt teilen", "Share a project");
+    const label = T("Projektlink", "Project link");
+    const s = NwebOS.sheet({ cls: "sub project-share", label: title, html:
+      '<h2>' + title + '</h2><label>' + T("Projekt", "Project") + '<select></select></label>' +
+      '<div class="feedu"><textarea readonly rows="2" aria-label="' + label + '"></textarea></div>' +
+      '<div class="acts two"><button type="button" class="xpbtn go" data-share>' + T("Link kopieren", "Copy link") +
+      '</button><button type="button" class="xpbtn" data-x>' + T("Schließen", "Close") + '</button></div>' });
+    const picker = $("select", s), field = $("textarea", s);
+    for (const row of $$("[data-project-id]", root)) {
+      const option = new Option($("b", row).textContent, row.dataset.projectId);
+      picker.add(option);
+      if (row.hasAttribute("aria-current")) option.selected = true;
+    }
+    const update = () => {
+      field.value = "https://nwebnotfound.dev/" + (EN ? "en" : "de") + "/portfolio?project=" + picker.value;
+    };
+    picker.addEventListener("change", update);
+    update();
+    picker.focus({ preventScroll: true });
+    field.addEventListener("click", () => field.select());
+    $("[data-share]", s).onclick = async () => {
+      const id = picker.value, url = field.value;
+      document.dispatchEvent(new CustomEvent("nwebos:query", {
+        detail: { key: "portfolio", params: { project: id } }
+      }));
+      root.dispatchEvent(new CustomEvent("nwebos:locate", { detail: "?project=" + id }));
+      try {
+        await navigator.clipboard.writeText(url);
+        if (!s.isConnected || id !== picker.value) return;
+        NwebOS.closeSheet();
+        NwebOS.toast("ok", T("Projektlink kopiert", "Project link copied"), picker.selectedOptions[0].textContent);
+      } catch {
+        if (!s.isConnected || id !== picker.value) return;
+        field.focus();
+        field.select();
+        field.setSelectionRange(0, url.length);
+      }
+    };
+  }
+
   function initProjects(root) {
     const list = $(".files",root), original = [...list.children], headers=$(".project-columns",root);
     const preview = $(".project-preview",root), folder=preview.cloneNode(true);
+    let marked = null;
     function show(item) {
+      if (!item) item = marked;
       if (!item) {
         preview.replaceChildren(...folder.cloneNode(true).children);
         return;
@@ -219,6 +265,29 @@
       }
       preview.replaceChildren(picture,name,info);
     }
+    function locate(search) {
+      const id = new URLSearchParams(search).get("project");
+      marked?.removeAttribute("aria-current");
+      marked = original.find(r => r.dataset.projectId === id);
+      show(marked);
+      if (marked) {
+        marked.setAttribute("aria-current", "true");
+        const box = list.closest(".project-catalog"), row = marked.getBoundingClientRect();
+        // Keep the whole desktop still. Only the project list needs to move.
+        box.scrollTop += row.top - headers.getBoundingClientRect().bottom -
+          Math.max(0, (box.clientHeight - headers.offsetHeight - row.height) / 2);
+      } else if (id !== null) {
+        document.dispatchEvent(new CustomEvent("nwebos:query", {
+          detail: { key: "portfolio", params: {}, replace: true }
+        }));
+        if (root.closest(".win.focus")) NwebOS.toast("info", T("Projekt nicht verfügbar", "Project unavailable"),
+          T("Hier sind die öffentlichen Projekte.", "Here are the public projects."));
+      }
+    }
+    if ($(".project-share")) NwebOS.closeSheet();
+    root.addEventListener("nwebos:share-project", () => shareProject(root));
+    root.addEventListener("nwebos:locate", e => locate(e.detail));
+    locate($("#app-portfolio")?.dataset.q);
     for (const item of original) {
       item.addEventListener("pointerenter", e=>{ if(e.pointerType==="mouse") show(item); });
       item.addEventListener("focusin", ()=>show(item));

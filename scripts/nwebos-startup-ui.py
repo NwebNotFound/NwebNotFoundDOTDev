@@ -82,6 +82,83 @@ def about(browser):
     print("PASS About, two languages, phone and desktop, social icons and Projects", flush=True)
 
 
+def project_links(browser):
+    for w,h,lang in [(1280,800,"en"),(320,587,"de")]:
+        phone = w < 700
+        ctx,p,_ = window(browser,w,h,phone)
+        errors=[]
+        p.on("pageerror",lambda e: errors.append(str(e)))
+        try:
+            path = ORIGIN + ("/en" if lang == "en" else "") + "/portfolio"
+            p.goto(path)
+            win = p.locator(".win.focus")
+            menu = win.locator(".wm-trigger").first
+            rows = win.locator(".files [data-project-id]")
+            expect(rows.nth(1)).to_be_attached()
+            first = rows.first.get_attribute("data-project-id")
+            last = rows.last.get_attribute("data-project-id")
+            expect(win.locator("[aria-current=true]")).to_have_count(0)
+            p.evaluate("""() => Object.defineProperty(navigator, "clipboard", {value: {writeText: async url => {
+                if (!window.acceptCopy) throw Error("Manual copy");
+                window.copied = url;
+            }}})""")
+
+            def share():
+                if phone:
+                    menu.tap()
+                    win.locator(".wm-panel:visible button").first.tap()
+                else:
+                    menu.press("ArrowDown")
+                    win.locator(".wm-panel:visible button").first.press("Enter")
+                expect(p.locator(".project-share select")).to_be_focused()
+
+            share()
+            box = p.locator(".project-share")
+            picker = box.locator("select")
+            picker.select_option(value=last)
+            link = ORIGIN + "/" + lang + "/portfolio?project=" + last
+            expect(box.locator("textarea")).to_have_value(link)
+            assert box.locator("textarea").evaluate("i=>i.scrollHeight <= i.clientHeight+1 && i.scrollWidth <= i.clientWidth+1")
+            if phone: assert picker.evaluate("s=>getComputedStyle(s).colorScheme") == "dark"
+            assert box.evaluate("e => e.scrollWidth <= e.clientWidth+1")
+            if SHOTS:
+                p.screenshot(path=str(Path(SHOTS)/("share-"+browser.browser_type.name+"-"+str(w)+".png")))
+            if phone: box.locator("[data-share]").tap()
+            else: box.locator("[data-share]").press("Enter")
+            expect(box.locator("textarea")).to_be_focused()
+            assert box.locator("textarea").evaluate("i=>i.selectionStart===0 && i.selectionEnd===i.value.length")
+            p.keyboard.press("Escape")
+            expect(menu).to_be_focused()
+            expect(p).to_have_url(path+"?project="+last)
+            expect(rows.last).to_have_attribute("aria-current","true")
+            expect(p.locator('.lang a[hreflang=en]').first).to_have_attribute("href","/en/portfolio?project="+last)
+            expect(p.locator('.lang a[hreflang=de]').first).to_have_attribute("href","/de/portfolio?project="+last)
+
+            share()
+            expect(picker).to_have_value(last)
+            picker.select_option(value=first)
+            p.evaluate("window.acceptCopy=true")
+            box.locator("[data-share]").click()
+            expect(box).to_have_count(0)
+            expect(menu).to_be_focused()
+            assert p.evaluate("window.copied") == ORIGIN + "/" + lang + "/portfolio?project=" + first
+            expect(rows.first).to_have_attribute("aria-current","true")
+            p.go_back()
+            expect(rows.last).to_have_attribute("aria-current","true")
+            p.reload()
+            expect(rows.last).to_have_attribute("aria-current","true")
+            expect(rows.last).to_be_in_viewport()
+            win.locator('[data-sort=name]').click()
+            expect(win.locator('.files li[aria-current=true]')).to_have_attribute("data-project-id", last)
+            p.goto(path+"?project=999999999")
+            expect(p).to_have_url(path)
+            expect(win.locator("[aria-current=true]")).to_have_count(0)
+            assert not errors, errors
+        finally:
+            close_routed_context(ctx)
+    print("PASS project links, blocked clipboard, touch, focus, history, reload, sort and withdrawn links", flush=True)
+
+
 def recovery(browser):
     for app,script,ready in [("admin","admin",".admin-tile"),("music","studio",".beatmaker")]:
         ctx,p,fails = window(browser,393,786,True,app=="admin")
@@ -179,6 +256,7 @@ with sync_playwright() as pw:
     browser = launch_browser(pw)
     try:
         about(browser)
+        project_links(browser)
         recovery(browser)
         session_changes(browser)
     finally:

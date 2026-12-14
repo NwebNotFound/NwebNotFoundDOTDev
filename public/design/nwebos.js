@@ -672,6 +672,10 @@
       { label: L.minimize, run: function () { minimize(k); (PHONE() ? $("[data-home]") : open.get(k).btn).focus({ preventScroll: true }); } },
       { label: L.maximize, className: "wm-size", run: toggleMax }
     ];
+    if (k === "portfolio" && $(".projects [data-project-id]", el)) {
+      file.unshift({ label: en ? "Share a project…" : "Projekt teilen…",
+        run: () => $(".projects", el).dispatchEvent(new Event("nwebos:share-project")) });
+    }
     if (publication) {
       // The server-rendered link remains in the source for direct visits without JavaScript.
       var link = $(".wc a.subb[data-sub]", el);
@@ -827,7 +831,7 @@
     if (src && src.dataset.menu === "no") opt.menu = false;
     // Only allocate a menu row when an app contributes commands of its own.
     var hasMenu = opt.menu !== false && L.menu && L.menu.length &&
-      (src && src.dataset.edit || ["blog", "changelog", "mines", "five"].includes(k));
+      (src && src.dataset.edit || ["blog", "changelog", "mines", "five", "portfolio"].includes(k));
     var editPath = src && src.dataset.edit;
     var prefersEditMenu = k === "guestbook" || k === "about" || k === "portfolio";
     var showEditButton = editPath && (!prefersEditMenu || !hasMenu);
@@ -874,7 +878,7 @@
     var menuBar = $(".wm", el);
     if (menuBar) {
       bindWindowMenus(menuBar, k, el, edit, toggleMax);
-      if (k === "blog" || k === "changelog") rec.refreshMenus = function () {
+      if (k === "blog" || k === "changelog" || k === "portfolio") rec.refreshMenus = function () {
         var triggers = $$(".wm-trigger", menuBar);
         var opened = menuBar.contains(windowMenu) ? windowMenu : null;
         var focusIndex = triggers.indexOf(opened || document.activeElement);
@@ -1668,7 +1672,7 @@
     toast("err", en0 ? "Sign-in didn't work." : "Anmeldung hat nicht geklappt.", en0 ? "Discord cancelled or the link expired." : "Discord hat abgebrochen oder der Link war alt.", { label: en0 ? "Try again" : "Nochmal", href: L.login + encodeURIComponent(location.origin + location.pathname) });
     var u0 = new URL(location.href); u0.searchParams.delete("login"); history.replaceState(history.state, "", u0.pathname + u0.search + u0.hash);
   }  var deep = appOf(location.pathname);
-  if (deep && (deep === "profile" || deep === "blog" || deep === "changelog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
+  if (deep && (deep === "profile" || deep === "portfolio" || deep === "blog" || deep === "changelog" || deep === "music" || /[?&]preview=/.test(location.search))) APPS[deep].dataset.q = location.search;
   var atDesk = bare(location.pathname) === "/";   /* before restored windows change the address */
   var firstVisit = !store.get("booted");
   // Reserve layers in saved order before network responses can arrive. A
