@@ -550,18 +550,18 @@
           if (story && newSeries) {
             // Series creation and chapter creation are separate requests. A
             // retry after a failed chapter must reuse the series we just made.
-            if (!addedSeries) {
+            if (!addedSeries || newSeries.slug !== addedSeries.slug) {
               addedSeries = seriesInfo(await post("/series", {
                 slug: newSeries.slug, title_de: newSeries.title_de, title_en: newSeries.title_en
               }));
               series.push(addedSeries);
             }
-            if (newSeries.slug !== addedSeries.slug) fail(T("Bitte wähle die bereits angelegte Entwurfsserie.", "Select the draft series you just created."));
             series_id = addedSeries.id;
           }
-          return post("/writing", {
+          const created = await post("/writing", {
             kind, series_id, chapter: story ? chapter : null, slug, title_de, title_en, body_de, body_en, tags
           });
+          return { ...created, createdSeries: newSeries && addedSeries };
         }
         try {
           const { openDraftImport } = await import("/design/draft-import.js" + stamp);
@@ -593,10 +593,9 @@
               return { id: row.id, language };
             },
             create: draft => pending ||= create(draft).catch(error => {
-              pending = null;
-              if (addedSeries && draft.newSeries) error.createdSeries = addedSeries;
+              if (addedSeries?.slug && draft.newSeries?.slug === addedSeries.slug) error.createdSeries = addedSeries;
               throw error;
-            })
+            }).finally(() => { pending = null; })
           });
           if (signal.aborted) return;
           if (item) open("writing/" + item.id, item.language || (item.body_en ? "en" : "de"));
@@ -620,7 +619,7 @@
             (ch.length ? '<ul class="admin-list">' + ch.map(rowOf).join("") + "</ul>" : '<p class="admin-empty">' + T("Noch keine Kapitel.", "No chapters yet.") + "</p>"); }).join("");
         var shorts = vis.filter(function (r) { return r.series_id == null; });
         frame("writing", '<div class="admin-scroll">' + head(T("Texte & Kapitel", "Writing & chapters"), series.length + T(series.length === 1 ? " Serie · " : " Serien · ", " series · ") + count("live") + T(" live", " live")) +
-          '<div class="admin-tools file-actions"><button type="button" class="xpbtn go" data-import-writing title="' + T("Markdown-Datei auswählen oder auf diese Liste ziehen", "Choose a Markdown file or drop it on this list") + '">' + spr("c-up", 16) + " " + T("Datei hochladen…", "Upload file…") + "</button>" +
+          '<div class="admin-tools file-actions"><button type="button" class="xpbtn go" data-import-writing title="' + T("Eine oder mehrere Dateien auswählen oder hier ablegen", "Choose one or more files or drop them here") + '">' + spr("c-up", 16) + " " + T("Dateien hochladen…", "Upload files…") + "</button>" +
           '<button type="button" class="xpbtn" data-new>' + spr("c-plus", 16) + " " + T("Neuer Text", "New text") + "</button>" +
           '<button type="button" class="xpbtn" data-newseries>' + spr("c-plus", 16) + " " + T("Neue Serie", "New series") + "</button></div>" +
           '<div class="admin-chips" style="margin-bottom:10px"' + (!filter && new Set(items.map(state)).size < 2 ? ' hidden' : '') + '>' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["archived", T("Archiviert", "Archived")], ["hidden", T("Ausgeblendet", "Hidden")]].filter(c => !c[0] || c[0] === filter || count(c[0])).map(function (c) { var n = c[0] ? count(c[0]) : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" +
@@ -639,9 +638,7 @@
           e.preventDefault();
           e.stopPropagation();
           if (e.type === "dragover") { e.dataTransfer.dropEffect = "copy"; return; }
-          const files = e.dataTransfer.files;
-          if (files.length === 1) importWriting(files[0]);
-          else toast("err", SEC.writing.t, T("Bitte genau eine Datei ablegen.", "Drop one file at a time."));
+          if (e.dataTransfer.files.length) importWriting(Array.from(e.dataTransfer.files));
         };
       };
       frame("writing", '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");

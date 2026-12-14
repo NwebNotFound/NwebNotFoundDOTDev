@@ -1637,7 +1637,7 @@ try {
   for (const engine of enginesFor("scripts/draft-import-ui.py")) {
     const token = C.randomUUID().slice(0, 8);
     try { pyFor(engine, "Markdown drafts failed", "scripts/draft-import-ui.py", BASE, c1, c2, token); }
-    finally { sql(`DELETE FROM blog_posts WHERE status='draft' AND slug IN ('import-${token}-de','import-${token}-en')`); }
+    finally { sql(`DELETE FROM blog_posts WHERE status='draft' AND slug IN ('import-${token}-de','import-${token}-en','import-${token}-letter-1','import-${token}-letter-2')`); }
   }
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after

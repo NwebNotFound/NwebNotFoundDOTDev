@@ -15,6 +15,8 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
   const titleLimit = writing ? 120 : 140, bodyLimit = writing ? 150000 : 100000;
   const tagLimit = writing ? 30 : 32;
   const fileLabel = T("Datei auswählen…", "Choose file…");
+  const filesLabel = T("Dateien auswählen…", "Choose files…");
+  const singleTarget = !!target;
   const saveLabel = T("Entwurf anlegen", "Create draft");
   const app = writing ? T("Texte", "Writing") : "Blog";
   const previous = document.activeElement;
@@ -25,14 +27,18 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
   dialog.innerHTML = `
     <div id="draft-caption">${writing ? T("Texte · Entwurf importieren", "Writing · Import draft") : T("Blog · Entwurf importieren", "Blog · Import draft")}</div>
     <div class="draft-scroll">
+      <div class="draft-queue" data-import-queue hidden>
+        <span data-import-progress aria-live="polite"></span>
+        <button type="button" class="xpbtn" data-import-skip>${T("Überspringen", "Skip file")}</button>
+      </div>
       <div class="draft-source">
         <input type="file" data-import-file hidden accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain">
         <button type="button" class="xpbtn" data-import-pick autofocus>${fileLabel}</button>
-        <div><b data-import-name>${T("Oder eine Datei hier ablegen", "Or drop a file here")}</b>
+        <div><b data-import-name>${singleTarget ? T("Oder eine Datei hier ablegen", "Or drop a file here") : T("Oder Dateien hier ablegen", "Or drop files here")}</b>
           <div data-import-info>.md · .markdown · .mdown · .txt · UTF-8</div>
         </div>
       </div>
-      <div class="draft-local" data-import-local>${T("Die Vorschau bleibt auf diesem Gerät. Nur ein neuer, privater Entwurf wird gespeichert.", "Review the file on this device. Saving creates a new private draft.")}</div>
+      <div class="draft-local" data-import-local>${T("Wähle einen Text oder mehrere Kapitel. Prüfe jede Datei hier auf deinem Gerät und speichere sie einzeln als Entwurf.", "Choose one note or several chapters. Review each file on this device and save it separately as a private draft.")}</div>
       <div class="draft-match" data-import-match hidden>
         <span data-import-exists></span>
         <button type="button" class="xpbtn" data-import-compare>${T("Vergleichen…", "Compare…")}</button>
@@ -74,6 +80,12 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
   const fields = dialog.querySelector(".draft-fields");
   const scroll = dialog.querySelector(".draft-scroll");
   const list = [...series];
+  items = [...items];
+  // Retain only the files chosen by the author. No directory access. Parse
+  // one file when its turn starts and never save the next file implicitly.
+  let queue = [], index = 0, saved = 0, lastSaved = null;
+  const initialCaption = dialog.querySelector("#draft-caption").textContent;
+  const localHint = $("local").textContent;
   let closed = false, busy = false, reading = false, modified = false, autoSlug = true;
   let chapterSet = false;
   let draft, match, review, confirming = false, conflict = false;
@@ -88,8 +100,7 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
   }
   caption();
   const randomPart = () => Math.random().toString(36).slice(2, 9);
-  const generated = (writing ? "text-" : "blog-") + randomPart();
-  const seriesFallback = "series-" + randomPart();
+  let generated, seriesFallback;
   const setError = (msg = "", key) => {
     $("error").textContent = msg;
     if (key) $(key).focus();
@@ -189,6 +200,13 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
     modified = false;
   }
   function controls() {
+    const batch = queue.length > 1;
+    $("queue").hidden = !batch;
+    $("skip").disabled = reading || busy || confirming;
+    $("file").multiple = !batch && !singleTarget && !target;
+    $("pick").textContent = $("file").multiple ? filesLabel : fileLabel;
+    if (batch) $("progress").textContent = T("Datei ", "File ") + (index + 1) + T(" von ", " of ") + queue.length +
+      " · " + saved + T(" gespeichert", " saved");
     $("pick").disabled = $("compare").disabled = reading || busy || confirming;
     $("save").disabled = reading || busy || (target ? !review?.valid && !conflict : fields.hidden);
     $("save").hidden = confirming;
@@ -196,17 +214,35 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
     $("save").textContent = conflict ? T("Neu vergleichen", "Compare again") :
       review?.live ? T("Live aktualisieren…", "Update live…") : target ? T("Änderungen speichern", "Save changes") : saveLabel;
     $("cancel").disabled = busy;
-    $("cancel").textContent = confirming ? T("Zurück", "Back") : T("Abbrechen", "Cancel");
+    $("cancel").textContent = confirming ? T("Zurück", "Back") : lastSaved ? T("Beenden", "Finish") : T("Abbrechen", "Cancel");
     $("confirm").hidden = !confirming;
     scroll.inert = busy || reading || confirming;
     $("status").textContent = busy ? T("Speichert…", "Saving…") : reading ? T("Liest…", "Reading…") :
       ["published","live"].includes(target?.status) ? T("Öffentlich", "Public") : T("Privat", "Private");
   }
-  async function choose(source) {
-    if (!source || closed || reading || busy || confirming) return;
+  function selectFiles(files) {
+    if (!files.length || closed || reading || busy || confirming) return;
+    if (files.length > 1 && (singleTarget || target || queue.length > 1))
+      return setError(T("Wähle für diesen Text nur eine Datei.", "Choose one replacement file for this text."));
     if (modified && !confirm(T("Deine Änderungen in der Vorschau ersetzen?", "Replace your edits in this preview?"))) return;
+    if (queue.length > 1) queue[index] = files[0];
+    else queue = files;
+    choose(queue[index]);
+  }
+  async function choose(source) {
     setError();
+    scroll.scrollTop = 0;
     reading = true;
+    modified = conflict = false;
+    draft = review = match = null;
+    generated = (writing ? "text-" : "blog-") + randomPart();
+    seriesFallback = "series-" + randomPart();
+    fields.hidden = $("review").hidden = $("clean").hidden = $("match").hidden = true;
+    $("review").replaceChildren();
+    $("body").value = "";
+    $("name").textContent = source.name;
+    $("info").textContent = ".md · .markdown · .mdown · .txt · UTF-8";
+    $("local").hidden = false;
     controls();
     try {
       const { readDraftFile } = await import("/design/draft-file.js" + stamp);
@@ -217,16 +253,6 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
       sourceInfo(d, source);
       if (d.tags.some(t => t.includes(","))) setError(T("Kommas trennen Tags. Bitte prüfe die Aufteilung.", "Commas separate tags. Check the split before saving."));
     } catch (e) {
-      if (target) {
-        // Never allow an older selection to be applied by mistake after
-        // a failed attempt to pick the next revision.
-        draft = review = null;
-        conflict = false;
-        $("review").hidden = $("clean").hidden = true;
-        $("local").hidden = false;
-        $("name").textContent = fileLabel;
-        $("info").textContent = ".md · .markdown · .mdown · .txt · UTF-8";
-      }
       const messages = {
         extension: T("Wähle eine Markdown- oder Textdatei.", "Choose a Markdown or text file."),
         size: T("Höchstens 600 KiB pro Datei.", "Choose a file up to 600 KiB."),
@@ -235,8 +261,7 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
         comment: T("Ein %% Kommentar ist nicht abgeschlossen.", "A %% comment is missing its closing %%."),
         metadata: T("Prüfe den Kopf zwischen den --- Zeilen auf Fehler oder doppelte Felder.", "Check the header between the --- lines for errors or duplicate fields.")
       };
-      setError((messages[e.code] || T("Datei konnte nicht gelesen werden.", "Couldn’t read this file.")) +
-        (!draft ? "" : T(" Die vorige Datei ist noch ausgewählt.", " The previous file is still selected.")));
+      setError(messages[e.code] || T("Datei konnte nicht gelesen werden.", "Couldn’t read this file."));
     } finally { reading = false; controls(); }
   }
   function payload() {
@@ -294,11 +319,29 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
     }
     signal?.addEventListener("abort", abort, { once: true });
     $("pick").onclick = () => $("file").click();
-    $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; choose(f); };
+    $("file").onchange = e => { const files = Array.from(e.target.files); e.target.value = ""; selectFiles(files); };
+    function advance() {
+      if (index + 1 >= queue.length) return finish(lastSaved);
+      queue[index++] = null;
+      busy = confirming = false;
+      target = null;
+      delete dialog.dataset.revision;
+      dialog.querySelector("#draft-caption").textContent = initialCaption;
+      $("local").textContent = localHint;
+      // Do not carry a public confirmation, stale fields or focus on Save
+      // across files. The next review starts at the file name.
+      scroll.tabIndex = -1;
+      scroll.focus({ preventScroll:true });
+      choose(queue[index]);
+    }
+    $("skip").onclick = e => {
+      if (closed || busy || reading || confirming || e.detail > 1) return;
+      if (!modified || confirm(T("Änderungen an dieser Datei verwerfen?", "Discard edits to this file?"))) advance();
+    };
     function cancel() {
       if (busy) return;
       if (confirming) { confirming = false; controls(); $("save").focus(); }
-      else abort();
+      else finish(lastSaved);
     }
     async function reload(row) {
       if (busy || closed || reading || !row || !draft) return;
@@ -319,7 +362,7 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
     // Confirm public changes in a separate location. A double click on the
     // initial review action must never act as publication consent.
     $("apply").onclick = $("save").onclick = async event => {
-      if (busy || closed || reading || $("save").disabled || confirming !== (event.currentTarget === $("apply"))) return;
+      if ((queue.length > 1 && event.detail > 1) || busy || closed || reading || $("save").disabled || confirming !== (event.currentTarget === $("apply"))) return;
       if (conflict) return reload(target);
       setError();
       if (review?.live && !confirming) {
@@ -335,7 +378,15 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
       controls();
       try {
         const result = target ? await update(target, fieldsToSave, review.language) : await create(fieldsToSave);
-        if (!closed) finish(result);
+        if (closed) return;
+        lastSaved = result;
+        saved++;
+        if (!target && queue.length > 1) {
+          const {slug, title_de, title_en, chapter, kind} = fieldsToSave;
+          items.push({ id:result.id, slug, title_de, title_en, chapter, kind, series_id:result.series_id });
+          if (result.createdSeries && !list.some(s => s.id === result.createdSeries.id)) list.push(result.createdSeries);
+        }
+        advance();
       } catch (e) {
         if (closed) return;
         busy = confirming = false;
@@ -366,8 +417,7 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
     dialog.ondrop = e => {
       if (!e.dataTransfer.types.includes("Files")) return;
       e.preventDefault();
-      if (e.dataTransfer.files.length === 1) choose(e.dataTransfer.files[0]);
-      else setError(T("Wähle eine einzelne Datei.", "Choose one file at a time."));
+      selectFiles(Array.from(e.dataTransfer.files));
     };
     dialog.onkeydown = e => {
       e.stopPropagation();
@@ -378,6 +428,6 @@ export async function openDraftImport({ mode, lang, file, signal, series = [], i
     document.getElementById("wins").append(dialog);
     controls();
     dialog.showModal();
-    if (file) choose(file);
+    if (file) selectFiles(Array.isArray(file) ? file : [file]);
   });
 }

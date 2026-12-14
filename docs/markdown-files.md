@@ -3,13 +3,19 @@
 Write in Obsidian or any text editor. Keep your original file there. You can finish the whole upload and review without typing into a website editor.
 
 1. For a post, open [Blog → Posts](https://nwebnotfound.dev/en/blog/admin). For a short story or chapter, open [Writing & chapters](https://nwebnotfound.dev/en/admin/writing).
-2. Choose **Upload file…** or drop a file on the list. Review the title, language and text. For a chapter, check the series and number.
+2. Choose **Upload files…** or drop one or more files on the list. Review the title, language and text. For a chapter, check the series and number.
 3. Choose **Create draft**. The first screen after saving shows the reading preview. Your draft stays private. A private Blog preview link gives anyone with the link access to that post.
 4. Choose **Publish** when you’re ready. A new series also needs to be enabled once. Enabling an empty series leaves every draft private.
 
+## Bring in several chapters
+
+Select the Markdown files together. The site reads one at a time in selection order. Each **Create draft** saves only the current file. **Skip file** moves on without saving. **Finish** leaves the remaining files on your device and opens the last text you saved. No draft is published by this process.
+
+Use the same `series` in related files. If you leave out `chapter`, the form suggests the next number, including chapters saved a moment ago. An existing chapter or post can be compared or skipped. **Update from file…** on a specific item still takes one file.
+
 ## Replace a saved version
 
-Choose **Update from file…** on the saved item and select your revised note. If you use **Upload file…** and the address or chapter number matches, choose **Compare…** to review that item. Nothing updates by filename alone.
+Choose **Update from file…** on the saved item and select your revised note. If you use **Upload files…** and the address or chapter number matches, choose **Compare…** to review that item. Nothing updates by filename alone.
 
 - **Changes** marks removed lines with a minus and new lines with a plus. **Saved** and **File** show each complete version.
 - Select the language to update. The other language stays untouched unless the two are identical and you select **Update both matching languages**. A heading or title can replace the old title. A filename on its own won’t rename an existing post.
@@ -18,7 +24,7 @@ Choose **Update from file…** on the saved item and select your revised note. I
 
 ## Obsidian notes
 
-Only the selected file is read. There is no folder access, background sync or upload of linked notes. In Markdown outside code, `%%private comments%%` and `![[local embeds]]` are omitted, `[[Folder/Note|a label]]` becomes `a label`, and a link to another local Markdown note keeps its visible text. Ordinary web links remain links. An unclosed private comment blocks the import.
+Only the selected files are read. There is no folder access, background sync or upload of linked notes. In Markdown outside code, `%%private comments%%` and `![[local embeds]]` are omitted, `[[Folder/Note|a label]]` becomes `a label`, and a link to another local Markdown note keeps its visible text. Ordinary web links remain links. An unclosed private comment blocks the import.
 
 Check the local preview before saving. Code and plain `.txt` files keep literal text, including comment markers. Keep private details out of the filename, title and visible text. Add a blog cover separately in the [blog editor](blog-and-news.md#adding-a-picture).
 

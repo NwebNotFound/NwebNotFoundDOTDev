@@ -133,7 +133,7 @@
         </div>
       </section>
       <section class="edl" data-panel-ed="l" hidden>
-        <div class="edlisttools"><p class="btns"><button type="button" class="xpbtn go" data-import-blog title="${T("Markdown-Datei auswählen oder auf diese Liste ziehen", "Choose a Markdown file or drop it on this list")}">${T("Datei hochladen…","Upload file…")}</button>
+        <div class="edlisttools"><p class="btns"><button type="button" class="xpbtn go" data-import-blog title="${T("Eine oder mehrere Dateien auswählen oder hier ablegen", "Choose one or more files or drop them here")}">${T("Dateien hochladen…","Upload files…")}</button>
           <button type="button" class="xpbtn" data-new>+ ${T("Neuer Beitrag","New post")}</button></p>
         <nav class="seg lfil" aria-label="Filter">${filters.map(([id,label], i) => `<button type="button" data-lf="${id}" ${i ? "" : 'class="on"'} aria-pressed="${!i}">${label} <em data-lc="${id}">0</em></button>`).join("")}</nav>
         <label class="bsearch lsearch"><input type="search" data-ls placeholder="${T("Titel oder Tag …", "Title or tag …")}" aria-label="${T("Beiträge nach Titel oder Tag suchen","Search by title or tag")}"></label>
@@ -764,8 +764,7 @@
     postList.ondrop = e => {
       if (!e.dataTransfer.types.includes("Files")) return;
       e.preventDefault();
-      if (e.dataTransfer.files.length === 1) importPost(e.dataTransfer.files[0]);
-      else say(T("Wähle eine einzelne Datei.", "Choose one file at a time."));
+      if (e.dataTransfer.files.length) importPost(Array.from(e.dataTransfer.files));
     };
     var listRequest = 0;
     function list() {

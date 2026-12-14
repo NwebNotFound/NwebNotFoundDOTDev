@@ -786,6 +786,12 @@
 }
 [data-theme=summer-night] #wins #draft-caption{background:linear-gradient(#405fa2,#263e80 45%,#192e65)}
 #wins [data-import] .draft-scroll{overflow:auto;overscroll-behavior:contain}
+#wins [data-import] .draft-queue:not([hidden]){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:5px 12px;border-bottom:1px solid var(--xp-well);color:var(--txt);background:var(--pn);
+  font:700 13px/1.35 var(--f);font-variant-numeric:tabular-nums
+}
+#wins [data-import] .draft-queue button{flex:none}
 #wins [data-import] .draft-source{
   display:flex;align-items:center;gap:12px;padding:12px;color:var(--txt);
   border-bottom:1px solid var(--xp-well);background:var(--pn2);overflow-wrap:anywhere

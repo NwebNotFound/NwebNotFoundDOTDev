@@ -605,13 +605,96 @@ def writing_revision(browser, api):
     print("PASS Writing file update: retry, same private chapter, confirm public replacement, same date, withdraw")
 
 
+def batch_files(browser, api):
+    # The browser only reads a selected note when it is its turn. Each save
+    # requires its own action. A failed parse must not keep an old Save alive.
+    label = SERIES_TITLE + " II"
+    def chapter(i, num=""):
+        return dict(name=f"0{i}.md", mimeType="text/markdown", buffer=markdown(
+            "de", f"Reise {i}", PREFIX+"part-"+str(i), f"Zeile {i}.", f"series: {label}\n"+num))
+    with editor(browser, "writing", 320) as (page, opener, writes):
+        box = open_import(page, opener)
+        assert field(box, "file").evaluate("e => e.multiple")
+        field(box, "file").set_input_files([
+            chapter(1,"chapter: 1\n"), dict(name="bad.md", mimeType="text/markdown", buffer=b"# Broken\n%%private"),
+            chapter(2), chapter(3,"chapter: 1\n"), chapter(4)
+        ])
+        expect(field(box, "title")).to_have_value("Reise 1")
+        expect(field(box, "series-title")).to_have_value(label)
+        expect(field(box, "progress")).to_contain_text("1 von 5")
+        fits(box)
+        assert not writes
+        with page.expect_response(lambda r:r.request.method=="POST" and urlsplit(r.url).path==TEXTS) as first:
+            field(box, "save").evaluate("b => { b.click(); b.click(); }")
+        row1 = first.value.json()["item"]
+        error(box)
+        expect(field(box, "name")).to_have_text("bad.md")
+        expect(field(box, "save")).to_be_disabled()
+        expect(field(box, "body")).to_have_value("")
+        assert writes == [("POST", SERIES), ("POST", TEXTS)]
+        field(box, "skip").tap()
+        expect(field(box, "progress")).to_contain_text("3 von 5")
+        expect(field(box, "title")).to_have_value("Reise 2")
+        expect(field(box, "series")).to_have_value(str(row1["series_id"]))
+        expect(field(box, "chapter")).to_have_value("2")
+        fits(box)
+        shot(page, "batch-320")
+        with page.expect_response(lambda r:r.request.method=="POST" and urlsplit(r.url).path==TEXTS) as second:
+            field(box, "save").tap()
+        row2 = second.value.json()["item"]
+        expect(field(box, "exists")).to_contain_text("Reise 1")
+        expect(field(box, "progress")).to_contain_text("2 gespeichert")
+        field(box, "compare").tap()
+        expect(field(box, "review")).to_be_visible()
+        field(box, "skip").tap()
+        expect(field(box, "title")).to_have_value("Reise 4")
+        expect(field(box, "review")).to_be_hidden()
+        expect(field(box, "match")).to_be_hidden()
+        expect(field(box, "chapter")).to_have_value("3")
+        field(box, "cancel").tap()
+        expect(box).to_have_count(0)
+        page.wait_for_url("**/admin/writing/" + str(row2["id"]))
+        assert writes == [("POST", SERIES), ("POST", TEXTS), ("POST", TEXTS)]
+        assert row1["series_id"] == row2["series_id"]
+        assert row1["status"] == row2["status"] == "draft"
+        assert row1["chapter"] == 1 and row2["chapter"] == 2
+        parent = get(api,SERIES+"/"+str(row1["series_id"]))["item"]
+        assert parent["status"] == "draft"
+        private(api, ["/writing/"+parent["slug"]+"/1","/writing/"+parent["slug"]+"/2"], "/writing/feed.xml","/writing")
+    with editor(browser, "blog", 1280) as (page, opener, writes):
+        # A run dropped on Posts can contain existing addresses. Skipping
+        # them never updates an existing item or creates a second copy.
+        notes = [markdown("en", "Letter " + str(i), PREFIX+"letter-"+str(i), "Text " + str(i))
+                 for i in (1,1,2)]
+        opener.evaluate("""(button, notes) => {
+            const list=button.closest('.edl'), transfer=new DataTransfer();
+            notes.forEach((v,i)=>transfer.items.add(new File([new Uint8Array(v)], 'letter'+i+'.md', {type:'text/markdown'})));
+            list.dispatchEvent(new DragEvent('drop',{bubbles:true, cancelable:true, dataTransfer:transfer}));
+        }""", [list(n) for n in notes])
+        box=page.locator("dialog[data-import]")
+        expect(field(box,"title")).to_have_value("Letter 1")
+        fits(box)
+        with page.expect_response(lambda r:r.request.method=="POST" and urlsplit(r.url).path==POSTS) as initial:
+            field(box,"save").click()
+        expect(field(box,"exists")).to_contain_text("Letter 1")
+        field(box,"skip").click()
+        expect(field(box,"title")).to_have_value("Letter 2")
+        shot(page,"batch-desk")
+        final = save(page,box,POSTS)
+        assert writes == [("POST", POSTS), ("POST", POSTS)]
+        for i,row in enumerate((initial.value.json(),final),1):
+            saved = get(api,POSTS+"/"+row["id"])
+            assert saved["status"] == "draft" and saved["slug"] == PREFIX+"letter-"+str(i)
+    print("PASS multiple selected files: independent private saves, skip invalid notes, duplicate detection, same series and early finish")
+
+
 def cleanup(api, baseline):
     # Delete our synthetic chapter before its series. e2e.mjs removes the two
     # private blog slugs via local SQL as Blog has no delete API.
     for path in (TEXTS, SERIES):
         for row in get(api, path)["items"]:
-            ours = row["title_de"] == SERIES_TITLE if path == SERIES else row["slug"] in (
-                PREFIX + "short", PREFIX + "chapter-7", PREFIX + "chapter-8")
+            ours = row["title_de"] in (SERIES_TITLE, SERIES_TITLE + " II") if path == SERIES else row["slug"] in (
+                PREFIX + "short", PREFIX + "chapter-7", PREFIX + "chapter-8", PREFIX + "part-1", PREFIX + "part-2")
             if ours and row["id"] not in baseline[path] and row["status"] == "draft":
                 r = api.delete(path + "/" + str(row["id"]), headers={"origin": ORIGIN, "cookie": ADMIN})
                 assert r.status == 200 and r.json()["deleted"] == 1, (path, r.status)
@@ -628,6 +711,7 @@ with sync_playwright() as pw:
         try:
             writing(browser, api)
             writing_revision(browser, api)
+            batch_files(browser, api)
         finally:
             cleanup(api, baseline)
     finally:
