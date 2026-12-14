@@ -118,6 +118,14 @@ def run(browser):
 
     expect(tools.locator('[data-sa="track"]')).to_be_visible()
     shot(a, "studio-admin")
+    a.locator(".win.focus .admin-back").click()
+    expect(a.locator(".win.focus .admin-tiles")).to_be_visible()
+    for lang in ("de", "en"):
+        expect(a.locator(f'.lang a[hreflang="{lang}"]')).to_have_attribute("href", "/" + lang + "/admin")
+    a.locator('.win.focus [data-go="studio"]').click()
+    expect(tools.locator('[data-sa="track"]')).to_be_visible()
+    for lang in ("de", "en"):
+        expect(a.locator(f'.lang a[hreflang="{lang}"]')).to_have_attribute("href", "/" + lang + "/admin/studio")
     hit("project")
     # A browser-created File from a buffer masks WebKit's disk-backed
     # slice offset bug. Use a real path and make the second chunk distinct.

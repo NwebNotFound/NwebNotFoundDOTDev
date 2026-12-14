@@ -124,9 +124,11 @@
 
     /* ---------- address + frame ---------- */
     function setAddr(p) {
-      var full = base + (p ? "/" + p : ""), sec = document.getElementById("app-admin");
-      if (sec) sec.dataset.path = "/admin" + (p ? "/" + p : "");
-      if (ctx.window.classList.contains("focus") && location.pathname !== full) history.replaceState(history.state, "", full);
+      const sec = document.getElementById("app-admin");
+      if (!sec || !ctx.window.isConnected) return;
+      sec.dataset.path = "/admin" + (p ? "/" + p : "");
+      // Replace the shell address and both language links together, including for Copy link.
+      document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: ctx.key, replace: true } }));
     }
     function frame(active, main) {
       el.innerHTML = '<div class="admin-panel' + (active ? "" : " admin-overview") + '">' + (active ? nav(active) : "") + '<div class="admin-main">' + main + "</div></div>";

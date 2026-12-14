@@ -239,6 +239,22 @@ def download_copy(page, kind, lang, title, slug, body):
     return header
 
 
+def language_links(page, path):
+    # Inspect the anchors themselves. A regular click recalculates the URL,
+    # which can mask stale addresses for Copy Link and Open in New Tab.
+    for lang in ("de", "en"):
+        link = page.locator(f'.lang a[hreflang="{lang}"]')
+        expect(link).to_have_attribute("href", "/" + lang + path)
+    if page.viewport_size["width"] < 700:
+        page.locator("[data-quick]").tap()
+        menu = page.locator(".shx.qs")
+        expect(menu).to_be_visible()
+        for lang in ("de", "en"):
+            expect(menu.locator(f'a[hreflang="{lang}"]')).to_have_attribute("href", "/" + lang + path)
+        page.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
+
+
 def blog(browser, api):
     original = None
     for lang, width in [("de", 1280), ("en", 390)]:
@@ -269,6 +285,7 @@ def blog(browser, api):
                 field(box, "slug").fill(slug)
             created = save(page, box, POSTS, double=lang == "de")
             expect(page).to_have_url(ORIGIN + "/en/blog/admin/" + created["id"])
+            language_links(page, "/blog/admin/" + created["id"])
             win = page.locator(".win.focus .ed")
             expect(win.locator("[data-form]")).to_have_attribute("data-view", "pv")
             expect(win.locator("[name=body]")).to_have_value(re.compile(re.escape(body)))
@@ -347,6 +364,7 @@ def writing(browser, api):
                 field(box, "chapter").fill("8")
             item = save(page, box, TEXTS, double=not chapter)
             expect(page).to_have_url(re.compile(r"/admin/writing/" + str(item["id"]) + "$"))
+            language_links(page, "/admin/writing/" + str(item["id"]))
             win = page.locator(".win.focus")
             expect(win.locator("[name=title]")).to_have_value(title)
             expect(win.locator('[data-mdv="p"]')).to_have_attribute("aria-pressed", "true")
