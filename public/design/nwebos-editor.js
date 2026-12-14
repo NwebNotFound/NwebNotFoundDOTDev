@@ -797,7 +797,12 @@
       $(".lsearch").hidden = posts.length < 2 && !q;
       $("[data-order]").hidden = posts.length < 2;
       $$("[data-lc]").forEach(function (e) { var k = e.dataset.lc; e.textContent = posts.filter(function (p) { return !k || p.status === k; }).length; });
-      var tb = $("[data-rows]"); tb.replaceChildren();
+      var tb = $("[data-rows]");
+      // A late list response can land after the file dialog has returned focus.
+      const active = document.activeElement;
+      const attr = tb.contains(active) && ["data-replace-post", "data-edit", "data-id", "href"].find(a => active.hasAttribute(a));
+      const key = attr && active.getAttribute(attr);
+      tb.replaceChildren();
       posts.filter(function (p) { return (!f || p.status === f) && (!q || ((p.title_de || "") + " " + (p.title_en || "") + " " + (p.tags || []).join(" ") + " " + p.slug).toLowerCase().indexOf(q) >= 0); }).sort(orderRows.bind(null, $("[data-order]").value)).forEach(function (p) {
           var x = ST[p.status] || ST.draft, tr = document.createElement("tr");
           tr.innerHTML = "<td><b></b></td><td><span class=\"pill " + x[0] + "\">" + x[1] + "</span></td><td>" + esc([LEGACY[p.category], ...(p.tags || [])].filter(Boolean).join(", ") || "—") + "</td><td>" + esc(when(p.updated_at)) + '</td><td class="acts"><button type="button" class="xpbtn" data-edit="' + esc(p.id) + '">' + T("Bearbeiten", "Edit") + '</button>' + (p.status === "published" ? '<button type="button" class="xpbtn" data-row-status="withdrawn" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Zurückziehen", "Withdraw") + '</button>' : p.status === "withdrawn" ? '<button type="button" class="xpbtn" data-row-status="published" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Veröffentlichen", "Publish") + '</button>' : "") + '</td>';
@@ -823,6 +828,10 @@
           tb.appendChild(tr);
         });
       if (!tb.children.length) { var e = document.createElement("tr"); e.innerHTML = '<td colspan="5" class="hint">' + (posts.length ? T("Keine passenden Beiträge.", "No posts found.") : T("Noch keine Beiträge. Erstelle deinen ersten Entwurf.", "Upload a Markdown file to create your first draft.")) + '</td>'; tb.appendChild(e); }
+      if (attr) {
+        const match = Array.from(tb.querySelectorAll("button,a")).find(b => b.getAttribute(attr) === key);
+        (match || $("[data-import-blog]")).focus({ preventScroll: true });
+      }
     }
     function setStatus(status) {
       var id = st.id;

@@ -280,6 +280,7 @@
   #wins .admin-panel .admin-banner,#wins .admin-panel .admin-danger{flex-wrap:wrap}
 }
 @media (max-width:700px),(pointer:coarse){
+  #wins .admin-panel select.admin-in:not([type=checkbox],[type=range]){min-height:44px;font-size:16px}
   #wins .wc>.admin-panel :is(.admin-chip,.admin-seg button,.admin-tabs button,.admin-md .tb button,.admin-ib,.admin-back,.admin-rowname,.xpbtn){min-height:44px;min-width:44px}
   #wins .admin-panel .admin-seg button{flex:1 0 auto}
 }

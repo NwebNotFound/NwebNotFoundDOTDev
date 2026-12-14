@@ -539,6 +539,19 @@ def blog_revision(browser, api):
             assert result.get(key) == saved.get(key), key
         private(api, ["/en/blog/" + slug], "/en/blog/feed.xml", "/en/blog")
         # A repeated upload with the same body must not trigger a write.
+        # Hold the Posts revalidation until *after* dismissing the review.
+        # Replacing rows must keep focus on the same post's action.
+        page.evaluate("""() => {
+            const read = window.fetch;
+            window.fetch = async (...args) => {
+                const r = await read(...args);
+                if (args[0] === '/api/blog/admin/posts' && args[1]?.method === 'GET') {
+                    await new Promise(resolve => { window.releasePosts = resolve; });
+                    window.fetch = read;
+                }
+                return r;
+            };
+        }""")
         page.locator(".win.focus [data-ep=l]").tap()
         button = page.locator(f'[data-replace-post="{item["id"]}"]')
         box = open_import(page, button)
@@ -546,6 +559,17 @@ def blog_revision(browser, api):
         expect(box.locator('[data-rev="notice"]')).to_have_text("No changes.")
         expect(field(box, "save")).to_be_disabled()
         page.keyboard.press("Escape")
+        expect(button).to_be_focused()
+        page.wait_for_function("typeof window.releasePosts === 'function'")
+        button.evaluate("""b => {
+           const observer = new MutationObserver(() => {
+             observer.disconnect();
+             window.listRedrawn = true;
+           });
+           observer.observe(b.closest('[data-rows]'), {childList:true});
+           releasePosts();
+        }""")
+        page.wait_for_function("window.listRedrawn")
         expect(button).to_be_focused()
         assert len(writes) == 2
     print("PASS Blog file update: local cleanup, conflict, compare again, private version, same link, no double write")
