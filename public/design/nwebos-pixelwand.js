@@ -253,14 +253,14 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     renderView();
   }
   const center = () => ({ x: stage.clientWidth / 2, y: stage.clientHeight / 2 });
-  function zoomFocus(value) {
+  function zoomFocus(value, width = stage.clientWidth, height = stage.clientHeight) {
     if (controls && picked) {
       const p = { x: left + (picked.x + .5) * zoom, y: top + (picked.y + .5) * zoom };
-      if (p.x >= 0 && p.y >= 0 && p.x < stage.clientWidth && p.y < stage.clientHeight) {
+      if (p.x >= 0 && p.y >= 0 && p.x < width && p.y < height) {
         return zoomAt(value, p, center());
       }
     }
-    zoomAt(value, center());
+    zoomAt(value, { x: width / 2, y: height / 2 }, center());
   }
   function keepSelectedVisible() {
     const x = left + (picked.x + .5) * zoom;
@@ -820,10 +820,15 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
   });
   listen(placeButton, "click", place);
 
+  // Keep the square that was in view before a rotation. If the visitor
+  // panned away from it, keep their current patch of the wall instead.
+  let previousWidth, previousHeight;
   const resize = new ResizeObserver(() => {
-    if (stage.clientWidth === 0 || stage.clientHeight === 0) return;
+    if (!stage.clientWidth || !stage.clientHeight) return;
     if (fitted) fit();
-    else { limitPan(); renderView(); }
+    else zoomFocus(zoom, previousWidth, previousHeight);
+    previousWidth = stage.clientWidth;
+    previousHeight = stage.clientHeight;
   });
   resize.observe(stage);
   if (behind()) {

@@ -8,6 +8,7 @@ import os
 import sys
 from urllib.parse import unquote, urlsplit
 from playwright.sync_api import expect, sync_playwright
+from browser_routes import close_static_context, static_routes
 
 BASE, COOKIE = sys.argv[1], sys.argv[2]
 SHOTS = sys.argv[3] if len(sys.argv) > 3 else os.environ.get("E2E_SCREENS_DIR", "")
@@ -48,7 +49,7 @@ def ctx_for(br, width, cookie=False, js=True):
             return
         r.fulfill(response=resp)
 
-    c.route("**/*", route)
+    static_routes(c, route)
     return c
 
 
@@ -115,7 +116,7 @@ def check_wordsmith_session(br, cookie):
         assert pg.evaluate("localStorage.getItem('nwebos.five.stats.guest')") == '{"played":3,"won":2}'
         assert pg.evaluate("!localStorage.getItem('nwebos.five.wordsmith')")
     finally:
-        c.unroute_all(behavior="ignoreErrors"); c.close()
+        close_static_context(c)
 
 
 def check_desktop_icons(pg):
@@ -199,7 +200,7 @@ def check_desktop_settings(br):
         pg.wait_for_selector(".desktop-scene[data-paper=solid]")
         assert cat.is_hidden()
         assert not errors, errors
-        ctx.close()
+        close_static_context(ctx)
         print("PASS %d: accessible studio cat, preview, Tab, cancel and apply wallpaper across reload" % w)
 
 
@@ -275,7 +276,7 @@ with sync_playwright() as p:
     pg.goto(f"https://{H}/", wait_until="load")
     assert pg.locator("#login").is_visible() and pg.locator("#boot").is_hidden(), "after Abmelden: login, no boot"
     assert not errs, errs
-    c.unroute_all(behavior="ignoreErrors"); c.close()
+    close_static_context(c)
     print("PASS 1280 direct desktop, windows on paths, back/forward, restore, esc, tray, logout")
 
     # First visit straight to a window's address (Planner 07.11.): no boot, no login, the window is readable at once
@@ -297,13 +298,13 @@ with sync_playwright() as p:
     shot(pg, "guestbook-1280.png")
     pg.goto(f"https://{H}/", wait_until="load")
     assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden(), "after a deep link the desktop shows no boot later"
-    c.unroute_all(behavior="ignoreErrors"); c.close()
+    close_static_context(c)
     c = ctx_for(br, 375)
     pg = c.new_page()
     pg.goto(f"https://{H}/blog/vip-welten", wait_until="load")
     pg.locator(".win.focus .rd .post h1").wait_for()
     assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden(), "phone: deep link to a post opens it directly"
-    c.unroute_all(behavior="ignoreErrors"); c.close()
+    close_static_context(c)
     print("PASS 1280 deep link without boot/login, seen afterwards, Discord avatar, guestbook entry via Turnstile; 375 post deep link")
 
     # Abmelden with a real Discord session (throwaway session from e2e): one click, a same-origin POST, the session is
@@ -464,7 +465,7 @@ with sync_playwright() as p:
         pg.set_viewport_size({"width": 1280, "height": 800})
         c.add_cookies([session_cookie])
         assert pg.evaluate("fetch('/api/me').then(r => r.json()).then(d => d.user === null)"), "the old cookie cannot restore the session"
-        c.unroute_all(behavior="ignoreErrors"); c.close()
+        close_static_context(c)
         print("PASS 1280/375 Abmelden with a real session: one POST, logged out, login screen, guest Start and quick UI restored")
     else:
         print("SKIP real-session logout (NWEBOS_LOGOUT_COOKIE not set)")
@@ -505,7 +506,7 @@ with sync_playwright() as p:
         else: pg.keyboard.press("Escape")
         pg.wait_for_timeout(400)
         assert pg.evaluate("document.querySelector('.dicons').inert === false and !!document.activeElement.closest('.dicons')".replace(" and ", " && ")), (how, pg.evaluate("document.activeElement.tagName + '.' + document.activeElement.className"))
-    c.unroute_all(behavior="ignoreErrors"); c.close()
+    close_static_context(c)
     print("PASS 375 home screen, full-screen app, home button")
 
     # Games (docs/nwebos-modules.md): both open from the desktop and the start menu, one move works, stats persist, no timer while minimised.
@@ -565,7 +566,7 @@ with sync_playwright() as p:
     assert pg.evaluate("(() => { const w = document.querySelector('.g-mines'); return w.scrollHeight <= w.clientHeight + 1; })()"), "mines content fits its frame"
     assert pg.locator(".win.focus").bounding_box()["x"] > 130, "mines opens clear of the icon column"
     assert not errs, errs
-    c.unroute_all(behavior="ignoreErrors"); c.close()
+    close_static_context(c)
     print("PASS 1280 games: Pixelminen + Fünf open, play, keyboard, stats, no timer while minimised")
 
     # Phone: both games open from the home screen and fit.
@@ -579,7 +580,7 @@ with sync_playwright() as p:
         assert pg.locator(sel).bounding_box()["x"] >= 0 and pg.locator(sel).bounding_box()["x"] + pg.locator(sel).bounding_box()["width"] <= 375, k + " fits"
         shot(pg, f"phone-{k}-375.png")
         pg.locator("[data-home]").click(); pg.wait_for_timeout(300)
-    c.unroute_all(behavior="ignoreErrors"); c.close()
+    close_static_context(c)
     print("PASS 375 games open from the home screen and fit")
 
     # Without JS: all content is a readable page, the current app first.
@@ -591,6 +592,6 @@ with sync_playwright() as p:
     pg.goto(f"https://{H}/en/about", wait_until="load")
     assert pg.locator("main#apps h2").first.inner_text() == "About me" and "Hi, I'm Nils." in pg.inner_text("main")
     shot(pg, "nojs-1280.png")
-    c.unroute_all(behavior="ignoreErrors"); c.close()
+    close_static_context(c)
     print("PASS no-JS readable, current app first, English")
     br.close()

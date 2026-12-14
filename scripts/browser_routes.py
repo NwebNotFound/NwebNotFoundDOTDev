@@ -58,6 +58,8 @@ if __name__ == "__main__":
     from playwright.sync_api import sync_playwright
 
     started, release = Event(), Event()
+    assets = {"/api/me": Event(), "/favicon.ico?v=test": Event()}
+    allow_assets = Event()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -65,6 +67,10 @@ if __name__ == "__main__":
                 started.set()
                 if not release.wait(10):
                     raise TimeoutError("test did not release the status response")
+            if self.path in assets:
+                assets[self.path].set()
+                if not allow_assets.wait(10):
+                    raise TimeoutError("test did not release the shell responses")
             try:
                 self.send_response(200)
                 self.end_headers()
@@ -82,6 +88,30 @@ if __name__ == "__main__":
         with sync_playwright() as p:
             chrome = "/usr/bin/google-chrome"
             browser = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
+            # After a settings reload the desktop can already be visible
+            # while the session and favicon are both still being fetched.
+            desktop = browser.new_context()
+            delivered = []
+
+            def fetch_asset(request):
+                request.fulfill(response=request.fetch())
+                delivered.append(request.request.url)
+
+            origin = f"http://127.0.0.1:{server.server_port}"
+            static_routes(desktop, fetch_asset)
+            app = desktop.new_page()
+            app.goto(origin + "/")
+            app.evaluate("paths => { for (const p of paths) void fetch(p); }", list(assets))
+            deadline = monotonic() + 5
+            while not all(event.is_set() for event in assets.values()) and monotonic() < deadline:
+                app.wait_for_timeout(10)
+            expected = {origin + path for path in assets}
+            assert expected.issubset(desktop.pending_fixtures.values()), "both shell responses must be pending"
+            allow_assets.set()
+            close_static_context(desktop)
+            assert expected.issubset(delivered), "both handlers must finish before the next browser context"
+            print("browser route teardown: pending session and favicon responses delivered")
+
             context = browser.new_context()
             page = context.new_page()
             finished = []
@@ -113,6 +143,7 @@ if __name__ == "__main__":
             browser.close()
             print("browser route teardown: in-flight status canceled safely; next context works")
     finally:
+        allow_assets.set()
         release.set()
         server.shutdown()
         server.server_close()
