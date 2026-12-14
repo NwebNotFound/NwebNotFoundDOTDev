@@ -50,6 +50,8 @@ with sync_playwright() as p:
                 pg.goto(f"https://{H}{path}", wait_until="load")
             pg.locator(".win.live").wait_for(timeout=10000)
             t = f"{tag} {path}"
+            meta = pg.locator('meta[name="viewport"]').get_attribute("content").lower()
+            assert "viewport-fit=cover" not in "".join(meta.split()), f"{t}: keep the automatic safe area"
             assert pg.locator(".win").count() == 1, f"{t}: one window"
             assert pg.locator(f'#app-{key}').count() == 1 and pg.locator(".win.live .wc > *").count() > 0, f"{t}: the page body is in the window"
             assert pg.locator("#apps [data-live] > *").count() == 0, f"{t}: moved, not cloned"

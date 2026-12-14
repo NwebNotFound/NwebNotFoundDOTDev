@@ -13,7 +13,9 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%}
-body{font:12px/1.45 var(--f);color:var(--ink);background:#2a5fb0}
+/* Keep the browser's automatic safe area around the fixed desktop.
+   Match the exposed margins on phones to the active taskbar theme. */
+body{font:12px/1.45 var(--f);color:var(--ink);background:var(--tb3)}
 button{font:inherit;color:inherit}
 a{color:#0b4fd1}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;z-index:999;background:#fff;padding:6px 10px}

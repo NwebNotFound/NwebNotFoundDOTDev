@@ -328,7 +328,9 @@ with sync_playwright() as pw:
     close_static_context(ctx)
     print(f"PASS {ENGINE}: fresh Projects, restored width on resize/reload, mouse drag/maximise, keyboard open")
 
-    for width, height in ((375, 812), (390, 844), (812, 375), (844, 390)):
+    # Also exercise a short usable viewport with the screen cutout and
+    # gesture area excluded (812 - 2 × 44, 375 - 21). No physical device here.
+    for width, height in ((375, 812), (390, 844), (812, 375), (844, 390), (724, 354)):
         portrait = width < height
         ctx, pg = new_page(browser, width, height, touch=True)
         pg.goto(f"https://{HOST}/en")
@@ -455,6 +457,12 @@ with sync_playwright() as pw:
 
         meta = pg.locator('meta[name="viewport"]').get_attribute("content").lower()
         assert "user-scalable" not in meta and "maximum-scale" not in meta
+        assert "viewport-fit=cover" not in "".join(meta.split()), "keep the automatic safe area"
+        assert pg.evaluate("""() => [...document.querySelectorAll('.task button, .tray .lang a')]
+            .filter(b => b.offsetWidth && !b.closest('#tbtns')).every(b => {
+                const r = b.getBoundingClientRect();
+                return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+            })"""), "taskbar controls must fit the usable screen"
         close_static_context(ctx)
         print(f"PASS {ENGINE} touch emulation {width}x{height}: launcher, Search, taskbar, one click per tap, window chrome")
 

@@ -57,7 +57,7 @@ export function nwebosMcPage({ title = "", desc = "", body = "", head = "", path
     // "Schnell öffnen" chips of the empty search (the main site's are Blog/Gästebuch/Musik)
     sug: [["markt", "Markt", "/markt"], ["wiki", "Wiki", "/wiki"], ["spieler", "Spieler", "/spieler"], ["changelog", "Changelog", "/changelog"], ["vip", "VIP", "/vip"]] };
   return `<!doctype html>
-<html lang="de" class="no-js nwebos edb mc" data-os-store="nwebos-mc" data-os-home="status" data-os-nav="page" data-os-avatar="mc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="de" class="no-js nwebos edb mc" data-os-store="nwebos-mc" data-os-home="status" data-os-nav="page" data-os-avatar="mc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(winTitle)} · NwebOS Block Edition</title><meta name="description" content="${esc(desc)}">
 <meta property="og:title" content="${esc(title || winTitle)}"><meta property="og:description" content="${esc(desc)}"><meta name="theme-color" content="#3f8a2a"><link rel="icon" type="image/svg+xml" href="/design/server-block.svg?v=${AV}">
 <script src="/design/summer-theme.js?v=${AV}"></script>
