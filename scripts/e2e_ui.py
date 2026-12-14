@@ -41,11 +41,33 @@ with sync_playwright() as p:
         pg = ctx.new_page(); static_routes(ctx, route); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "mc-heads" not in m.text and "Failed to load resource" not in m.text and "challenges.cloudflare.com" not in (m.location or {}).get("url", "") and "challenges.cloudflare.com" not in m.text and "font-size:0;color:transparent" not in m.text and m.text.strip() != "Event" else None)
         def go(path):
-            pg.goto("https://" + H + path, wait_until="domcontentloaded", timeout=45000); pg.wait_for_timeout(400)
+            pg.goto("https://" + H + path, wait_until="domcontentloaded", timeout=45000)
+            # Der Seitenrahmen steht schon vor den API-Antworten. Erst den fertigen
+            # Inhalt vermessen und lesen, auch bei voneinander unabhängigen Anfragen.
+            ready = {
+                "/markt": ("#ilb .ir", "#econ-card"),
+                "/leaderboards": ("#out .pod",),
+                "/abholungen": ("#olist .po",),
+                "/shops/s1": (".lrow b.tnum",),
+                "/feedback": ("#fbf textarea",),
+                "/spieler": ("a.plc",),
+                "/spieler/Nils": (".pf-kpi",),
+                "/spieler/Tod1": ("#det",),
+                "/profile": (".pf-hd .m3d",),
+                "/parkour": (".pkg, #pk-empty, #pk-unknown",),
+                "/vip": ("#vip .vip-ranks, #vip .v2-world, #vip-admin-worlds",),
+                "/pvp": (".pvp-t",),
+            }.get(urlsplit(path).path, ())
+            if path.startswith("/markt/"):
+                ready = ("#ihd #pp",)
+            elif path.startswith("/auktionen/"):
+                ready = ("#root .aud",)
+            for selector in ready:
+                pg.locator(selector).first.wait_for(state="visible", timeout=20000 if path == "/profile" else 10000)
+            pg.evaluate("document.fonts.ready.then(() => true)")
             ok(pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 0, f"{w}px {path}: kein horizontales Scrollen")
             return pg.inner_text("body")
         t = go("/markt")
-        pg.wait_for_selector("#econ-card", timeout=10000)
         et = pg.inner_text("#econ")
         ok(pg.locator("#econ .econ-line").count() == 1, f"{w}px Markt: Economy-Stufengraph da")
         dpath = pg.get_attribute("#econ .econ-line", "d") or ""
@@ -73,8 +95,13 @@ with sync_playwright() as p:
         rc = pg.inner_text("#rc"); ok("+20,00" in rc and "seit Reset" in rc, f"{w}px Item: Änderung seit Reset", rc)
         pg.screenshot(path=f"{SH}/local-preisreset-item-{w}.png", full_page=True)
         go("/markt"); pg.screenshot(path=f"{SH}/local-preisreset-markt-{w}.png", full_page=True)
-        t = go("/markt/diamond"); ok(pg.locator("#cw .rmk").count() == 0, f"{w}px Diamant: kein Marker (Daten nur nach Reset)")
-        t = go("/markt/elytra"); ok("nur Verkauf" in t, f"{w}px Item gesperrt: 'nur Verkauf'")
+        go("/markt/diamond")
+        pg.locator("#cw svg").wait_for(timeout=10000)
+        ok(pg.locator("#cw .rmk").count() == 0, f"{w}px Diamant: kein Marker (Daten nur nach Reset)")
+        t = go("/markt/elytra")
+        label = pg.locator("#ihd .nb")
+        ok("nur Verkauf" in t and label.is_visible() and label.inner_text() == "nur Verkauf",
+           f"{w}px Item gesperrt: 'nur Verkauf'", pg.inner_text("#ihd"))
         t = go("/auktionen/a1"); ok("50,00" in t and pg.locator("form, input[type=number]").count() > 0, f"{w}px Auktion a1: Mindestgebot 50,00 + Formular")
         ok("angenommen" in t.lower() or "accepted" in t.lower() or "Deine Gebote" in t, f"{w}px Auktion a1: eigenes Gebot sichtbar", t[-300:])
         t = go("/auktionen/a2"); ok("215,00" in t and "Seller" in t and "99999999…" in t, f"{w}px Auktion a2: min_next_bid + Gebotsverlauf")
@@ -91,10 +118,9 @@ with sync_playwright() as p:
         pg.locator("a.g.q").first.screenshot(path=f"{SH}/local-hub-cards-{w}.png")
         go("/wiki/befehle"); pg.locator(".wiki-hero-meta").screenshot(path=f"{SH}/local-wiki-header-{w}.png")
         go("/markt"); pg.screenshot(path=f"{SH}/local-markt-{w}.png", full_page=False)
-        go("/spieler/Nils"); pg.wait_for_timeout(400); pg.screenshot(path=f"{SH}/local-spieler-{w}.png", full_page=True)
+        go("/spieler/Nils"); pg.screenshot(path=f"{SH}/local-spieler-{w}.png", full_page=True)
         t = go("/wiki/befehle"); ok(pg.locator(".wiki-hero-meta .eyb").count() == 1, f"{w}px Wiki-Artikel: Meta-Zeile")
-        t = go("/profile")
-        pg.locator(".pf-hd .m3d").wait_for(timeout=20000)
+        go("/profile")
         ok(pg.locator(".pf-hd .pf-name").count() > 0 and pg.locator(".pf-hd .m3d").count() == 1, f"{w}px Profil: Minecraft-Header mit 3D-Modell", pg.inner_text("#pb")[:260])
         pg.locator(".inv").wait_for(state="visible", timeout=20000)
         ok(pg.locator(".inv .iv-pane").count() >= 1 and pg.locator(".inv .ivs").count() >= 41, f"{w}px Profil: volles Inventar-Layout")
@@ -174,7 +200,10 @@ with sync_playwright() as p:
         pg.click("#bbb"); pg.wait_for_function("() => document.getElementById('bbm').textContent.length>0", timeout=10000)
         ok("gesendet" in pg.inner_text("#bbm") or "Zu viele" in pg.inner_text("#bbm"), f"{w}px Bank-Kauf: Absenden", pg.inner_text("#bbm"))
         pg.locator("#bbuy").scroll_into_view_if_needed(); pg.screenshot(path=f"{SH}/ux-bankkauf-{w}.png")
-        go("/markt/elytra"); pg.wait_for_timeout(600); ok("nicht kaufbar" in pg.inner_text("#bbuy"), f"{w}px Bank-Kauf: gesperrtes Item ohne Formular")
+        go("/markt/elytra")
+        pg.locator("#bbuy").wait_for(state="visible", timeout=10000)
+        ok("nicht kaufbar" in pg.inner_text("#bbuy") and pg.locator("#bbuy form").count() == 0,
+           f"{w}px Bank-Kauf: gesperrtes Item ohne Formular", pg.inner_text("#bbuy"))
         ok(pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), f"{w}px Abholungen: kein Overflow")
         pg.screenshot(path=f"{SH}/local-polish-abholungen-{w}.png", full_page=True)
         t = go("/shops/s1"); ok("15,00" in t, f"{w}px Shop: Preis 15,00 CP")
@@ -183,11 +212,11 @@ with sync_playwright() as p:
         t = go("/spieler"); ok("Nils" in t and "Seller" in t, f"{w}px Spieler: Liste")
         pg.fill("#q", "nls"); pg.wait_for_timeout(600); ok(pg.locator("a.plc").first.inner_text().startswith("Nils"), f"{w}px Spieler: Fuzzy 'nls'")
         pg.screenshot(path=f"{SH}/local-spieler-{w}.png", full_page=True)
-        go("/spieler/Nils"); pg.locator(".pf-kpi").wait_for(timeout=10000); t = pg.inner_text("body"); ok(pg.locator(".pf-hd .m3d").count() == 1 and pg.locator(".pf-kpi .pf-tile").count() >= 1 and "Statistiken" in t and pg.locator("#det").count() == 1 and "nur für Mitspieler" not in t, f"{w}px Spielerseite eingeloggt: Details", t[:300])
+        t = go("/spieler/Nils"); ok(pg.locator(".pf-hd .m3d").count() == 1 and pg.locator(".pf-kpi .pf-tile").count() >= 1 and "Statistiken" in t and pg.locator("#det").count() == 1 and "nur für Mitspieler" not in t, f"{w}px Spielerseite eingeloggt: Details", t[:300])
         ok(all(x in t for x in ("Top-Blöcke", "Mob-Kills", "Distanzen", "Zombie", "Stein", "15,3 km")) and "Playtime S" not in t, f"{w}px Details: erweiterte Stats-Karten", t[-600:])
         ok("7.200" not in t.split("Details",1)[-1], f"{w}px Details: Spielzeit formatiert statt Sekunden")
         pg.screenshot(path=f"{SH}/local-spieler-nils-{w}.png", full_page=True)
-        for nm, path in (("start", "/"), ("markt", "/markt"), ("bestenlisten", "/leaderboards")): go(path); pg.wait_for_timeout(400); pg.screenshot(path=f"{SH}/local-polish-{nm}-{w}.png", full_page=True)
+        for nm, path in (("start", "/"), ("markt", "/markt"), ("bestenlisten", "/leaderboards")): go(path); pg.screenshot(path=f"{SH}/local-polish-{nm}-{w}.png", full_page=True)
         go("/")
         tiles = pg.locator(".qgrid.q6 a.q").evaluate_all("aa=>aa.map(a=>a.getAttribute('href'))")
         ok(tiles == ["#hs", "/markt", "/pvp", "/spieler", "/wiki", "/profile"] and pg.locator("#hs").is_visible(),

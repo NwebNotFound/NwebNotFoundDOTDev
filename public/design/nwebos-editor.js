@@ -491,9 +491,9 @@
 
     /* the address of this window follows the open post (/blog/admin/<id>), so a reload or a saved window comes back to it */
     function setAddress(id) {
-      var p = "/blog/admin" + (id ? "/" + id : "");
-      if (sec) sec.dataset.path = p;
-      if (ctx.window.classList.contains("focus")) history.replaceState(history.state, "", (document.documentElement.lang === "en" ? "/en" : "") + p);
+      if (!sec || !ctx.window.isConnected) return;
+      sec.dataset.path = "/blog/admin" + (id ? "/" + id : "");
+      document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: ctx.key, replace: true } }));
     }
     var finder = findTools($);
     const cover = coverTools($, storeCover);
