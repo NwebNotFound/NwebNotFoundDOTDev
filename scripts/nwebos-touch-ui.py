@@ -224,6 +224,35 @@ def search_eggs(browser, width, reduced, lang):
     print(f"PASS {ENGINE} Search eggs at {width}px {lang}, reduced motion={reduced}: exact submit, work, focus and normal results")
 
 
+def compact_desktop(browser, lang):
+    ctx, page = new_page(browser, 375, 812, touch=True)
+    ctx.add_init_script('localStorage.setItem("nwebos.wallpaper", "studio")')
+    page.goto(f"https://{HOST}/{lang}")
+    scene = page.locator('.desktop-scene[data-paper="studio"]')
+    pet = scene.locator("[data-hill-cat]")
+    expect(pet).to_be_visible()
+    for width, height in ((320, 454), (375, 495), (390, 320), (465, 310), (480, 360), (568, 320), (724, 354)):
+        page.set_viewport_size(dict(width=width, height=height))
+        page.wait_for_function("""() => {
+            const bar = document.querySelector(".task").getBoundingClientRect();
+            const top = document.querySelector(".hsearch").getBoundingClientRect().bottom;
+            return [...document.querySelectorAll(".dicon,[data-hill-cat]")].every(el => {
+                const b = el.getBoundingClientRect();
+                return b.width >= 44 && b.height >= 44 && b.left >= 0 && b.right <= innerWidth &&
+                    b.top >= top && b.bottom <= bar.top + 1 &&
+                    el.contains(document.elementFromPoint(b.x + b.width/2, b.y + b.height/2));
+            });
+        }""")
+        split = scene.locator(".dicon > span:last-child").evaluate_all("""labels => labels.filter(el =>
+            !/[ -]/.test(el.textContent.trim()) && el.offsetHeight > 1.8 * parseFloat(getComputedStyle(el).fontSize)
+        ).map(el => el.textContent)""")
+        assert not split, (lang, width, height, split)
+    pet.tap()
+    expect(scene.locator("[data-cat-talk]")).not_to_have_text("")
+    close_static_context(ctx)
+    print(f"PASS {ENGINE} {lang}: short desktop labels, tap targets and the cat on the fence")
+
+
 def crowded_taskbar(browser):
     # Landscape uses the real taskbar. Force more windows than it can fit.
     ctx, page = new_page(browser, 740, 360, touch=True)
@@ -291,6 +320,8 @@ def crowded_taskbar(browser):
 with sync_playwright() as pw:
     browser = getattr(pw, ENGINE).launch(executable_path=os.environ.get("WEBKIT_EXECUTABLE_PATH") if ENGINE == "webkit" else None)
     crowded_taskbar(browser)
+    for language in ("de", "en"):
+        compact_desktop(browser, language)
     for stored in (None, SAVED_NARROW, [{**SAVED_NARROW[0], "w": 408}]):
         ctx, pg = new_page(browser, 375, 812, stored=stored)
         pg.goto(f"https://{HOST}/en/portfolio")

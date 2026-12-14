@@ -2,6 +2,39 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { pixelwandSource } from "../public/design/nwebos-pixelwand-source.js";
 
+// Do not treat a throttle as a snapshot or retry a disabled wall. The
+// delayed second GET must also stop if the window closes in the meantime.
+const snapshots = [
+  Response.json({ status: "unavailable" }, { status: 503, headers: { "Retry-After": "30" } }),
+  Response.json({ status: "not_found" }, { status: 404 }),
+  Response.json({ status: "cooldown" }, { status: 429 }),
+  new TypeError("disconnected"),
+];
+const snapshotRequests = mock.method(globalThis, "fetch", async (path, { signal, method }) => {
+  assert.equal(path, "/api/pixelwand");
+  assert.equal(method, undefined);
+  assert(!signal.aborted);
+  const reply = snapshots.shift();
+  if (reply instanceof Error) throw reply;
+  return reply;
+});
+try {
+  const wall = pixelwandSource();
+  for (const status of ["unavailable", "not_found", "cooldown"]) {
+    await assert.rejects(wall.load(new AbortController().signal), { status });
+    assert.equal(wall.readOnly, true);
+  }
+  const closing = new AbortController();
+  const interrupted = wall.load(closing.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  closing.abort();
+  await assert.rejects(interrupted, /disconnected/);
+  assert.equal(snapshotRequests.mock.callCount(), 4);
+  console.log("PASS Pixel Wall reads: respect Retry-After, closed wall, throttling and window close");
+} finally {
+  mock.restoreAll();
+}
+
 const source = pixelwandSource();
 const calls = [];
 const replies = [
