@@ -227,6 +227,14 @@ if (sqlite) {
   pubDb.exec("UPDATE changelog SET edited = 0, status = 'off'");
   assert.equal(runChanges(upsertSql(collected.rows, 5000)), 0, "withdrawn row preserved on deploy publish");
   assert.equal(pubDb.prepare("SELECT status FROM changelog").get().status, "off");
+  for (const target of [db, pubDb]) {
+    target.exec(`INSERT INTO admin_log (at,discord_id,section,item,action,before_json)
+      SELECT 1,'1','changelog',id,'delete',json_object('source',source) FROM changelog;
+      DELETE FROM changelog;`);
+  }
+  assert.equal(runChanges(upsertSql(collected.rows, 6000)), 0, "deployment cannot re-create a deleted release");
+  assert.equal((await post(ev())).s, 200);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM changelog").get().n, 0, "a webhook cannot re-create a deleted release");
   // before migration 0022: 503 migration_missing (the workflow retries), not a 500
   const D1old2 = { prepare() { const o = { bind() { return o; }, run: async () => { throw new Error("D1_ERROR: no such column: source"); } }; return o; } };
   const pre = await post(ev(), "Bearer t0k", { DB: D1old2, CHANGELOG_TOKEN: "t0k" });

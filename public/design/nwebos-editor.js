@@ -129,6 +129,7 @@
             <button type="button" class="lnk" data-status="draft" hidden>${T("Zurück zu Entwurf", "Revert to draft")}</button>
             <button type="button" class="lnk" data-status="withdrawn" hidden>${T("Zurückziehen","Withdraw")}</button>
             <button type="button" class="lnk" data-rotate>${T("Vorschau-Link ersetzen","Replace preview link")}</button>
+            <button type="button" class="lnk danger" data-delete-post>${T("Löschen…","Delete…")}</button>
           </span></p>
         </div>
       </section>
@@ -649,7 +650,7 @@
       collect(); var p = payload(); p.base = st.base !== null ? st.base : (st.keep && st.keep.base);   // current text, on the base it was written on
       try { ctx.store.set(DKEY(st.id), JSON.stringify({ at: Date.now(), body: p })); } catch (e) {}
     }
-    function dropDraft(id) { try { ctx.store.set(DKEY(id), null); } catch (e) {} $("[data-draft]").hidden = true; }
+    function dropDraft(id) { try { ctx.store.set(DKEY(id), null); } catch (e) {} if (st.id === id && alive()) $("[data-draft]").hidden = true; }
     function readDraft(id) { try { return JSON.parse(ctx.store.get(DKEY(id)) || "null"); } catch (e) { return null; } }
     function leave() {
       return flush().then(function (ok) { if (!ok) { keepDraft(); say(T("Erst speichern: der Text ist noch nicht gespeichert (Konflikt oder offline).", "Resolve the conflict or reconnect to save your changes.")); } return ok; });
@@ -682,10 +683,12 @@
       }, 400);
     }
     var alive = function () { return el.isConnected && el._ed === st && !!el.querySelector(".ed"); };
+    let loadRequest = 0;
     function load(id, language) {
+      const request = ++loadRequest;
       say(T("Lädt …", "Loading …"));
       return call("GET", "/posts/" + id).then(function (r) {
-        if (!alive()) return;
+        if (!alive() || request !== loadRequest) return;
         if (r.s !== 200) { say(T("Fehler: ", "Error · ") + (r.j.error || r.s)); return; }
         st.id = id; st.post = r.j; st.base = r.j.updated_at; st.tags = (r.j.tags || []).slice(); st.lang = (language || (en ? "en" : "de")) === "en" && r.j.title_en ? "en" : "de"; st.dirty = false; st.keep = null; conflict(false);
         field("slug").value = savedSlug = r.j.slug || ""; cover.sync(st.post, savedSlug); drawTags(); pill(r.j.status); showLang();
@@ -800,7 +803,7 @@
       var tb = $("[data-rows]");
       // A late list response can land after the file dialog has returned focus.
       const active = document.activeElement;
-      const attr = tb.contains(active) && ["data-replace-post", "data-edit", "data-id", "href"].find(a => active.hasAttribute(a));
+      const attr = tb.contains(active) && ["data-replace-post", "data-edit", "data-delete-post", "data-id", "href"].find(a => active.hasAttribute(a));
       const key = attr && active.getAttribute(attr);
       tb.replaceChildren();
       posts.filter(function (p) { return (!f || p.status === f) && (!q || ((p.title_de || "") + " " + (p.title_en || "") + " " + (p.tags || []).join(" ") + " " + p.slug).toLowerCase().indexOf(q) >= 0); }).sort(orderRows.bind(null, $("[data-order]").value)).forEach(function (p) {
@@ -814,7 +817,7 @@
           revise.dataset.replacePost = p.id;
           revise.textContent = T("Aus Datei aktualisieren…", "Update from file…");
           revise.setAttribute("aria-label", revise.textContent + " · " + displayTitle(p));
-          tr.querySelector(".acts").prepend(revise);
+          tr.querySelector(".acts").append(revise);
           if (p.status === "published" && p.slug) {
             var live = document.createElement("a");
             live.className = "xpbtn";
@@ -825,6 +828,13 @@
             live.setAttribute("aria-label", live.textContent + " · " + displayTitle(p));
             tr.querySelector("[data-edit]").after(live);
           }
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "xpbtn dzo";
+          del.dataset.deletePost = p.id;
+          del.textContent = T("Löschen…", "Delete…");
+          del.setAttribute("aria-label", del.textContent + " · " + displayTitle(p));
+          tr.querySelector(".acts").append(del);
           tb.appendChild(tr);
         });
       if (!tb.children.length) { var e = document.createElement("tr"); e.innerHTML = '<td colspan="5" class="hint">' + (posts.length ? T("Keine passenden Beiträge.", "No posts found.") : T("Noch keine Beiträge. Erstelle deinen ersten Entwurf.", "Upload a Markdown file to create your first draft.")) + '</td>'; tb.appendChild(e); }
@@ -833,10 +843,83 @@
         (match || $("[data-import-blog]")).focus({ preventScroll: true });
       }
     }
+    function clearEditor() {
+      clearTimeout(st.timer); clearTimeout(st.ptimer);
+      ++previewVersion;
+      finder.reset();
+      Object.assign(st, { id:null, post:null, base:null, keep:null, tags:[], dirty:false });
+      savedSlug = "";
+      for (const name of ["title", "body", "summary", "slug"]) field(name).value = "";
+      $("[data-rendered]").replaceChildren();
+      readingHeader(); cover.sync({}, ""); conflict(false);
+      $("[data-form]").hidden = true;
+      $("[data-empty]").hidden = false;
+      $("[data-plink]").disabled = true;
+      $$("[data-publish]").forEach(b => { b.disabled = true; });
+      setAddress(null); pane("l");
+    }
+    let deleting = false;
+    async function deletePost(id) {
+      if (!id || deleting) return;
+      const current = st.id === id;
+      const post = current ? st.post : st.posts?.find(p => p.id === id);
+      if (!post) return;
+      const base = current ? st.base : post.updated_at;
+      if (current && (st.inflight || base === null)) {
+        NwebOS.toast("err", st.inflight ? T("Speichert noch. Versuche es gleich erneut.", "Still saving. Try again in a moment.")
+          : T("Löse zuerst den Konflikt.", "Resolve the conflict first."));
+        return;
+      }
+      deleting = true;
+      // Do not publish pending text just to delete it. Resume autosave on cancel or failure.
+      if (current) clearTimeout(st.timer);
+      try {
+        const draft = post.status === "draft";
+        const name = post.title_de || post.title_en ? displayTitle(post) : (post.slug || displayTitle(post));
+        const publicNote = post.status === "published" ? T(" Mit „Zurückziehen“ kannst du den Beitrag stattdessen offline nehmen.", " Use Withdraw to take it offline and keep a copy.") : "";
+        const ok = await NwebOS.ask({
+          title: draft ? T("Entwurf löschen?", "Delete draft?") : T("Beitrag löschen?", "Delete post?"),
+          text: T("„" + name + "“ wird mit beiden Sprachfassungen, Titelbild, Reaktionen und Lesefortschritt endgültig gelöscht.",
+                  "Permanently delete “" + name + "” in both languages, including its cover, reactions and reading progress?") + publicNote,
+          no: T("Behalten", "Keep"), yes: T("Endgültig löschen", "Delete permanently"), danger: true
+        });
+        if (!ok || !alive() || (current && (st.id !== id || st.base !== base))) return;
+        ++loadRequest;
+        $(".ed").inert = true;
+        const r = await call("DELETE", "/posts/" + id, { base, confirm:id }).catch(() => ({ s:0 }));
+        if (!(r.s === 200 && r.j.ok && r.j.deleted === id)) {
+          if (!alive()) return;
+          if (r.s === 409 && st.id === id) { st.base = null; conflict(true); }
+          NwebOS.toast("err", r.s === 409 ? T("Beitrag geändert. Prüfe die neue Fassung vor dem Löschen.", "Post changed. Review the latest version before deleting.")
+            : r.s === 404 ? T("Beitrag nicht mehr vorhanden.", "This post no longer exists.")
+            : r.s === 401 || r.s === 403 ? T("Bitte melde dich erneut an.", "Sign in again to delete this post.")
+            : T("Löschen nicht bestätigt. Prüfe deine Verbindung.", "Deletion unconfirmed. Check your connection."));
+          if (r.s === 409 || r.s === 404) list();
+          return;
+        }
+        dropDraft(id);
+        blogChanged();
+        if (!alive()) return;
+        if (st.id === id) clearEditor();
+        st.posts = (st.posts || []).filter(p => p.id !== id);
+        $("[data-count]").textContent = st.posts.length;
+        drawRows();
+        say(draft ? T("Entwurf gelöscht", "Draft deleted") : T("Beitrag gelöscht", "Post deleted"));
+        $(".ed").inert = false;
+        ($("[data-rows] [data-edit]") || $("[data-new]")).focus({ preventScroll:true });
+        list();
+      } finally {
+        deleting = false;
+        if (alive()) {
+          $(".ed").inert = false;
+          if (st.id === id && st.dirty && st.base !== null) schedule();
+        }
+      }
+    }
     function setStatus(status) {
       var id = st.id;
       var btns = $$("[data-publish], [data-status]"); btns.forEach(function (b) { b.disabled = true; });
-      var done = function () { btns.forEach(function (b) { b.disabled = b.hasAttribute("data-publish") && st.post.status === "published"; }); };
+      var done = function () { if (st.id === id) btns.forEach(function (b) { b.disabled = b.hasAttribute("data-publish") && st.post.status === "published"; }); };
       return flush().then(function (ok) {
         if (!alive() || st.id !== id) return;
         if (!ok) { say(T("Status nicht geändert: erst muss alles gespeichert sein.", "Save all changes first.")); return; }
@@ -885,6 +968,7 @@
 
     el.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || !el.contains(b) || b.closest("[data-ed-cover]")) return;
+      if (b.hasAttribute("data-delete-post")) { deletePost(b.dataset.deletePost || st.id); return; }
       if (b.dataset.lf != null) { $$(".lfil button").forEach(function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); }); drawRows(); return; }
       if (b.dataset.rowStatus) {   // the open post goes through setStatus (flush + base); another one uses its list base
         if (b.dataset.id === st.id) { setStatus(b.dataset.rowStatus); return; }

@@ -82,6 +82,9 @@ with sync_playwright() as p:
     assert pg.url.endswith("/admin/projects")
     API = lambda m, path, body=None: pg.evaluate("([m, p, b]) => fetch(p, { method: m, credentials: 'include', headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }).then(r => r.json())", [m, path, body])
     seeded = []
+    def remove(path):
+        version = API("GET", path)["item"]["version"]
+        return API("DELETE", path, {"version": version})
     # Planner 08.11.: while the table is empty (site shows the code texts), the editor refuses new rows
     if pg.locator(".win.focus .admin-row").count() == 0:
         assert pg.locator(".win.focus [data-seed-missing]").is_visible() and pg.locator(".win.focus [data-new]").count() == 0, "empty projects table: 'Startdaten fehlen', no + Neu"
@@ -254,10 +257,17 @@ with sync_playwright() as p:
     assert pg.url.endswith("/admin/changelog") and pg.locator('.win.focus [name="title"]').count() == 0, ("left the editor; address stays on the list", pg.url)
     esc_rows = [x for x in API("GET", "/api/admin/changelog")["items"] if x["title_de"] == "UI-Esc-Entwurf"]
     assert len(esc_rows) == 1 and esc_rows[0]["status"] == "draft", "the draft typed before Esc was saved once (flush), not lost"
-    API("DELETE", f"/api/admin/changelog/{esc_rows[0]['id']}")
+    news_row = pg.locator(f'[data-remove-item="changelog/{esc_rows[0]["id"]}"]')
+    news_row.click()
+    expect(pg.locator(".ask [data-x]")).to_be_focused()
+    pg.keyboard.press("Escape")
+    expect(news_row).to_be_visible()
+    news_row.click()
+    pg.locator(".ask [data-yes]").click()
+    expect(news_row).to_have_count(0)
     print("PASS 1280 news: draft autosave, publish (window), 409 banner + reload, withdraw, delete; Esc within 1.5 s keeps the draft, no stray address/DOM")
     for sec, sid in seeded:
-        API("DELETE", f"/api/admin/{sec}/{sid}")   # back to the empty tables (code fallback) for the later checks
+        assert remove(f"/api/admin/{sec}/{sid}")["deleted"] == 1
 
     # Startseite & Über mich: today's texts as the starting point; guestbook moderation hide/unhide
     pg.goto(f"https://{H}/admin/home", wait_until="load"); pg.locator('.win.focus [name="name"]').wait_for(timeout=10000); pg.wait_for_timeout(800)
@@ -330,9 +340,15 @@ with sync_playwright() as p:
     pg.locator(".win.focus [data-withdraw]").click(); pg.wait_for_timeout(700)
     pg.goto(f"https://{H}/writing/ui-sommerfunken/1", wait_until="load"); pg.wait_for_timeout(300)
     assert "Es war" not in pg.locator(".win.focus").inner_text(), "withdrawn: offline again"
-    sdel = API("DELETE", f"/api/admin/series/{ser_id}")
+    sdel = remove(f"/api/admin/series/{ser_id}")
     assert sdel.get("error") == "not_empty", "a series with chapters stays"
-    API("DELETE", f"/api/admin/writing/{wid}"); API("DELETE", f"/api/admin/series/{ser_id}")
+    pg.goto(f"https://{H}/admin/writing", wait_until="load")
+    for key in (f"writing/{wid}", f"series/{ser_id}"):
+        remove_button = pg.locator(f'[data-remove-item="{key}"]')
+        remove_button.click()
+        pg.locator(".ask [data-yes]").click()
+        expect(remove_button).to_have_count(0)
+        assert API("GET", "/api/admin/" + key)["error"] == "not_found"
     print("PASS 1280 Texte: series (address from title), chapter draft autosave (not public), publish -> chapter window, withdraw, delete")
     # Edit on About opens the Verwaltung at the texts; desktop icon and Start are separate entry points.
     pg.goto(f"https://{H}/about", wait_until="load")
@@ -376,7 +392,8 @@ with sync_playwright() as p:
         c.unroute_all(behavior="ignoreErrors"); c.close()
     c = ctx_for(br, 1280, ADMIN); pg = c.new_page()
     pg.goto(f"https://{H}/admin", wait_until="load"); pg.locator(".win.focus .admin-tiles").wait_for(timeout=10000)
-    API("DELETE", f"/api/admin/projects/{seedP}"); API("DELETE", f"/api/admin/changelog/{seedN}")
+    assert remove(f"/api/admin/projects/{seedP}")["deleted"] == 1
+    assert remove(f"/api/admin/changelog/{seedN}")["deleted"] == 1
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS 375/390/430 admin: every view incl. project + news edit inside the window (no element wider), day pills >= 4.5:1; Edit menu and quick-sheet row")
 

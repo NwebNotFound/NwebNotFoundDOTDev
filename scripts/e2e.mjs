@@ -1497,11 +1497,16 @@ try {
       }
       ok(!writers.length, "D1-Budget: öffentliche Aufrufe aller Fenster schreiben 0 Zeilen", writers.join(" "));
     } else console.log("  (D1-Budget-Prüfung übersprungen: lokale SQLite-Datei nicht gefunden)");
-    // clean up: an empty table means the code fallback again (later checks expect today's texts)
-    await AP("DELETE", `/api/admin/projects/${pr.j?.item?.id}`); await AP("DELETE", `/api/admin/changelog/${nw.j?.item?.id}`); await AP("DELETE", `/api/admin/guestbook/${sid}`);
+    const oldDelete = await AP("DELETE", projectPath, { version: 4 });
+    const removed = await AP("DELETE", projectPath, { version: withdraw.j.item.version });
+    await AP("DELETE", `/api/admin/changelog/${nw.j.item.id}`, { version: pub.j.item.version });
+    await AP("DELETE", `/api/admin/guestbook/${sid}`);
     sql("DELETE FROM site_blocks");
-    const back = await req("/portfolio", { testHost: "nwebnotfound.dev", os: true });
-    ok(back.t.includes("Diese Website"), "Verwaltung: leere Tabelle = wieder die Code-Texte"); }
+    const empty = await AP("GET", "/api/admin/projects");
+    ok(oldDelete.s === 409 && removed.j.deleted === 1 && empty.j.configured && !empty.j.items.length && hasNoProject(await projectPages()),
+      "Verwaltung: letztes Projekt gelöscht, keine Startkarten und neue Einträge bleiben möglich");
+    // Restore the never-configured local fixture for the startup tests.
+    sql(`DELETE FROM admin_log WHERE section = 'projects' AND item = '${pr.j.item.id}' AND action = 'delete'`); }
   // Texte & Kapitel from D1 (PR C, migration 0021): the fixture series written into D1 through the Verwaltung API
   // renders like the built one (window, chapter text, feeds); edit/draft/publish show at once; empty again = built.
   { const WA = (method, path, body) => req(path, { method, cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body });
@@ -1544,10 +1549,11 @@ try {
       !hidFeed.t.includes("Vier") && !hidFeed.t.includes("test-fixture-serie/") && sl.s === 200 && restored4.s === 200,
       "Texte (D1): Serie als Entwurf → Kapitel nicht im Fenster, nicht per Link, nicht im Feed; wieder live → sichtbar",
       `hide ${sd.s}, direct ${hid4.s}, list ${hidList.includes("Test Fixture Series")}, feed ${hidFeed.s} ${titles(hidFeed.t)}, restore ${sl.s}, direct ${restored4.s}`);
-    const busy = await WA("DELETE", `/api/admin/series/${se.j.item.id}`);
-    for (const r of [c1r, c2r, c3r, dr]) await WA("DELETE", `/api/admin/writing/${r.j.item.id}`);
-    const gone = await WA("DELETE", `/api/admin/series/${se.j.item.id}`);
-    sql("DELETE FROM blog_reads WHERE post_id = 'writing:test-fixture-serie:4'");
+    const busy = await WA("DELETE", `/api/admin/series/${se.j.item.id}`, { version: sl.j.item.version });
+    for (const r of [ed, c2r, c3r, pub]) await WA("DELETE", `/api/admin/writing/${r.j.item.id}`, { version: r.j.item.version });
+    const gone = await WA("DELETE", `/api/admin/series/${se.j.item.id}`, { version: sl.j.item.version });
+    ok(busy.j.error === "not_empty" && !sqlRows("SELECT 1 FROM blog_reads WHERE post_id = 'writing:test-fixture-serie:4'").length,
+      "Verwaltung: Kapitel schützt die Serie, Löschen entfernt seinen Lesefortschritt");
     const back = series((await W("/writing")).t);
     ok(busy.s === 409 && gone.s === 200 && back === before.list, "Texte (D1): Serie mit Kapiteln nicht löschbar; leer = wieder der Build-Stand", `${busy.s} ${gone.s}`); }
   // Automatic changelog (migration 0022, src/changelog-ingest.js): a merged PR event with the bearer token becomes a live
@@ -1576,7 +1582,7 @@ try {
     const after = sqlRows("SELECT title_de, edited FROM changelog WHERE source = 'NwebNotFound/NwebNotFoundDOTDev#9001'")[0];
     ok(again.s === 200 && again.j?.changed === false && edit.s === 200 && resend.j?.changed === false && after.title_de === "Von Nils geändert" && after.edited === 1 && sqlRows("SELECT COUNT(*) AS n FROM changelog WHERE source LIKE '%#900%'")[0].n === 2,
       "Changelog-Automatik: gleiches Ereignis schreibt nichts, eine Verwaltungs-Änderung wird nie überschrieben, ein Eintrag pro PR", JSON.stringify(after));
-    for (const r of sqlRows("SELECT id FROM changelog WHERE source LIKE '%#900%'")) await req(`/api/admin/changelog/${r.id}`, { method: "DELETE", cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev" });
+    for (const r of sqlRows("SELECT id, version FROM changelog WHERE source LIKE '%#900%'")) await req(`/api/admin/changelog/${r.id}`, { method: "DELETE", body: { version: r.version }, cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev" });
     ok(sqlRows("SELECT COUNT(*) AS n FROM changelog")[0].n === 0, "Changelog-Automatik: Testeinträge entfernt"); }
   // Verwaltung window + entry points (server-rendered for admins only)
   { const W = (path, cookie) => req(path, { cookie, testHost: "nwebnotfound.dev", os: true });
@@ -1664,10 +1670,12 @@ try {
   py("Mobile Admin panels and recovery failed", "scripts/nwebos-admin-mobile-ui.py", BASE, c1);
   for (const engine of enginesFor("scripts/draft-import-ui.py")) {
     const token = C.randomUUID().slice(0, 8);
-    try { pyFor(engine, "Markdown drafts failed", "scripts/draft-import-ui.py", BASE, c1, c2, token); }
-    finally { sql(`DELETE FROM blog_posts WHERE status='draft' AND slug IN ('import-${token}-de','import-${token}-en','import-${token}-letter-1','import-${token}-letter-2')`); }
+    pyFor(engine, "Markdown drafts failed", "scripts/draft-import-ui.py", BASE, c1, c2, token);
   }
   py("NwebOS-Verwaltung im Browser fehlgeschlagen", "scripts/nwebos-admin-ui.py", BASE, c1, c2);
+  // The following unrelated desktop tests use the never-configured project
+  // catalog. Reset the deletion markers from this disposable UI fixture only.
+  sql("DELETE FROM admin_log WHERE section = 'projects' AND action = 'delete' AND json_extract(before_json, '$.title_de') IN ('Seed-Projekt','Phone-Projekt','CardBound')");
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-01', 'website', 'Guard-Neuigkeit', 'x', 'live', 0, 1, 0)");

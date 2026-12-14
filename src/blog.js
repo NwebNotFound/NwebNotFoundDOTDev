@@ -255,6 +255,25 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     if (!res?.meta?.changes) return json({ error: "conflict" }, 409);
     return json({ ok: true, status, updated_at: t });
   }
+  async function deletePost(req, env, id) {
+    const r = await readJson(req); if (r.err) return deny(...r.err);
+    const { base, confirm } = r.body || {};
+    if (confirm !== id || !Number.isSafeInteger(base)) return deny(400, "confirmation_required");
+    // Reactions use the UUID, reading progress uses the slug and covers cascade.
+    // Every statement in this D1 transaction checks the SAME revision. A stale
+    // editor must not remove any part of a newer post, even if its slug changed.
+    const match = "FROM blog_posts WHERE id = ? AND updated_at = ?";
+    const [,, removed] = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM blog_reactions WHERE post_id = (SELECT id ${match})`).bind(id, base),
+      env.DB.prepare(`DELETE FROM blog_reads WHERE post_id = (SELECT 'blog:' || slug ${match})`).bind(id, base),
+      env.DB.prepare(`DELETE ${match}`).bind(id, base),
+    ]);
+    if (!removed.meta?.changes) {
+      const current = await env.DB.prepare("SELECT updated_at FROM blog_posts WHERE id = ?").bind(id).first();
+      return current ? deny(409, "conflict") : deny(404, "not_found");
+    }
+    return json({ ok: true, deleted: id });
+  }
   async function rotateToken(env, id) {
     const token = rand(24);
     const res = await env.DB.prepare("UPDATE blog_posts SET preview_token = ? WHERE id = ?").bind(token, id).run();
@@ -308,6 +327,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     }
     if (sub === "/cover" && (req.method === "PUT" || req.method === "DELETE")) return changeCover(req, env, id, json);
     if (!sub && req.method === "PUT") return save(req, env, id);
+    if (!sub && req.method === "DELETE") return deletePost(req, env, id);
     if (sub === "/status" && req.method === "POST") return setStatus(req, env, id);
     if (sub === "/preview-token" && req.method === "POST") return rotateToken(env, id);
     return deny(405, "method_not_allowed");
@@ -452,7 +472,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       if (!row || row.status !== "published") return deny(404, "not_found");
       const had = await env.DB.prepare("SELECT 1 FROM blog_reactions WHERE post_id=? AND discord_id=? AND kind=?").bind(row.id, String(u.id), kind).first();
       if (had) await env.DB.prepare("DELETE FROM blog_reactions WHERE post_id=? AND discord_id=? AND kind=?").bind(row.id, String(u.id), kind).run();
-      else await env.DB.prepare("INSERT OR IGNORE INTO blog_reactions (post_id, discord_id, kind, created_at) VALUES (?, ?, ?, ?)").bind(row.id, String(u.id), kind, Date.now()).run();
+      else await env.DB.prepare("INSERT OR IGNORE INTO blog_reactions (post_id, discord_id, kind, created_at) SELECT id, ?, ?, ? FROM blog_posts WHERE id = ? AND status = 'published'").bind(String(u.id), kind, Date.now(), row.id).run();
       const rx = await reactions(env, row.id, u.id);
       // `on` from the stored state: before migration 0017 an INSERT OR IGNORE of "sun" is dropped by the CHECK
       return json({ ok: true, on: rx.mine.has(kind), counts: { heart: rx.heart, star: rx.star, sun: rx.sun } });
@@ -460,14 +480,19 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const key = String(r.body?.key || ""), pct = Math.round(Number(r.body?.pct));
     if (!/^(?:blog:[a-z0-9-]{1,80}|writing:[a-z0-9-]{1,80}:\d{1,3})$/.test(key) || !(pct >= 0 && pct <= 100)) return deny(400, "invalid");
     // only for something that exists: a published post or a chapter in content/ (no free-form keys)
-    if (key.startsWith("blog:")) { const row = await bySlug(env, key.slice(5)); if (!row || row.status !== "published") return deny(404, "not_found"); }
+    const post = key.startsWith("blog:") ? await bySlug(env, key.slice(5)) : null;
+    if (key.startsWith("blog:")) { if (post?.status !== "published") return deny(404, "not_found"); }
     else { const [, s, n] = key.split(":"); if (!(await chapterExists(env, s, Number(n)))) return deny(404, "not_found"); }
     const known = await env.DB.prepare("SELECT 1 FROM blog_reads WHERE discord_id = ? AND post_id = ?").bind(String(u.id), key).first();
     if (!known) {
       const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM blog_reads WHERE discord_id = ?").bind(String(u.id)).first();
       if ((c?.n || 0) >= READS_CAP) return deny(429, "too_many_reads");
     }
-    await env.DB.prepare("INSERT INTO blog_reads (discord_id, post_id, pct, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(discord_id, post_id) DO UPDATE SET pct = MAX(pct, excluded.pct), updated_at = excluded.updated_at").bind(String(u.id), key, pct, Date.now()).run();
+    // A read already in flight must not recreate progress after deletion or slug reuse.
+    const values = post ? "SELECT ?, ?, ?, ? FROM blog_posts WHERE id = ? AND slug = ? AND status = 'published'" : "VALUES (?, ?, ?, ?)";
+    const saved = await env.DB.prepare(`INSERT INTO blog_reads (discord_id, post_id, pct, updated_at) ${values} ON CONFLICT(discord_id, post_id) DO UPDATE SET pct = MAX(pct, excluded.pct), updated_at = excluded.updated_at`)
+      .bind(String(u.id), key, pct, Date.now(), ...(post ? [post.id, post.slug] : [])).run();
+    if (post && !saved.meta?.changes) return deny(404, "not_found");
     const first = pct >= 100 && await onReadEnd(env, u.id).catch(() => false);
     return json({ ok: true, ...(first ? { unlocked: ["leseratte"] } : {}) });
   }

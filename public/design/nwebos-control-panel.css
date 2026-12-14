@@ -854,9 +854,15 @@
 #wins .admin-panel .file-series{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 #wins .admin-panel .file-series>span:first-child{min-width:0;overflow-wrap:anywhere}
 #wins .admin-panel .file-series .admin-ib{margin-left:auto!important}
+#wins .admin-panel .file-series .admin-ib.dz{margin-left:0!important}
+#wins .wc>.admin-panel .admin-row .admin-ib.dz,#wins .wc>.admin-panel .file-series .admin-ib.dz,
+#wins .wc>.ed .edl .xtbl td.acts .xpbtn.dzo,#wins .ed .edfoot .lnk.danger{color:var(--cp-danger)}
+#wins .admin-panel .admin-ib.dz{flex:none}
+#wins .ed .edfoot>span:last-child{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+#wins .ed .edl .xtbl td.acts .dzo{white-space:nowrap}
 @container editor (min-width:701px){
-  #wins .ed .edl .xtbl td.acts{width:245px;white-space:normal;text-align:right}
-  #wins .ed .edl .xtbl td.acts .xpbtn{margin-block:2px}
+  #wins .ed .edl .xtbl td.acts{width:286px;white-space:normal;text-align:right}
+  #wins .ed .edl .xtbl td.acts .xpbtn{margin-block:2px;padding-inline:7px}
 }
 @container editor (max-width:700px){
   #wins .ed .edlisttools .lfil{display:flex;flex-wrap:wrap}
@@ -875,8 +881,9 @@
 @container control (max-width:450px){
   #wins .admin-panel .file-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
   #wins .admin-panel [data-import-writing]{grid-column:1/-1}
-  #wins .admin-panel .file-series{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+  #wins .admin-panel .file-series{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px}
   #wins .admin-panel .file-series .admin-ib{grid-column:2;grid-row:1/3}
+  #wins .admin-panel .file-series .admin-ib.dz{grid-column:3}
   #wins .admin-panel .file-series .admin-pill{justify-self:start}
 }
 #wins .ed .edl .file-revise{white-space:normal}
@@ -884,6 +891,10 @@
 @container control (max-width:600px){
   #wins .admin-panel .admin-row:has(.file-revise) .end{grid-column:1/-1;justify-content:space-between}
   #wins .admin-panel .admin-row .file-revise{margin-left:auto;max-width:68%}
+  #wins .admin-panel .admin-row:has([data-remove-item]){grid-template-columns:auto minmax(0,1fr)}
+  #wins .admin-panel .admin-row:has([data-remove-item]) .end{grid-column:1/-1;flex-wrap:wrap}
+  #wins .admin-panel .admin-row:has([data-remove-item]) :is(.admin-up,.admin-pill:last-of-type){margin-left:auto}
+  #wins .admin-panel .admin-row:has([data-remove-item]) .file-revise{flex:1;min-width:102px;max-width:none}
 }
 #wins dialog[data-import][data-revision]{width:min(710px,calc(100vw - 16px))}
 #wins [data-import] :is(.draft-match,.draft-clean,.draft-confirm){

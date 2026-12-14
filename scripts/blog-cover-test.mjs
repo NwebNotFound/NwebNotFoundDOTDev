@@ -262,7 +262,34 @@ async function sqliteChecks() {
   assert.equal((await send(endpoint, put)).status, 409);
   assert.equal((await send(endpoint, { method: "DELETE", user: "admin", headers })).status, 409);
   assert.equal(DB.raw.prepare("SELECT cover_key FROM blog_covers").get().cover_key, first.cover.key);
-  DB.raw.prepare("DELETE FROM blog_posts WHERE id=?").run(id);
+  // Deleting the post must remove the corresponding picture, reactions and
+  // slug-based reading rows together, without touching another post.
+  const { slug, preview_token } = DB.raw.prepare("SELECT slug, preview_token FROM blog_posts WHERE id=?").get(id);
+  const postPath = "/api/blog/admin/posts/" + id;
+  const remove = (data, user = "admin", site = origin) => send(postPath, {
+    method: "DELETE", user, headers: { origin: site, "content-type": "application/json" }, body: JSON.stringify(data)
+  });
+  const version = { base: first.updated_at, confirm: id };
+  DB.raw.prepare("INSERT INTO blog_reads VALUES ('1', ?, 40, 100), ('1', 'blog:other', 80, 100)").run("blog:" + slug);
+  DB.raw.prepare("INSERT INTO blog_reactions VALUES (?, '1', 'heart', 100), ('other', '1', 'heart', 100)").run(id);
+  assert.equal((await remove(version, null)).status, 401);
+  assert.equal((await remove(version, "reader")).status, 403);
+  assert.equal((await remove(version, "admin", "https://example.org")).status, 403);
+  assert.equal((await remove({ ...version, confirm: "other" })).status, 400);
+  assert.equal((await remove({ confirm: id })).status, 400);
+  assert.equal((await remove({ ...version, base })).status, 409);
+  DB.raw.exec("CREATE TRIGGER stop_delete BEFORE DELETE ON blog_posts BEGIN SELECT RAISE(ABORT, 'delete rollback'); END");
+  await assert.rejects(() => remove(version), /delete rollback/);
+  DB.raw.exec("DROP TRIGGER stop_delete");
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM blog_reads").get().n, 2);
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM blog_reactions").get().n, 2);
+  assert.equal(DB.raw.prepare("SELECT cover_key FROM blog_covers").get().cover_key, first.cover.key);
+  assert.deepEqual(await (await remove(version)).json(), { ok:true, deleted:id });
+  assert.equal((await remove(version)).status, 404);
+  assert.equal((await send(postPath, { user:"admin" })).status, 404);
+  assert.equal((await send("/api/blog/post/" + slug + "?preview=" + preview_token, {})).status, 404);
+  assert.deepEqual(DB.raw.prepare("SELECT post_id FROM blog_reads").all().map(row => row.post_id), ["blog:other"]);
+  assert.deepEqual(DB.raw.prepare("SELECT post_id FROM blog_reactions").all().map(row => row.post_id), ["other"]);
   assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM blog_covers").get().n, 0);
   DB.raw.close();
 }

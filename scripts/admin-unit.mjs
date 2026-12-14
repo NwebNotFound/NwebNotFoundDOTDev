@@ -143,7 +143,9 @@ if (sqlite) {
   assert.equal(stale.s, 409); assert.equal(stale.j.item.text_de, "Neu", "409 carries the current row");
   const same = await call("PATCH", `/api/admin/projects/${c1.j.item.id}`, { body: { text_de: "Neu", version: 2 } });
   assert.ok(same.j.unchanged, "an identical save writes nothing");
-  assert.equal((await call("DELETE", `/api/admin/projects/${c2.j.item.id}`)).s, 200);
+  assert.equal((await call("DELETE", `/api/admin/projects/${c1.j.item.id}`, { body:{ version:1 } })).s, 409);
+  assert.equal((await call("DELETE", `/api/admin/projects/${c2.j.item.id}`, { body:{} })).s, 400);
+  assert.equal((await call("DELETE", `/api/admin/projects/${c2.j.item.id}`, { body:{ version:1 } })).s, 200);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects").get().n, 1);
   const del = db.prepare("SELECT before_json FROM admin_log WHERE section='projects' AND action='delete'").get();
   assert.ok(del && JSON.parse(del.before_json).title_de === "Zwei", "delete keeps the row in admin_log");
@@ -253,6 +255,9 @@ if (sqlite) {
     assert.doesNotMatch(await rss(), /Abfahrt/);
   }
   // runaway guard: more than ADMIN_RATE.max writes a minute -> 429 (reads are not counted)
+  assert.equal((await call("DELETE", `/api/admin/projects/${c1.j.item.id}`, { body:{ version:2 } })).s, 200);
+  assert.deepEqual(await publicProjects(env), [], "removing the final project must not revive the starter cards");
+  assert.deepEqual((await call("GET", "/api/admin/projects")).j, { items:[], configured:true });
   const A2 = makeAdmin({ json, getUser: async () => users.a, MAIN: "nwebnotfound.dev" });
   let last = 0;
   for (let i = 0; i <= ADMIN_RATE.max; i++) { const url = new URL("https://nwebnotfound.dev/api/admin/projects/999999"); last = (await A2.api(url.pathname, new Request(url, { method: "DELETE", headers: { origin: "https://nwebnotfound.dev" } }), env, url, 5_000_000)).status; }
