@@ -1321,7 +1321,8 @@
     const w=scene.clientWidth,h=scene.clientHeight, portrait=w<=h;
     const [iw,ih,cx,cy,anchorX,anchorY]=portrait ? [224,432,65,377,.52,.85] : [512,288,319,233,.65,.74];
     const scale=Math.max(w/iw,h/ih);
-    const x=Math.round(cx*scale+(w-iw*scale)*anchorX), naturalY=Math.round(cy*scale+(h-ih*scale)*anchorY);
+    const pan=parseFloat(getComputedStyle(scene).getPropertyValue("--studio-pan")) || 0;
+    const x=Math.round(cx*scale+(w-iw*scale)*anchorX)+pan, naturalY=Math.round(cy*scale+(h-ih*scale)*anchorY);
     // Keep the fence and its cat above the taskbar on short phones and wide displays.
     const bar=$(".task").offsetHeight;
     const shift=Math.max(-bar, Math.min(0, h-bar-naturalY-34));
