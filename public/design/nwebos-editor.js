@@ -133,8 +133,8 @@
         </div>
       </section>
       <section class="edl" data-panel-ed="l" hidden>
-        <div class="edlisttools"><p class="btns"><button type="button" class="xpbtn go" data-new>+ ${T("Neuer Beitrag","New post")}</button>
-          <button type="button" class="xpbtn" data-import-blog title="${T("Markdown-Datei auswählen oder auf diese Liste ziehen", "Choose a Markdown file or drop it on this list")}">${T("Importieren…","Import…")}</button></p>
+        <div class="edlisttools"><p class="btns"><button type="button" class="xpbtn go" data-import-blog title="${T("Markdown-Datei auswählen oder auf diese Liste ziehen", "Choose a Markdown file or drop it on this list")}">${T("Datei hochladen…","Upload file…")}</button>
+          <button type="button" class="xpbtn" data-new>+ ${T("Neuer Beitrag","New post")}</button></p>
         <nav class="seg lfil" aria-label="Filter">${filters.map(([id,label], i) => `<button type="button" data-lf="${id}" ${i ? "" : 'class="on"'} aria-pressed="${!i}">${label} <em data-lc="${id}">0</em></button>`).join("")}</nav>
         <label class="bsearch lsearch"><input type="search" data-ls placeholder="${T("Titel oder Tag …", "Title or tag …")}" aria-label="${T("Beiträge nach Titel oder Tag suchen","Search by title or tag")}"></label>
         <select data-order aria-label="${T("Beiträge sortieren","Sort posts")}">
@@ -143,7 +143,7 @@
           <option value="az">${title} A–Z</option><option value="za">${title} Z–A</option>
         </select></div>
         <table class="xtbl"><thead><tr><th>${title}</th><th>Status</th><th>${T("Themen","Topics")}</th><th>${T("Geändert","Updated")}</th><th></th></tr></thead><tbody data-rows></tbody></table>
-        <p class="hint">${T("Entwürfe sieht nur, wer den Vorschau-Link hat.", "Only people with a preview link can read a draft.")}</p>
+        <p class="hint">${T("Zieh eine Markdown-Datei hierher. Nur wer den Vorschau-Link hat, kann einen Entwurf lesen.", "Drop a Markdown file here. Only people with a preview link can read a draft.")}</p>
       </section>
     </div>`;
   }
@@ -706,15 +706,36 @@
       }));
     }).catch(() => { download.hidden = true; });
     let importing = false;
-    async function importPost(file) {
+    async function importPost(file, targetId) {
       if (importing || imports.aborted) return;
       importing = true;
       const fail = (userMessage, field) => Object.assign(new Error("draft"), {userMessage, field});
       let created;
       try {
         const { openDraftImport } = await import("/design/draft-import.js" + stamp);
+        async function loadTarget(id) {
+          if (st.id === id && (st.dirty || st.inflight || st.base === null) || readDraft(id)?.body) {
+            throw fail(T("Öffne erst den Beitrag und prüfe die nicht gespeicherten Änderungen.", "Open the post and review your unsaved changes first."));
+          }
+          const r = await call("GET", "/posts/" + id);
+          imports.throwIfAborted();
+          if (r.s !== 200 || r.j.id !== id) throw fail(T("Beitrag nicht verfügbar. Melde dich erneut an.", "Post unavailable. Try signing in again."));
+          return r.j;
+        }
         created = await openDraftImport({
-          mode: "blog", lang: en ? "en" : "de", signal: imports, file,
+          mode: "blog", lang: en ? "en" : "de", signal: imports, file, items: st.posts,
+          returnTo: () => targetId ? $("[data-replace-post='" + CSS.escape(targetId) + "']") : $("[data-import-blog]"),
+          loadTarget, target: targetId ? await loadTarget(targetId) : null,
+          async update(row, patch, language) {
+            if (!await leave()) throw fail(T("Speichere zuerst den offenen Beitrag.", "Save your open post first."));
+            imports.throwIfAborted();
+            const r = await call("PUT", "/posts/" + row.id, { base: row.updated_at, ...patch });
+            if (r.s === 409) throw Object.assign(fail(T("Der Beitrag hat sich geändert. Vergleiche die Datei erneut.", "This post changed. Compare again with the latest version.")), {conflict:true});
+            if ([401,403,404].includes(r.s)) throw fail(T("Bitte melde dich erneut an.", "Sign in again to update this post."));
+            if (r.s !== 200 || !r.j.ok) throw fail(T("Aktualisierung nicht bestätigt. Bitte erneut versuchen.", "Update not confirmed. Try again."));
+            if (row.status === "published") blogChanged();
+            return { id: row.id, language };
+          },
           async create(draft) {
             if (!await leave()) throw fail(T("Speichere zuerst den offenen Beitrag.", "Save your open post first."));
             imports.throwIfAborted();
@@ -727,10 +748,15 @@
         });
         if (!created || !alive() || imports.aborted) return;
         await Promise.all([list(), load(created.id, created.language)]);
-      } catch {
-        if (alive() && !imports.aborted) say(created ?
-          T("Gespeichert. Öffne den Entwurf unter Beiträge.", "Saved. Reopen your draft from Posts.") :
-          T("Import konnte nicht geöffnet werden.", "Couldn’t open the importer."));
+        if (alive() && st.id === created.id) setView("pv");
+      } catch (error) {
+        if (alive() && !imports.aborted) {
+          const message = error.userMessage || (created ?
+            T("Gespeichert. Öffne den Beitrag unter Beiträge.", "Saved. Reopen the post from Posts.") :
+            T("Import konnte nicht geöffnet werden.", "Couldn’t open the importer."));
+          say(message);
+          if (NwebOS.toast) NwebOS.toast("err", "Blog", message);
+        }
       } finally { importing = false; }
     }
     const postList = $(".edl");
@@ -764,15 +790,27 @@
     /* Filter first, then sort the rows without changing the saved list. */
     function drawRows() {
       var on = $(".lfil .on"), f = on ? on.dataset.lf : "", q = ($("[data-ls]").value || "").trim().toLowerCase(), posts = st.posts || [];
-      $(".lfil").hidden = !posts.length;
-      $(".lsearch").hidden = !posts.length;
+      const available = new Set(posts.map(p => p.status));
+      $(".lfil").hidden = !f && available.size < 2;
+      $$("[data-lf]").forEach(b => {
+        b.hidden = !!b.dataset.lf && b.dataset.lf !== f && !available.has(b.dataset.lf);
+      });
+      $(".lsearch").hidden = posts.length < 2 && !q;
       $("[data-order]").hidden = posts.length < 2;
       $$("[data-lc]").forEach(function (e) { var k = e.dataset.lc; e.textContent = posts.filter(function (p) { return !k || p.status === k; }).length; });
       var tb = $("[data-rows]"); tb.replaceChildren();
       posts.filter(function (p) { return (!f || p.status === f) && (!q || ((p.title_de || "") + " " + (p.title_en || "") + " " + (p.tags || []).join(" ") + " " + p.slug).toLowerCase().indexOf(q) >= 0); }).sort(orderRows.bind(null, $("[data-order]").value)).forEach(function (p) {
           var x = ST[p.status] || ST.draft, tr = document.createElement("tr");
           tr.innerHTML = "<td><b></b></td><td><span class=\"pill " + x[0] + "\">" + x[1] + "</span></td><td>" + esc([LEGACY[p.category], ...(p.tags || [])].filter(Boolean).join(", ") || "—") + "</td><td>" + esc(when(p.updated_at)) + '</td><td class="acts"><button type="button" class="xpbtn" data-edit="' + esc(p.id) + '">' + T("Bearbeiten", "Edit") + '</button>' + (p.status === "published" ? '<button type="button" class="xpbtn" data-row-status="withdrawn" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Zurückziehen", "Withdraw") + '</button>' : p.status === "withdrawn" ? '<button type="button" class="xpbtn" data-row-status="published" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Veröffentlichen", "Publish") + '</button>' : "") + '</td>';
-          tr.querySelector("b").textContent = displayTitle(p);
+          const title = tr.querySelector("b");
+          title.textContent = displayTitle(p);
+          const revise = document.createElement("button");
+          revise.type = "button";
+          revise.className = "xpbtn file-revise";
+          revise.dataset.replacePost = p.id;
+          revise.textContent = T("Aus Datei aktualisieren…", "Update from file…");
+          revise.setAttribute("aria-label", revise.textContent + " · " + displayTitle(p));
+          tr.querySelector(".acts").prepend(revise);
           if (p.status === "published" && p.slug) {
             var live = document.createElement("a");
             live.className = "xpbtn";
@@ -785,7 +823,7 @@
           }
           tb.appendChild(tr);
         });
-      if (!tb.children.length) { var e = document.createElement("tr"); e.innerHTML = '<td colspan="5" class="hint">' + (posts.length ? T("Keine passenden Beiträge.", "No posts found.") : T("Noch keine Beiträge. Erstelle deinen ersten Entwurf.", "Create your first draft with New post.")) + '</td>'; tb.appendChild(e); }
+      if (!tb.children.length) { var e = document.createElement("tr"); e.innerHTML = '<td colspan="5" class="hint">' + (posts.length ? T("Keine passenden Beiträge.", "No posts found.") : T("Noch keine Beiträge. Erstelle deinen ersten Entwurf.", "Upload a Markdown file to create your first draft.")) + '</td>'; tb.appendChild(e); }
     }
     function setStatus(status) {
       var id = st.id;
@@ -854,6 +892,7 @@
       if (b.dataset.ep) { pane(b.dataset.ep); if (b.dataset.ep === "l") list(); return; }
       if (b.dataset.edit) { if (b.dataset.edit === st.id) { pane("w"); return; } leave().then(function (ok) { if (ok) load(b.dataset.edit); }); return; }
       if (b.hasAttribute("data-import-blog")) { importPost(); return; }
+      if (b.dataset.replacePost) { importPost(null, b.dataset.replacePost); return; }
       if (b.hasAttribute("data-new")) {
         b.disabled = true;   // re-enabled on failure: the same button is the retry
         leave().then(function (ok) { if (!ok) { b.disabled = false; return; } return call("POST", "/posts", { title_de: "" }).then(function (r) { b.disabled = false; if (r.s === 201) { load(r.j.id); list(); } else say(T("Neuer Beitrag nicht angelegt – nochmal versuchen", "Could not create post. Try again") + (r.s === 401 || r.s === 403 ? T(" (bitte neu anmelden)", " (sign in again)") : "") + "."); }, function () { b.disabled = false; say(T("Neuer Beitrag nicht angelegt (offline?)", "Could not create post. Check your connection.")); }); });
@@ -947,7 +986,7 @@
       if (st.post && $(".ed").dataset.paneEd === "w" && (e.key === "Escape" || (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f")) finder.key(e);
     };
     document.addEventListener("keydown", st.onfind, true);
-    st.onunload = function (e) { if (st.dirty || st.inflight || st.base === null) { keepDraft(); save(); e.preventDefault(); } };
+    st.onunload = function (e) { if (st.dirty || st.inflight || (st.post && st.base === null)) { keepDraft(); save(); e.preventDefault(); } };
     window.addEventListener("beforeunload", st.onunload);
     st.save = save; st.keepDraft = keepDraft; el._ed = st;
 

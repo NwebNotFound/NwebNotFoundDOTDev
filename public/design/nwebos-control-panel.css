@@ -822,3 +822,80 @@
   #wins [data-import] .draft-footer button{padding-inline:7px}
 }
 @media (max-width:360px){#wins [data-import] [data-import-status]{position:absolute;width:1px;height:1px;overflow:hidden}#wins [data-import] .draft-footer{justify-content:end}}
+
+/* File updates share the import dialog. Keep the two versions inside one
+   scrollable document so lines remain readable in a narrow window. */
+#wins .ed .edlisttools [hidden],#wins .admin-panel .admin-chips[hidden]{display:none!important}
+#wins .admin-panel .file-series{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#wins .admin-panel .file-series>span:first-child{min-width:0;overflow-wrap:anywhere}
+#wins .admin-panel .file-series .admin-ib{margin-left:auto!important}
+@container editor (min-width:701px){
+  #wins .ed .edl .xtbl td.acts{width:245px;white-space:normal;text-align:right}
+  #wins .ed .edl .xtbl td.acts .xpbtn{margin-block:2px}
+}
+@container editor (max-width:700px){
+  #wins .ed .edlisttools .lfil{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+  #wins .ed .edl .xtbl td.acts{justify-content:start}
+  #wins .ed .edl .xtbl td.acts .xpbtn{flex:auto}
+}
+@container control (max-width:450px){
+  #wins .admin-panel .file-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  #wins .admin-panel [data-import-writing]{grid-column:1/-1}
+  #wins .admin-panel .file-series{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+  #wins .admin-panel .file-series .admin-ib{grid-column:2;grid-row:1/3}
+  #wins .admin-panel .file-series .admin-pill{justify-self:start}
+}
+#wins .ed .edl .file-revise{white-space:normal}
+#wins .admin-panel .admin-row .file-revise{white-space:normal;line-height:1.3}
+@container control (max-width:600px){
+  #wins .admin-panel .admin-row:has(.file-revise) .end{grid-column:1/-1;justify-content:space-between}
+  #wins .admin-panel .admin-row .file-revise{margin-left:auto;max-width:68%}
+}
+#wins dialog[data-import][data-revision]{width:min(710px,calc(100vw - 16px))}
+#wins [data-import] :is(.draft-match,.draft-clean,.draft-confirm){
+  padding:7px 12px;color:var(--txt);background:var(--draft-warn);overflow-wrap:anywhere;
+}
+#wins [data-import] .draft-match{display:flex;align-items:center;justify-content:space-between;gap:7px}
+#wins [data-import] .draft-match button{flex:none}
+#wins [data-import] .draft-clean{font-size:12px;background:var(--xp-face);color:var(--draft-mark)}
+#wins [data-import] .draft-confirm{flex:none;max-height:28dvh;overflow:auto}
+#wins [data-import] .draft-confirm strong{display:block}
+#wins [data-import] .draft-confirm .xpbtn{display:block;margin-top:8px}
+#wins [data-import] .draft-review{padding:9px 12px 0;overflow-wrap:anywhere}
+#wins [data-import] .rev-target{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px}
+#wins [data-import] .rev-target label{display:flex;align-items:center;flex:none;gap:8px}
+#wins [data-import] .rev-target select{width:auto}
+#wins [data-import] .rev-keep{color:var(--draft-mark);font-size:12px}
+#wins [data-import] .rev-settings{margin:6px 0}
+#wins [data-import] .rev-option{
+  display:flex;align-items:center;cursor:pointer;min-height:28px;gap:8px;
+}
+#wins [data-import] .rev-option input{width:17px;height:17px;min-height:0;flex:none;box-shadow:none;margin:0}
+#wins [data-import] .rev-option b{display:inline;font-weight:600;white-space:pre-wrap}
+#wins [data-import] .rev-toolbar{display:flex;gap:4px;align-items:center}
+#wins [data-import] .rev-toolbar button{border-bottom:0;border-bottom-right-radius:0;border-bottom-left-radius:0}
+#wins [data-import] .rev-toolbar [aria-pressed=true]{color:var(--txt);background:var(--pn);box-shadow:inset 0 3px #efa439;font-weight:bold}
+#wins [data-import] .rev-toolbar span{margin-left:auto;font:13px Consolas,monospace;color:var(--draft-mark)}
+#wins [data-import] .rev-page{
+  font:14px/1.53 Consolas,"Courier New",monospace;white-space:pre-wrap;tab-size:4;
+  color:var(--txt);background:var(--pn);border:1px solid var(--xp-well);
+  box-shadow:inset 1px 1px 2px #09164028;padding:8px;overflow:auto;max-height:35dvh;min-height:80px;
+}
+#wins [data-import] .rev-line{font:12px var(--f);color:var(--draft-mark);padding:4px 0}
+#wins [data-import] .rev-plus,#wins [data-import] .rev-minus{padding:4px 6px;border-left:3px solid}
+#wins [data-import] .rev-plus{background:#e5f7df;color:#104b21;border-color:#488f30}
+#wins [data-import] .rev-minus{background:#ffede7;color:#853721;border-color:#cb5d35}
+[data-theme=summer-night] #wins [data-import] .rev-plus{color:#caffd3;background:#183c37}
+[data-theme=summer-night] #wins [data-import] .rev-minus{color:#ffdcce;background:#502731}
+#wins [data-import] [data-rev=notice]{margin:7px 0;font:13px/1.45 var(--f)}
+#wins [data-import] [data-rev=notice].warn{background:var(--draft-warn);padding:5px 7px}
+@media (max-width:700px),(pointer:coarse){
+  #wins .ed .edl .file-revise,#wins [data-import] .rev-option{min-height:44px}
+}
+@media (max-width:500px){
+  #wins [data-import] .draft-review{padding:8px 8px 0}
+  #wins [data-import] .rev-target{flex-wrap:wrap}
+  #wins [data-import] .rev-toolbar button{flex:1;padding:2px 3px}
+  #wins [data-import] .rev-toolbar span{display:none}
+  #wins [data-import] .draft-confirm{font-size:13px}
+}

@@ -4,7 +4,7 @@
 
 ## Schreiben und veröffentlichen
 - Im [Blog-Editor](https://nwebnotfound.dev/blog/admin) entstehen Beiträge mit optionalem Titelbild. [Blog und automatische Neuigkeiten](docs/blog-and-news.md) erklärt Vorschau, Veröffentlichung und Feeds.
-- Unter [Texte & Kapitel](https://nwebnotfound.dev/admin/writing) lassen sich Kurztexte und Serien bearbeiten. Beide Editoren können [Markdown-Dateien einlesen und speichern](docs/markdown-files.md).
+- Unter [Texte & Kapitel](https://nwebnotfound.dev/admin/writing) lassen sich Kurztexte und Serien bearbeiten. Du kannst [in Obsidian schreiben, Markdown-Dateien hochladen und Änderungen vergleichen](docs/markdown-files.md).
 - Im [Studio](https://nwebnotfound.dev/admin/studio) bleiben Projekte und neue Audiodateien zunächst privat. Die [Studio-Anleitung](docs/studio.md) beschreibt Uploads, Hörproben, Stems und das optionale Archiv.
 
 ## Struktur

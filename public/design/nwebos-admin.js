@@ -104,7 +104,7 @@
       if (k === "blog") return c.blog.drafts + T(c.blog.drafts === 1 ? " Entwurf" : " Entwürfe", c.blog.drafts === 1 ? " draft" : " drafts") + " · " + c.blog.live + " live";
       if (k === "changelog") return c.changelog.all + T(" Einträge", " entries") + (c.changelog.drafts ? " · " + c.changelog.drafts + T(" Entwurf", " draft") : "");
       if (k === "guestbook") return c.guestbook.new + T(" neu · ", " new · ") + c.guestbook.reported + T(" gemeldet", " reported");
-      if (k === "writing" && c.writing) return c.writing.series + T(c.writing.series === 1 ? " Serie · " : " Serien · ", " series · ") + c.writing.live + T(" live", " live") + (c.writing.drafts ? " · " + c.writing.drafts + T(" Entwurf", " draft") : "");
+      if (k === "writing" && c.writing) return c.writing.series + T(c.writing.series === 1 ? " Serie · " : " Serien · ", " series · ") + c.writing.live + T(" live", " live") + (c.writing.drafts ? " · " + c.writing.drafts + (c.writing.drafts === 1 ? T(" Entwurf", " draft") : T(" Entwürfe", " drafts")) : "");
       return "";
     }
     function pill(k, label) { return '<span class="admin-pill ' + k + '">' + (label || ({ live: "Live", draft: T("Entwurf", "Draft"), off: T("Zurückgezogen", "Withdrawn"), rep: T("Gemeldet", "Reported"), hid: T("Ausgeblendet", "Hidden") })[k]) + "</span>"; }
@@ -511,7 +511,7 @@
       const seriesInfo = ({ id, slug, title_de, title_en, status }) => ({ id, slug, title_de, title_en, status });
       let importing = false;
 
-      async function importWriting(file) {
+      async function importWriting(file, targetId) {
         if (importing || signal.aborted) return;
         importing = true;
         let addedSeries, pending;
@@ -561,10 +561,32 @@
         try {
           const { openDraftImport } = await import("/design/draft-import.js" + stamp);
           signal.throwIfAborted();
+          async function loadTarget(id) {
+            if (local("writing." + id).get()?.data) fail(T("Öffne erst den Text und prüfe die nicht gespeicherten Änderungen.", "Open the text and review your unsaved changes first."));
+            const r = await call("GET", "/writing/" + id);
+            signal.throwIfAborted();
+            if (r.s !== 200 || r.j.item?.id !== id) fail(T("Text nicht verfügbar. Melde dich erneut an.", "Text unavailable. Try signing in again."));
+            return r.j.item;
+          }
           const item = await openDraftImport({
             mode: "writing", lang: en ? "en" : "de", file, signal,
             series: series.map(seriesInfo),
-            items: items.map(({ series_id, chapter, slug, kind }) => ({ series_id, chapter, slug, kind })),
+            items: items.map(({ id, series_id, chapter, slug, kind, title_de, title_en }) => ({ id, series_id, chapter, slug, kind, title_de, title_en })),
+            returnTo: () => targetId ? $("[data-replace-writing='" + targetId + "']") : $("[data-import-writing]"),
+            loadTarget, target: targetId ? await loadTarget(targetId) : null,
+            async update(row, patch, language) {
+              signal.throwIfAborted();
+              const r = await call("PATCH", "/writing/" + row.id, { version: row.version, ...patch });
+              if (r.j.error === "private_series") fail(T("Die Reihe ist privat. Öffne den Text, um sie zu prüfen.", "The series is private. Open the chapter to review its status."));
+              if (r.s === 409) throw Object.assign(new Error("conflict"), {
+                conflict:true, userMessage:T("Dieser Text hat sich geändert. Vergleiche die Datei erneut.", "This text changed. Compare again with the latest version.")
+              });
+              if (needsLogin(r.s)) fail(T("Bitte melde dich erneut an.", "Sign in again to update this text."));
+              if (r.s !== 200 || r.j.item?.id !== row.id) fail(T("Aktualisierung nicht bestätigt. Bitte erneut versuchen.", "Update not confirmed. Try again."));
+              stale();
+              if (row.status === "live" && !r.j.unchanged) writingChanged();
+              return { id: row.id, language };
+            },
             create: draft => pending ||= create(draft).catch(error => {
               pending = null;
               if (addedSeries && draft.newSeries) error.createdSeries = addedSeries;
@@ -572,7 +594,7 @@
             })
           });
           if (signal.aborted) return;
-          if (item) open("writing/" + item.id, item.body_en ? "en" : "de");
+          if (item) open("writing/" + item.id, item.language || (item.body_en ? "en" : "de"));
           else if (addedSeries) { draw(); $("[data-import-writing]").focus({ preventScroll: true }); }
         } catch (error) {
           if (!signal.aborted) toast("err", SEC.writing.t, error.userMessage || T("Import konnte nicht geöffnet werden.", "Couldn’t open the importer."));
@@ -585,21 +607,27 @@
         var vis = items.filter(r => !filter || state(r) === filter);
         var rowOf = function (r) {
           const st = state(r) === "hidden" ? "hid" : r.status === "live" ? "live" : r.status === "archived" ? "off" : "draft";
-          return row(ic(r.kind === "story" ? "book" : "writing", 28), (r.kind === "story" ? T("Kapitel ", "Chapter ") + r.chapter + " · " : "") + itemTitle(r), (r.published_at ? when(r.published_at) : T("noch nie veröffentlicht", "never published")) + " · " + writingPath(r, parent(r)), langs(1, r.title_en && r.body_en) + pill(st), ' data-open-item="writing/' + r.id + '"'); };
+          const label = T("Aus Datei aktualisieren…", "Update from file…");
+          const update = '<button type="button" class="xpbtn file-revise" data-replace-writing="' + r.id + '" aria-label="' + esc(label + " · " + itemTitle(r)) + '">' + label + '</button>';
+          return row(ic(r.kind === "story" ? "book" : "writing", 28), (r.kind === "story" ? T("Kapitel ", "Chapter ") + r.chapter + " · " : "") + itemTitle(r), (visibleText(r, parent(r)) ? when(r.published_at) + " · " + writingPath(r, parent(r)) : T("Geändert · ", "Updated · ") + when(r.updated_at)), langs(1, r.title_en && r.body_en) + pill(st) + update, ' data-open-item="writing/' + r.id + '"'); };
         var groups = series.map(function (s) { var ch = vis.filter(function (r) { return r.series_id === s.id; });
-          return '<p class="admin-sec">' + esc(itemTitle(s)) + (s.status !== "live" ? " " + pill("draft", T("Private Serie", "Private series")) : "") + ' <button type="button" class="admin-ib" style="display:inline-grid;vertical-align:middle;margin-left:6px" aria-label="' + T("Serie bearbeiten", "Edit series") + '" data-open-item="series/' + s.id + '">' + spr("pen", 16) + "</button></p>" +
+          return '<p class="admin-sec file-series"><span>' + esc(itemTitle(s)) + "</span>" + (s.status !== "live" ? " " + pill("draft", T("Private Serie", "Private series")) : "") + ' <button type="button" class="admin-ib" style="display:inline-grid;vertical-align:middle;margin-left:6px" aria-label="' + T("Serie bearbeiten", "Edit series") + '" data-open-item="series/' + s.id + '">' + spr("pen", 16) + "</button></p>" +
             (ch.length ? '<ul class="admin-list">' + ch.map(rowOf).join("") + "</ul>" : '<p class="admin-empty">' + T("Noch keine Kapitel.", "No chapters yet.") + "</p>"); }).join("");
         var shorts = vis.filter(function (r) { return r.series_id == null; });
-        frame("writing", '<div class="admin-scroll">' + head(T("Texte & Kapitel", "Writing & chapters"), series.length + T(" Serien · ", " series · ") + count("live") + T(" live", " live")) +
-          '<div class="admin-tools"><button type="button" class="xpbtn go" data-new>' + spr("c-plus", 16) + " " + T("Neuer Text", "New text") + "</button>" +
-          '<button type="button" class="xpbtn" data-import-writing title="' + T("Markdown-Datei auswählen oder auf diese Liste ziehen", "Choose a Markdown file or drop it on this list") + '">' + spr("c-up", 16) + " " + T("Importieren…", "Import…") + "</button>" +
+        frame("writing", '<div class="admin-scroll">' + head(T("Texte & Kapitel", "Writing & chapters"), series.length + T(series.length === 1 ? " Serie · " : " Serien · ", " series · ") + count("live") + T(" live", " live")) +
+          '<div class="admin-tools file-actions"><button type="button" class="xpbtn go" data-import-writing title="' + T("Markdown-Datei auswählen oder auf diese Liste ziehen", "Choose a Markdown file or drop it on this list") + '">' + spr("c-up", 16) + " " + T("Datei hochladen…", "Upload file…") + "</button>" +
+          '<button type="button" class="xpbtn" data-new>' + spr("c-plus", 16) + " " + T("Neuer Text", "New text") + "</button>" +
           '<button type="button" class="xpbtn" data-newseries>' + spr("c-plus", 16) + " " + T("Neue Serie", "New series") + "</button></div>" +
-          '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["archived", T("Archiviert", "Archived")], ["hidden", T("Ausgeblendet", "Hidden")]].filter(c => !c[0] || c[0] === filter || count(c[0])).map(function (c) { var n = c[0] ? count(c[0]) : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" +
+          '<div class="admin-chips" style="margin-bottom:10px"' + (!filter && new Set(items.map(state)).size < 2 ? ' hidden' : '') + '>' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["archived", T("Archiviert", "Archived")], ["hidden", T("Ausgeblendet", "Hidden")]].filter(c => !c[0] || c[0] === filter || count(c[0])).map(function (c) { var n = c[0] ? count(c[0]) : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" +
           groups + '<p class="admin-sec">' + T("Kurztexte", "Short texts") + "</p>" + (shorts.length ? '<ul class="admin-list">' + shorts.map(rowOf).join("") + "</ul>" : '<p class="admin-empty">' + T("Noch keine Kurztexte.", "No short texts yet.") + "</p>") + "</div>");
         $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
         $("[data-new]").onclick = function () { open("writing/new"); };
         $("[data-newseries]").onclick = function () { open("series/new"); };
         $("[data-import-writing]").onclick = () => importWriting();
+        $$("[data-replace-writing]").forEach(b => b.onclick = e => {
+          e.stopPropagation();
+          importWriting(null, Number(b.dataset.replaceWriting));
+        });
         const list = $(".admin-scroll");
         list.ondragover = list.ondrop = e => {
           if (!e.dataTransfer.types.includes("Files")) return;
@@ -857,6 +885,7 @@
         form(); wire();
         var ld = store.get();
         show(); saveState(isNew ? "dirty" : auto() ? "auto" : "saved", item.updated_at);
+        if (wr && editorLang) $('[data-mdv="p"]').click();
         if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".admin-banner"); if (b) b.remove(); });
       };
       frame("writing", '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
@@ -981,6 +1010,7 @@
         item = it; work = Object.assign({}, it);
         var ld = store.get();
         show(); saveState(isNew ? "dirty" : auto() ? "auto" : "saved", item.updated_at);
+        if (wr && editorLang) $('[data-mdv="p"]').click();
         if (ld && ld.data && !same(Object.assign({}, item, ld.data), item)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { work = Object.assign({}, item, ld.data); show(); onInput(); var b = $(".admin-banner"); if (b) b.remove(); });
       };
       if (isNew) start(blank);

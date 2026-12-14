@@ -270,6 +270,7 @@ def blog(browser, api):
             created = save(page, box, POSTS, double=lang == "de")
             expect(page).to_have_url(ORIGIN + "/en/blog/admin/" + created["id"])
             win = page.locator(".win.focus .ed")
+            expect(win.locator("[data-form]")).to_have_attribute("data-view", "pv")
             expect(win.locator("[name=body]")).to_have_value(re.compile(re.escape(body)))
             expect(win.locator(f"[data-lang={lang}]")).to_have_attribute("aria-pressed", "true")
             header = download_copy(page, "blog", lang, title, slug, body)
@@ -348,6 +349,7 @@ def writing(browser, api):
             expect(page).to_have_url(re.compile(r"/admin/writing/" + str(item["id"]) + "$"))
             win = page.locator(".win.focus")
             expect(win.locator("[name=title]")).to_have_value(title)
+            expect(win.locator('[data-mdv="p"]')).to_have_attribute("aria-pressed", "true")
             expect(win.locator("[data-md=body] textarea")).to_have_value(re.compile(re.escape(body)))
             expect(win.locator(f"[data-lt={lang}]")).to_have_attribute("aria-pressed", "true")
             expect(win.locator(f"[data-seg=kind] [data-v={kind}]")).to_have_attribute("aria-pressed", "true")
@@ -378,6 +380,8 @@ def writing(browser, api):
                 expect(win.locator("[data-enable-series]")).to_be_visible()
             if chapter == 7:
                 editor_box = win.locator("[data-md=body]")
+                expect(editor_box.locator("[data-pvw] strong")).to_have_text("los")
+                editor_box.locator('[data-mdv="w"]').tap()
                 expect(editor_box.locator("[data-words]")).to_contain_text("4 ")
                 text = editor_box.locator("textarea")
                 original = text.input_value()
@@ -485,6 +489,122 @@ def publishing(api, page, series, row):
     print("PASS private series, separate publication, share URL, withdrawal in open reader, library and news")
 
 
+def blog_revision(browser, api):
+    """Same slug can go to comparison. Never replace a draft by filename."""
+    slug = PREFIX + "en"
+    item = next(p for p in get(api, POSTS)["posts"] if p["slug"] == slug)
+    path = POSTS + "/" + item["id"]
+    saved = get(api, path)
+    marker = "private-" + RUN
+    original = "I saw [[Vault/" + marker + "|the river]].\n\n%%" + marker + "%%\n![[" + marker + ".png]]\n\nDone."
+    note = markdown("en", "Night ferry " + RUN, slug, original, "summary: Proposed summary\n")
+    with editor(browser, "blog", 390) as (page, opener, writes):
+        leaks = []
+        page.on("request", lambda r: leaks.append(r.url) if marker in (r.post_data or "") or marker in r.url else None)
+        box = open_import(page, opener)
+        upload(box, note)
+        expect(field(box, "clean")).to_contain_text("Comments removed · 1")
+        expect(field(box, "body")).not_to_have_value(re.compile(marker))
+        field(box, "compare").tap()
+        expect(field(box, "review")).to_be_visible()
+        expect(box.locator(".rev-plus").first).to_contain_text("the river")
+        expect(box.locator(".rev-minus").first).to_contain_text("Dawn")
+        expect(box.locator('[data-rev="mirror"]')).not_to_be_checked()
+        box.locator('[data-view="before"]').tap()
+        expect(box.locator(".rev-page")).to_contain_text("Quiet")
+        box.locator('[data-view="after"]').tap()
+        expect(box.locator(".rev-page")).not_to_contain_text(marker)
+        box.locator('[data-view="diff"]').tap()
+        fits(box)
+        shot(page, "post-revision")
+        assert not writes and not leaks
+        # A concurrent edit must not be overwritten. Retrying requires a fresh comparison.
+        assert api.put(path, data={"base": saved["updated_at"], "summary_en": "Concurrent edit"},
+                       headers={"cookie": ADMIN, "origin": ORIGIN}).status == 200
+        field(box, "save").tap()
+        error(box)
+        expect(field(box, "save")).to_have_text("Compare again")
+        assert get(api, path)["body_en"] == saved["body_en"]
+        field(box, "save").tap()
+        expect(field(box, "save")).to_have_text("Save changes")
+        field(box, "save").tap()
+        expect(box).to_be_hidden()
+        expect(page.locator(".win.focus [data-form]")).to_have_attribute("data-view", "pv")
+        result = get(api, path)
+        assert not leaks and marker not in str(result)
+        assert writes == [("PUT", path)] * 2
+        assert result["summary_en"] == "Concurrent edit" and "I saw the river." in result["body_en"]
+        assert result["title_en"] == "Night ferry " + RUN
+        for key in ("slug", "title_de", "body_de", "summary_de", "tags", "preview_token", "cover", "status", "published_at"):
+            assert result.get(key) == saved.get(key), key
+        private(api, ["/en/blog/" + slug], "/en/blog/feed.xml", "/en/blog")
+        # A repeated upload with the same body must not trigger a write.
+        page.locator(".win.focus [data-ep=l]").tap()
+        button = page.locator(f'[data-replace-post="{item["id"]}"]')
+        box = open_import(page, button)
+        upload(box, note)
+        expect(box.locator('[data-rev="notice"]')).to_have_text("No changes.")
+        expect(field(box, "save")).to_be_disabled()
+        page.keyboard.press("Escape")
+        expect(button).to_be_focused()
+        assert len(writes) == 2
+    print("PASS Blog file update: local cleanup, conflict, compare again, private version, same link, no double write")
+
+
+def writing_revision(browser, api):
+    rows = get(api, TEXTS)["items"]
+    chapter, story = [next(x for x in rows if x["slug"] == PREFIX + suffix) for suffix in ("chapter-7", "short")]
+    headers = {"cookie": ADMIN, "origin": ORIGIN}
+    path = TEXTS + "/" + str(chapter["id"])
+    with editor(browser, "writing", 320) as (page, opener, writes):
+        button = page.locator(f'[data-replace-writing="{chapter["id"]}"]')
+        box = open_import(page, button)
+        upload(box, markdown("de", "Ankunft", "changed-address", "Der Zug fährt **weiter**.", "series: Wrong\nchapter: 99\n"))
+        expect(field(box, "review")).to_be_visible()
+        expect(box.locator('[data-rev="keep"]')).to_contain_text("Kapitel 7")
+        fits(box)
+        shot(page, "chapter-revision")
+        assert not writes
+        page.route(ORIGIN + path, lambda route: route.abort(), times=1)
+        field(box, "save").tap()
+        error(box)
+        expect(field(box, "save")).to_be_enabled()
+        field(box, "save").tap()
+        expect(box).to_be_hidden()
+        expect(page.locator(".win.focus [data-pvw] strong")).to_have_text("weiter")
+        current = get(api, path)["item"]
+        assert current["title_de"] == "Ankunft" and "weiter" in current["body_de"]
+        for key in ("slug", "series_id", "chapter", "status", "tags", "published_at", "body_en", "title_en"):
+            assert current[key] == chapter[key], key
+    path = TEXTS + "/" + str(story["id"])
+    assert api.post(path + "/publish", data={"version":story["version"]}, headers=headers).status == 200
+    try:
+        live = get(api, path)["item"]
+        with editor(browser, "writing", 1280) as (page, opener, writes):
+            box = open_import(page, page.locator(f'[data-replace-writing="{story["id"]}"]'))
+            upload(box, b"Streetlights went out.\n", "bright-sky.en.md")
+            expect(box.locator('[data-rev="rename"]')).not_to_be_checked()
+            box.locator('[data-rev="mirror"]').check()
+            field(box, "save").evaluate("b => { b.click(); b.click(); }")
+            expect(field(box, "confirm")).to_be_visible()
+            fits(box)
+            page.keyboard.press("Escape")
+            expect(field(box, "confirm")).to_be_hidden()
+            assert not writes and get(api, path)["item"] == live
+            field(box, "save").click()
+            field(box, "apply").click()
+            expect(box).to_be_hidden()
+            updated = get(api, path)["item"]
+            assert writes == [("PATCH", path)]
+            assert updated["body_de"] == updated["body_en"] == "Streetlights went out.\n"
+            assert updated["title_en"] == live["title_en"] and updated["published_at"] == live["published_at"]
+            assert "Streetlights went out." in api.get("/en/writing/" + live["slug"]).text()
+    finally:
+        version = get(api, path)["item"]["version"]
+        assert api.post(path + "/withdraw", data={"version":version}, headers=headers).status == 200
+    print("PASS Writing file update: retry, same private chapter, confirm public replacement, same date, withdraw")
+
+
 def cleanup(api, baseline):
     # Delete our synthetic chapter before its series. e2e.mjs removes the two
     # private blog slugs via local SQL as Blog has no delete API.
@@ -504,8 +624,10 @@ with sync_playwright() as pw:
     try:
         baseline = {path: {r["id"] for r in get(api, path)["items"]} for path in (TEXTS, SERIES)}
         blog(browser, api)
+        blog_revision(browser, api)
         try:
             writing(browser, api)
+            writing_revision(browser, api)
         finally:
             cleanup(api, baseline)
     finally:
