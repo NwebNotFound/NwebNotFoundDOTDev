@@ -109,7 +109,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
     if (e.detail !== root) root.querySelectorAll("audio").forEach(a => a.pause());
   }, { signal });
   const api = async (path, body, version) => {
-    const data = body instanceof Blob;
+    const data = body instanceof ArrayBuffer;
     const options = data ? { method:"PUT", headers: { "Content-Type":"application/octet-stream", "If-Match": String(version) }, body } :
       body ? { method:"POST", headers: { "Content-Type":"application/json" }, body: JSON.stringify(body) } : {};
     const response = await fetch(API + path, { ...options, signal });
@@ -311,7 +311,9 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
           const chunk = file.slice(part*PART, (part+1)*PART);
           status.textContent = T("Lade hoch", "Uploading") + " · " + file.name + " · " + Math.floor((meter.value-total)*100/total) + "%";
           if (part >= (current?.files[i].received || 0)) {
-            const result = await api(`/${id}/${i}/${part}`, chunk, version);
+            // Some WebKit builds send bytes from offset zero for disk-backed
+            // Blob slices. Materialize just this part before handing it to fetch.
+            const result = await api(`/${id}/${i}/${part}`, await chunk.arrayBuffer(), version);
             version = result.version;
           }
           meter.value += chunk.size;
