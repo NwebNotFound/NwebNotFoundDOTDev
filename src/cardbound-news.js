@@ -49,7 +49,7 @@ export function cardBoundItems(xml, now = Date.now()) {
 
 async function readFeed(fetcher) {
   const res = await fetcher(CARD_BOUND_FEED, {
-    headers: { accept: "application/rss+xml" }, redirect: "error", signal: AbortSignal.timeout(1500)
+    headers: { accept: "application/rss+xml" }, redirect: "manual", signal: AbortSignal.timeout(1500)
   });
   if (res.status !== 200 || !/^application\/rss\+xml\b/i.test(res.headers.get("content-type")) ||
       Number(res.headers.get("content-length")) > maxBytes) {
