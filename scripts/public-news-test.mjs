@@ -170,7 +170,7 @@ const fetcher = async (url, opts) => {
   calls++;
   assert.equal(url, CARD_BOUND_FEED);
   assert.deepEqual(opts.headers, {accept:"application/rss+xml"});
-  assert.equal(opts.redirect, "error");
+  assert.equal(opts.redirect, "manual");
   return gameResponse(body);
 };
 assert.deepEqual(await cardBoundNews(cache, fetcher), games);
@@ -181,6 +181,7 @@ cached = null;
 assert.deepEqual(await cardBoundNews(cache, async () => gameResponse(channel(""))), [], "withdrawals clear the game list");
 assert.match(cached.headers.get("cache-control"), /max-age=20/);
 for (const failure of [async () => { throw Error("offline"); }, async () => new Response(body, {status:503}),
+  async () => new Response(body, {status:302, headers:{"content-type":"application/rss+xml",location:"https://example.org/"}}),
   async () => new Response(body), async () => gameResponse(channel(" ".repeat(270000) + gameItem("too-big")))]) {
   assert.deepEqual(await cardBoundNews(null, failure), []);
 }
