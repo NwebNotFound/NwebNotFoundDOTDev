@@ -193,7 +193,11 @@
     border-bottom:1px solid var(--xp-well);background:var(--read-soft);
   }
   .wc .cl2 .clf button { padding:4px 12px;min-height:var(--read-hit) }
-  .wc .cl2 .cl-count { white-space:nowrap; font-variant-numeric:tabular-nums }
+  .wc .cl2 .cl-count { display:inline-block; margin-inline-start:10px; white-space:nowrap; font-variant-numeric:tabular-nums }
+  .wc .cl2 .cl-game-feed {
+    display:inline-flex; align-items:center; gap:5px; margin-inline-start:auto; min-height:44px;
+    color:var(--read-link); font:13px/1.4 var(--f); text-underline-offset:2px; white-space:nowrap
+  }
   .wc .cl2 .cl-more { position:relative; min-width:58px }
   .wc .cl2 .cl-more summary {
     display:flex; align-items:center; justify-content:center; gap:5px;
@@ -227,7 +231,7 @@
   .wc .cl2 .tl h3:target { background:var(--read-over);box-shadow:inset 4px 0 #e39729 }
   .wc .cl2 .tl > li+li,.wc .cl2 .tl ul li+li { border-color:var(--read-rule) }
   .wc .cl2 .tl [data-t]:not([hidden]) {
-    display:grid;grid-template-columns:65px minmax(0,1fr);
+    display:grid;grid-template-columns:76px minmax(0,1fr);
     gap:3px 10px;align-items:baseline;padding:10px 14px;
   }
   .wc .cl2 .tl .ctag {
@@ -237,7 +241,9 @@
   .wc .cl2 .tl .t-blog { color:#754700 }
   .wc .cl2 .tl .t-server { color:#226120 }
   .wc .cl2 .tl .t-pixelwall { background:#fce4e5; color:#76263c }
-  .wc .cl2 .tl .cl-type { color:var(--read-link); font-weight:700 }
+  .wc .cl2 .tl .cl-type { color:var(--read-link); font-weight:700; margin-inline-end:4px }
+  .wc .cl2 .tl .t-cardbound { background:#ffe5cb; color:#783508 }
+  .wc .cl2 .tl [data-t="cardbound"] { overflow-wrap:anywhere }
   .wc .cl2 .tl .t-music { background:#eee2ff;color:#5e2c86 }
   .wc .cl2 .tl .t-stories { background:#d8f4f3;color:#0c5259 }
   .wc .cl2 .tl a { color:var(--read-link);text-decoration:underline;text-underline-offset:2px }
@@ -245,6 +251,7 @@
   .wc .cl2 .tl .release-link { display:inline-block;padding-inline:5px;font:12px/1.5 var(--f);text-decoration:none;white-space:nowrap }
   .wc .cl2 .tl .release-link:hover { text-decoration:underline }
   @media (any-pointer:coarse) {
+    .wc .cl2 .tl [data-t="cardbound"] .ctag { align-self:center }
     .wc .cl2 .tl a { display:inline-flex;min-height:44px;align-items:center }
     .wc .cl2 .tl .release-link { display:inline-flex;min-width:44px }
   }
@@ -255,13 +262,18 @@
   .wc .cl2 .hint,.wc .cl2 .cl-empty:not(:empty) { margin:0;padding:14px;background:var(--read-soft);font:13px/1.5 var(--f);color:var(--txt) }
   .wc .cl2 .hint a { color:var(--read-link) }
   @container reading (max-width:440px) {
+    .wc .cl2 .cl-count { display:block; margin-inline-start:0 }
+    .wc .cl2 .cl-game-feed { flex-direction:column; justify-content:center; font-size:12px }
     .wc .cl2 .clf button { padding-inline:9px;flex:auto }
     .wc .cl2 .clf:has(> :nth-child(5)) { padding-inline:5px }
     .wc .cl2 .clf:has(> :nth-child(5)) :is(button,summary) { padding-inline:4px; font-size:12px }
     .wc .cl2 .clf .cl-more { flex:auto }
     .wc .cl2 .clf .cl-more summary { min-height:44px }
-    .wc .cl2 .tl [data-t]:not([hidden]) { padding:10px 12px;gap:4px 9px;grid-template-columns:59px minmax(0,1fr) }
+    .wc .cl2 .tl [data-t]:not([hidden]) { padding:10px 12px;gap:4px 9px;grid-template-columns:74px minmax(0,1fr) }
     .wc .cl2 .tl p { grid-column:1/-1;font-size:14px }
+  }
+  @container reading (max-width:350px) {
+    .wc .cl2 .clh > .ic { display:none }
   }
 
   /* The Writing library uses the same book binding and ink as the chapter reader. */

@@ -5,6 +5,7 @@
 import { AV } from "./asset-version.js";
 import { blogCoverPath } from "./blog-cover.js";
 import { latestEntries } from "./mc-changelog.js";
+import { CARD_BOUND_FEED, isCardBoundPost } from "./cardbound-news.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-${k}"/></svg>`;
@@ -22,7 +23,12 @@ const minutes = (chars) => Math.max(1, Math.round((Number(chars) || 0) / 6 / 200
 
 // nwebos.js opens the subscribe sheet. Without JS the link goes straight to the feed.
 const RSSI = '<svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
-export const FEED_URL = { blog: (lang) => (lang === "en" ? "/en" : "") + "/blog/feed.xml", writing: () => "/writing/feed.xml", changelog: (lang) => (lang === "en" ? "/en" : "") + "/changelog/feed.xml" };
+export const FEED_URL = {
+  blog: lang => (lang === "en" ? "/en" : "") + "/blog/feed.xml",
+  writing: () => "/writing/feed.xml",
+  changelog: lang => (lang === "en" ? "/en" : "") + "/changelog/feed.xml",
+  cardbound: () => CARD_BOUND_FEED,
+};
 const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
 // ---------------- Blog list ----------------
 // A cover is always chosen by the author. Reading it still checks the post's
@@ -140,7 +146,7 @@ const SITE_LOG = [
   ["2026-11-06", "website", "Schnellere Website", "Faster website", "Styles, Skripte und Bilder werden besser zwischengespeichert.", "Styles, scripts and images are cached better."],
   ["2026-11-06", "website", "Eine Navigation für alles", "One navigation for everything", "Hauptseite und Server-Seite teilen sich dieselbe Leiste.", "The main site and the server site share the same bar."],
 ];
-const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"], pixelwall: ["Pixelwand", "Pixel Wall"] };
+const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"], pixelwall: ["Pixelwand", "Pixel Wall"], cardbound: ["Card Bound", "Card Bound"] };
 const TYPES = { new: ["Neu", "New"], improved: ["Verbessert", "Improved"], fixed: ["Behoben", "Fixed"] };
 function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
@@ -158,7 +164,9 @@ function changelogDays(lang, today, rows = null, extra = []) {
   };
   // Only the public catalog supplies links. A draft never gets copied into the release table.
   for (const e of extra) {
-    if (/^\/(?:en\/)?(?:blog\/|writing\/|music\?)/.test(e.href)) {
+    if (isCardBoundPost(e)) {
+      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, game:true });
+    } else if (e.area !== "cardbound" && /^\/(?:en\/)?(?:blog\/|writing\/|music\?)/.test(e.href)) {
       add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, type:"new" });
     }
   }
@@ -193,7 +201,7 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
     const label = t ? TN[t][de ? 0 : 1] : de ? "Alle" : "All";
     return `<button type="button"${t ? "" : ' class="on"'} aria-pressed="${!t}" data-clf="${t}" data-count="${counts[t] || 0}" title="${label} (${counts[t] || 0})">${label}</button>`;
   };
-  const extras = ["music", "stories", "pixelwall"].filter(t => counts[t]);
+  const extras = ["cardbound", "music", "stories", "pixelwall"].filter(t => counts[t]);
   const extraFilters = extras.length < 2 ? extras.map(filter).join("") :
     `<details class="cl-more"><summary data-label="${de ? "Mehr" : "More"}">${de ? "Mehr" : "More"}</summary><div>${extras.map(filter).join("")}</div></details>`;
   const item = x => {
@@ -201,15 +209,16 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
     const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
     const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
     const type = Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][de ? 0 : 1]}</strong>` : "";
-    const detail = type || x.text ? `<p>${type}${type && x.text ? " · " : ""}${esc(x.text || "")}</p>` : "";
-    return `<li data-t="${x.t}"${x.id ? ` data-entry="${esc(x.id)}"` : ""}><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${detail}</li>`;
+    const detail = type || x.text ? `<p>${type}${type && x.text ? " " : ""}${esc(x.text || "")}</p>` : "";
+    return `<li data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${detail}</li>`;
   };
-  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}<span class="cl-count"></span></small></div></header>
+  return `<div class="cl2"><header class="clh">${ic("changelog", 40)}<div><b>${de ? "Neu auf NwebOS" : "New on NwebOS"}</b><small>${de ? "Stand" : "Last updated"} ${days[0] ? fmt(days[0]) : ""}<span class="cl-count"></span></small></div>
+<a class="cl-game-feed" data-sub="cardbound" href="${CARD_BOUND_FEED}" aria-label="${de ? "Nur Card Bound per RSS abonnieren" : "Subscribe to Card Bound only via RSS"}">${RSSI}Card Bound RSS</a></header>
 <div>${subb("changelog", lang)}</div>
 <div class="seg clf" role="group" aria-label="${de ? "Kategorien" : "Categories"}">${["", "website", "server", "blog"].map(filter).join("")}${extraFilters}</div>
 <ol class="tl">${days.map((iso) => `<li><h3 id="${esc(iso)}"><time datetime="${esc(iso)}">${fmt(iso)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${groups.get(iso).map(item).join("")}</ul></li>`).join("")}</ol>
 <p class="cl-empty" role="status" data-message="${de ? "Keine Einträge in dieser Kategorie." : "No entries in this category."}"></p>
-<p class="hint">${de ? "Server-Neuigkeiten kommen aus dem Changelog von" : "Server news comes from the changelog of"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
+<p class="hint">${de ? "Alle Beiträge findest du bei" : "Browse all updates from"} <a href="https://cardbound.nwebnotfound.dev/updates">Card Bound</a> ${de ? "und auf" : "and"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
 }
 
 // A14: the changelog as RSS (/changelog/feed.xml, /en/changelog/feed.xml): the same rows as the window, newest 30
@@ -219,7 +228,7 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [])
   const items = [];
   for (const iso of [...groups.keys()].sort().reverse()) for (const e of groups.get(iso)) items.push({ iso, ...e });
   const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
-    `<title>${de ? "Neuigkeiten" : "What's new"} · NwebNotFound</title>`, `<link>${page}</link>`, `<description>${x(de ? "Neues an Website und Minecraft-Server." : "New on the website and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
+    `<title>${de ? "Neuigkeiten" : "What's new"} – NwebNotFound</title>`, `<link>${page}</link>`, `<description>${x(de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
     `<atom:link href="${SITE}${FEED_URL.changelog(lang)}" rel="self" type="application/rss+xml"/>`];
   const seen = new Set();
   for (const e of items.slice(0, 30)) {
@@ -229,7 +238,8 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [])
     let id = e.id && !e.legacy ? e.id : slug;
     if (seen.has(id)) id = e.id || slug + "-" + seen.size;
     seen.add(id);
-    out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${e.href ? x(SITE + e.href) : page + "#" + encodeURIComponent(e.iso)}</link>`, `<guid isPermaLink="false">${x("changelog:" + id)}</guid>`,
+    const url = e.game ? e.href : e.href ? SITE + e.href : page + "#" + encodeURIComponent(e.iso);
+    out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${x(url)}</link>`, `<guid isPermaLink="false">${x(e.game ? id : "changelog:" + id)}</guid>`,
       `<pubDate>${new Date(e.published_at || e.iso + "T12:00:00Z").toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
   }
   out.push("</channel>", "</rss>");
@@ -551,7 +561,7 @@ export function profile(lang, d) {
     row(PX(ART.pixel, 24), T("Bewegung reduzieren", "Reduce motion"), T("keine Fenster-, Wolken- und Pop-Animationen", "no window, cloud and pop animations"), sw("reduced_motion", p.reduced_motion === 1, T("Bewegung reduzieren", "Reduce motion"))),
   ])}${grp(T("Ton", "Sound"), [row(PX(ART.note, 24), T("Klänge", "Sounds"), T("Klicks, Start-Jingle, Spiele", "clicks, start jingle, games"), sw("sound", p.sound !== 0, T("Klänge", "Sounds")))])}
 ${grp(T("Per RSS abonnieren", "Subscribe via RSS"), [
-    ["blog", "Blog"], ["changelog", T("Neuigkeiten", "What’s new")], ["writing", T("Texte", "Writing")],
+    ["blog", "Blog"], ["changelog", T("Neuigkeiten", "What’s new")], ["cardbound", "Card Bound"], ["writing", T("Texte", "Writing")],
   ].map(([key,title]) => row(PX(ART.rss, 24), title, "", "<em>›</em>", { href: FEED_URL[key](lang), attrs: ` data-sub="${key}" role="button"` })))}
 ${grp(T("Verbundene Konten", "Connected accounts"), [
     row(avImg("p3-acc", 24), `Discord · @${esc(d.user.username || d.user.name)}`, T("Name und Bild kommen von Discord", "name and picture come from Discord"), `<span class="p3-ok">✓ ${T("verbunden", "connected")}</span>`),

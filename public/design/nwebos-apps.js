@@ -116,7 +116,7 @@
     });
     timeline.hidden = !count;
     const counter = $(".cl-count", changelog);
-    if (counter) counter.textContent = " · " + (category ? count + T(" von ", " of ") : "") +
+    if (counter) counter.textContent = (category ? count + T(" von ", " of ") : "") +
       total + T(total === 1 ? " Eintrag" : " Einträge", total === 1 ? " update" : " updates");
     var status = $(".cl-empty", changelog);
     status.textContent = count ? "" : status.dataset.message;
