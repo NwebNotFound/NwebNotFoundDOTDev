@@ -31,6 +31,7 @@
 #wins .terminal .term-prompt,#wins .terminal .term-entries .term-echo{color:var(--console-accent)}
 #wins .terminal :is(.term-path,.term-echo span:first-child){color:var(--console-path)}
 #wins .terminal .term-echo span:last-child{color:#fff}
+#wins .term-path.mounted{display:inline-block;max-width:15ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 #wins .terminal .term-prompt input{caret-color:#a6f6c6}
 #wins .terminal .term-prompt:focus-within{color:#d2edff}
 #wins .term-status{
@@ -111,6 +112,7 @@
   #wins .term-status [data-files]{flex:1}
 }
 @container console (max-width:535px){
+  #wins .term-path.mounted{max-width:9ch}
   #wins .terminal .term-output{padding:8px}
   #wins .term-welcome .term-ic{width:26px;height:26px}
   #wins .terminal .term-welcome:not([hidden]){gap:7px}

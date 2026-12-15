@@ -1,0 +1,75 @@
+{
+  "events": [
+    {
+      "date": "2007-10-14",
+      "sources": [
+        "/Pictures/roll9.csv",
+        "fran"
+      ]
+    },
+    {
+      "date": "2007-10-19",
+      "sources": [
+        "ada",
+        "/Tide/rota.txt",
+        "/Home/friday.msg",
+        "/Tide/week42.pak"
+      ]
+    },
+    {
+      "date": "2007-10-22",
+      "sources": [
+        "copy",
+        "/Search/leaflet.txt",
+        "/Search/.leaflet.bak"
+      ]
+    }
+  ],
+  "puzzles": [
+    {
+      "resource": "/Pictures/proof.pak",
+      "sources": [
+        "wall",
+        "crop",
+        "/Pictures/pinboard.svg",
+        "/Pictures/wall.txt",
+        "/Pictures/price-list.txt",
+        "/Pictures/roll9.csv"
+      ]
+    },
+    {
+      "resource": "/Home/friday.msg",
+      "sources": [
+        "kit",
+        "/Home/bench.txt",
+        "/Home/phone.txt"
+      ]
+    },
+    {
+      "resource": "/Tide/week42.pak",
+      "sources": [
+        "shift",
+        "/Tide/rota.txt",
+        "/Tide/map.txt",
+        "/Tide/payslip.txt"
+      ]
+    },
+    {
+      "resource": "/Home/letters.txt",
+      "sources": [
+        "mo",
+        "/Music/sleeve.txt",
+        "/Music/blue-disc.m3u"
+      ]
+    },
+    {
+      "sources": [
+        "copy",
+        "/Search/leaflet.txt",
+        "/Search/.leaflet.bak",
+        "ada",
+        "/Tide/week42.pak"
+      ]
+    }
+  ]
+}

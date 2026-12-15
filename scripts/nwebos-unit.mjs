@@ -132,6 +132,9 @@ assert.match(home, /id="app-terminal"[^>]*data-path=""[^>]*data-module="\/design
 assert.equal((home.match(/data-open="terminal"/g) || []).length, 2, "Terminal is on the desktop and Start");
 assert.ok(idx.some((r) => r.k === "terminal" && r.kw.includes("konsole")), "Terminal is searchable without a route");
 assert.equal(nwebosRoute("/terminal"), null, "Terminal has no HTTP route");
+assert.match(home, /id="app-volume"[^>]*data-path=""[^>]*data-module="\/design\/nwebos-volume\.js\?v=/);
+assert(!idx.some(r => r.k === "volume") && !home.includes('data-open="volume"'));
+assert(!home.includes("autumn.json") && !home.includes("/design/volume/"), "backup is lazy");
 // The committed sprite matches its source.
 const sprite = buildSprite(JSON.parse(fs.readFileSync(new URL("./nwebos-icons.json", import.meta.url), "utf8")));
 assert.equal(fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import.meta.url), "utf8").replace(/\r\n/g, "\n"), sprite,   // a Windows checkout may have CRLF

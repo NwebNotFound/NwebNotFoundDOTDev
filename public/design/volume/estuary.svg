@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 256 192" shape-rendering="crispEdges">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6f89a1"/><stop offset="1" stop-color="#ffd9ad"/></linearGradient>
+  <pattern id="bridge" width="48" height="48" patternUnits="userSpaceOnUse">
+   <path fill="#423f51" d="M0 0h48v6H28v3h-1v34h-6V9h-1V6H0zM17 43h14v5H17z"/>
+   <path fill="none" stroke="#423f51" stroke-width="2" d="M0 1l24 17L48 1"/>
+  </pattern>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h256v110H0z"/>
+ <circle fill="#ffefc2" cx="183" cy="61" r="20"/>
+ <path fill="#f3d9bd" d="M0 18h65v3h24v3H0zM176 34h80v4h-99v-2h19zM109 56h81v2h-81z"/>
+ <path fill="#877c80" d="M0 86h21v-8h8v4h34v6h55v-4h39v6h56V76h4v11h39v14H0z"/>
+ <path fill="#b8aa9d" d="M0 92h256v100H0z"/>
+ <path fill="#ffdbad" d="M149 93h68v1h-68zM130 97h93v2h-93zM142 102h65v2h-65zM116 111h110v2H116zM157 122h52v2h-52z"/>
+ <path fill="url(#bridge)" d="M0 48h256v48H0z"/>
+ <path fill="#786769" d="M0 94l146 11-71 6 181 6v75H0z"/>
+ <path fill="#aa9486" d="M0 119h98v2H0zM51 130l205-6v8H103l-74 5zM144 140h112v5z"/>
+ <path fill="#473e4c" d="M76 134l94-4 25 6-84 5zM100 92h2v35h-2z"/>
+ <path fill="#e1cfb5" d="M88 109h52v17H88zM113 100h27v11h-27z"/>
+ <path fill="#393746" d="M90 112h7v5h-7zM102 112h7v5h-7zM115 103h8v5h-8zM126 103h11v5h-11zM115 111h7v12h-7zM100 92h14v4h-14z"/>
+ <path fill="#a74439" d="M74 118l89 4-12 11-66-2z"/>
+ <path fill="#514955" d="M0 160l64-12 41 16 151-11v39H0z"/>
+ <path stroke="#423e49" fill="none" d="M65 32l3 2 3-2m6-4 3 2 3-2M87 36l3 2 3-2"/>
+</svg>

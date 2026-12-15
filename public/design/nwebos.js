@@ -165,6 +165,7 @@
   window.NwebOS.subscribe = subscribe;
   window.NwebOS.open = function (url, options) { return openUrl(url, { fresh: !!options?.fresh }); };
   function ctxFor(k, el, keyboardLaunch) { return { key: k, lang: lang, window: el, keyboardLaunch: keyboardLaunch, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
+    launch: function (key) { if (APPS[key]?.dataset.module) return openWin(key, { opener: el }).el; },
     session: function () {
       // A score refresh or a finished round may be the first action after an outage.
       if (!checkedSession && !checking) meP = readSession();

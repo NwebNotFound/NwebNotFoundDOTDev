@@ -203,6 +203,9 @@ die Katze zu reproduzieren.
     }
   };
 
+  const version = new URL(document.currentScript.src).search;
+  const BACKUP = "~/.backup/";
+  const volumeCommands = ["ls", "cd", "pwd", "cat", "find", "grep", "stat", "file", "strings", "diff", "base64", "open", "explorer"];
   const HOME = "~/";
   const NOTES = "~/notes/";
   const FILES = new Map([
@@ -228,6 +231,7 @@ die Katze zu reproduzieren.
       if (!hidden && name.startsWith(".")) continue;
       names.add(name.includes("/") ? name.split("/")[0] + "/" : name);
     }
+    if (folder === HOME && hidden) names.add(".backup/");
     return [...names];
   }
 
@@ -323,6 +327,33 @@ die Katze zu reproduzieren.
     const announcement = find(".term-announcement");
     const history = [];
     let folder = HOME;
+    let shell;
+    const lifetime = new AbortController();
+    content.terminalLifetime = lifetime;
+
+    function explore(path) {
+      const win = ctx.launch("volume");
+      if (path) {
+        win.dataset.volumePath = path;
+        win.dispatchEvent(new Event("volume-path"));
+      }
+    }
+
+    async function connect() {
+      const [fs, cli] = await Promise.all([
+        import("/design/volume/drive.js" + version), import("/design/volume/shell.js" + version)
+      ]);
+      const drive = await fs.volume();
+      if (lifetime.signal.aborted) return;
+      shell = cli.shell(fs, drive, explore);
+      drive.addEventListener("reset", () => {
+        folder = HOME;
+        updatePath();
+        entries.replaceChildren();
+        announcement.textContent = "";
+        history.length = historyIndex = 0;
+      }, { signal: lifetime.signal });
+    }
     let historyIndex = 0;
     let draft = "";
 
@@ -376,7 +407,7 @@ die Katze zu reproduzieren.
         const title = document.createElement("span");
         const detail = document.createElement("small");
         title.textContent = label;
-        detail.textContent = text[kind];
+        detail.textContent = kind === "drive" ? (de ? "Abbild" : "Disk image") : text[kind];
         button.append(title, detail);
         // WebKit can leave focus on the document after a tap. Keep Escape
         // inside the archive so it returns to the prompt instead of closing Terminal.
@@ -389,6 +420,7 @@ die Katze zu reproduzieren.
       if (next === "Archive") {
         item("Infinite Folder", () => browse("Infinite Folder", 1));
         item("Steam", () => browse("Steam"));
+        item(de ? "Sicherung (E:)" : "Backup (E:)", () => explore(), "drive");
         if (window.NwebSecret) {
           item("TUESDAY.EXE", event=>NwebSecret.open("deck",event.currentTarget),"program");
           item("DEFRAG.EXE", event=>NwebSecret.open("repair",event.currentTarget),"program");
@@ -443,12 +475,14 @@ die Katze zu reproduzieren.
     find("[data-leave]").onclick = stopShow;
 
     function updatePath() {
-      path.textContent = folder;
+      path.textContent = folder.startsWith(BACKUP) ? "E:" + folder.slice(BACKUP.length - 1) : folder;
+      path.classList.toggle("mounted", folder.startsWith(BACKUP));
+      path.title = folder;
       find("[data-shell-path]").textContent = folder;
       path.setAttribute("aria-label", text.path + ": " + folder);
     }
 
-    function run(raw) {
+    async function run(raw) {
       const command = raw.trim();
       const [verb, argument, ...extra] = command.split(/\s+/);
       const name = ALIASES.get(verb) || verb;
@@ -456,9 +490,12 @@ die Katze zu reproduzieren.
         : name === "tune"
         ? argument && (!extra.length || (extra.length === 1 && extra[0] === "play"))
         : name === "cat" || name === "cd" ? argument && !extra.length
-        : name === "ls" ? (!argument || argument === "-a") && !extra.length
+        : name === "ls" ? (!argument || ["-a", "-la", "-al"].includes(argument)) && !extra.length
         : !argument);
       const issuedFrom = folder;
+      const mounted = folder.startsWith(BACKUP);
+      const homePath = argument?.startsWith("~/") && !argument.startsWith(BACKUP) && argument !== "~/.backup";
+      const inVolume = mounted ? !homePath : /(?:^|\s)(?:~\/|\/)?\.backup(?:\/|\s|$)/.test(command);
       let reply;
       let failed = false, sideB = false;
 
@@ -466,6 +503,19 @@ die Katze zu reproduzieren.
       find("[data-issued]").textContent = String(++issued);
       if (/^(?:sudo\s+)?rm\s+-(?:rf|fr)\s+\/(?:\*)?(?:\s+--no-preserve-root)?$/.test(command)) {
         reply = "fuck you too";
+      } else if (inVolume && (volumeCommands.includes(name) || (name === "echo" && command.includes("|")))) {
+        try {
+          if (!shell) {
+            input.readOnly = true;
+            await connect();
+          }
+          if (lifetime.signal.aborted) return;
+          ({ reply, folder } = shell.execute(folder, command));
+          updatePath();
+        } catch (error) {
+          failed = true;
+          reply = shell ? error.message : (de ? "Laufwerk nicht bereit" : "Drive not ready");
+        } finally { input.readOnly = false; }
       } else if (!USAGE.has(name) && !HIDDEN.has(name)) {
         reply = text.unknown;
         failed = true;
@@ -521,8 +571,12 @@ Boot   1 × 3.5" floppy`;
             find(".term-show button").focus({ preventScroll: true });
             break;
           case "man":
-          case "help": reply = name === "man" ? text.manual : text.help; NwebOS.unlock?.("manual"); break;
-          case "ls": reply = list(folder, argument === "-a").join("  "); break;
+          case "help":
+            reply = name === "man" ? text.manual : text.help;
+            if (name === "help" && mounted) reply = shell.help(de);
+            NwebOS.unlock?.("manual");
+            break;
+          case "ls": reply = list(folder, argument?.includes("a")).join("  "); break;
           case "pwd": reply = folder; break;
           case "cd":
             if (["..", "../", "~", "~/", "/"].includes(argument)) folder = HOME;
@@ -581,6 +635,7 @@ Boot   1 × 3.5" floppy`;
 
     find("form").addEventListener("submit", (event) => {
       event.preventDefault();
+      if (input.readOnly) return;
       const raw = input.value;
       if (raw.trim() && raw !== history.at(-1)) {
         history.push(raw);
@@ -597,10 +652,13 @@ Boot   1 × 3.5" floppy`;
       if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key === "Tab") {
         // Never capture Tab on an empty line or when no further completion is possible.
-        const match = input.value.match(/^(?:(cat|cd|type|man) +)?([^\s]*)$/);
+        const match = input.value.match(/^(?:(cat|cd|type|man|ls|open|stat|file|strings|base64|find) +)?([^\s]*)$/);
         if (!match || !input.value || input.selectionStart !== input.value.length) return;
         const [, verb, part] = match;
-        const choices = !verb ? [...USAGE.keys()] : verb === "man" ? ["nwebos"] : list(folder, part.startsWith("."));
+        const mounted = folder.startsWith(BACKUP);
+        const choices = !verb ? [...new Set([...USAGE.keys(), ...(mounted ? volumeCommands : [])])]
+          : verb === "man" ? ["nwebos"] : mounted ? shell.complete(folder, part, verb === "cd")
+          : list(folder, part.startsWith("."));
         const hits = choices.filter(name => name.startsWith(part) && (verb !== "cd" || name.endsWith("/")));
         if (hits.length !== 1 || hits[0] === part) return;
         event.preventDefault();
@@ -641,5 +699,5 @@ Boot   1 × 3.5" floppy`;
     }
   }
 
-  window.NwebOS.register("terminal", { mount });
+  window.NwebOS.register("terminal", { mount, unmount(content) { content.terminalLifetime?.abort(); } });
 })();
