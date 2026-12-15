@@ -241,7 +241,15 @@ with sync_playwright() as p:
 
     open_win(pg, "/changelog")
     cl = pg.locator(".win.focus")
-    expect(cl.locator("a[data-sub]")).to_have_count(0)
+    # Only the game has an inline subscription. File still owns the combined feed.
+    game_feed = cl.locator("a[data-sub]")
+    expect(game_feed).to_have_count(1)
+    expect(game_feed).to_have_attribute("data-sub", "cardbound")
+    expect(game_feed).to_have_attribute("href", f"https://cardbound.{H}/feed.xml")
+    game_feed.tap()
+    expect(s.locator(".feedu input")).to_have_value(f"https://cardbound.{H}/feed.xml")
+    pg.keyboard.press("Escape")
+    expect(s).to_have_count(0)
     expect(cl.locator(".wm-rss")).to_have_count(1)
     header = cl.locator(".clh").bounding_box()
     tabs = cl.locator(".clf").bounding_box()
