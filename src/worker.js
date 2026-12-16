@@ -995,7 +995,7 @@ async function newsBody(req, env, lang, render = osChangelog) {
   ]);
   extra.push(...game);
   extra.sort((a, b) => b.published_at - a.published_at);
-  return render(lang, new Date(), site.changelog, extra);
+  return render(lang, new Date(), site.changelog, extra, site.blocks?.["chirp.pins"]?.["*"]);
 }
 // view=chirp: Chirp's two timeline tabs for its live refresh. The default fragment stays the What's New markup
 // for tabs that were open before the upgrade.

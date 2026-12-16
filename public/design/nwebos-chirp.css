@@ -222,4 +222,10 @@
 .ch-pa .xpbtn{min-height:var(--ch-hit);text-decoration:none}
 .ch-pa [aria-pressed=true]{font-weight:700}
 .ch-chips button.fresh::after{content:"";display:inline-block;width:7px;height:7px;margin-left:6px;background:#c8401f;vertical-align:1px}
-@container chirp (max-width:540px){.ch-pa{grid-column:1/-1}}
+.ch-pin{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:baseline;margin-top:10px;padding:6px 10px;border:1px solid var(--ch-rule);border-inline-start:4px solid #e39729;background:var(--ch-over)}
+.ch-pin small{color:var(--ch-mut);font:12px/1.4 var(--f)}
+.ch-pin b{font:700 13.5px/1.4 var(--f)}
+.ch-pin a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
+.ch-pin a:hover{color:var(--txt)}
+.ch-pin p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
+@container chirp (max-width:540px){.ch-pa{grid-column:1/-1}.ch-pin{grid-template-columns:minmax(0,1fr)}.ch-pin a{display:inline-flex;align-items:center;min-height:var(--ch-hit)}}

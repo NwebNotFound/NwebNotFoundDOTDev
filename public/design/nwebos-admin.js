@@ -259,7 +259,7 @@
         });
         const recent = counts.recent;
         if (recent.length) activity.innerHTML = '<p class="admin-sec">' + T("Zuletzt bearbeitet", "Recently edited") + '</p><ul class="admin-list">' + recent.map(function (r) {
-            var s = SEC[r.section] || SEC.home, t = r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me"), "home.status": T("Status", "status") }[r.title] || r.title) : itemTitle(r);
+            var s = SEC[r.section] || SEC.home, t = r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me"), "home.status": T("Status", "status"), "chirp.pins": T("Angeheftet in Chirp", "pinned in Chirp") }[r.title] || r.title) : itemTitle(r);
             var target = r.section === "blog" ? ' data-url="' + esc((en ? "/en" : "") + "/blog/admin/" + r.id) + '"' : ' data-open-item="' + esc(r.section === "home" ? "home" : r.section + "/" + r.id) + '"';
             var visibility = r.section === "projects" ? projectVisibility(r.status === "live") : pill(r.status === "published" || r.status === "live" ? "live" : r.status === "withdrawn" ? "off" : r.status === "hidden" ? "hid" : "draft");
             return row(ic(s.icon, 28), t, s.t + " · " + when(r.updated_at), visibility, target);
@@ -342,19 +342,23 @@
 
     /* ---------- lists ---------- */
     function list(k) {
-      var items = [], filter = "", q = "", configured = false;
+      var items = [], filter = "", q = "", configured = false, pins = null, game = null;
       var draw = function () {
-        var sc = $(".admin-scroll"), keep = sc ? sc.scrollTop : 0;
-        var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "") + " " + (r.text_en || "")).toLowerCase().indexOf(q) >= 0); });
+        var sc = $(".admin-scroll"), keep = sc ? sc.scrollTop : 0, cards = filter === "cardbound";
+        var vis = cards ? [] : items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "") + " " + (r.text_en || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
           if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), itemTitle(r), projectStates[r.status], langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
-          return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + (newsAreas[r.area] || r.area) + (r.change_type && newsTypes[r.change_type] ? " · " + newsTypes[r.change_type] : ""), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft"), ' data-open-item="changelog/' + r.id + '"');
+          return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + (newsAreas[r.area] || r.area) + (r.change_type && newsTypes[r.change_type] ? " · " + newsTypes[r.change_type] : ""), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft") + (r.status === "live" && r.area === "website" ? pinButton("website", "release-" + r.id, itemTitle(r)) : ""), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
-        var chips = k === "changelog" ? '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
+        // Card Bound posts come from the game. They can be pinned here, not edited.
+        if (cards) rows = (game || []).filter(function (g) { return !q || g.title.toLowerCase().indexOf(q) >= 0; }).map(function (g) {
+          return '<li class="admin-row"><span class="ico">' + ic("chirp", 28) + '</span><span class="admin-rowname"><b lang="en">' + esc(g.title) + "</b><small>" + esc(g.day) + '</small></span><span class="end">' + pinButton("cardbound", g.id, g.title) + "</span></li>";
+        }).join("");
+        var chips = k === "changelog" ? '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["cardbound", "Card Bound"]].map(function (c) { var n = c[0] === "cardbound" ? (game ? game.length : "") : c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
         var main = '<div class="admin-scroll">' + (k === "projects" ? head(T("Projekte", "Projects"), T("Die Reihenfolge gilt auch auf der Website.", "The site uses this order."), T("Neues Projekt", "New project"))
           : head(T("Neuigkeiten", "What's new"), items.length + T(" Einträge · Server-Einträge kommen aus mc-changelog", " entries · server entries come from mc-changelog"), T("Neuer Eintrag", "New entry"))) +
           '<div class="admin-tools"><input type="search" placeholder="' + T("Suchen …", "Search …") + '" aria-label="' + T("Suchen", "Search") + '" value="' + esc(q) + '" data-q></div>' + chips +
-          (rows ? '<ul class="admin-list">' + rows + "</ul>" : '<p class="admin-empty">' + (items.length ? T("Nichts gefunden.", "Nothing found.") : T("Noch nichts hier. Lege den ersten Eintrag an.", "Nothing here yet. Add the first one.")) + "</p>") + "</div>";
+          (rows ? '<ul class="admin-list">' + rows + "</ul>" : '<p class="admin-empty">' + (cards && !game ? T("Lädt …", "Loading …") : cards && !game.length ? T("Keine Card-Bound-Beiträge gefunden.", "No Card Bound posts found.") : items.length ? T("Nichts gefunden.", "Nothing found.") : T("Noch nichts hier. Lege den ersten Eintrag an.", "Nothing here yet. Add the first one.")) + "</p>") + "</div>";
         frame(k, main);
         deleteButtons(k, items, load);
         if (!items.length) {
@@ -366,8 +370,9 @@
         }
         var s2 = $(".admin-scroll"); if (s2) s2.scrollTop = keep;
         var qi = $("[data-q]"); qi.addEventListener("input", function () { q = qi.value.trim().toLowerCase(); var pos = qi.selectionStart; draw(); var n = $("[data-q]"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} });
-        $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
+        $$("[data-f]").forEach(function (b) { b.onclick = function () { filter = b.getAttribute("data-f"); draw(); if (filter === "cardbound" && !game) loadGame(); var selected = $('[data-f][aria-pressed="true"]'); if (selected) selected.focus({preventScroll:true}); }; });
         var nb2 = $("[data-new]"); if (nb2) nb2.onclick = function () { open(k + "/new"); };
+        $$("[data-pin]").forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); pin(b.dataset.pin, b.dataset.pinId); }; });
         $$("[data-mv]").forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); move(+b.getAttribute("data-i"), +b.getAttribute("data-mv")); }; });
       };
       var move = function (i, d) {   // the order on the site: renumber 1..n and save only the rows whose place changed
@@ -376,7 +381,39 @@
         var jobs = a.map(function (r, n) { return r.sort === n + 1 ? null : function () { return call("PATCH", "/projects/" + r.id, { sort: n + 1, version: r.version }).then(function (x) { if (x.s === 200) { r.sort = n + 1; r.version = x.j.item.version; } else throw x; }); }; }).filter(Boolean);
         jobs.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { stale(); projectsChanged(); items = a; draw(); toast("ok", T("Reihenfolge gespeichert", "Order saved")); }, function () { toast("err", T("Nicht gespeichert – lade die Liste neu.", "Not saved – reload the list.")); load(); });
       };
-      var load = function () { readView(k, ["/" + k], data => { items = data.items; configured = data.configured; draw(); }); };
+      // One pinned entry per Chirp profile: pinning another one replaces it, pressing the pinned one takes it down.
+      var pinButton = function (area, id, title) {
+        var on = pins && pins.data[area] === id, text = on ? T("Angeheftet", "Pinned") : T("Anheften", "Pin");
+        return '<button type="button" class="xpbtn admin-pin" data-pin="' + area + '" data-pin-id="' + esc(id) + '" aria-pressed="' + !!on + '" aria-label="' + esc(text + " · " + title) + '">' + text + "</button>";
+      };
+      var pin = function (area, id) {
+        var data = Object.assign({}, pins.data), on = data[area] !== id, again = function () { draw(); $$("[data-pin]").find(function (b) { return b.dataset.pinId === id; })?.focus({ preventScroll: true }); };
+        data[area] = on ? id : "";
+        $$("[data-pin]").forEach(function (b) { b.disabled = true; });
+        call("PATCH", "/home/chirp.pins", { lang: "*", version: pins.version, data: data }).then(function (r) {
+          if (r.s === 200) { pins = { data: data, version: r.j.version }; stale(); document.dispatchEvent(new Event("nwebos:news-changed")); toast("ok", on ? T("Oben im Profil angeheftet", "Pinned to the top of the profile") : T("Nicht mehr angeheftet", "No longer pinned")); }
+          else if (r.s === 409) { pins = { data: Object.assign({}, r.j.data), version: r.j.version || 0 }; toast("err", T("In einem anderen Tab geändert. Bitte nochmal.", "Changed in another tab. Please try again.")); }
+          else toast("err", T("Nicht gespeichert", "Not saved"));
+          again();
+        });
+      };
+      var loadGame = function () {
+        const current = view;
+        fetch("/api/changelog?view=chirp&lang=" + (en ? "en" : "de"), { credentials: "omit" }).then(function (r) { if (!r.ok) throw r; return r.text(); }).then(function (html) {
+          game = Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll('.ch-row[data-t="cardbound"][data-entry]')).map(function (r) {
+            var title = r.querySelector("b"), day = r.closest(".ch-tl > li")?.querySelector("h3 time");
+            return { id: r.dataset.entry, title: title ? title.textContent.trim() : r.dataset.entry, day: day ? day.textContent : "" };
+          });
+        }).catch(function () { if (!closed && current === view && filter === "cardbound") { filter = ""; draw(); } if (!closed && current === view) toast("err", T("Card-Bound-Beiträge nicht geladen", "Couldn’t load the Card Bound posts")); })
+          .then(function () { if (!closed && current === view && filter === "cardbound" && game) { var f = document.activeElement?.dataset?.f; draw(); if (f) $('[data-f="' + f + '"]')?.focus({ preventScroll: true }); } });
+      };
+      var load = function () {
+        readView(k, k === "changelog" ? ["/" + k, "/home"] : ["/" + k], (data, home) => {
+          items = data.items; configured = data.configured;
+          if (home) { var row = home.blocks["chirp.pins"]?.["*"]; pins = { data: Object.assign({ website: "", cardbound: "" }, row?.data), version: row?.version || 0 }; }
+          draw();
+        });
+      };
       frame(k, '<div class="admin-scroll"><p class="admin-empty" role="status">' + T("Lädt …", "Loading …") + "</p></div>");
       load();
     }

@@ -231,6 +231,12 @@ console.log("nwebos-unit ok");
   assert.ok(!/github\.com|#321|Start menu fits|New world/.test(n.home), "Home has no website/server rows and no PR numbers");
   assert.ok(n.changelog.includes("Start menu fits") && n.changelog.includes("New world") && n.changelog.includes("#321 ↗") && !/Card 1|Track 1/.test(n.changelog), "Changelog: technical rows with PR links");
   assert.match(n.changelog, /<strong class="cl-type">Fixed<\/strong>/);
+  // Pins: inside the profile head, never a second timeline row; an entry that is gone shows nothing.
+  const pins = chirpNews("en", now, rows, [...cb, ...music2], { website: "release-7", cardbound: "cardbound:updates:card-3" });
+  assert.match(pins.changelog, /data-ch-prof="website".*class="ch-pin"><small>Pinned<\/small>.*href="\/en\/chirp\?post=release-7">Start menu fits</s);
+  assert.match(pins.home, /class="ch-pin">.*href="https:\/\/cardbound\.nwebnotfound\.dev\/updates\/card-3"/s);
+  assert.equal((pins.home.match(/data-entry="cardbound:updates:card-3"/g) || []).length, 1);
+  assert.ok(!chirpNews("en", now, rows, [...cb, ...music2], { website: "release-99", cardbound: "" }).changelog.includes("ch-pin"));
   assert.match(n.stamp, /Last updated <time datetime="2026-12-16">16 Dec 2026<\/time>/);
   const page = chirp("en", { news: n, entries: [], tab: "home" });
   assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its source chip");

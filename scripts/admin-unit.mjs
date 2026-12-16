@@ -14,6 +14,8 @@ assert.equal(cleanBlock("home.hero", "de", { name: "", lead: "x" }), null, "name
 assert.equal(cleanBlock("home.hero", "*", { name: "Nils", lead: "x" }), null, "hero has no '*' language");
 assert.equal(cleanBlock("home.xp", "*", { value: 1.5 }), null);
 assert.deepEqual(cleanBlock("home.xp", "*", { value: 0.643 }), { value: 0.64 });
+assert.deepEqual(cleanBlock("chirp.pins", "*", { website: "release-7" }), { website: "release-7", cardbound: "" });
+for (const bad of [{ website: "7" }, { website: "release-7\"><b>" }, { cardbound: "release-7" }, { cardbound: 5 }]) assert.equal(cleanBlock("chirp.pins", "*", bad), null);
 assert.equal(cleanBlock("home.facts", "de", { rows: Array(9).fill({ k: "a", v: "b" }) }), null, "max 8 rows");
 assert.deepEqual(cleanBlock("home.facts", "en", { rows: [{ icon: "<x>", k: "Likes", v: "summer" }] }), { rows: [{ icon: "heart", k: "Likes", v: "summer" }] });
 assert.equal(cleanBlock("nope", "de", {}), null);
