@@ -53,6 +53,10 @@ Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed
 - Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. Home shows a filter for each source that has entries. Readers can share a view such as `/en/chirp?area=music`.
 - Editing a new release preserves its feed identity. The upgrade keeps the old feed identifiers for unchanged entries. Two distinct entries can share a day and title.
 
+## Feeds by topic
+
+Music, the pixel wall and NwebOS (website changes) each have a feed of their own, at `/changelog/music/feed.xml`, `/changelog/pixelwall/feed.xml` and `/changelog/nwebos/feed.xml`. Add `/en` in front for English. Each lists the newest 30 entries of that source. An entry has the same permanent ID as in the combined feed. The guestbook has no feed.
+
 ## Card Bound
 
 [Chirp for Card Bound](https://nwebnotfound.dev/en/chirp?area=cardbound) shows articles from the [public game feed](https://cardbound.nwebnotfound.dev/feed.xml) in their original English. The same articles enter the [German](https://nwebnotfound.dev/changelog/feed.xml) and [English](https://nwebnotfound.dev/en/changelog/feed.xml) What’s New feeds. Their links, dates and permanent IDs match the originals. The Blog and Writing feeds remain separate.

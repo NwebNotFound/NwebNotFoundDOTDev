@@ -6,7 +6,7 @@
 // Data: the same public timeline as the RSS feeds (changelogDays in nwebos-apps.js), split by area. RSS is not
 // built here: /changelog/feed.xml keeps its own renderer, so feed GUIDs, links and dates do not change.
 // The guestbook is rendered from its own entries and never enters the timeline or any feed.
-import { esc, ic, RSSI, TN, TYPES, changelogDays, FEED_URL } from "./nwebos-apps.js";
+import { esc, ic, RSSI, TN, TYPES, changelogDays, FEED_URL, NEWS_TOPICS } from "./nwebos-apps.js";
 import { CARD_BOUND_FEED } from "./cardbound-news.js";
 
 export const CHIRP_TABS = ["home", "changelog", "guestbook", "rss", "search", "saved"];
@@ -167,6 +167,8 @@ export function rssCenter(lang) {
     [de ? "Blog (Deutsch)" : "Blog (German)", de ? "Neue Beiträge" : "New posts", MAIN + FEED_URL.blog("de")],
     [de ? "Blog (Englisch)" : "Blog (English)", de ? "Englische Fassung, sonst das Original" : "English version, else the original", MAIN + FEED_URL.blog("en")],
     [de ? "Texte" : "Writing", de ? "Neue Kapitel und Kurztexte" : "New chapters and short texts", MAIN + FEED_URL.writing()],
+    // one source each, in the language of the page (the other language has its own address)
+    ...Object.entries(NEWS_TOPICS).map(([k, t]) => [t.title[de ? 0 : 1], t.about[de ? 0 : 1], MAIN + FEED_URL.topic(lang, k)]),
   ];
   const topics = [
     ["news", "News", de ? "Ankündigungen" : "Announcements"],

@@ -257,7 +257,7 @@ console.log("nwebos-unit ok");
   for (const feed of ["https://nwebnotfound.dev/changelog/feed.xml", "https://nwebnotfound.dev/en/changelog/feed.xml", "https://nwebnotfound.dev/blog/feed.xml", "https://nwebnotfound.dev/en/blog/feed.xml", "https://nwebnotfound.dev/writing/feed.xml",
     "https://cardbound.nwebnotfound.dev/feed.xml", ...["news", "patch-notes", "cards", "expansions", "lore", "stories"].map((k) => `https://cardbound.nwebnotfound.dev/feeds/${k}.xml`)])
     assert.ok(page.includes(`data-copy-feed="${feed}"`), "RSS center lists " + feed);
-  assert.equal((page.match(/data-copy-feed=/g) || []).length, 12, "no invented feeds");
+  assert.equal((page.match(/data-copy-feed=/g) || []).length, 15, "no invented feeds");
   const de = chirp("de", { entries: [{ name: "Ada", message: "Hallo", created_at: "2026-12-16 09:00:00", avatar: "" }], tab: "guestbook" });
   assert.match(de, /Schön, dass du vorbeischaust/);
   assert.match(de, /1 Eintrag/);
