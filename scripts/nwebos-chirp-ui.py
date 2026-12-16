@@ -267,6 +267,8 @@ def profiles(br):
         shot(pg, f"chirp-profile-{width}-{'en' if en else 'de'}.png")
         assert head.evaluate("e => e.scrollWidth <= e.clientWidth"), "the profile fits"
         # Something newer than the last visit: a dot (and words for screen readers) until the source is opened.
+        # Leave the source first: a live refresh while it is open marks its newest entry as seen.
+        feed.locator('[data-chf=""]').click()
         pg.evaluate("localStorage.setItem('nwebos.chirp.follow', JSON.stringify({ website: 'release-old' }))")
         pg.goto(url + "?tab=changelog", wait_until="load")
         expect(chip).to_have_class(re.compile("fresh")); expect(chip).to_have_attribute("aria-label", re.compile("something new" if en else "etwas Neues"))
