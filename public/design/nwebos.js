@@ -297,7 +297,7 @@
     start: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.12, 0.5, "triangle", 0.05); }); tone(262, 0, 0.9, "sine", 0.04); }
   };
   var snd = $("#snd");
-  function setMute(m) { muted = m; store.set("mute", m ? "1" : null); snd.setAttribute("aria-pressed", m ? "false" : "true"); if (m && ac) ac.suspend().catch(function () {}); }
+  function setMute(m) { muted = m; store.set("mute", m ? "1" : null); snd.setAttribute("aria-pressed", m ? "false" : "true"); if (m && ac) ac.suspend().catch(function () {}); R.toggleAttribute("data-mute", m); if (L.sndOn) snd.title = m ? L.sndOff : L.sndOn; }
   setMute(muted);
   snd.addEventListener("click", function () { setMute(!muted); if (!muted) sound.click(); savePref({ sound: !muted }); });
 
@@ -852,7 +852,7 @@
     if (!w.btn.classList.contains("on")) showTask(w.btn);
     open.forEach(function (o) { o.el.classList.remove("focus"); o.btn.classList.remove("on"); o.btn.setAttribute("aria-selected", "false"); });
     if (!keepLayer) w.el.style.zIndex = ++z;
-    w.el.classList.add("focus"); w.btn.classList.add("on"); w.btn.setAttribute("aria-selected", "true");
+    w.el.classList.add("focus"); w.btn.classList.add("on"); w.btn.setAttribute("aria-selected", "true"); markMin(w, false);
     $("#mtitle").textContent = title(k) || w.title;
     if (doPush !== false && APPS[k]) push(k);
     if (k === "chirp" || newsWindow) checkChangelog(false);
@@ -973,7 +973,7 @@
       el.style.zIndex = opt.layer;
       if (keepDesktop) opt.min = true;
     }
-    if (opt.min) el.classList.add("min");
+    if (opt.min) { el.classList.add("min"); markMin(rec, true); }
     if (opt.max) { el.classList.add("max"); mxSet(); }
     if (!opt.quiet) sound.open();
     if (!opt.min && !opt.restore) focus(k, !opt.noPush);
@@ -1012,13 +1012,20 @@
   }
   // once on animationend, with a timer fallback (background tabs may not paint)
   function after(el, fn) { var d = false; var go = function () { if (!d) { d = true; fn(); } }; el.addEventListener("animationend", go, { once: true }); setTimeout(go, 320); }
+  /* a minimised window's task button is "parked" (flat, outlined) and says so to screen readers; the label span stays first */
+  function markMin(o, on) {
+    o.btn.classList.toggle("min", on);
+    var v = $(".vh[data-min]", o.btn);
+    if (on && !v) o.btn.insertAdjacentHTML("beforeend", '<small class="vh" data-min> ' + (L.minimised || "") + "</small>");   /* not a span: the label span stays the only one */
+    else if (!on && v) v.remove();
+  }
   function toBtn(k) { var o = open.get(k), r = o.btn.getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
   function minimize(k, fromHistory) {
     var o = open.get(k); if (!o) return; toBtn(k);
     if (!fromHistory) windowControl(k);
     if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
     var done = function () {
-      o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on");
+      o.el.classList.remove("mining"); o.el.classList.add("min"); o.el.classList.remove("focus"); o.btn.classList.remove("on"); markMin(o, true);
       o.btn.setAttribute("aria-selected", "false");
       if (k === "chirp") checkChangelog(false);
       var t = topWindow();
@@ -1036,7 +1043,7 @@
     if (RM || PHONE()) return done();
     o.el.classList.add("mining"); after(o.el, done);
   }
-  function restore(k) { var o = open.get(k); if (!o || !o.el.classList.contains("min")) return; toBtn(k); o.el.classList.remove("min"); if (!RM) o.el.classList.add("restoring"); save(); }
+  function restore(k) { var o = open.get(k); if (!o || !o.el.classList.contains("min")) return; toBtn(k); o.el.classList.remove("min"); markMin(o, false); if (!RM) o.el.classList.add("restoring"); save(); }
   function close(k, fromHistory) {
     var o = open.get(k); if (!o) return;
     if (!fromHistory) windowControl(k);
@@ -1066,7 +1073,7 @@
 
   /* ---------- start menu ---------- */
   function closeStart() { sm.hidden = true; sb.setAttribute("aria-expanded", "false"); }
-  sb.onclick = function (e) { e.stopPropagation(); sound.click(); var o = sm.hidden; sm.hidden = !o; sb.setAttribute("aria-expanded", String(o)); if (o) { queueSessionCheck(true); var f = $("#smq", sm) || $("a,button", sm); if (f) f.focus(); } };
+  sb.onclick = function (e) { e.stopPropagation(); sound.click(); var o = sm.hidden; sm.hidden = !o; sb.setAttribute("aria-expanded", String(o)); if (o) { statusBalloon(false); queueSessionCheck(true); var f = $("#smq", sm) || $("a,button", sm); if (f) f.focus(); } };
   /* search (start menu, phone home): windows, mc wiki and links from the page, blog posts from /api/blog on first use */
   var IDX = (L.idx || []).slice(), blogP;  // undefined before first use, null after a failed read
   /* edition: <script type="application/json" id="os-index"> = rows {t,d,p|url,ic,kw}; the page's windows come first */
@@ -1245,12 +1252,13 @@
       else if (OSNAV && r.sw && window.NwebOSSwitch) window.NwebOSSwitch(u.href, r.sw);
       else window.open(r.url, "_blank", "noopener");
     };
-    var searchTrigger = form ? $("[data-msearch]") : sb;
+    /* phone: the bar's search button only shows while an app covers the launcher (main edition); otherwise focus returns to Home */
+    var searchTrigger = function () { if (!form) return sb; var m = $("[data-msearch]"); return m && m.getClientRects().length ? m : $("[data-home]"); };
     var go = function (r, keyboardLaunch) {
       if (!r) return;
       if (r.counter) { playSearchEgg("67"); return; }
       stopCounter();
-      if (r.url) openRow(r); else if (r.k) activateApp(r.k, null, { opener: searchTrigger, keyboardLaunch: keyboardLaunch }); else openUrl(r.p);
+      if (r.url) openRow(r); else if (r.k) activateApp(r.k, null, { opener: searchTrigger(), keyboardLaunch: keyboardLaunch }); else openUrl(r.p);
       if (form) leave(); else { inp.value = ""; draw(); }
       if (after) after();
     };
@@ -1288,7 +1296,7 @@
       else if (e.key === "Escape" && (!OSNAV || inp.value || form)) {
         stopCounter();
         if (form) leave(); else { inp.value = ""; draw(); if (!OSNAV) closeStart(); }
-        if (!OSNAV && searchTrigger) searchTrigger.focus({ preventScroll: true });
+        if (!OSNAV) searchTrigger().focus({ preventScroll: true });
         e.stopPropagation();
       }
     });
@@ -1325,7 +1333,12 @@
     /* phone audit row 56 / profile v3: the whole account card is the link — "Mein Profil ›" or "Anmelden ›" */
     var acct = useMe ? '<a class="acct" href="' + (en ? "/en" : "") + '/profile" data-qopen><img alt="" src="' + escH(av) + '"><span><b>' + (en ? "My profile" : "Mein Profil") + "</b><small>" + escH(me.name) + " · " + (en ? "games, badges, settings" : "Spiele, Abzeichen, Einstellungen") + "</small></span><em>›</em></a>"
       : '<a class="acct" href="' + escH(L.login + encodeURIComponent(location.origin + (en ? "/en" : "") + "/profile")) + '"><img alt="" src="' + escH(GUEST_AV) + '"><span><b>' + (en ? "Sign in" : "Anmelden") + "</b><small>" + (en ? "with Discord · for profile and guestbook" : "mit Discord · für Profil und Gästebuch") + "</small></span><em>›</em></a>";
-    var s = sheet({ cls: "qs", label: en ? "Quick menu" : "Schnellmenü", html: acct +
+    /* Nils' status, when set: phones can reread it here after the balloon is gone */
+    var stb = $("#tstb"), stA = stb && $("a", stb), stT = stb && $("[data-since]", stb);
+    var stRow = stb ? '<p class="qst">' + $(".bh svg", stb).outerHTML + "<span><b>Nils</b> " + escH($(".bt", stb).textContent) + "</span>" +
+      (stT ? "<time>" + escH(stT.textContent) + "</time>" : "") +
+      (stA ? '<a href="' + escH(stA.getAttribute("href")) + '"' + (stA.target ? ' target="_blank" rel="noopener"' : " data-qopen") + ">" + escH(stA.textContent) + "</a>" : "") + "</p>" : "";
+    var s = sheet({ cls: "qs", label: en ? "Quick menu" : "Schnellmenü", html: acct + stRow +
       '<div class="tiles"><button type="button" class="tile2" data-qtheme aria-pressed="' + n + '"><span>' + (n ? (en ? "Night" : "Nacht") : (en ? "Day" : "Tag")) + "<small>" + (en ? "Tap to switch" : "Tippen zum Wechseln") + '</small></span></button>' +
       '<button type="button" class="tile2" data-qsound aria-pressed="' + (!muted) + '"><span>' + (muted ? (en ? "Sound off" : "Ton aus") : (en ? "Sound on" : "Ton an")) + "<small>" + (en ? "Clicks and start jingle" : "Klicks und Start-Jingle") + "</small></span></button>" +
       '<div class="seg3"><span>' + (en ? "Language" : "Sprache") + '</span><a href="' + escH(langHref("de")) + '" hreflang="de"' + (en ? "" : ' aria-current="true"') + '>Deutsch</a><a href="' + escH(langHref("en")) + '" hreflang="en"' + (en ? ' aria-current="true"' : "") + ">English</a></div></div>" +
@@ -1453,7 +1466,7 @@
       activateApp(d.dataset.open, d.href, { opener: d, keyboardLaunch: e.detail === 0 });
     });
   });
-  var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); queueSessionCheck(true); quickSheet(); };
+  var qb = $("[data-quick]"); if (qb) qb.onclick = function () { sound.click(); queueSessionCheck(true); statusBalloon(false); quickSheet(); };
   function showHome() {
     keepDesktop = true;
     open.forEach(function (o, key) { if (!o.el.classList.contains("min")) minimize(key); });
@@ -1469,7 +1482,7 @@
     if (OSNAV) setTimeout(focusSearch, 60); else focusSearch();
   };
   /* Phone: an open app covers the home screen, so its icons leave the Tab order (inert) until the app is minimized or closed. Home stays reachable. */
-  function syncInert() { var ic = $(".dicons"); if (ic) ic.inert = !!(PHONE() && topWindow()); if (pet) pet.inert = !!(PHONE() && topWindow()); }
+  function syncInert() { var ic = $(".dicons"); if (ic) ic.inert = !!(PHONE() && topWindow()); if (pet) pet.inert = !!(PHONE() && topWindow()); desk.classList.toggle("app-open", !!(PHONE() && topWindow())); }
   new MutationObserver(syncInert).observe(wins, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   matchMedia("(max-width:700px)").addEventListener("change", syncInert);   /* breakpoint only, no resize listener (perf budget) */
 
@@ -1479,18 +1492,78 @@
     // A native picker can leave focus on body. Let the modal receive
     // its cancel event before the desktop handles any window shortcuts.
     if (e.defaultPrevented || e.isComposing || ((e.key === "Escape" || e.altKey) && $("dialog[open]"))) return;
-    if (e.key === "Escape") { if (windowMenu) { e.preventDefault(); dismissWindowMenu(true); return; } if (!sm.hidden) { closeStart(); sb.focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
+    if (e.key === "Escape") { if (tstb && !tstb.hidden) { e.preventDefault(); var fin = tstb.contains(document.activeElement) || document.activeElement === tst; statusBalloon(false); if (fin) statusBack(); return; } if (windowMenu) { e.preventDefault(); dismissWindowMenu(true); return; } if (!sm.hidden) { closeStart(); sb.focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
     if (e.altKey && (e.key === "w" || e.key === "W")) { e.preventDefault(); var ks = []; open.forEach(function (_, k) { ks.push(k); }); if (!ks.length) return; var n = ks[(ks.indexOf(topWindow()) + 1) % ks.length]; restore(n); focus(n); open.get(n).el.focus(); }
   });
 
   /* ---------- tray: day/night shares summer-theme.js's choice; DE/EN are real links ---------- */
   var thm = $("#thm");
   var night = function () { var t = R.dataset.theme; return t === "summer-night" || (!t && matchMedia("(prefers-color-scheme: dark)").matches); };
-  function syncTheme() { thm.setAttribute("aria-pressed", String(night())); R.toggleAttribute("data-night", night()); }
+  function syncTheme() { thm.setAttribute("aria-pressed", String(night())); R.toggleAttribute("data-night", night()); if (L.dayTip) thm.title = night() ? L.nightTip : L.dayTip; }
   thm.onclick = function () { var n = night() ? "summer-day" : "summer-night"; R.dataset.theme = n; try { localStorage.setItem("summer-theme", n); } catch (e) {} syncTheme(); sound.click(); savePref({ theme: n === "summer-night" ? "night" : "day" }); };
   syncTheme();
-  var tick = function () { var t = new Date().toLocaleTimeString(lang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); $("#clock").textContent = t; $("#mclock").textContent = t; var qc = $("[data-qclock]"); if (qc) qc.textContent = t; };
+  var tick = function () { var t = new Date().toLocaleTimeString(lang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); $("#clock").textContent = t; $("#mclock").textContent = t; var qc = $("[data-qclock]"); if (qc) qc.textContent = t;
+    /* the date as the clock's tooltip, in the visitor's local time like the clock itself (no timeZone) */
+    var ck = $("#clock"); if (ck && !OSS) ck.title = new Date().toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
   tick(); setTimeout(function () { tick(); setInterval(tick, 60000); }, 60000 - (Date.now() % 60000));
+
+  /* ---------- Nils' status: tray icon + XP balloon (the markup only exists when a status is set) ---------- */
+  var tst = $("#tst"), tstb = $("#tstb"), hideT, pinned = false, quietFocus = false;   /* pinned: opened by a click or tap, so leaving with the mouse keeps it */
+  /* after Escape or the close box, focus goes back to the icon (phone: the mini tray) without opening the balloon again */
+  function statusBack() { quietFocus = true; (PHONE() ? $("[data-quick]") : tst).focus({ preventScroll: true }); quietFocus = false; }
+  function statusBalloon(open, auto) {
+    if (!tstb) return;
+    clearTimeout(hideT);
+    var anchor = PHONE() ? $(".mme .mst") : tst;
+    if (open && !anchor) open = false;
+    tstb.hidden = !open; if (tst) tst.setAttribute("aria-expanded", String(open));
+    if (!open) { pinned = false; return; }
+    /* measured on every open, no resize listener (perf budget); the tail tip sits on the icon centre */
+    var bar = $(".task").getBoundingClientRect(), a = anchor.getBoundingClientRect();
+    var off = bar.right - (a.left + a.width / 2), right = Math.max(6, Math.round(off - 22));
+    tstb.style.setProperty("--b-right", right + "px"); tstb.style.setProperty("--tail", Math.max(10, Math.round(off - right)) + "px");
+    R.style.setProperty("--tstb-h", tstb.offsetHeight + 16 + "px");   /* an achievement notice stacks above the balloon */
+    if (auto) hideT = setTimeout(function () { if (!tstb.matches(":hover,:focus-within")) statusBalloon(false); }, 8000);
+  }
+  function statusFirstSight() {   /* once per new status, after boot/login, never over Start or a sheet */
+    if (!tstb || store.get("status-seen") === tstb.dataset.status) return;
+    setTimeout(function () {
+      if (desk.hidden || !sm.hidden || $(".shx") || store.get("status-seen") === tstb.dataset.status) return;
+      store.set("status-seen", tstb.dataset.status); statusBalloon(true, true);
+    }, 1500);
+  }
+  if (tstb) {
+    var since = $("[data-since]", tstb), sd = since && new Date(since.getAttribute("datetime")), loc = lang === "en" ? "en-GB" : "de-DE";
+    if (since) {
+      if (isNaN(sd)) since.remove();
+      else since.textContent = L.stSince + " " + (sd.toDateString() === new Date().toDateString()
+        ? sd.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })
+        : sd.toLocaleDateString(loc, { day: "numeric", month: "short" }));
+    }
+    var leave = function () { if (pinned) return; hideT = setTimeout(function () { if (!tstb.matches(":hover") && !(tst && tst.matches(":hover")) && !tstb.contains(document.activeElement)) statusBalloon(false); }, 400); };
+    if (tst) {
+      /* a click after the hover opened it keeps it open (pins it); a second click closes it */
+      tst.onclick = function () { if (!tstb.hidden && pinned) statusBalloon(false); else { statusBalloon(true); pinned = true; } };
+      tst.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") statusBalloon(true); });
+      tst.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") leave(); });
+      tst.addEventListener("focus", function () { if (!quietFocus && tst.matches(":focus-visible")) statusBalloon(true); });
+      tst.addEventListener("blur", function (e) { if (!tstb.contains(e.relatedTarget)) statusBalloon(false); });
+    }
+    /* the balloon follows the tray in the markup: Tab from the icon steps into it, and out of it to day/night */
+    var inB = function () { return $$("a,button", tstb); };
+    if (tst) tst.addEventListener("keydown", function (e) { if (e.key === "Tab" && !e.shiftKey && !tstb.hidden) { e.preventDefault(); inB()[0].focus(); } });
+    tstb.addEventListener("keydown", function (e) {
+      if (e.key !== "Tab" || !tst) return;
+      var f = inB(), i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i === 0) { e.preventDefault(); tst.focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); statusBalloon(false); $("#thm").focus(); }
+    });
+    tstb.addEventListener("pointerenter", function () { clearTimeout(hideT); });
+    tstb.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !tstb.contains(document.activeElement)) leave(); });
+    tstb.addEventListener("focusout", function (e) { if (e.relatedTarget && !tstb.contains(e.relatedTarget) && e.relatedTarget !== tst) statusBalloon(false); });
+    $(".bx", tstb).onclick = function () { statusBalloon(false); statusBack(); };
+    document.addEventListener("pointerdown", function (e) { if (!tstb.hidden && !e.target.closest("#tstb,#tst")) statusBalloon(false); }, true);
+  }
 
   /* ---------- account (rule 10: the Discord avatar on the main site) ---------- */
   var GUEST_AV = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect width="16" height="16" fill="#ffd23f"/><rect x="3" y="5" width="10" height="7" fill="#fff6dc"/><rect x="5" y="7" width="2" height="2" fill="#1b2238"/><rect x="9" y="7" width="2" height="2" fill="#1b2238"/></svg>');
@@ -1529,21 +1602,22 @@
     if (ta) {
       var name = useMe ? me.name : (en ? "Sign in" : "Anmelden");
       ta.setAttribute("aria-label", name);
-      ta.title = useMe ? name + (en ? " · My profile" : " · Mein Profil") : name;
+      ta.title = useMe ? name + (en ? " · My profile" : " · Mein Profil") : L.signInDiscord || name;
       ta.classList.toggle("in", useMe);
-      var dsc = $(".dsc", ta), img = $("img", ta);
-      dsc.hidden = useMe;
+      var g = $(".tguest", ta), img = $("img", ta);
+      if (g) g.hidden = useMe;
       if (useMe) {
         if (!img) {
           img = document.createElement("img");
           img.alt = "";
-          img.width = img.height = 24;
+          img.width = img.height = 18;
           fallbackAvatar(img);
           ta.prepend(img);
         }
         img.src = avatarOf(me);
       } else if (img) img.remove();
     }
+    var qb2 = $("[data-quick]"); if (qb2) qb2.classList.toggle("in", useMe);
   }
   // A login can finish in another tab. Only a confirmed account change may
   // replace account-bound windows. A network error keeps the current desktop.
@@ -1751,6 +1825,7 @@
     // A direct visit leaves focus at the document start (including the skip
     // link). Return focus to the desktop after an explicit login choice.
     if (!open.size && (fromLogin || OSNAV)) { var d = $(".dicon"); if (d) d.focus({ preventScroll: true }); }
+    statusFirstSight();
   }
   addEventListener("popstate", function () {
     if ($(".shx")) closeSheet();   /* Back on a phone: the sheet goes with it, never left over the next window */

@@ -37,6 +37,14 @@ export const BLOCKS = {
   } },
   "home.xp": { langs: ["*"], clean: (d) => (typeof d.value === "number" && d.value >= 0 && d.value <= 1 ? { value: Math.round(d.value * 100) / 100 } : null) },
   "about.text": { langs: ["de", "en"], clean: (d) => { const md = str(d.md, 8000); return md === undefined ? null : { md }; } },
+  // Nils' optional tray status (public, escaped text, project links only). No row = no status. Set through this block write until a form exists.
+  "home.status": { langs: ["de", "en"], clean: (d) => {
+    const iso = (v) => (v == null || v === "" ? "" : typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : undefined);
+    const o = { text: str(d.text, 80, { req: true }),
+      icon: ["music", "work", "play", "away", "star", "note"].includes(d.icon) ? d.icon : "note",
+      href: d.href == null || d.href === "" ? "" : isProjectHref(d.href) ? d.href : undefined,
+      link: str(d.link, 30), since: iso(d.since), until: iso(d.until) };
+    return Object.values(o).includes(undefined) ? null : o; } },
 };
 export function cleanBlock(key, lang, data) {
   const b = BLOCKS[key];

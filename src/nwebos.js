@@ -89,6 +89,8 @@ const T = {
     nojs: "NwebOS braucht JavaScript für die Fenster. Alle Inhalte stehen oben als normale Seite.",
     minimize: "Minimieren", maximize: "Maximieren", restoreWin: "Wiederherstellen", close: "Schließen", back: "Zurück", menu: ["Datei", "Bearbeiten", "Ansicht", "Hilfe"],
     desc: "Auf meinem Desktop findest du meine Projekte und Geschichten. Bau einen Beat, zeichne auf der Pixelwand oder stöbere im Papierkorb.",
+    signInDiscord: "Anmelden mit Discord", dayTip: "Tag · klicken für Nacht", nightTip: "Nacht · klicken für Tag", sndOn: "Ton an", sndOff: "Ton aus", minimised: "(minimiert)",
+    stName: "Nils: ", stSince: "seit", stMore: "Ansehen ›", stClose: "Hinweis schließen", quick: "Schnellmenü: Konto, Tag/Nacht, Ton, Sprache",
   },
   en: {
     skip: "Skip to content", boot: "Click or press a key to skip",
@@ -101,6 +103,8 @@ const T = {
     nojs: "NwebOS needs JavaScript for its windows. All content is above as a normal page.",
     minimize: "Minimise", maximize: "Maximise", restoreWin: "Restore", close: "Close", back: "Back", menu: ["File", "Edit", "View", "Help"],
     desc: "My desktop is home to my projects and stories. Make a beat, draw on the Pixel Wall or rummage through the Recycle Bin.",
+    signInDiscord: "Sign in with Discord", dayTip: "Day · click for night", nightTip: "Night · click for day", sndOn: "Sound on", sndOff: "Sound off", minimised: "(minimised)",
+    stName: "Nils: ", stSince: "since", stMore: "Take a look ›", stClose: "Close notice", quick: "Quick menu: account, day/night, sound, language",
   },
 };
 
@@ -134,6 +138,14 @@ export const DEFAULT_BLOCKS = {
   },
   "home.xp": { "*": { value: 0.64 } },
 };
+const STATUS_ICON = { music: "tray-phones", work: "terminal", play: "five", away: "tray-moon", star: "star", note: "tray-say" };
+const fnv = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(36); };
+/** Nils' optional tray status (site_blocks "home.status"). Absent, empty or expired: null, and nothing is rendered. */
+export function ownerStatus(site, lang, now = Date.now()) {
+  const s = site?.blocks?.["home.status"]?.[lang];
+  if (!s?.text || (s.until && Date.parse(s.until) <= now)) return null;
+  return { ...s, ic: STATUS_ICON[s.icon] || "tray-say", key: fnv([lang, s.text, s.icon, s.href, s.since].join("|")) };
+}
 const block = (site, key, lang) => site?.blocks?.[key]?.[lang] || DEFAULT_BLOCKS[key]?.[lang] || null;
 const unmark = (s) => String(s).replace(/\[\[([^\]|]+)\|[1-4]\]\]/g, "$1");   // [[text|n]] marker colours: plain text in this window
 
@@ -310,6 +322,12 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
 <meta property="og:image:width" content="${Number(post.cover.width)}"><meta property="og:image:height" content="${Number(post.cover.height)}">
 <meta property="og:image:alt" content="${esc(post.cover.alt)}">` : ""}`;
   const DISCORD = '<svg viewBox="0 0 71 55" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>';
+  const st = ownerStatus(site, lang);   // null when no status is set or it has expired: then no markup at all
+  const stLocal = st && st.href && st.href.startsWith("/");
+  const stLink = st && st.href ? `<a href="${esc(stLocal ? href(lang, st.href) : st.href)}"${stLocal ? "" : ' target="_blank" rel="noopener"'}>${esc(st.link || t.stMore)}</a>` : "";
+  const stBtn = st ? `<button type="button" id="tst" data-status="${st.key}" aria-expanded="false" aria-controls="tstb" aria-label="${esc(t.stName + st.text)}">${ic(st.ic)}</button>` : "";
+  const stBalloon = st ? `<div class="balloon" id="tstb" data-status="${st.key}" hidden><p class="bh">${ic(st.ic)}<b>Nils</b>${st.since ? `<time datetime="${esc(st.since)}" data-since></time>` : ""}</p><p class="bt">${esc(st.text)}</p>${stLink}<button type="button" class="bx" aria-label="${t.stClose}"><span aria-hidden="true">×</span></button></div>` : "";
+  const trayIc = (k, cls) => ic(k, 16, "ic " + cls);
   const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand, cardBound), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -344,10 +362,9 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <div class="smmid"><ul class="progs">${progs}</ul><ul class="side">${admin ? `<li class="adm-sm"><a href="${href(lang, "/admin")}" data-open="admin">${ic("admin", 20)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : ""}<li><a href="${href(lang, "/profile")}?tab=badges" data-awards>${trophy(20)}<span>${lang === "en" ? "Achievements" : "Abzeichen"}</span></a></li><li><a href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 20)}<span>Chirp</span></a></li><li><a href="${GITHUB}" target="_blank" rel="noopener">${ic("terminal", 20)}<span>GitHub</span></a></li><li><button type="button" data-egg="about-os">${ic("about", 20)}<span>${lang === "en" ? "Desktop settings" : "Desktop anpassen"}</span></button></li></ul></div>
 <div class="smbot"><button type="button" data-egg="logout">${t.logout}</button><button type="button" data-egg="shutdown" class="sd">${t.shutdown}</button></div></div>
 <footer class="task"><button id="startb" type="button" aria-expanded="false" aria-controls="startm" aria-label="${t.start}">${ic("cat", 22)}<span>NwebOS</span></button><div id="tbtns" role="tablist" aria-label="${t.openWins}"></div>
-<div class="tray"><nav class="lang" data-lang="${lang}" aria-label="${t.lang}"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${lang === "de" ? ' aria-current="true"' : ""}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a></nav>
-
-<button id="thm" type="button" aria-label="${t.theme}" aria-pressed="false"><i></i></button><button id="snd" type="button" aria-pressed="true" aria-label="${t.sound}"><svg viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="4" width="3" height="4" fill="#fff"/><rect x="4" y="3" width="1" height="6" fill="#fff"/><rect x="5" y="2" width="1" height="8" fill="#fff"/><rect class="w1" x="8" y="4" width="1" height="4" fill="#fff"/><rect class="w2" x="10" y="3" width="1" height="6" fill="#fff"/><rect class="mx" x="7" y="3" width="5" height="1" fill="#ff8a6b" transform="rotate(45 9 6)"/></svg></button><a class="tacct" href="${esc(href(lang, "/profile"))}" data-open="profile" data-tacct aria-label="${lang === "en" ? "Sign in" : "Anmelden"}" title="${lang === "en" ? "Sign in" : "Anmelden"}"><span class="dsc">${DISCORD}</span></a><time id="clock"></time></div>
-<nav class="mbar" aria-label="NwebOS"><button type="button" data-home aria-label="${t.home}">${ic("cat", 22)}</button><span id="mtitle">NwebOS</span><button type="button" class="msrch" data-msearch aria-label="${t.search}">${ic2("search")}</button><button type="button" class="mme" data-quick aria-haspopup="dialog" aria-label="${lang === "en" ? "Quick menu: account, day/night, language" : "Schnellmenü: Konto, Tag/Nacht, Sprache"}"><i class="mi" aria-hidden="true"></i><time data-qclock></time><img alt="" src="data:," width="30" height="30" data-qav></button><time id="mclock"></time></nav></footer></div>
+<div class="tray"><div class="lbar"><nav class="lang" data-lang="${lang}" aria-label="${t.lang}"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${lang === "de" ? ' aria-current="true"' : ""}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a></nav></div>
+<div class="nfy">${stBtn}<button id="thm" type="button" aria-label="${t.theme}" aria-pressed="false">${trayIc("tray-sun", "t-sun")}${trayIc("tray-moon", "t-moon")}</button><button id="snd" type="button" aria-pressed="true" aria-label="${t.sound}">${trayIc("tray-vol", "s-on")}${trayIc("tray-mute", "s-off")}</button><a class="tacct" href="${esc(href(lang, "/profile"))}" data-open="profile" data-tacct aria-label="${lang === "en" ? "Sign in" : "Anmelden"}" title="${t.signInDiscord}"><span class="tguest">${ic("tray-guest")}</span></a><time id="clock"></time></div></div>
+${stBalloon}<nav class="mbar" aria-label="NwebOS"><button type="button" data-home aria-label="NwebOS – ${t.home}">${ic("cat", 22)}<span>NwebOS</span></button><span id="mtitle">NwebOS</span><button type="button" class="msrch" data-msearch aria-label="${t.search}">${ic2("search")}</button><button type="button" class="mme" data-quick aria-haspopup="dialog" aria-label="${t.quick}">${st ? `<span class="mst">${ic(st.ic)}</span>` : ""}${trayIc("tray-sun", "t-sun")}${trayIc("tray-moon", "t-moon")}${trayIc("tray-vol", "s-on")}${trayIc("tray-mute", "s-off")}<b class="mlang" aria-hidden="true">${lang.toUpperCase()}</b><span class="tguest">${ic("tray-guest")}</span><span class="mav"><img alt="" src="data:," width="20" height="20" data-qav></span><time data-qclock></time></button><time id="mclock"></time></nav></footer></div>
 <main id="apps">${sections}</main>${tpl}<template id="ic-awards">${trophy()}</template>${admQ}
 <script type="application/json" id="os-l">${JSON.stringify(L).replace(/</g, "\\u003c")}</script>
 <noscript><p class="nojs-note">${t.nojs}</p></noscript>
