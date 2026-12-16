@@ -1824,12 +1824,12 @@ try {
   py("NwebOS im Browser fehlgeschlagen", "scripts/nwebos-ui.py", BASE, c1);
   py("NwebOS discoveries failed", "scripts/nwebos-secrets-ui.py", BASE, c1);
   // Chirp: three live blog rows on one day become one grouped row on Home (removed again after the suite).
-  sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-03', 'blog', 'Chirp-Gruppe 1', 'x', 'live', 0, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 2', 'x', 'live', 1, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 3', 'x', 'live', 2, 1, 0)");
+  sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-03', 'blog', 'Chirp-Gruppe 1', 'x', 'live', 0, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 2', 'x', 'live', 1, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 3', 'x', 'live', 2, 1, 0), ('2026-11-03', 'website', 'Chirp-Quelle', 'x', 'live', 3, 1, 0)");   // a website row of its own: the bundled fallback has no entry ids to follow
   sql("INSERT INTO entries (id, name, message, discord_id) VALUES (900001, 'Faden', 'chirp-thread', '801')");
   sql("INSERT INTO entries (id, name, message, discord_id, parent_id) VALUES (900002, 'Antwort', 'chirp-antwort', '802', 900001)");
   sql("INSERT INTO entry_hearts (entry_id, discord_id, created_at) VALUES (900001, '802', 0)");
   try { py("Chirp (Tabs, alte Adressen, gespeicherte Fenster, Gruppen, Gästebuch-Limit, Tray, Startmenü) im Browser fehlgeschlagen", "scripts/nwebos-chirp-ui.py", BASE, c1); }
-  finally { sql("DELETE FROM changelog WHERE title_de LIKE 'Chirp-Gruppe %'"); }
+  finally { sql("DELETE FROM changelog WHERE title_de LIKE 'Chirp-Gruppe %' OR title_de = 'Chirp-Quelle'"); }
   py("NwebOS: Projects-Fenster und Touch-Bedienung fehlgeschlagen", "scripts/nwebos-touch-ui.py", BASE);
   py("NwebOS: isolierte Pixelwand-Vorschau fehlgeschlagen", "scripts/pixelwand-ui.py", BASE);
   if (BROWSER) {
