@@ -536,7 +536,7 @@ const redirect = (loc, headers = {}) => new Response(null, { status: 302, header
 
 async function auth(p, req, env, url) {
   // Connected apps (Card Bound) ask here for a one-time ticket; see src/handoff.js.
-  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: `https://${MAIN}` });
+  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: env.HANDOFF_ISSUER || `https://${MAIN}` });
   const next = safeNext(url.searchParams.get("next") || `https://${MAIN}/`);
   const redirectUri = `https://${MAIN}/auth/discord/callback`;
   if (p === "/auth/discord/login") {
@@ -972,11 +972,16 @@ const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { statu
 const FEED_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
 // Render the same public timeline for a direct visit, a desktop refresh and RSS.
 // Read publication state afresh for each request so withdrawals also disappear from feeds.
+const cardBoundLive = (req, env) => {
+  const host = new URL(req.url).hostname;
+  return host === MAIN || (env.CARDBOUND_NEWS_PREVIEW === "1" && ["127.0.0.1", "localhost", "[::1]"].includes(host));
+};
 async function newsBody(req, env, lang, render = osChangelog) {
   const [site, extra, game] = await Promise.all([
     siteData(env, Date.now(), true), publicNews(env, lang),
-    // Keep local tests and preview Workers independent of production data.
-    new URL(req.url).hostname === MAIN ? cardBoundNews() : [],
+    // Keep local tests and preview Workers independent of production data. A local playtest may opt in
+    // (CARDBOUND_NEWS_PREVIEW=1 on a loopback host) to read the public game feed read-only.
+    cardBoundLive(req, env) ? cardBoundNews() : [],
   ]);
   extra.push(...game);
   extra.sort((a, b) => b.published_at - a.published_at);
