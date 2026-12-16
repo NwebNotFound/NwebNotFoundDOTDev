@@ -251,11 +251,11 @@ if (sqlite) {
   ];
   const db = { batch: async () => [{ results: [] }, { results: rows }], prepare: () => ({ first: async () => null }) };
   // 23:30 UTC on 16 Dec is already 17 Dec in Berlin; 22:30 UTC is still the 16th.
-  const before = (await siteData({ DB: db }, Date.parse("2026-12-16T22:30:00Z"), true)).changelog;
+  const before = (await siteData({ DB: db }, 0, true, Date.parse("2026-12-16T22:30:00Z"))).changelog;
   assert.deepEqual(before.map((r) => r.id), [1], "the future row stays hidden until its Berlin day");
-  const after = (await siteData({ DB: db }, Date.parse("2026-12-16T23:30:00Z"), true)).changelog;
+  const after = (await siteData({ DB: db }, 0, true, Date.parse("2026-12-16T23:30:00Z"))).changelog;
   assert.deepEqual(after.map((r) => r.id), [1, 2], "on its day it appears");
-  const onlyFuture = (await siteData({ DB: { ...db, batch: async () => [{ results: [] }, { results: [rows[1]] }] } }, Date.parse("2026-12-16T12:00:00Z"), true)).changelog;
+  const onlyFuture = (await siteData({ DB: { ...db, batch: async () => [{ results: [] }, { results: [rows[1]] }] } }, 0, true, Date.parse("2026-12-16T12:00:00Z"))).changelog;
   assert.deepEqual(onlyFuture, [], "a managed table with only future rows shows nothing, not the bundled fallback");
   const feed = changelogFeed("de", new Date("2026-12-16T12:00:00Z"), before);
   assert.ok(feed.includes("Heute") && !feed.includes("Morgen"), "RSS never carries the future row");

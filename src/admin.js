@@ -124,7 +124,8 @@ export function purgeSite(section) {
   if (section === "series" || section === "writing") purgeWriting(true);
 }
 /** { blocks: { key: { lang: data } }, changelog: live rows | null }. Missing data uses the code fallback. */
-export function siteData(env, now = Date.now(), refresh = false) {
+/** `now` drives the cache; `clock` is the real time that decides which days are public (tests pass both). */
+export function siteData(env, now = Date.now(), refresh = false, clock = Date.now()) {
   if (!refresh && SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
@@ -135,7 +136,7 @@ export function siteData(env, now = Date.now(), refresh = false) {
     const live = (cl.results || []).filter(r => r.status === "live");
     // Publication guard: a live row dated after today (Europe/Berlin) stays off the site, the mc changelog and
     // RSS until that day. It still counts as a managed table, so the bundled fallback list never reappears.
-    const today = BERLIN_DAY.format(now);
+    const today = BERLIN_DAY.format(clock);
     const news = live.filter(r => String(r.day) <= today);
     // A genuinely new installation still has the bundled release list. Once
     // the owner empties it, do not bring those releases back as a fallback.
