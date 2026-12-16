@@ -130,8 +130,9 @@
  .ch-gb span{grid-column:1}
  .ch-gb .ch-chev{grid-column:2;grid-row:1/span 2}
  .ch-sub .ctag{display:none}
- .ch-feeds>li{grid-template-columns:18px minmax(0,1fr);padding-inline:10px}
- .ch-copy{grid-column:2;justify-self:start}
+ /* Keep Copy beside the feed on a phone: a full row per button made the list three times as long. */
+ .ch-feeds>li{grid-template-columns:18px minmax(0,1fr) auto;gap:0 8px;padding-inline:10px}
+ .ch-copy{min-width:58px;padding-inline:8px!important}
 }
 
 /* guestbook tab: the welcome line replaces the old window title in the buddy bar */
@@ -154,3 +155,11 @@
 
 /* Phone: every tab is at least 44px wide (short labels such as RSS too). */
 @media (any-pointer:coarse),(max-width:700px){.ch-tabs a{min-width:44px;justify-content:center}}
+/* Phone landscape and other short windows: the title bar already says Chirp; give the rows the room. */
+@media (max-height:460px){
+ .js .ch-head{display:none}
+ /* The guestbook scrolls as one page here, so the composer and its button are always reachable. */
+ .nwebos .chirp .ch-pane:has(>.chat){display:block;overflow:auto}
+ .nwebos .chirp .ch-pane>.chat{display:block;height:auto}
+ .nwebos .chirp .chat .msgs{max-height:none;overflow:visible}
+}
