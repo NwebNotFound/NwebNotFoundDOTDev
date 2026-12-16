@@ -45,7 +45,7 @@ try {
     .map(name => websiteSchema.match(new RegExp("CREATE TABLE IF NOT EXISTS " + name + " \\([^;]+;"))[0]).join("\n");
   const schema = existing + "\nALTER TABLE entries ADD COLUMN discord_id TEXT;\nALTER TABLE entries ADD COLUMN avatar TEXT;\n" +
     "ALTER TABLE entries ADD COLUMN hidden INTEGER DEFAULT 0;\nALTER TABLE entries ADD COLUMN reported INTEGER DEFAULT 0;\n" +
-    readFileSync(new URL("../migrations/0027_pixelwand.sql", import.meta.url), "utf8");
+    ["0027_pixelwand", "0030_guestbook_replies"].map(name => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), "utf8").replace(/--[^\n]*/g, "")).join("\n");
   await platform.env.DB.batch(schema.split(";").filter((sql) => sql.trim())
     .map((sql) => platform.env.DB.prepare(sql)));
   await platform.env.DB.prepare(`INSERT INTO sessions (id, discord_id, username, global_name, avatar, expires_at) VALUES
