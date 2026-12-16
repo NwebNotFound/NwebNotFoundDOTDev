@@ -1497,11 +1497,20 @@ try {
     ok(hb.s === 200 && ab.t.includes("E2E-Lead aus D1"), "Verwaltung: Über-mich-Text aus D1", hb.s);
     sql("INSERT INTO entries (name, message, discord_id) VALUES ('Spam','e2e-ausblenden','555')");
     const sid = sqlRows("SELECT id FROM entries WHERE message='e2e-ausblenden'")[0].id;
+    // Report button: signed in and same-origin only. The entry stays public and shows up as reported; "keep" settles it for good.
+    { const rep = (o) => req("/api/guestbook/report", { method: "POST", cookie: c2, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { id: sid }, ...o });
+      const flag = () => sqlRows(`SELECT reported FROM entries WHERE id=${sid}`)[0].reported;
+      const anon = await rep({ cookie: "" }), foreign = await rep({ origin: "https://evil.example" }), bad = await rep({ body: { id: "1 OR 1" } }), before = flag();
+      ok(anon.s === 401 && foreign.s === 403 && bad.s === 400 && before === 0, "Gästebuch melden: nur angemeldet, gleiche Herkunft, gültige ID", `${anon.s} ${foreign.s} ${bad.s} ${before}`);
+      const sent = await rep(), after = flag(), pub = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }), queue = await AP("GET", "/api/admin/guestbook?filter=reported");
+      const keep = await AP("POST", `/api/admin/guestbook/${sid}/keep`, {}), again = await rep(), settled = flag();
+      ok(sent.s === 200 && after === 1 && JSON.stringify(pub.j).includes("e2e-ausblenden") && JSON.stringify(queue.j).includes("e2e-ausblenden") && keep.s === 200 && again.s === 200 && settled === 2,
+        "Gästebuch melden: Eintrag bleibt öffentlich, steht unter Gemeldet, Behalten erledigt ihn dauerhaft", `${sent.s} ${after} ${keep.s} ${settled}`); }
     const hide = await AP("POST", `/api/admin/guestbook/${sid}/hide`, {});
     const gbPub = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }), gbAdm = await AP("GET", "/api/admin/guestbook?filter=hidden");
     ok(hide.s === 200 && !JSON.stringify(gbPub.j).includes("e2e-ausblenden") && JSON.stringify(gbAdm.j).includes("e2e-ausblenden"), "Verwaltung: ausgeblendeter Gästebucheintrag nicht öffentlich, in der Moderation sichtbar", hide.s);
     const logged = sqlRows("SELECT section, action FROM admin_log ORDER BY id").map((r) => r.section + ":" + r.action).join(",");
-    ok(logged === "changelog:publish,guestbook:hide", "Verwaltung: admin_log nur für Veröffentlichen/Ausblenden/Löschen, nicht für Anlegen/Speichern", logged);
+    ok(logged === "changelog:publish,guestbook:keep,guestbook:hide", "Verwaltung: admin_log nur für Veröffentlichen/Behalten/Ausblenden/Löschen, nicht für Anlegen/Speichern", logged);
     // Publication safety: a live row dated after today (Europe/Berlin) stays off Chirp, the API fragment and both feeds
     // until its day. The row of today is the control that the same read path is live.
     { const berlin = (ms) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(ms);

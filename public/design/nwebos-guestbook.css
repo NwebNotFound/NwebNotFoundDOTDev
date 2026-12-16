@@ -76,6 +76,10 @@
   background: none;
   animation: none;
 }
+.nwebos .chat .gb-rep { margin: 2px 0 0 auto; padding: 2px 4px; border: 0; background: none; color: var(--mail-muted); font: 12px/1.4 var(--f); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.nwebos .chat button.gb-rep:is(:hover,:focus-visible,[data-ask]) { color: var(--mail-ink); }
+.nwebos .chat .gb-rep.done { text-decoration: none; cursor: default; }
+@media (max-width: 700px), (any-pointer: coarse) { .nwebos .chat button.gb-rep { min-height: 44px; padding-inline: 8px; font-size: 13px; } }
 .nwebos .chat .msg.new { border-inline-start: 3px solid var(--mail-ok); background: var(--mail-gutter); }
 .nwebos .chat .msg :is(img,.ini) {
   display: grid;

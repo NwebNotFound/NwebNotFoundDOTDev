@@ -178,7 +178,7 @@ const SECTIONS = {
     order: "series_id, chapter, id", max: 2 * WRITING_BODY_MAX + 8000, stamp: (v, now) => { if (v.status !== "draft" && !v.published_at) v.published_at = now; } },
   changelog: { publish: true, touch: "edited = 1", table: "changelog", cols: ["day", "area", "change_type", "title_de", "title_en", "text_de", "text_en", "status", "sort"], clean: cleanNews, order: "day DESC, sort, id" },
 };
-const ROUTE = /^\/api\/admin\/(overview|home|projects|changelog|guestbook|series|writing)(?:\/([a-z0-9.]{1,40}))?(?:\/(publish|withdraw|hide|unhide))?$/;
+const ROUTE = /^\/api\/admin\/(overview|home|projects|changelog|guestbook|series|writing)(?:\/([a-z0-9.]{1,40}))?(?:\/(publish|withdraw|hide|unhide|keep))?$/;
 export const ADMIN_RATE = { max: 120, windowMs: 60000 };
 const MAX_BODY = 32000;
 
@@ -354,8 +354,14 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (req.method === "POST" && (action === "hide" || action === "unhide")) {
       const h = action === "hide" ? 1 : 0;
       if (cur.hidden === h) return out({ ok: true, unchanged: true });
-      logWrites("admin-guestbook", await env.DB.batch([env.DB.prepare("UPDATE entries SET hidden = ?, reported = CASE WHEN ? = 1 THEN 0 ELSE reported END WHERE id = ?").bind(h, h, +id), log(env, who, "guestbook", id, action, { hidden: cur.hidden, reported: cur.reported }, now)]));
+      logWrites("admin-guestbook", await env.DB.batch([env.DB.prepare("UPDATE entries SET hidden = ?, reported = CASE WHEN ? = 1 AND reported = 1 THEN 0 ELSE reported END WHERE id = ?").bind(h, h, +id), log(env, who, "guestbook", id, action, { hidden: cur.hidden, reported: cur.reported }, now)]));
       return out({ ok: true, hidden: h });
+    }
+    // Checked and kept: the flag goes away and cannot be raised again for this entry.
+    if (req.method === "POST" && action === "keep") {
+      if (cur.reported !== 1) return out({ ok: true, unchanged: true });
+      logWrites("admin-guestbook", await env.DB.batch([env.DB.prepare("UPDATE entries SET reported = 2 WHERE id = ?").bind(+id), log(env, who, "guestbook", id, "keep", { hidden: cur.hidden, reported: cur.reported }, now)]));
+      return out({ ok: true });
     }
     if (req.method === "DELETE" && !action) {
       logWrites("admin-guestbook", await env.DB.batch([env.DB.prepare("DELETE FROM entries WHERE id = ?").bind(+id), log(env, who, "guestbook", id, "delete", { id: cur.id, created_at: cur.created_at, hidden: cur.hidden, reported: cur.reported }, now)]));

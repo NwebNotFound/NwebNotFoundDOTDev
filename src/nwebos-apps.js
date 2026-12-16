@@ -165,7 +165,7 @@ export function changelogDays(lang, today, rows = null, extra = []) {
   // Only the public catalog supplies links. A draft never gets copied into the release table.
   for (const e of extra) {
     if (isCardBoundPost(e)) {
-      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, game:true });
+      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, game:true, ...(e.cover ? { cover:e.cover } : {}) });
     } else if (e.area !== "cardbound" && /^\/(?:en\/)?(?:blog\/|writing\/|music\?)/.test(e.href)) {
       add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, type:"new" });
     }

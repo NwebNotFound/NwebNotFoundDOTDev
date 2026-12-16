@@ -62,6 +62,8 @@
 .ch-tl .today{margin:0;padding:0 5px;background:#a83027;color:#fff;font:700 10px/16px var(--f);font-style:normal;text-transform:uppercase}
 .ch-tl ul>li+li,.ch-sub>li{border-top:1px solid var(--ch-rule)}
 .ch-row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:2px 10px;align-items:baseline;padding:7px 12px}
+.ch-row.has-cover{grid-template-columns:78px minmax(0,1fr) 96px;align-items:start}
+.ch-cover{display:block;width:96px;height:80px;background:#101d33;image-rendering:pixelated;object-fit:cover}
 .ch-row b{font:700 13.5px/1.4 var(--f)}
 .ch-row p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
 .ch-row a,.ch-rss a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
@@ -126,6 +128,9 @@
  .ch-row,.ch-gb{grid-template-columns:minmax(0,1fr);padding-inline:10px}
  .ch-gb{grid-template-columns:minmax(0,1fr) 14px}
  .ch-row .ctag,.ch-gb .ctag{justify-self:start;padding-inline:6px}
+ .ch-row.has-cover{grid-template-columns:minmax(0,1fr) 72px}
+ .ch-row.has-cover>:is(.ctag,div){grid-column:1}
+ .ch-row .ch-cover{grid-column:2;grid-row:1/span 2;width:72px;height:60px;margin-top:4px}
  .ch-gb .ctag{grid-column:1}
  .ch-gb span{grid-column:1}
  .ch-gb .ch-chev{grid-column:2;grid-row:1/span 2}
