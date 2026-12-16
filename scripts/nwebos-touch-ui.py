@@ -258,7 +258,7 @@ def crowded_taskbar(browser):
     ctx, page = new_page(browser, 740, 360, touch=True)
     page.goto(f"https://{HOST}/en")
     buttons = page.locator("#tbtns [role=tab]")
-    for app in ("about", "terminal", "music", "five", "mines", "trash", "guestbook", "blog", "writing"):
+    for app in ("about", "terminal", "music", "five", "mines", "trash", "portfolio", "blog", "writing"):
         page.locator("#startb").tap()
         link = page.locator(f'#startm .progs [data-open="{app}"]')
         name = link.locator("span").last.inner_text()

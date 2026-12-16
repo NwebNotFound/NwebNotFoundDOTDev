@@ -169,7 +169,7 @@ def project_links(browser):
                     }"""), "the selected row should not be hidden behind the header"
             # A closed folder can still be in the browser's history. Back
             # must refresh it, even if the hidden source still has old rows.
-            win.locator('.tasks [data-open="guestbook"]').click()
+            win.locator('.tasks [data-open="chirp"][href$="tab=guestbook"]').click()
             expect(p.locator(".win.focus .chat")).to_be_visible()
             p.locator(".win:has(.projects) .wb.x").evaluate("b=>b.click()")
             expect(p.locator(".win .projects")).to_have_count(0)
@@ -223,7 +223,7 @@ def first_session_failure(browser):
     try:
         # Keep the original desktop mounted and intercept any verification
         # widget in the local fixture. No message is sent.
-        p.goto(ORIGIN+"/en/guestbook")
+        p.goto(ORIGIN+"/en/chirp?tab=guestbook")
         p.evaluate("async () => { await NwebOS.session(); window.originalDesktop = true; }")
         composer = p.locator(".win [data-gb-compose]")
         expect(composer.locator("form")).to_have_count(0)
@@ -337,14 +337,16 @@ def session_changes(browser):
             current[0] = None
             wake()
             expect(p.locator("#smname")).to_have_text("Gast" if phone else "Guest")
-            expect(p.locator("[data-p3i] img")).to_have_count(0)
+            expect(p.locator("[data-tacct] img")).to_have_count(0)
+            expect(p.locator("[data-tacct]")).to_have_attribute("aria-label", "Anmelden" if phone else "Sign in")
             assert p.evaluate("async () => (await NwebOS.session()) === null && __me.user === null")
             if phone:
                 expect(p.locator(".qs .acct b")).to_have_text("Anmelden")
             current[0] = {"name":"New account","id":"10002","avatar":"https://cdn.discordapp.com/avatars/10002/local.png"}
             wake()
             expect(p.locator("#smname")).to_have_text("New account")
-            for img in ("#smav","[data-me-av]","[data-qav]","[data-p3i] img"):
+            expect(p.locator("[data-tacct]")).to_have_attribute("aria-label", "New account")
+            for img in ("#smav","[data-me-av]","[data-qav]","[data-tacct] img"):
                 expect(p.locator(img)).to_have_attribute("src",current[0]["avatar"])
             if phone:
                 expect(p.locator(".qs .acct")).to_contain_text("New account")

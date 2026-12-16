@@ -20,7 +20,8 @@ ORIGIN = "https://blog-refresh.test"
 # URL also models an admin session, which can get a private 200 instead.
 RENDER = """
 import {nwebosPage} from "./src/nwebos.js";
-import {blogList, blogPost, changelog, notfound, writing} from "./src/nwebos-apps.js";
+import {blogList, blogPost, notfound, writing} from "./src/nwebos-apps.js";
+import {chirp, chirpNews, chirpFragment} from "./src/chirp.js";
 const pages = {};
 for (const lang of ["en", "de"]) {
   const post = (slug, title, category = "musik") => ({
@@ -52,9 +53,10 @@ for (const lang of ["en", "de"]) {
                   published_at:1801569600000, href:"/en/blog/one"};
     const story = {day:"2027-02-02", area:"stories", title:"The new chapter", text:"Night Train",
                    id:"stories:train", published_at:1801569600000, href:"/en/writing/train/4"};
-    pages[lang].news[n] = changelog(lang, new Date("2027-02-03"), rows, n === 2 ? [music, blog, story] : []);
+    const extra = n === 2 ? [music, blog, story] : [];
+    pages[lang].news[n] = chirpFragment(lang, new Date("2027-02-03"), rows, extra);
+    if (n === 1) pages[lang].startPage = page("chirp", "/chirp", chirp(lang, {news: chirpNews(lang, new Date("2027-02-03"), rows, extra)}));
   }
-  pages[lang].startPage = page("changelog", "/changelog", pages[lang].news[1]);
   pages[lang].writing = page("writing", "/writing", writing(lang));
   for (const [name, posts] of Object.entries(variants)) {
     const data = {posts, blog:page("blog","/blog",blogList(lang,posts))};
@@ -147,7 +149,7 @@ class Blog:
                     return route.fulfill(status=304)
             return route.fulfill(content_type="text/html; charset=utf-8", headers={"etag": tag},
                                  body=pages["news"][str(self.version)])
-        if u.path.endswith("/changelog"):
+        if u.path.endswith("/chirp"):
             return route.fulfill(content_type="text/html; charset=utf-8", body=pages["startPage"])
         if u.path.endswith("/writing"):
             return route.fulfill(content_type="text/html; charset=utf-8", body=pages["writing"])
@@ -325,13 +327,15 @@ def pending_navigation(browser):
 
 def changelog(browser):
     live = Blog(browser, "channel")
-    p = live.page("/en/changelog?area=website", clock=True)
-    view = p.locator(".win.focus .cl2")
-    website = view.locator('[data-clf="website"]')
-    updates = view.locator(".tl")
-    music = view.locator('[data-clf="music"]')
-    p.wait_for_function("document.querySelector('#app-changelog').dataset.etag")
-    assert "/api/changelog?lang=en" in live.requests
+    p = live.page("/en/chirp?area=website", clock=True)
+    view = p.locator(".win.focus .chirp")
+    log = view.locator('[data-ch-feed="changelog"]')
+    home = view.locator('[data-ch-feed="home"]')
+    website = log.locator('[data-chf="website"]')
+    updates = log.locator(".ch-tl")
+    p.wait_for_function("document.querySelector('#app-chirp').dataset.etag")
+    assert "/api/changelog?lang=en&view=chirp" in live.requests
+    expect(view.locator('[data-ch-tab="changelog"]')).to_have_attribute("aria-selected", "true")
     expect(website).to_have_attribute("aria-pressed", "true")
     website.focus()
     p.clock.fast_forward(120001)
@@ -343,9 +347,10 @@ def changelog(browser):
     p.clock.fast_forward(120001)
     expect(updates).to_contain_text("Update 2")
     expect(website).to_be_focused()
-    expect(music).to_have_count(1)
-    expect(updates.locator('[data-t="music"]')).to_be_hidden()
-    expect(updates.locator('a[href="/en/music?track=abc"]')).to_have_count(1)
+    # Publications of the same day land on Home, never in the technical Changelog, and Home shows no PR numbers.
+    expect(home.locator('a[href="/en/music?track=abc"]')).to_have_count(1)
+    expect(updates.locator('[data-t="music"]')).to_have_count(0)
+    expect(home.locator('a[href*="/pull/"]')).to_have_count(0)
     # Let the shell process the click, then intercept it at window level. No outbound tab.
     external = updates.locator('a[href$="/pull/302"]')
     expect(external).to_have_attribute("target", "_blank")
@@ -358,14 +363,14 @@ def changelog(browser):
     # While the user is reading, a new release must not move the anchor row,
     # take the menu away, reset the filter or alter the navigation stack.
     p.locator(".win .wm-trigger").first.click()
-    marker = updates.locator("[data-t]", has_text="Build 12")
+    marker = updates.locator(".ch-row", has_text="Build 12")
     marker.evaluate("e => e.scrollIntoView({block:'center'})")
     y = marker.bounding_box()["y"]
     history = p.evaluate("[location.href, history.length]")
     live.version = 3
     p.clock.fast_forward(120001)
     expect(updates).to_contain_text("Update 3")
-    expect(music).to_have_count(0)
+    expect(home.locator('a[href="/en/music?track=abc"]')).to_have_count(0)
     expect(p.locator(".win .wm-panel:not([hidden])")).to_be_visible()
     expect(website).to_have_attribute("aria-pressed", "true")
     assert abs(marker.bounding_box()["y"] - y) < 2
@@ -403,69 +408,62 @@ def changelog(browser):
     p.locator(".win.focus .mn").click()
     idle()
     live.version = 3
-    p.evaluate("NwebOS.open('/en/changelog')")
+    p.evaluate("NwebOS.open('/en/chirp')")
     expect(updates).to_contain_text("Update 3")
     p.locator(".win.focus .x").click()
     idle()
     live.version = 4
-    p.evaluate("NwebOS.open('/en/changelog')")
+    p.evaluate("NwebOS.open('/en/chirp')")
     expect(updates).to_contain_text("Update 4")
     # A publish ping also wakes the active feed. Following a new internal
     # link still opens the reader in this desktop without a navigation.
     live.version = 2
     live.publish(p, "added")
     expect(updates).to_contain_text("Update 2")
-    view.locator('[data-clf="blog"]').click()
-    updates.locator('a[href="/en/blog/one"]').click()
+    view.locator('[data-ch-tab="home"]').click()
+    home.locator('[data-chf="blog"]').click()
+    home.locator('a[href="/en/blog/one"]').click()
     expect(p.locator(".win.focus .rd .post h1")).to_have_text("Harmonica 1")
-    expect(p.locator(".win .cl2")).to_have_count(1)
+    expect(p.locator(".win .chirp")).to_have_count(1)
     live.close()
-    print("PASS What's New conditional requests, active-only refresh, reading position, filters, menus and selection")
+    print("PASS Chirp conditional requests, active-only refresh, reading position, filters, menus and selection")
 
 
 def changing_areas(browser):
     for phone in (False, True):
-        live = Blog(browser,"channel", touch=phone)
-        p = live.page("/en/changelog?area=stories", phone=phone, clock=True)
-        view = p.locator(".win.focus .cl2")
-        p.wait_for_function("document.querySelector('#app-changelog').dataset.etag")
+        live = Blog(browser, "channel", touch=phone)
+        p = live.page("/en/chirp?area=stories", phone=phone, clock=True)
+        view = p.locator(".win.focus .chirp")
+        home = view.locator('[data-ch-feed="home"]')
+        p.wait_for_function("document.querySelector('#app-chirp').dataset.etag")
         # A stale shared URL should show All and copy the real, current URL.
-        p.wait_for_function("!location.search && !document.querySelector('#app-changelog').dataset.q")
+        p.wait_for_function("!location.search && !document.querySelector('#app-chirp').dataset.q")
         before = p.evaluate("history.length")
-        expect(view.locator(".clf .on")).to_have_attribute("data-clf","")
-        initial = view.locator(".tl [data-t]").count()
-        count = view.locator(".clf [data-clf='']")
-        expect(count).to_have_attribute("data-count", str(initial))
+        expect(home.locator(".ch-chips")).to_have_count(0)
+        expect(home.locator(".ch-empty")).to_be_visible()
         live.version = 2
         live.publish(p, "added")
-        more = view.locator(".cl-more summary")
-        expect(more).to_be_visible()
-        expect(count).to_have_attribute("data-count", str(initial+3))
+        stories = home.locator('[data-chf="stories"]')
+        expect(stories).to_be_visible()
+        expect(home.locator('[data-chf=""]')).to_have_attribute("data-count", "3")
         if phone:
-            more.tap()
-            view.locator('[data-clf="stories"]').tap()
+            stories.tap()
         else:
-            more.press("Enter")
-            view.locator('[data-clf="music"]').focus()
-            p.keyboard.press("Escape")
-            expect(more).to_be_focused()
-            more.press("Space")
-            view.locator('[data-clf="stories"]').press("Enter")
-        expect(view.locator(".tl [data-t]:visible")).to_have_count(1)
-        expect(view.locator(".tl [data-t]:visible")).to_contain_text("The new chapter")
-        expect(more).to_have_text("Writing")
+            stories.focus()
+            p.keyboard.press("Enter")
+        expect(home.locator(".ch-row:visible")).to_have_count(1)
+        expect(home.locator(".ch-row:visible")).to_contain_text("The new chapter")
         assert p.url.endswith("?area=stories")
         assert view.evaluate("e => e.scrollWidth <= e.clientWidth+1")
         live.version = 3
-        live.publish(p,"edited")
-        expect(more).to_have_count(0)
-        expect(view.locator(".tl [data-t]:visible")).to_have_count(initial)
-        expect(count).to_have_attribute("aria-pressed","true")
-        assert p.evaluate("!location.search && !document.querySelector('#app-changelog').dataset.q")
-        assert p.evaluate("history.length") == before+1
+        live.publish(p, "edited")
+        expect(home.locator(".ch-chips")).to_have_count(0)
+        expect(home.locator(".ch-empty")).to_be_visible()
+        assert p.evaluate("!location.search && !document.querySelector('#app-chirp').dataset.q")
+        assert p.evaluate("history.length") == before + 1
         assert p.evaluate("!document.querySelector('[hreflang][href*=stories]')")
         live.close()
-    print("PASS What's New includes only available extra areas and clears stale shared filters in place")
+    print("PASS Chirp Home shows only available sources and clears stale shared filters in place")
 
 
 def session_restore(browser):
@@ -475,14 +473,15 @@ def session_restore(browser):
     # Deliver the highest saved layer first. A different deep link must remain
     # in front at every step, even when that app had previously been minimized.
     fixture = Blog(browser, "storage", [
+        # "changelog" is a window saved before Chirp: it restores as Chirp.
         saved("writing", 9), saved("blog", 3), saved("changelog", 2, minimized=True),
         saved("blog-post", 8, "/blog/one", True), saved("about", 1)
     ], ["/en/writing", "/en/blog", "/en/blog/one"])
     fixture.state = "added"
-    p = fixture.page("/en/changelog?area=website#2027-01-05")
+    p = fixture.page("/en/chirp?area=website#2027-01-05")
     p.wait_for_function("held.length === 3", timeout=5000)
     assert p.evaluate("JSON.parse(localStorage.getItem('nwebos.wins')).length") == 5
-    menu = p.locator('.win.focus [data-clf="website"]')
+    menu = p.locator('.win.focus [data-chf="website"]')
     menu.focus()
     snapshot = "() => [location.href, history.length, document.title, document.querySelector('#mtitle').textContent]"
     before = p.evaluate(snapshot)
@@ -498,7 +497,7 @@ def session_restore(browser):
     assert p.evaluate(snapshot) == before
     assert p.evaluate("""() => {
       const z = s => +document.querySelector('#wins '+s).closest('.win').style.zIndex;
-      return z('.bl') < z('.lib') && z('.lib') < z('.cl2');
+      return z('.bl') < z('.lib') && z('.lib') < z('.chirp');
     }""")
     p.locator("#startb").click()
     p.locator("#tbtns button", has_text="Writing").click()
@@ -516,7 +515,7 @@ def session_restore(browser):
     fixture = Blog(browser, "storage", [saved("writing", 8, minimized=True), saved("blog-post", 9, "/blog/one")],
                    ["/en/writing", "/en/blog/one"])
     fixture.state = "added"
-    p = fixture.page("/en/changelog")
+    p = fixture.page("/en/chirp")
     p.wait_for_function("held.length === 2", timeout=5000)
     p.locator('.dicon[data-open="writing"]').click()
     expect(p.locator(".win.focus .lib")).to_be_visible()
@@ -533,7 +532,7 @@ def session_restore(browser):
     # Home must stay usable while a delayed app and a removed article arrive.
     fixture = Blog(browser, "storage", [saved("writing", 3), saved("blog-post", 4, "/blog/gone")],
                    ["/en/writing", "/en/blog/gone"])
-    p = fixture.page("/en/changelog", phone=True)
+    p = fixture.page("/en/chirp", phone=True)
     p.wait_for_function("held.length === 2", timeout=5000)
     p.locator("[data-home]").click()
     before = p.evaluate(snapshot)

@@ -232,9 +232,10 @@ with sync_playwright() as p:
     pg.locator(".win.focus [data-primary]").click(); pg.wait_for_timeout(700)
     assert pg.locator(".win.focus [data-pill]").inner_text().strip() == "Live" and "Veröffentlicht" in pg.locator(".toast").inner_text()
     shot(pg, "admin-1280-news-published.png")
-    pg.goto(f"https://{H}/changelog", wait_until="load"); pg.wait_for_timeout(300)
-    assert "UI-Neuigkeit" in pg.locator(".win.focus").inner_text()
-    expect(pg.locator('.win.focus [data-t="pixelwall"]', has_text="UI-Neuigkeit").locator('.cl-type')).to_have_text("Behoben")
+    # A pixel wall note is a publication: Chirp shows it on Home, with its change type but never a PR number.
+    pg.goto(f"https://{H}/chirp", wait_until="load"); pg.wait_for_timeout(300)
+    assert "UI-Neuigkeit" in pg.locator('.win.focus [data-ch-pane="home"]').inner_text()
+    expect(pg.locator('.win.focus [data-ch-pane="home"] [data-t="pixelwall"]', has_text="UI-Neuigkeit").locator('.cl-type')).to_have_text("Behoben")
     pg.goto(f"https://{H}/admin/changelog/{nid}", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
     expect(pg.locator('.win.focus select[name="area"]')).to_have_value("pixelwall")
     expect(pg.locator('.win.focus select[name="change_type"]')).to_have_value("fixed")

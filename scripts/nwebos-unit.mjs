@@ -6,17 +6,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS } from "../src/nwebos.js";
 import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text } from "../src/nwebos-apps.js";
+import { chirp, chirpNews, chirpTab, dayLabel, CHIRP_TABS } from "../src/chirp.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
 
-const U = (q = "") => new URL("https://nwebnotfound.dev/guestbook" + q);
+const U = (q = "") => new URL("https://nwebnotfound.dev/chirp" + q);
 assert.deepEqual(nwebosChoice(U()), { on: true, setCookie: null }, "NwebOS is the only site");
 assert.equal(nwebosChoice(U()).on, true);
 assert.match(nwebosChoice(U("?nwebos=0")).setCookie, /^nnf_os=; Path=\/; Max-Age=0; Secure; SameSite=Lax$/, "a left-over opt-out link clears the old cookie");
 assert.equal(nwebosChoice(U("?nwebos=0")).on, true, "?nwebos=0 no longer opts out");
 assert.match(nwebosChoice(U("?nwebos=1")).setCookie, /Max-Age=0/);
-assert.deepEqual(OS_PATHS, ["/", "/about", "/portfolio", "/blog", "/music", "/writing", "/guestbook", "/trash", "/profile", "/changelog", "/pixelwand"]);
-assert.equal(nwebosApp("/"), ""); assert.equal(nwebosApp("/guestbook"), "guestbook"); assert.equal(nwebosApp("/blog"), "blog");
+// /guestbook and /changelog are permanent redirects to Chirp (worker.js), not OS windows any more.
+assert.deepEqual(OS_PATHS, ["/", "/about", "/portfolio", "/blog", "/music", "/writing", "/chirp", "/trash", "/profile", "/pixelwand"]);
+assert.equal(nwebosApp("/"), ""); assert.equal(nwebosApp("/chirp"), "chirp"); assert.equal(nwebosApp("/guestbook"), null); assert.equal(nwebosApp("/changelog"), null); assert.equal(nwebosApp("/blog"), "blog");
 // every main-site page is a window: posts and chapters by pattern; the editor, feeds and unknown paths are not
 assert.equal(nwebosRoute("/blog/eine-navigation").k, "blog-post"); assert.equal(nwebosRoute("/blog/eine-navigation").m[1], "eine-navigation");
 for (const p of ["/blog/feed", "/blog/-x", "/blog/a/b", "/blog/admin/x", "/sommerfest", "/writing/x", "/api/blog"]) assert.equal(nwebosRoute(p), null, p);
@@ -34,7 +36,7 @@ assert.ok(idx.some((r) => r.t === "Blog" && r.p === "/blog") && idx.some((r) => 
 // app markup escapes user and post data
 const emptyBlog = blogList("en", []);
 assert.doesNotMatch(emptyBlog, /data-bq|data-cat=/);
-assert.match(emptyBlog, /data-open="changelog"/);
+assert.match(emptyBlog, /data-open="chirp"/);
 assert.match(emptyBlog, /blog\/feed/);
 {
   const series = [
@@ -100,17 +102,33 @@ assert.match(nwebosPage({lang:"en"}), /og:image" content="https:\/\/nwebnotfound
 
 for (const lang of ["de", "en"]) assert.doesNotMatch(nwebosPage({ lang }), /Sommer Edition|Summer Edition/);
 const evil = { name: '"><img src=x onerror=alert(1)>', message: "<script>alert(2)</script>", created_at: "2026-11-07 10:00:00", avatar: 'https://cdn.discordapp.com/x.png"onload="alert(3)' };
-const gb = nwebosPage({ lang: "de", app: "guestbook", entries: [evil], sitekey: "0xKEY" });
+const gb = nwebosPage({ lang: "de", app: "chirp", content: { chirp: chirp("de", { entries: [evil], tab: "guestbook" }) }, sitekey: "0xKEY" });
 assert.ok(!/<script>alert|<img src=x|"onload=/.test(gb), "entries are escaped");
-assert.ok(gb.indexOf('id="app-guestbook"') < gb.indexOf('id="app-about"'), "current app first (no-JS readers, crawlers)");
-assert.match(gb, /<title>Gästebuch · NwebOS<\/title>/);
-assert.ok(gb.includes('<link rel="canonical" href="https://nwebnotfound.dev/guestbook">') && gb.includes('hreflang="en" href="https://nwebnotfound.dev/en/guestbook"'));
+assert.ok(gb.indexOf('id="app-chirp"') < gb.indexOf('id="app-about"'), "current app first (no-JS readers, crawlers)");
+assert.match(gb, /<title>Chirp · NwebOS<\/title>/);
+assert.ok(gb.includes('<link rel="canonical" href="https://nwebnotfound.dev/chirp">') && gb.includes('hreflang="en" href="https://nwebnotfound.dev/en/chirp"'));
+assert.ok(!gb.includes('id="app-guestbook"') && !gb.includes('id="app-changelog"'), "no separate Guestbook or What's New window");
 assert.ok(gb.includes('"sitekey":"0xKEY"') && !/<script(?![^>]*(src=|type="application\/json"))/.test(gb), "no inline executable script (CSP)");
 const en = nwebosPage({ lang: "en", app: "about" });
 assert.ok(en.startsWith("<!doctype html>\n<html lang=\"en\"") && en.includes("Hi, I'm Nils.") && en.includes('href="/en/portfolio"') && en.includes("<title>About me · NwebOS</title>"));
 const home = nwebosPage({ lang: "de" });
 assert.ok(home.includes('<link rel="canonical" href="https://nwebnotfound.dev/">') && home.includes('class="dicon" href="/blog"') && home.includes(`href="https://mc.nwebnotfound.dev/"`));
 for (const a of APPS.filter((x) => x.win)) assert.ok(home.includes(`data-open="${a.k}"`), a.k);
+// Chirp took the Guestbook slot; the Sign in tile moved to the tray as an account button.
+{
+  const icons = [...home.matchAll(/<li><a class="dicon" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(icons.includes("/chirp") && !icons.includes("/guestbook") && !home.includes("data-p3i"), "desktop: Chirp icon, no Sign in tile");
+  assert.match(home, /<a class="tacct" href="\/profile" data-open="profile" data-tacct aria-label="Anmelden"/);
+  assert.match(nwebosPage({ lang: "en" }), /<a class="tacct" href="\/en\/profile" data-open="profile" data-tacct aria-label="Sign in"/);
+  assert.match(home, /<div class="smbot"><button type="button" data-egg="logout">Abmelden<\/button><button type="button" data-egg="shutdown" class="sd">Herunterfahren<\/button>/);
+  assert.match(nwebosPage({ lang: "en" }), /data-egg="logout">Sign out<\/button><button type="button" data-egg="shutdown" class="sd">Shut down</);
+  assert.match(home, /<ul class="side">.*<a href="\/chirp" data-open="chirp">.*<span>Chirp<\/span>/s, "the start menu's What's New entry is Chirp");
+  assert.equal((home.match(/href="\/chirp" data-open="chirp"/g) || []).length >= 2, true, "desktop icon and start menu");
+  assert.match(home, /<span class="dl">Minecraft-Server<\/span><span class="ds">Minecraft<\/span>/, "short phone label");
+  const enIdx = JSON.parse(/<script type="application\/json" id="os-l">(.*?)<\/script>/.exec(nwebosPage({ lang: "en" }))[1]).idx;
+  assert.ok(enIdx.some((r) => r.t === "Minecraft server") && !enIdx.some((r) => r.t === "Minecraft-Server"), "English search says Minecraft server");
+  assert.ok(enIdx.some((r) => r.t === "Guestbook" && r.p === "/en/chirp?tab=guestbook"), "Guestbook is searchable and opens Chirp");
+}
 // Rule 10: no Minecraft head on the main site; Discord only. No Microsoft names or assets.
 for (const page of [gb, en, home]) {
   assert.ok(!page.includes("/mc-head/"), "no MC head on the main domain");
@@ -139,6 +157,56 @@ assert.equal(fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import
 console.log("nwebos-unit ok");
 // Neuigkeiten: one row per change, also when the mc changelog repeats a website change of that day (Design QA #115)
 { const titles = [...changelog("de").matchAll(/<li data-t="[^"]+">.*?<b>([^<]+)<\/b>/g)].map((m) => m[1]); assert.ok(titles.length > 0 && new Set(titles).size === titles.length, "changelog rows unique: " + titles.join(" | ")); }
+
+// ---------- Chirp (src/chirp.js) ----------
+{
+  const q = (s) => new URLSearchParams(s);
+  assert.deepEqual(CHIRP_TABS, ["home", "changelog", "guestbook", "rss"]);
+  assert.equal(chirpTab(q("")), "home");
+  assert.equal(chirpTab(q("tab=guestbook")), "guestbook");
+  assert.equal(chirpTab(q("tab=rss")), "rss");
+  assert.equal(chirpTab(q("tab=saved")), "home", "no placeholder tabs");
+  assert.equal(chirpTab(q("area=cardbound")), "home", "Card Bound links keep ?area= and open Home");
+  assert.equal(chirpTab(q("area=server")), "changelog", "a technical area opens the Changelog tab");
+  assert.equal(dayLabel("2026-12-16", "de"), "16.12.2026");
+  assert.equal(dayLabel("2026-12-16", "en"), "16 Dec 2026", "English dates are English");
+  const now = new Date("2026-12-16T12:00:00Z");
+  const rows = [
+    { id: 7, day: "2026-12-16", area: "website", title_de: "Startmenü passt", title_en: "Start menu fits", text_de: "", text_en: "", pr_url: "https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/321", change_type: "fixed", status: "live" },
+    { id: 8, day: "2026-12-15", area: "server", title_de: "Neue Welt", title_en: "New world", text_de: "", text_en: "", pr_url: "", change_type: "new", status: "live" },
+  ];
+  const cb = Array.from({ length: 16 }, (_, i) => ({ day: "2026-12-16", area: "cardbound", title: "Card " + i, text: "", href: "https://cardbound.nwebnotfound.dev/updates/card-" + i, id: "cardbound:updates:card-" + i, published_at: now.getTime() - i }));
+  const music2 = [1, 2].map((i) => ({ day: "2026-12-16", area: "music", title: "Track " + i, text: "Track", href: "/en/music?track=t" + i, id: "music-t" + i, published_at: now.getTime() - 100 - i }));
+  const music5 = [1, 2, 3, 4, 5].map((i) => ({ day: "2026-12-14", area: "music", title: "Song " + i, text: "Track", href: "/en/music?track=s" + i, id: "music-s" + i, published_at: now.getTime() - 2 * 864e5 - i }));
+  const n = chirpNews("en", now, rows, [...cb, ...music2, ...music5]);
+  assert.match(n.home, /Card Bound · 16 updates/, "16 Card Bound posts of one day become one row");
+  assert.match(n.home, /Music · 5 new tracks/);
+  assert.equal((n.home.match(/class="ch-gb" aria-expanded="false" aria-controls="chg-en-[^"]+"/g) || []).length, 2, "two group toggles");
+  assert.equal((n.home.match(/data-entry="cardbound:updates:card-/g) || []).length, 16, "every item is still in the group");
+  assert.equal((n.home.match(/class="ch-row" data-t="music"/g) || []).length, 7, "two tracks stay single rows, five are grouped");
+  assert.ok(!/github\.com|#321|Start menu fits|New world/.test(n.home), "Home has no website/server rows and no PR numbers");
+  assert.ok(n.changelog.includes("Start menu fits") && n.changelog.includes("New world") && n.changelog.includes("#321 ↗") && !/Card 1|Track 1/.test(n.changelog), "Changelog: technical rows with PR links");
+  assert.match(n.changelog, /<strong class="cl-type">Fixed<\/strong>/);
+  assert.match(n.stamp, /Last updated <time datetime="2026-12-16">16 Dec 2026<\/time>/);
+  const page = chirp("en", { news: n, entries: [], tab: "home" });
+  assert.match(page, /<nav class="ch-tabs" role="tablist" aria-label="Chirp">/);
+  assert.equal((page.match(/role="tab" /g) || []).length, 4);
+  assert.match(page, /<a role="tab" id="ch-t-guestbook" href="\/en\/chirp\?tab=guestbook" data-ch-tab="guestbook" aria-controls="ch-p-guestbook" aria-selected="false" tabindex="-1">/);
+  assert.match(page, /id="ch-p-home" role="tabpanel" aria-labelledby="ch-t-home" data-ch-pane="home">/);
+  assert.match(page, /id="ch-p-rss" role="tabpanel" aria-labelledby="ch-t-rss" data-ch-pane="rss" hidden>/);
+  assert.match(page, /The first page is yours\./, "empty guestbook invites the first entry");
+  assert.match(page, /Glad you dropped by/);
+  for (const feed of ["https://nwebnotfound.dev/changelog/feed.xml", "https://nwebnotfound.dev/en/changelog/feed.xml", "https://nwebnotfound.dev/blog/feed.xml", "https://nwebnotfound.dev/en/blog/feed.xml", "https://nwebnotfound.dev/writing/feed.xml",
+    "https://cardbound.nwebnotfound.dev/feed.xml", ...["news", "patch-notes", "cards", "expansions", "lore", "stories"].map((k) => `https://cardbound.nwebnotfound.dev/feeds/${k}.xml`)])
+    assert.ok(page.includes(`data-copy-feed="${feed}"`), "RSS center lists " + feed);
+  assert.equal((page.match(/data-copy-feed=/g) || []).length, 12, "no invented feeds");
+  const de = chirp("de", { entries: [{ name: "Ada", message: "Hallo", created_at: "2026-12-16 09:00:00", avatar: "" }], tab: "guestbook" });
+  assert.match(de, /Schön, dass du vorbeischaust/);
+  assert.match(de, /1 Eintrag/);
+  assert.match(de, /next=https%3A%2F%2Fnwebnotfound\.dev%2Fchirp%3Ftab%3Dguestbook/, "sign-in returns to the guestbook tab");
+  assert.match(de, /id="ch-p-guestbook" role="tabpanel" aria-labelledby="ch-t-guestbook" data-ch-pane="guestbook">/);
+}
+console.log("chirp unit ok");
 // phone polish 3: no text glyphs in the player (iOS draws them as emoji), pixel icons, no made-up tracks
 { const m = music("de"); assert.match(m, /Noch keine Tracks/); assert.doesNotMatch(m, /<button|<input|Sommerloop|Hitzefrei/); }
 {
