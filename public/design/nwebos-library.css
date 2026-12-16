@@ -179,6 +179,7 @@ button.ml-go { cursor:pointer }
 .ml-terms summary { min-height:var(--hit); line-height:var(--hit); cursor:pointer; font-weight:bold }
 .ml-terms p { padding-bottom:8px }
 .ml-lane { display:grid; grid-template-columns:minmax(80px,1fr) 34px 34px minmax(60px,1fr) auto; align-items:center; gap:6px; padding:4px 8px; background:var(--pn2); border-left:5px solid var(--lane) }
+.ml :is(.ml-lane,.ml-row)>.xpbtn :is(span,small) { white-space:nowrap }
 .ml-lane.quiet>b { color:var(--mut2) }
 .nwebos .wc .ml .ml-lane input { width:100%; margin:0 }
 .nwebos:not(.edb) .wc .ml .ml-lane :is([data-ml=mute],[data-ml=solo]) { min-width:0; padding:0 }
@@ -217,7 +218,7 @@ button.ml-go { cursor:pointer }
   .ml .ml-find :is(input,select),.ml .ml-facets :is(input,select) { height:44px; font-size:16px }
   .ml .ml-find [data-order] { display:block; flex:none; width:112px }
   .ml .ml-top>a { display:flex; margin:6px 0 }
-  .ml-facets { display:grid; grid-template-columns:1fr 1fr }
+  .ml-facets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
   .ml-facets label { display:grid; gap:2px }
   .ml .ml-facets :is(input,select) { width:100%; min-width:0 }
   .ml-facets .xpbtn { grid-column:1/-1 }
@@ -235,17 +236,20 @@ button.ml-go { cursor:pointer }
   .ml-browse[data-kind=loop] { --more:88px }
   .ml-row:has(>.xpbtn) { grid-template-columns:minmax(0,1fr) 44px 44px }
   .ml-row>.xpbtn :is(span,small) { display:none }
-  .ml-dock { grid-template-columns:1fr auto; gap:6px 8px; padding:6px }
+  .ml-dock { grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; padding:6px }
   .ml-lcd { grid-column:1/-1; grid-row:1 }
   .ml-wave { height:44px }
   .ml :is(.ml-keys,.ml-side) .xpbtn { width:44px; min-height:44px }
   .ml .ml-keys .ml-big { width:60px }
-  .nwebos .wc .ml [data-master] { width:80px }
-  .ml-lane { grid-template-columns:minmax(0,1fr) 44px 44px }
+  .nwebos .wc .ml .ml-side [data-master] { width:80px }
+  .ml-lane { grid-template-columns:minmax(0,1fr) 54px 54px }
+  .nwebos:not(.edb) .wc .ml .ml-lane>.xpbtn:last-child { padding-inline:4px }
   .ml-lane .xpbtn:last-child { grid-column:2/4 }
 }
 @container library (max-width:350px) {
-  .nwebos .wc .ml [data-master] { width:44px }
+  .ml-browse[data-kind=loop] { --cols:minmax(0,1fr) 0px 44px }
+  .ml-browse[data-kind=loop] .ml-go .ml-strip { visibility:hidden }
+  .nwebos .wc .ml .ml-side [data-master] { width:44px }
   .ml .ml-keys .ml-big { width:44px }
 }
 /* A phone on its side: one slim player row. */

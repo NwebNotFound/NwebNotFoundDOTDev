@@ -244,56 +244,56 @@ button.about-picture:hover .av {bottom:5px}
 
 /* Projects: the playable game on top, every other project as one tile. The same public folder at all widths. */
 #desk .wc:has(> .projects) {container-type:size;position:relative}
-#desk .wc .projects {display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr);gap:0;align-items:stretch;padding:0;min-height:100%;height:100%;background:var(--pn);font:13px/1.4 var(--f);--hit:30px}
+:is(#desk .wc,.no-js) .projects {display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr);gap:0;align-items:stretch;padding:0;min-height:100%;height:100%;background:var(--pn);font:13px/1.4 var(--f);--hit:30px}
 .projects,.projects * {box-sizing:border-box}
-#desk .projects .project-bar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;padding:5px 10px;background:var(--xp-pane);border-bottom:1px solid var(--xp-well)}
-#desk .projects .project-columns {display:flex;align-items:center;gap:6px;padding:0;border:0;background:none;font:13px var(--f);color:var(--txt)}
+:is(#desk,.no-js) .projects .project-bar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;padding:5px 10px;background:var(--xp-pane);border-bottom:1px solid var(--xp-well)}
+:is(#desk,.no-js) .projects .project-columns {display:flex;align-items:center;gap:6px;padding:0;border:0;background:none;font:13px var(--f);color:var(--txt)}
 .project-columns i {font-style:normal;margin-right:2px}
 .no-js .project-columns,.project-columns:not(:has(button)) {visibility:hidden}
-#desk .project-columns button {display:inline-flex;align-items:center;gap:7px;min-height:var(--hit);padding:3px 10px;font:13px var(--f);touch-action:manipulation}
-#desk .project-columns [data-direction]::after {content:"";border-inline:4px solid transparent;border-bottom:5px solid currentColor}
-#desk .project-columns [data-direction=desc]::after {transform:rotate(180deg)}
-#desk .projects .tasks {display:flex;gap:4px;min-width:0;padding:0;overflow:visible;background:none}
-#desk .projects .tasks a {display:flex;align-items:center;gap:6px;min-height:var(--hit);padding:2px 8px;font:13px var(--f);color:var(--project-link);text-decoration:none;touch-action:manipulation}
-#desk .projects .tasks a:hover {text-decoration:underline}
-#desk .projects .project-catalog {position:relative;min-width:0;min-height:0;overflow:auto;border:0;border-radius:0;background:none;box-shadow:none}
-#desk .projects .files {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(272px,100%),1fr));gap:4px;padding:8px}
-#desk .projects .files li {display:grid;min-width:0;border:0}
-#desk .projects .files li>:is(a,.project-note) {
+:is(#desk,.no-js) .project-columns button {display:inline-flex;align-items:center;gap:7px;min-height:var(--hit);padding:3px 10px;font:13px var(--f);touch-action:manipulation}
+:is(#desk,.no-js) .project-columns [data-direction]::after {content:"";border-inline:4px solid transparent;border-bottom:5px solid currentColor}
+:is(#desk,.no-js) .project-columns [data-direction=desc]::after {transform:rotate(180deg)}
+:is(#desk,.no-js) .projects .tasks {display:flex;gap:4px;min-width:0;padding:0;overflow:visible;background:none}
+:is(#desk,.no-js) .projects .tasks a {display:flex;align-items:center;gap:6px;min-height:var(--hit);padding:2px 8px;font:13px var(--f);color:var(--project-link);text-decoration:none;touch-action:manipulation}
+:is(#desk,.no-js) .projects .tasks a:hover {text-decoration:underline}
+:is(#desk,.no-js) .projects .project-catalog {position:relative;min-width:0;min-height:0;overflow:auto;border:0;border-radius:0;background:none;box-shadow:none}
+:is(#desk,.no-js) .projects .files {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(272px,100%),1fr));gap:4px;padding:8px}
+:is(#desk,.no-js) .projects .files li {display:grid;min-width:0;border:0}
+:is(#desk,.no-js) .projects .files li>:is(a,.project-note) {
   display:grid;grid-template:"icon name state" auto "icon text text" 1fr / 48px minmax(0,1fr) auto;gap:1px 10px;align-items:baseline;
   min-height:72px;padding:9px 10px 10px;border:1px solid transparent;border-radius:3px;color:var(--txt);text-decoration:none;touch-action:manipulation
 }
-#desk .projects .files li>a:is(:hover,:focus-visible) {background:var(--project-hover);border-color:var(--xp-well)}
-#desk .projects .files li>:is(a,.project-note)>:is(svg,img) {grid-area:icon;align-self:start;width:48px;height:48px;image-rendering:pixelated}
-#desk .projects .files li>:is(a,.project-note)>span:first-of-type {display:contents}
-#desk .projects .files li>:is(a,.project-note) b {grid-area:name;min-width:0;font:700 14px/1.35 var(--f)}
-#desk .projects .files li>:is(a,.project-note) small {grid-area:text;font:12px/1.45 var(--f);color:var(--mut2)}
-#desk .projects .files .project-state {grid-area:state;display:block}
+:is(#desk,.no-js) .projects .files li>a:is(:hover,:focus-visible) {background:var(--project-hover);border-color:var(--xp-well)}
+:is(#desk,.no-js) .projects .files li>:is(a,.project-note)>:is(svg,img) {grid-area:icon;align-self:start;width:48px;height:48px;image-rendering:pixelated}
+:is(#desk,.no-js) .projects .files li>:is(a,.project-note)>span:first-of-type {display:contents}
+:is(#desk,.no-js) .projects .files li>:is(a,.project-note) b {grid-area:name;min-width:0;font:700 14px/1.35 var(--f)}
+:is(#desk,.no-js) .projects .files li>:is(a,.project-note) small {grid-area:text;font:12px/1.45 var(--f);color:var(--mut2)}
+:is(#desk,.no-js) .projects .files .project-state {grid-area:state;display:block}
 /* State is a word plus a lamp: filled = open to visitors, half = in progress, hollow = not started, two bars = paused. */
-#desk .projects .files .st {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:700 12px/1.4 var(--f);font-style:normal}
-#desk .projects .files .st::before {content:"";flex:none;width:9px;height:9px;border:1px solid currentColor}
-#desk .projects .files .st:is(.live,.open)::before {background:currentColor}
-#desk .projects .files .st.neu::before {background:linear-gradient(90deg,currentColor 50%,transparent 0)}
-#desk .projects .files .st.paused::before {border-width:0 3px}
+:is(#desk,.no-js) .projects .files .st {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:700 12px/1.4 var(--f);font-style:normal}
+:is(#desk,.no-js) .projects .files .st::before {content:"";flex:none;width:9px;height:9px;border:1px solid currentColor}
+:is(#desk,.no-js) .projects .files .st:is(.live,.open)::before {background:currentColor}
+:is(#desk,.no-js) .projects .files .st.neu::before {background:linear-gradient(90deg,currentColor 50%,transparent 0)}
+:is(#desk,.no-js) .projects .files .st.paused::before {border-width:0 3px}
 
-#desk .projects .files li:has(> .game-lead) {grid-column:1/-1;margin:-8px -8px 4px;border-bottom:1px solid var(--line)}
+:is(#desk,.no-js) .projects .files li:has(> .game-lead) {grid-column:1/-1;margin:-8px -8px 4px;border-bottom:1px solid var(--line)}
 .projects .game-lead {display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px 16px;padding:14px 16px;background:var(--pn2)}
-#desk .projects .game-lead>:is(svg,img) {width:80px;height:80px}
+:is(#desk,.no-js) .projects .game-lead>:is(svg,img) {width:80px;height:80px}
 .projects .game-lead h2 {margin:0}
-#desk .projects .game-lead b {font:700 18px/1.3 var(--f);color:var(--txt)}
+:is(#desk,.no-js) .projects .game-lead b {font:700 18px/1.3 var(--f);color:var(--txt)}
 .projects .game-lead p {margin:0;font:13px/1.45 var(--f);overflow-wrap:anywhere}
 .projects .game-lead .game-state {display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:1px 0 5px}
 .projects .game-links {grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-#desk .projects .game-links .xpbtn {display:inline-flex;justify-content:center;gap:7px;min-height:32px;padding:3px 12px;font:13px var(--f);text-decoration:none;border-radius:3px}
-#desk .projects .game-links .game-launch {min-width:96px;font-weight:700}
-#desk .projects .game-links .game-launch svg {width:16px;height:16px}
+:is(#desk,.no-js) .projects .game-links .xpbtn {display:inline-flex;justify-content:center;gap:7px;min-height:32px;padding:3px 12px;font:13px var(--f);text-decoration:none;border-radius:3px}
+:is(#desk,.no-js) .projects .game-links .game-launch {min-width:96px;font-weight:700}
+:is(#desk,.no-js) .projects .game-links .game-launch svg {width:16px;height:16px}
 .projects .game-links .game-detail {margin-left:6px;font:12px var(--f);color:var(--mut2)}
 
-#desk .wc .project-summary {display:flex;align-items:center;justify-content:start;gap:6px;padding:4px 10px;margin:0;border:0;border-top:1px solid var(--xp-well);background:var(--xp-pane);font:13px/1.3 var(--f);color:var(--txt)}
+:is(#desk .wc,.no-js) .project-summary {display:flex;align-items:center;justify-content:start;gap:6px;padding:4px 10px;margin:0;border:0;border-top:1px solid var(--xp-well);background:var(--xp-pane);font:13px/1.3 var(--f);color:var(--txt)}
 .project-summary [data-sorted] {margin-left:auto;text-align:right}
-#desk .projects :focus-visible {outline:2px solid var(--xp-hot);outline-offset:-2px}
-#desk .projects .xpbtn:focus-visible {outline-offset:1px}
-#desk .projects li[aria-current=true] {outline:2px solid var(--xp-hot);outline-offset:-2px;background:color-mix(in srgb,var(--xp-hot) 13%,transparent)}
+:is(#desk,.no-js) .projects :focus-visible {outline:2px solid var(--xp-hot);outline-offset:-2px}
+:is(#desk,.no-js) .projects .xpbtn:focus-visible {outline-offset:1px}
+:is(#desk,.no-js) .projects li[aria-current=true] {outline:2px solid var(--xp-hot);outline-offset:-2px;background:color-mix(in srgb,var(--xp-hot) 13%,transparent)}
 .shx.project-share select {display:block;width:100%;min-width:0;margin:5px 0 12px;min-height:44px;background:var(--pn2);color:var(--txt);border:1px solid var(--edge);font:16px var(--f);padding:4px 8px}
 /* WebKit paints native selects with the OS palette, even on a night desktop. */
 [data-theme=summer-night] :is(#wins,.shx) select {color-scheme:dark}
@@ -302,23 +302,23 @@ button.about-picture:hover .av {bottom:5px}
 .shx.project-share .acts .xpbtn {min-width:0;padding-inline:5px;white-space:normal}
 @media (max-width:700px),(any-pointer:coarse) {
   #desk .wc .projects {--hit:44px}
-  #desk .projects .tasks a {min-width:44px}
-  #desk .projects .game-links .xpbtn {min-height:44px;min-width:44px}
+  :is(#desk,.no-js) .projects .tasks a {min-width:44px}
+  :is(#desk,.no-js) .projects .game-links .xpbtn {min-height:44px;min-width:44px}
 }
 @container (max-width:520px) {
   #desk .wc .projects {--hit:44px}
-  #desk .projects .project-bar {gap:2px 4px;padding:4px 8px}
-  #desk .project-columns button {padding-inline:8px}
-  #desk .projects .tasks a {gap:4px;padding-inline:4px}
-  #desk .projects .files {grid-template-columns:minmax(0,1fr);gap:0;padding:0}
-  #desk .projects .files li+li {border-top:1px solid var(--line)}
-  #desk .projects .files li:has(> .game-lead) {margin:0;border-bottom:0}
-  #desk .projects .files li>:is(a,.project-note) {padding:12px;border-radius:0}
-  #desk .projects .files li>:is(a,.project-note) small {font-size:13px}
+  :is(#desk,.no-js) .projects .project-bar {gap:2px 4px;padding:4px 8px}
+  :is(#desk,.no-js) .project-columns button {padding-inline:8px}
+  :is(#desk,.no-js) .projects .tasks a {gap:4px;padding-inline:4px}
+  :is(#desk,.no-js) .projects .files {grid-template-columns:minmax(0,1fr);gap:0;padding:0}
+  :is(#desk,.no-js) .projects .files li+li {border-top:1px solid var(--line)}
+  :is(#desk,.no-js) .projects .files li:has(> .game-lead) {margin:0;border-bottom:0}
+  :is(#desk,.no-js) .projects .files li>:is(a,.project-note) {padding:12px;border-radius:0}
+  :is(#desk,.no-js) .projects .files li>:is(a,.project-note) small {font-size:13px}
   .projects .game-lead {grid-template-columns:60px minmax(0,1fr);gap:10px 12px;padding:12px}
-  #desk .projects .game-lead>:is(svg,img) {width:60px;height:60px}
+  :is(#desk,.no-js) .projects .game-lead>:is(svg,img) {width:60px;height:60px}
   .projects .game-links {grid-column:1/-1}
-  #desk .projects .game-links .xpbtn {flex:1;min-height:44px}
+  :is(#desk,.no-js) .projects .game-links .xpbtn {flex:1;min-height:44px}
   .projects .game-links .game-detail {flex-basis:100%;margin:0}
 }
 @container (max-width:380px) {
