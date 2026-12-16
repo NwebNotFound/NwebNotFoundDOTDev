@@ -384,7 +384,7 @@ with sync_playwright() as pw:
             })"""), "phone launcher icons stay centered in their tiles"
         shortcut = pg.locator('.dicon[data-open="portfolio"]')
         tap_once(pg, shortcut)
-        win = projects(pg, width if portrait else 640, not portrait)
+        win = projects(pg, width, not portrait)  # a phone on its side fills the workspace
         assert win.locator(".wt").evaluate("el => getComputedStyle(el).touchAction") == "auto"
         assert win.locator(".wt").evaluate("""bar =>
             bar.querySelector(".tt").getBoundingClientRect().left -
@@ -451,7 +451,7 @@ with sync_playwright() as pw:
             }""")
         field.fill("Projects")
         tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
-        win = projects(pg, width if portrait else 640, not portrait)
+        win = projects(pg, width, not portrait)  # a phone on its side fills the workspace
         header_close = win.locator(".wb.x")
         if not portrait:
             box = header_close.bounding_box()
