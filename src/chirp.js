@@ -1,5 +1,5 @@
 // Chirp: Nils' publication hub on the NwebOS desktop. It replaces the What's New window and the standalone
-// Guestbook window with one app and four tabs (Home, Changelog, Guestbook, RSS). Server-rendered and readable
+// Guestbook window with one app: Home, Changelog, Guestbook, RSS, Search and Saved. Server-rendered and readable
 // without JS: the tabs are links to /chirp?tab=…, so a browser without JS gets each tab as its own page.
 // Behaviour (tab keys, grouped rows, copy buttons, live refresh): public/design/nwebos-apps.js and nwebos.js.
 //
@@ -9,7 +9,7 @@
 import { esc, ic, RSSI, TN, TYPES, changelogDays, FEED_URL } from "./nwebos-apps.js";
 import { CARD_BOUND_FEED } from "./cardbound-news.js";
 
-export const CHIRP_TABS = ["home", "changelog", "guestbook", "rss"];
+export const CHIRP_TABS = ["home", "changelog", "guestbook", "rss", "search", "saved"];
 /** Public publications (Home) and technical website/server notes (Changelog). Every timeline area is in one. */
 export const HOME_AREAS = ["cardbound", "blog", "music", "stories", "pixelwall"];
 export const LOG_AREAS = ["website", "server"];
@@ -23,6 +23,15 @@ export function chirpTab(params) {
   if (CHIRP_TABS.includes(tab)) return tab;
   return LOG_AREAS.includes(params.get("area")) ? "changelog" : "home";
 }
+
+/** The entry a permalink names (/chirp?post=blog:my-post). The ID is the feed's own and the same in both languages. */
+export function chirpPost(params) {
+  const id = params.get("post") || "";
+  return /^[\w:.-]{1,160}$/.test(id) ? id : "";
+}
+/** The search words (?tab=search&q=), trimmed to a sane length. */
+export const chirpQuery = params => (params.get("q") || "").replace(/\s+/g, " ").trim().slice(0, 80);
+const SEARCH_MAX = 60;
 
 /** "16.12.2026" in German, "16 Dec 2026" in English (the old window showed German dates in both). */
 export function dayLabel(iso, lang) {
@@ -54,7 +63,9 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
   const todayIso = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(today);
   const days = [...groups.keys()].sort().reverse();
   const tag = t => `<span class="ctag t-${t}">${TN[t][L]}</span>`;
-  const row = (x, home) => {
+  // Every entry with an ID has its own address. Saving needs the browser, so that button only shows with JS.
+  const acts = x => !x.id ? "" : `<span class="ch-act"><button type="button" data-ch-save="${esc(x.id)}" aria-pressed="false" aria-label="${de ? "Merken" : "Save"}: ${esc(x.title)}">${de ? "Merken" : "Save"}</button><a href="${href(lang, "/chirp")}?post=${esc(encodeURIComponent(x.id))}" data-ch-link aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(x.title)}">Link</a></span>`;
+  const row = (x, home, iso = "") => {
     const title = x.href ? `<a href="${esc(x.href)}"${x.game ? ' target="_blank" rel="noopener"' : ""}>${esc(x.title)}</a>` : esc(x.title);
     // Release labels and PR links belong to the technical changelog only.
     const number = !home && /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
@@ -64,7 +75,7 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
     const text = type || x.text ? `<p>${type}${esc(x.text || "")}</p>` : "";
     // The game's own cover art (cardbound-news.js checks the address). Decorative: the title names the article.
     const cover = home && x.cover ? `<img class="ch-cover" src="${esc(x.cover)}" width="96" height="80" alt="" loading="lazy" decoding="async">` : "";
-    return `<li class="ch-row${cover ? " has-cover" : ""}" data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}>${tag(x.t)}<div><b>${title}${link}</b>${text}</div>${cover}</li>`;
+    return `<li class="ch-row${cover ? " has-cover" : ""}" data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}>${tag(x.t)}<div><b>${title}${link}</b>${text}${iso ? `<small class="ch-day"><time datetime="${esc(iso)}">${dayLabel(iso, lang)}</time></small>` : ""}</div>${cover}${acts(x)}</li>`;
   };
   function feed(kind, areas) {
     const home = kind === "home";
@@ -101,9 +112,18 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
       : `<p class="hint">${de ? "Mehr vom Minecraft-Server auf" : "More from the Minecraft server on"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p>`;
     return `<div class="ch-feed" data-ch-feed="${kind}" data-total="${counts[""]}">${chips}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Keine Einträge aus dieser Quelle." : "No entries from this source."}"></p>${foot}</div>`;
   }
+  // Search covers both timeline tabs. Every word has to appear in the title, the text or the source name.
+  const search = q => {
+    const words = q.toLowerCase().split(" ").filter(Boolean), hits = [];
+    if (words.length) for (const iso of days) for (const x of groups.get(iso)) {
+      const hay = `${TN[x.t][L]} ${x.title} ${x.text || ""}`.toLowerCase();
+      if (words.every(w => hay.includes(w))) hits.push(row(x, HOME_AREAS.includes(x.t), iso));
+    }
+    return hits;
+  };
   const latest = days[0] || "";
   const stamp = `<small data-ch-stamp>${latest ? `${de ? "Stand" : "Last updated"} <time datetime="${latest}">${dayLabel(latest, lang)}</time>` : de ? "Noch keine Einträge" : "No entries yet"}</small>`;
-  return { home: feed("home", HOME_AREAS), changelog: feed("changelog", LOG_AREAS), stamp, latest };
+  return { home: feed("home", HOME_AREAS), changelog: feed("changelog", LOG_AREAS), stamp, latest, search };
 }
 
 /** The refresh fragment (/api/changelog?view=chirp): both timeline tabs and the stamp, nothing personal. */
@@ -164,15 +184,51 @@ export function rssCenter(lang) {
 <p class="hint">${de ? "Das Gästebuch hat mit Absicht keinen Feed: Einträge bleiben hier im Fenster." : "The guestbook has no feed on purpose: entries stay here in the window."}</p></div>`;
 }
 
+/** The search tab: a plain form, so it works without JS. With JS the list follows the typing (nwebos-apps.js). */
+export function searchPane(lang, q, hits) {
+  const de = lang !== "en", n = hits.length;
+  const status = !q ? (de ? "Durchsucht alles auf Home und im Changelog." : "Searches everything on Home and in the Changelog.")
+    : !n ? (de ? "Nichts gefunden. Versuch es mit einem kürzeren Wort." : "Nothing found. Try a shorter word.")
+    : de ? `${n} Treffer` : `${n} ${n === 1 ? "result" : "results"}`;
+  return `<div class="ch-find"><form role="search" action="${href(lang, "/chirp")}" method="get" data-ch-search><input type="hidden" name="tab" value="search"><label for="ch-q">${de ? "Suchen" : "Search"}</label><input type="search" id="ch-q" name="q" value="${esc(q)}" maxlength="80" autocomplete="off"><button type="submit" class="xpbtn">${de ? "Los" : "Go"}</button></form>
+<p class="hint" role="status" data-ch-hits>${status}</p><ul class="ch-list" data-ch-results>${hits.slice(0, SEARCH_MAX).join("")}</ul></div>`;
+}
+
+/** The saved tab. The list lives in this browser only; nothing is sent to the server. */
+export function savedPane(lang) {
+  const de = lang !== "en";
+  return `<div class="ch-keep"><p class="hint" data-ch-saved-note>${de ? "Gemerkt wird nur in diesem Browser." : "Saved in this browser only."}<span class="nojs-h"> ${de ? "Dafür braucht es JavaScript." : "This needs JavaScript."}</span></p><ul class="ch-list" data-ch-saved></ul><p class="ch-empty" data-ch-saved-empty>${de ? "Noch nichts gemerkt. Such dir auf Home etwas aus und wähle „Merken“." : "Nothing saved yet. Pick something on Home and choose “Save”."}</p></div>`;
+}
+
+/** Marks one entry in the timeline HTML and opens its group. Returns null when the entry is not in there. */
+function markPost(html, id) {
+  const at = html.indexOf(` data-entry="${esc(id)}"`);
+  if (at < 0) return null;
+  const start = html.lastIndexOf('<li class="ch-row', at);
+  let out = html.slice(0, start) + '<li aria-current="true" class="ch-row is-post' + html.slice(start + '<li class="ch-row'.length);
+  const grp = out.lastIndexOf('<li class="ch-grp"', start);
+  if (grp >= 0 && out.indexOf("</ul></li>", grp) > start) {
+    const head = out.slice(grp, start).replace('class="ch-grp"', 'class="ch-grp open"').replace('aria-expanded="false"', 'aria-expanded="true"');
+    out = out.slice(0, grp) + head + out.slice(start);
+  }
+  return out;
+}
+
 /**
  * The whole window. news = chirpNews(...) or null (a desktop that has not loaded the timeline yet), tab = the
  * selected tab. Tabs are links so the no-JS page can switch them; the client turns them into a keyboard tablist.
  */
-export function chirp(lang, { news = null, entries = [], tab = "home", area = "" } = {}) {
+export function chirp(lang, { news = null, entries = [], tab = "home", area = "", post = "", q = "" } = {}) {
   const de = lang !== "en";
   if (!CHIRP_TABS.includes(tab)) tab = "home";
-  const names = { home: "Home", changelog: "Changelog", guestbook: de ? "Gästebuch" : "Guestbook", rss: "RSS" };
-  const n = news || chirpNews(lang);
+  const names = { home: "Home", changelog: "Changelog", guestbook: de ? "Gästebuch" : "Guestbook", rss: "RSS", search: de ? "Suche" : "Search", saved: de ? "Gemerkt" : "Saved" };
+  const n = { ...(news || chirpNews(lang)) };
+  let gone = "";
+  if (post) {
+    const hit = ["home", "changelog"].find(t => { const html = markPost(n[t], post); if (html) n[t] = html; return html; });
+    if (hit) { tab = hit; area = ""; }
+    else gone = `<p class="hint ch-gone" role="status">${de ? "Diesen Eintrag gibt es hier nicht mehr. Das hier ist neu:" : "That entry is no longer listed here. This is what’s new:"}</p>`;
+  }
   const link = t => {
     const q = t === "home" ? "" : "?tab=" + t;
     return `<a role="tab" id="ch-t-${t}" href="${href(lang, "/chirp")}${q}" data-ch-tab="${t}" aria-controls="ch-p-${t}" aria-selected="${t === tab}"${t === tab ? "" : ' tabindex="-1"'}>${names[t]}</a>`;
@@ -181,6 +237,6 @@ export function chirp(lang, { news = null, entries = [], tab = "home", area = ""
   const anchors = (t, html) => t === tab ? html.replace(/<h3 data-day="([\d-]+)">/g, '<h3 id="$1" data-day="$1">') : html;
   const pane = (t, html) => `<section class="ch-pane" id="ch-p-${t}" role="tabpanel" aria-labelledby="ch-t-${t}" data-ch-pane="${t}"${t === tab ? "" : " hidden"}>${anchors(t, html)}</section>`;
   return `<div class="chirp" data-chirp data-tab="${tab}"${area ? ` data-area="${esc(area)}"` : ""}><header class="ch-head">${ic("chirp", 32)}<div><b>Chirp</b>${n.stamp}</div><span class="ch-tag">${de ? "Neues von Nils" : "News from Nils"}</span></header>
-<nav class="ch-tabs" role="tablist" aria-label="Chirp">${["home", "changelog", "guestbook", "rss"].map(link).join("")}</nav>
-${pane("home", n.home)}${pane("changelog", n.changelog)}${pane("guestbook", guestbook(lang, entries))}${pane("rss", rssCenter(lang))}</div>`;
+<nav class="ch-tabs" role="tablist" aria-label="Chirp">${CHIRP_TABS.map(link).join("")}</nav>
+${gone}${pane("home", n.home)}${pane("changelog", n.changelog)}${pane("guestbook", guestbook(lang, entries))}${pane("rss", rssCenter(lang))}${pane("search", searchPane(lang, q, n.search ? n.search(q) : []))}${pane("saved", savedPane(lang))}</div>`;
 }

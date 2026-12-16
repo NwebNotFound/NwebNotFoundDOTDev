@@ -295,7 +295,7 @@ with sync_playwright() as p:
     assert win.locator(".msgs .msg, .msgs .sys").count() >= 1, "server-rendered entries (or the empty state) in the window"
     assert pg.locator("#smav").get_attribute("src").startswith("https://cdn.discordapp.com/"), "rule 10: Discord avatar"
     win.locator("textarea").fill("Hallo aus NwebOS")
-    win.locator("button[type=submit]").click()
+    win.locator("[data-gb-compose] button[type=submit]").click()
     pg.wait_for_function("() => document.querySelector('.win .gb-st.ok') && document.querySelector('.win .gb-st').textContent.includes('Danke!')", timeout=15000)
     pg.wait_for_function("() => [...document.querySelectorAll('.win .msg p')].some(p => p.textContent === 'Hallo aus NwebOS')", timeout=10000)
     shot(pg, "guestbook-1280.png")
