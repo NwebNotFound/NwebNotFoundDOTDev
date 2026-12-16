@@ -259,7 +259,8 @@ with sync_playwright() as p:
     feeds = cl.locator("[data-copy-feed]").evaluate_all("b => b.map(x => x.dataset.copyFeed)")
     assert feeds[:5] == [f"https://{H}/changelog/feed.xml", f"https://{H}/en/changelog/feed.xml", f"https://{H}/blog/feed.xml",
                          f"https://{H}/en/blog/feed.xml", f"https://{H}/writing/feed.xml"], feeds
-    assert feeds[5:] == [f"https://cardbound.{H}/feed.xml"] + [f"https://cardbound.{H}/feeds/{t}.xml" for t in ("news", "patch-notes", "cards", "expansions", "lore", "stories")], feeds
+    assert feeds[5:8] == [f"https://{H}/changelog/{t}/feed.xml" for t in ("music", "pixelwall", "nwebos")], feeds
+    assert feeds[8:] == [f"https://cardbound.{H}/feed.xml"] + [f"https://cardbound.{H}/feeds/{t}.xml" for t in ("news", "patch-notes", "cards", "expansions", "lore", "stories")], feeds
     copy = cl.locator("[data-copy-feed]").first
     copy.tap()
     expect(copy).to_have_text("Kopiert ✓")
