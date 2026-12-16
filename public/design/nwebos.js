@@ -878,11 +878,14 @@
   // Reading windows with little in them (one blog post, an empty bin) open as tall as their content, so they
   // do not end in a blank white panel. They never grow past their default height and never shrink below 220px.
   var FIT = { blog: 1, writing: 1, trash: 1, about: 1 };
+  var fitLater = null;
   function fitWindow(el, pos) {
     if (PHONE() || el.classList.contains("max") || el.classList.contains("min")) return;
     var full = parseFloat(el.style.height);
     el.style.height = "auto";
     var natural = Math.ceil(el.getBoundingClientRect().height);
+    // A direct link opens its window before the desktop is shown, where nothing can be measured: the start-up fits it.
+    if (!natural) { el.style.height = full + "px"; fitLater = function () { fitWindow(el, pos); save(); }; return; }
     var next = natural && full - natural >= 32 ? Math.max(220, natural) : full;
     el.style.height = next + "px";
     if (next !== full) { var q = clampPos(pos[0], pos[1], parseFloat(el.style.width), next); el.style.setProperty("--y", q[1] + "px"); }
@@ -1913,4 +1916,5 @@
   else if (firstVisit && !RM && store.get("noboot") !== "1") boot();
   else if (firstVisit || store.get("loggedout")) { store.set("booted", "1"); showLogin(); }
   else showDesk(false);
+  if (fitLater) fitLater();
 })();
