@@ -65,25 +65,25 @@ export async function publicNews(env, lang) {
     if (!pathPart.test(p.slug) || RESERVED_SLUGS.includes(p.slug)) continue;
     const translated = en && title(p.title_en) && p.en_len;
     const minutes = Math.max(1, Math.round((translated ? p.en_len : p.de_len) / 1200));
-    const text = en ? minutes + " min read" + (translated ? "" : " · in German") : minutes + " Min. Lesezeit";
+    const text = en ? minutes + " min read" + (translated ? "" : ", in German") : minutes + " Min. Lesezeit";
     add(p, "blog", title(translated ? p.title_en : p.title_de), text, "/blog/" + p.slug);
   }
   for (const r of releases) {
     if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(r.id)) continue;
     const type = r.kind === "track" ? "Track" : "Loop";
-    const bpm = Number.isFinite(r.bpm) && r.bpm >= 1 && r.bpm <= 999 ? " · " + r.bpm + " BPM" : "";
+    const bpm = Number.isFinite(r.bpm) && r.bpm >= 1 && r.bpm <= 999 ? ", " + r.bpm + " BPM" : "";
     add(r, "music", title(r.title), type + bpm, "/music?" + r.kind + "=" + r.id);
   }
   for (const w of items) {
     if (!pathPart.test(w.slug) || !(w.has_de || en && w.has_en)) continue;
     const name = en && title(w.title_en) || title(w.title_de);
-    const language = en && !w.has_en ? " · in German" : "";
+    const language = en && !w.has_en ? ", in German" : "";
     if (w.kind === "short") {
       add(w, "stories", name, (en ? "Short read" : "Kurztext") + language, "/writing/" + w.slug);
     } else {
       const series = en && title(w.series_en) || title(w.series_de);
       if (!series || !pathPart.test(w.series) || !Number.isInteger(w.chapter)) continue;
-      const text = series + (en ? " · Chapter " : " · Kapitel ") + w.chapter + language;
+      const text = series + (en ? ", Chapter " : ", Kapitel ") + w.chapter + language;
       add(w, "stories", name, text, "/writing/" + w.series + "/" + w.chapter);
     }
   }

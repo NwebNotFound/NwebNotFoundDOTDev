@@ -137,9 +137,10 @@
   var RSSI = '<svg viewBox="0 0 16 16" width="48" height="48" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
   function subscribe(k, path, showClose) {
     var en = lang === "en", T = function (d, e) { return en ? e : d; };
-    var F = { blog: [T("Blog", "Blog"), T("neue Beiträge", "new posts")], changelog: [T("Neuigkeiten", "What's new"), T("neue Änderungen an Website und Server", "new changes to the site and server")],
+    var F = { blog: [T("Blog", "Blog"), T("neue Beiträge", "new posts")], changelog: [T("Neuigkeiten", "What's new"), T("Neuigkeiten von NwebOS, Card Bound und dem Minecraft-Server", "updates from NwebOS, Card Bound and the Minecraft server")],
+      cardbound: ["Card Bound", T("nur neue Beiträge von Card Bound", "only Card Bound updates")],
       writing: [T("Texte", "Writing"), T("neue Kapitel und Kurztexte", "new chapters and short texts")] }[k] || [k, ""];
-    var url = location.origin + path, e = encodeURIComponent(url);
+    var url = k === "cardbound" ? "https://cardbound.nwebnotfound.dev/feed.xml" : location.origin + path, e = encodeURIComponent(url);
     var s = sheet({ cls: "sub", label: F[0] + T(" abonnieren", ": subscribe"), html: '<div class="hero">' + RSSI + "<h2>" + escH(F[0]) + T(" abonnieren", ": subscribe") + '</h2></div><p class="what">' +
       escH(T("Mit RSS landen " + F[1] + " automatisch in deiner Feed-App. Ohne Konto, ohne Newsletter, jederzeit abbestellbar.", "With RSS, " + F[1] + " show up in your feed app on their own. No account, no newsletter, cancel any time.")) + "</p>" +
       '<div class="feedu"><input readonly value="' + escH(url) + '" aria-label="' + T("Feed-URL", "Feed URL") + '"><button type="button" class="xpbtn go" data-copyfeed>' + T("Kopieren", "Copy") + "</button></div>" +

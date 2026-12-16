@@ -34,6 +34,7 @@ import { makeProfile } from "./profile-v3.js";
 import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
 import { publicNews } from "./public-news.js";
+import { cardBoundNews } from "./cardbound-news.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
@@ -967,13 +968,19 @@ const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { statu
 const FEED_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
 // Render the same public timeline for a direct visit, a desktop refresh and RSS.
 // Read publication state afresh for each request so withdrawals also disappear from feeds.
-async function newsBody(env, lang, render = osChangelog) {
-  const [site, extra] = await Promise.all([siteData(env, Date.now(), true), publicNews(env, lang)]);
+async function newsBody(req, env, lang, render = osChangelog) {
+  const [site, extra, game] = await Promise.all([
+    siteData(env, Date.now(), true), publicNews(env, lang),
+    // Keep local tests and preview Workers independent of production data.
+    new URL(req.url).hostname === MAIN ? cardBoundNews() : [],
+  ]);
+  extra.push(...game);
+  extra.sort((a, b) => b.published_at - a.published_at);
   return render(lang, new Date(), site.changelog, extra);
 }
 async function newsResponse(req, env, lang, rss = false) {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405, headers:{allow:"GET, HEAD"}});
-  const body = await newsBody(env, lang, rss ? osChangelogFeed : osChangelog);
+  const body = await newsBody(req, env, lang, rss ? osChangelogFeed : osChangelog);
   const bytes = new TextEncoder().encode(body);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const etag = '"' + Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") + '"';
@@ -1107,7 +1114,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       for (const b of late) { await P3().award(env, u.id, b); (v3.badges = v3.badges || []).push({ badge: b, earned_at: Date.now() }); }
       content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
     } else content.profile = osProfile(lang, null);
-  } else if (k === "changelog") content.changelog = await newsBody(env, lang);
+  } else if (k === "changelog") content.changelog = await newsBody(req, env, lang);
   else if (k === "writing") {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);

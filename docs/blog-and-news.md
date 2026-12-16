@@ -36,6 +36,14 @@ A confirmed public edit refreshes open Blog, reader and search windows in the sa
 - Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. The optional Music, Writing and Pixel Wall filters appear when they have entries. Readers can share a view such as `/en/changelog?area=music`.
 - Editing a new release preserves its feed identity. The upgrade keeps the old feed identifiers for unchanged entries. Two distinct entries can share a day and title.
 
+## Card Bound
+
+[What’s New for Card Bound](https://nwebnotfound.dev/en/changelog?area=cardbound) shows articles from the [public game feed](https://cardbound.nwebnotfound.dev/feed.xml) in their original English. The same articles enter the [German](https://nwebnotfound.dev/changelog/feed.xml) and [English](https://nwebnotfound.dev/en/changelog/feed.xml) What’s New feeds. Their links, dates and permanent IDs match the originals. The Blog and Writing feeds remain separate.
+
+Choose **Card Bound RSS** in What’s New for just the game, or **File → Subscribe** for the combined feed. In the timeline, choose **Card Bound** under **More** when several optional filters are present. The [game’s updates page](https://cardbound.nwebnotfound.dev/updates) offers individual topics.
+
+Publish or withdraw articles in the game. The main site checks its public RSS on demand, with a two-minute cache per Cloudflare location. No login, scheduled import, database copy or manual announcement is needed. If the game feed is unavailable, the site continues to serve its own news and checks the game again on a request after 20 seconds. Tests on localhost do not contact production.
+
 ## First deployment with release labels
 
 Apply `migrations/0029_changelog_type.sql` once before the release. The added column is nullable. Earlier versions of the site can still read the existing timeline.
