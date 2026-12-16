@@ -37,7 +37,7 @@ export const BLOCKS = {
   } },
   "home.xp": { langs: ["*"], clean: (d) => (typeof d.value === "number" && d.value >= 0 && d.value <= 1 ? { value: Math.round(d.value * 100) / 100 } : null) },
   "about.text": { langs: ["de", "en"], clean: (d) => { const md = str(d.md, 8000); return md === undefined ? null : { md }; } },
-  // Nils' optional tray status (public, escaped text, project links only). No row = no status. Set through this block write until a form exists.
+  // Nils' optional tray status (public, escaped text, project links only). No row = no status. Form: the Home editor in the Verwaltung.
   "home.status": { langs: ["de", "en"], clean: (d) => {
     const iso = (v) => (v == null || v === "" ? "" : typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : undefined);
     const o = { text: str(d.text, 80, { req: true }),

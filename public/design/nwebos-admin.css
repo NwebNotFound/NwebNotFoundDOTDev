@@ -248,3 +248,12 @@
  .admin-h .xpbtn{margin-left:0}
  .admin-nav a{min-height:44px}
 }
+/* Home: the tray status, folded away above the About texts */
+.admin-status{margin:0 0 12px;border:1px solid var(--menu-line);background:var(--panel)}
+.admin-status summary{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 12px;cursor:pointer;font:13px/1.4 var(--f)}
+.admin-status summary::before{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.admin-status[open] summary::before{transform:rotate(45deg)}
+.admin-status summary:focus-visible{outline:2px solid var(--c-on);outline-offset:-2px}
+.admin-status form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px 14px;padding:4px 12px 12px}
+.admin-status-msg{grid-column:1/-1;margin:0;font:13px/1.4 var(--f)}.admin-status-msg:empty{display:none}
+.admin-status-go{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.admin-status-go .xpbtn{min-height:44px}

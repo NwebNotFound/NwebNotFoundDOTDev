@@ -68,6 +68,40 @@ def write_status(br, data_for):
     close_static_context(c)
 
 
+def admin_form(br):
+    """The Home editor's form: refuse an empty status and a bad link, show one for an hour, turn it off again."""
+    for width, en in ((1280, False), (390, True)):
+        c = ctx_for(br, width, 800 if width > 700 else 844, signed=True, touch=width < 700); pg = c.new_page()
+        home = f"https://{H}{'/en' if en else '/'}"
+        pg.goto(f"https://{H}{'/en' if en else ''}/admin/home", wait_until="load")
+        box = pg.locator("[data-status]"); now = box.locator("[data-status-now]"); msg = box.locator("[data-status-msg]")
+        expect(now).to_have_text("· off" if en else "· aus")
+        box.locator("summary").click()
+        off = box.locator("[data-status-off]"); show = box.locator("button[type=submit]")
+        expect(off).to_be_disabled()
+        for n in ("de", "en"):
+            box.locator(f"[name=st-{n}]").fill("")
+        show.click(); expect(msg).to_contain_text("first" if en else "zuerst")
+        lang = "en" if en else "de"
+        box.locator(f"[name=st-{lang}]").fill("Form <b>test</b>")
+        box.locator("[name=st-href]").fill("javascript:alert(1)")
+        show.click(); expect(msg).to_contain_text("/music")
+        box.locator("[name=st-href]").fill("/music")
+        box.locator(f"[name=st-link-{lang}]").fill("Music")
+        box.locator("[name=st-for]").select_option("1")
+        shot(pg, f"status-form-{width}-{lang}.png")
+        assert box.evaluate("e => e.scrollWidth <= e.clientWidth"), "the form fits"
+        show.click(); expect(now).to_contain_text(f"({lang.upper()})"); expect(now).to_contain_text("until" if en else "bis")
+        g = ctx_for(br, seen="x"); visitor = g.new_page(); visitor.goto(home, wait_until="load")
+        expect(visitor.locator("#tst")).to_have_accessible_name("Nils: Form <b>test</b>")
+        visitor.goto(f"https://{H}{'/de' if en else '/en'}", wait_until="load")
+        expect(visitor.locator("#tst")).to_have_count(0)   # only in the language it was written in
+        off.click(); expect(now).to_have_text("· off" if en else "· aus")
+        visitor.goto(home, wait_until="load"); expect(visitor.locator("#tst")).to_have_count(0)
+        close_static_context(g); close_static_context(c)
+    print("PASS status form in the Home editor: empty and bad link refused, shown for an hour in one language, turned off (1280 DE, 390 EN)")
+
+
 def no_status(br):
     for lang in ("de", "en"):
         c = ctx_for(br); pg = c.new_page()
@@ -219,6 +253,7 @@ with sync_playwright() as p:
     br = launch_browser(p)
     try:
         no_status(br)
+        admin_form(br)
         write_status(br, lambda lang: STATUS[lang])
         desktop(br)
         task_buttons(br)

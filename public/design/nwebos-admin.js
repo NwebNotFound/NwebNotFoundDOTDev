@@ -537,9 +537,73 @@
         set: function (data) { ctx.store.set("draft." + key, JSON.stringify({ at: Date.now(), data: data })); }, clear: function () { ctx.store.set("draft." + key, null); } };
     }
 
+    /* The tray status beside the clock ("home.status"). It has its own buttons because it goes live on its own, not with
+       the About texts. Turning it off ends it now: the row keeps the words for next time, visitors see nothing. */
+    function statusForm() {
+      var icons = [["note", T("Notiz", "Note")], ["music", T("Musik", "Music")], ["work", T("Arbeit", "Work")], ["play", T("Spielen", "Playing")], ["away", T("Weg", "Away")], ["star", T("Stern", "Star")]];
+      var times = [["", T("Bis ich ihn ausschalte", "Until I turn it off")], ["1", T("1 Stunde", "1 hour")], ["3", T("3 Stunden", "3 hours")], ["12", T("12 Stunden", "12 hours")], ["24", T("1 Tag", "1 day")]];
+      var opts = function (list) { return list.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join(""); };
+      return '<details class="admin-status" data-status><summary><b>' + T("Status neben der Uhr", "Status beside the clock") + '</b> <span data-status-now></span></summary><form class="admin-f" data-status-form>' +
+        fl("Status (DE)", '<input class="admin-in" name="st-de" maxlength="80" placeholder="hört gerade Musik">') +
+        fl("Status (EN)", '<input class="admin-in" name="st-en" maxlength="80" placeholder="listening to music">') +
+        fl(T("Symbol", "Icon"), '<select class="admin-in" name="st-icon">' + opts(icons) + "</select>") +
+        fl(T("Anzeigen", "Show"), '<select class="admin-in" name="st-for">' + opts(times) + "</select>") +
+        fl("Link", '<input class="admin-in" name="st-href" maxlength="200" placeholder="/music" inputmode="url">', "optional") +
+        fl(T("Linktext (DE)", "Link text (DE)"), '<input class="admin-in" name="st-link-de" maxlength="30" placeholder="Musik öffnen ›">') +
+        fl(T("Linktext (EN)", "Link text (EN)"), '<input class="admin-in" name="st-link-en" maxlength="30" placeholder="Open Music ›">') +
+        '<p class="admin-status-msg" role="status" data-status-msg></p><div class="admin-status-go"><button type="submit" class="xpbtn">' + T("Status zeigen", "Show status") + '</button><button type="button" class="xpbtn" data-status-off>' + T("Ausschalten", "Turn off") + "</button></div></form></details>";
+    }
+    function wireStatus(rows) {
+      var form = $("[data-status-form]"), msg = $("[data-status-msg]"), off = $("[data-status-off]"), busy = false;
+      var f = function (n) { return form.elements["st-" + n]; }, d = function (l) { return rows[l] ? rows[l].data : null; };
+      var live = function (l) { var s = d(l); return !!s && (!s.until || Date.parse(s.until) > Date.now()); };
+      var paint = function () {
+        var on = ["de", "en"].filter(live), until = on.length && d(on[0]).until;
+        $("[data-status-now]").textContent = !on.length ? T("· aus", "· off") : "· " + T("an", "on") + (on.length === 1 ? " (" + on[0].toUpperCase() + ")" : "") +
+          (until ? T(" bis ", " until ") + new Date(until).toLocaleString(en ? "en-GB" : "de-DE", { dateStyle: "medium", timeStyle: "short" }) : "");
+        off.disabled = busy || !on.length;
+      };
+      var one = d("de") || d("en") || {};
+      ["de", "en"].forEach(function (l) { f(l).value = d(l) ? d(l).text : ""; f("link-" + l).value = d(l) ? d(l).link : ""; });
+      f("icon").value = one.icon || "note"; f("href").value = one.href || "";
+      paint();
+      // Both languages one after the other. A refused write stops and says why; what was already written stays.
+      var write = async function (todo, done) {
+        if (busy) return;
+        busy = true; msg.textContent = ""; paint();
+        try {
+          for (const [l, data] of todo) {
+            var r = await call("PATCH", "/home/home.status", { lang: l, version: rows[l] ? rows[l].version : 0, data: data });
+            if (r.s !== 200) {
+              msg.textContent = r.s === 409 ? T("In einem anderen Tab geändert. Öffne diese Seite neu.", "Changed in another tab. Open this page again.")
+                : r.j.error === "invalid" ? T("Bitte prüfe den Link: /music oder https://…", "Please check the link: /music or https://…")
+                : T("Nicht gespeichert. Bitte versuch es nochmal.", "Not saved. Please try again.");
+              return;
+            }
+            stale(); rows[l] = { data: data, version: r.j.version };
+          }
+          toast("ok", done);
+        } finally { busy = false; if (form.isConnected) paint(); }
+      };
+      var ended = function (l) { return [l, Object.assign({}, d(l), { until: new Date().toISOString() })]; };
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var now = new Date(), hours = +f("for").value, until = hours ? new Date(now.getTime() + hours * 36e5).toISOString() : "";
+        var todo = [];
+        ["de", "en"].forEach(function (l) {
+          var text = f(l).value.trim();
+          if (text) todo.push([l, { text: text, icon: f("icon").value, href: f("href").value.trim(), link: f("href").value.trim() ? f("link-" + l).value.trim() : "", since: now.toISOString(), until: until }]);
+          else if (live(l)) todo.push(ended(l));
+        });
+        if (!f("de").value.trim() && !f("en").value.trim()) { msg.textContent = T("Schreib zuerst einen Status.", "Write a status first."); f("de").focus(); return; }
+        write(todo, T("Status ist live", "Status is live"));
+      });
+      off.onclick = function () { write(["de", "en"].filter(live).map(ended), T("Status ist aus", "Status is off")); };
+    }
+
     /* About uses only the profile, introduction and body. Preserve legacy metadata on edit. */
     function editHome() {
-      frame("home", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Aktualisieren", "Update"), pv: true }) + '<div class="admin-scroll">' + tabs() + '<div class="admin-f"><p class="admin-sec" style="margin:0">' + T("Über mich", "About me") + "</p>" +
+      frame("home", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Aktualisieren", "Update"), pv: true }) + '<div class="admin-scroll">' + statusForm() + tabs() + '<div class="admin-f"><p class="admin-sec" style="margin:0">' + T("Über mich", "About me") + "</p>" +
         fl("Name", '<input class="admin-in" name="name" maxlength="40">') +
         fl(T("Einleitung", "Introduction"), '<textarea class="admin-ta" name="lead" rows="4" maxlength="600"></textarea>') +
         '<div class="admin-fl"><span>' + T("Steckbrief", "Profile card") + " <em>· " + T("max. 8 Zeilen", "max 8 rows") + '</em></span><ul class="admin-list admin-facts" data-facts></ul><button type="button" class="xpbtn" style="justify-self:start" data-addfact>' + spr("c-plus", 16) + " " + T("Zeile", "Row") + "</button></div>" +
@@ -589,6 +653,7 @@
       $("[data-primary]").onclick = save; $("[data-back]").onclick = function () { open(""); }; $("[data-pv]").onclick = function () { NwebOS.open((en ? "/en" : "") + "/about", { fresh: true }); };
       cur = { dirty: isDirty, save: save, publish: save, back: function () { open(""); }, localOnly: true };
       readView("home", ["/home"], function (result) {
+        wireStatus(result.blocks["home.status"] || {});
         srv = {};
         KEYS.forEach(function (k) { var i = id(k[0], k[1]), b = result.blocks[k[0]] && result.blocks[k[0]][k[1]], d = result.defaults[k[0]] && result.defaults[k[0]][k[1]];
           ver[i] = b ? b.version : 0; srv[i] = b ? b.data : k[0] === "about.text" ? null : d || null; data[i] = JSON.parse(JSON.stringify(srv[i] || (k[0] === "about.text" ? { md: "" } : {}))); });
