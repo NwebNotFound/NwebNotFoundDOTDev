@@ -268,6 +268,7 @@ with sync_playwright() as p:
     # One pinned entry per Chirp profile: pin, replace, take down; a deleted entry leaves nothing behind.
     pinned_rows = [API("POST", "/api/admin/changelog", {"day": "2026-11-03", "area": area, "title_de": title, "status": "live"})["item"]["id"] for area, title in (("website", "UI-Pin-A"), ("website", "UI-Pin-B"), ("server", "UI-Pin-Server"))]
     pin_a, pin_b = (pg.locator(f'.win.focus [data-pin-id="release-{i}"]') for i in pinned_rows[:2])
+    viewer_ctx = ctx_for(br, 1280, OTHER); viewer = viewer_ctx.new_page(); viewer.on("pageerror", on_err)
     def profile_pin():
         viewer.goto(f"https://{H}/chirp?area=website", wait_until="load")
         expect(viewer.locator('.win.focus [data-ch-prof="website"]')).to_be_visible()
@@ -295,6 +296,7 @@ with sync_playwright() as p:
     viewer.goto(f"https://{H}/chirp", wait_until="load"); expect(viewer.locator(".ch-pin")).to_have_count(0)
     version = API("GET", "/api/admin/home")["blocks"]["chirp.pins"]["*"]["version"]
     API("PATCH", "/api/admin/home/chirp.pins", {"lang": "*", "version": version, "data": {"website": "", "cardbound": ""}})
+    viewer_ctx.unroute_all(behavior="ignoreErrors"); viewer_ctx.close()
     print("PASS 1280 news: pin, replace and take down one entry per Chirp profile; a deleted entry shows no pin")
     for sec, sid in seeded:
         assert remove(f"/api/admin/{sec}/{sid}")["deleted"] == 1
