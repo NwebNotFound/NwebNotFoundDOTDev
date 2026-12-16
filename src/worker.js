@@ -971,7 +971,7 @@ async function mcMarketItem(env, raw) {
 // ohne Verstoß gegen diese Liste. Inline-Skripte/-Styles und Inline-Handler (onerror=…) sind noch
 // nötig, daher 'unsafe-inline' (Nonces wären ein größerer Umbau). Kein report-uri → keine IP-Logs.
 // form-action: Logout ist ein POST an die Hauptdomain, auch von mc. aus, und leitet auf beide Hosts weiter.
-const CSP = `default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mc-heads.net https://cdn.jsdelivr.net https://cdn.discordapp.com; font-src 'self'; media-src 'self' blob:; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://${MAIN} https://${MCD} https://discord.com; object-src 'none'`;
+const CSP = `default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cardbound.nwebnotfound.dev https://mc-heads.net https://cdn.jsdelivr.net https://cdn.discordapp.com; font-src 'self'; media-src 'self' blob:; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://${MAIN} https://${MCD} https://discord.com; object-src 'none'`;
 // HSTS: .dev steht ohnehin auf der HSTS-Preload-Liste; der Header deckt zusätzlich Clients ohne diese Liste ab.
 const HSTS = "max-age=31536000; includeSubDomains";
 const SEC_HEADERS = { "content-security-policy": CSP, "strict-transport-security": HSTS, "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "SAMEORIGIN", "permissions-policy": "camera=(), microphone=(), geolocation=()" };
@@ -1164,9 +1164,9 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
 // Latest guestbook entries (Discord avatar per rule 10), for the API and the server-rendered NwebOS window.
 async function guestEntries(env) {
   // hidden = moderated in the Verwaltung (migration 0019); before that column exists, the old query
-  const { results } = await env.DB.prepare("SELECT name, message, created_at, discord_id, avatar FROM entries WHERE hidden = 0 ORDER BY id DESC LIMIT 50").all()
-    .catch((e) => /no such column/i.test(String(e?.message)) ? env.DB.prepare("SELECT name, message, created_at, discord_id, avatar FROM entries ORDER BY id DESC LIMIT 50").all() : Promise.reject(e));
-  return results.map(r => ({ name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null }));
+  const { results } = await env.DB.prepare("SELECT id, name, message, created_at, discord_id, avatar FROM entries WHERE hidden = 0 ORDER BY id DESC LIMIT 50").all()
+    .catch((e) => /no such column/i.test(String(e?.message)) ? env.DB.prepare("SELECT id, name, message, created_at, discord_id, avatar FROM entries ORDER BY id DESC LIMIT 50").all() : Promise.reject(e));
+  return results.map(r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null }));
 }
 
 // At most GB_MAX entries per account in GB_WINDOW_MIN minutes. No schema change: entries already carry discord_id.
@@ -1198,6 +1198,18 @@ async function guestbookApi(req, env) {
     return json({ ok: true, ...(first ? { unlocked: ["gruss"] } : {}) }, 201);
   }
   return json({ error: "Method not allowed" }, 405);
+}
+
+// A signed-in visitor flags an entry for Nils. It stays visible until he decides in the Verwaltung.
+// reported: 0 = no, 1 = flagged, 2 = checked and kept, so an entry he kept cannot be flagged again and again.
+async function guestbookReport(req, env) {
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (req.headers.get("origin") !== `https://${MAIN}`) return json({ error: "forbidden" }, 403);
+  const user = await getUser(req, env); if (!user) return json({ error: "unauthorized" }, 401);
+  const b = await req.json().catch(() => null);
+  if (!Number.isSafeInteger(b?.id) || b.id < 1) return json({ error: "invalid_id" }, 400);
+  await env.DB.prepare("UPDATE entries SET reported = 1 WHERE id = ? AND hidden = 0 AND reported = 0").bind(b.id).run();
+  return json({ ok: true });   // the same answer for a missing, hidden or checked entry: nothing to probe
 }
 
 async function me(req, env) {
@@ -1307,6 +1319,7 @@ async function route(req, env, ctx) {
       return pixelwandResponse(req, env, url, p);
     }
     if (p === "/api/guestbook") return guestbookApi(req, env);
+    if (siteHost === MAIN && p === "/api/guestbook/report") return guestbookReport(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");

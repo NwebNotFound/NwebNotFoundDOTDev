@@ -1715,10 +1715,36 @@
     box.innerHTML = entries.length ? entries.map(function (x) {
       var av = x.avatar && /^https:\/\//.test(x.avatar) ? '<img src="' + esc(x.avatar) + '" width="28" height="28" alt="" loading="lazy" decoding="async">' : '<span class="ini" aria-hidden="true">' + esc(String(x.name || "?")[0].toUpperCase()) + "</span>";
       var d = new Date(String(x.created_at).replace(" ", "T") + "Z");
-      return '<article class="msg">' + av + "<div><b>" + esc(x.name) + '</b> <time>' + esc(isNaN(d) ? x.created_at : d.toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { dateStyle: "medium" })) + "</time><p>" + esc(x.message) + "</p></div></article>";
+      return '<article class="msg"' + (Number.isSafeInteger(x.id) ? ' data-gb-id="' + x.id + '"' : "") + ">" + av + "<div><b>" + esc(x.name) + '</b> <time>' + esc(isNaN(d) ? x.created_at : d.toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { dateStyle: "medium" })) + "</time><p>" + esc(x.message) + "</p></div></article>";
     }).join("") : '<p class="sys">' + (lang === "en"
       ? "<strong>The first page is yours.</strong>How did you end up on my desktop? Be the first to write it down."
       : "<strong>Die erste Seite ist noch frei.</strong>Wie bist du auf meinem Desktop gelandet? Schreib den ersten Eintrag.") + "</p>";
+  }
+  // Signed-in visitors can flag an entry for Nils. The first click asks, the second sends; nothing disappears by itself.
+  function reportButtons(list) {
+    var en = lang === "en";
+    $$("[data-gb-id]", list).forEach(function (msg) {
+      if ($(".gb-rep", msg)) return;
+      var name = $("b", msg).textContent, b = document.createElement("button");
+      var set = function (ask, text) {
+        b.toggleAttribute("data-ask", ask);
+        b.textContent = text || (ask ? (en ? "Really report?" : "Wirklich melden?") : (en ? "Report" : "Melden"));
+        b.setAttribute("aria-label", b.textContent + " · " + name);
+      };
+      b.type = "button"; b.className = "gb-rep"; set(false);
+      b.onblur = function () { if (!b.disabled) set(false); };
+      b.onclick = function () {
+        if (!b.hasAttribute("data-ask")) { set(true); return; }
+        b.disabled = true;
+        fetch("/api/guestbook/report", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: +msg.dataset.gbId }) })
+          .then(function (r) {
+            if (!r.ok) throw new Error();
+            var done = document.createElement("span"); done.className = "gb-rep done"; done.setAttribute("role", "status");
+            b.replaceWith(done); done.textContent = en ? "Reported. Nils will take a look." : "Gemeldet. Nils schaut es sich an.";
+          }).catch(function () { b.disabled = false; set(false, en ? "Didn’t work, try again" : "Hat nicht geklappt, nochmal"); });
+      };
+      $("p", msg).after(b);
+    });
   }
   // Runs when the Guestbook tab is shown (or the account changes while it is): a hidden tab renders no Turnstile.
   function guestbook(win) {
@@ -1729,6 +1755,7 @@
     meP.then(function (u) {
       delete box.dataset.gbPending;
       if (!u || !box || !box.isConnected) return;
+      reportButtons(list);
       // Preserve any in-progress message and the existing verification widget.
       const author = $(".gb-caption b", box);
       if (author) { author.textContent = u.name; return; }
@@ -1815,6 +1842,7 @@
             var source = $("#app-chirp [data-gb-list]");
             if (source && source !== list) renderEntries(source, data.entries);
             renderEntries(list, data.entries);
+            reportButtons(list);
             list.scrollTop = 0;
             $(".msg", list)?.classList.add("new");
           } catch {

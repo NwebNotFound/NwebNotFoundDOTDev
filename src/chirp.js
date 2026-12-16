@@ -62,7 +62,9 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
     // Change types belong to written release notes (also a pixel wall fix on Home), not to publications with a link.
     const type = (!home || !x.href) && Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][L]}</strong> ` : "";
     const text = type || x.text ? `<p>${type}${esc(x.text || "")}</p>` : "";
-    return `<li class="ch-row" data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}>${tag(x.t)}<div><b>${title}${link}</b>${text}</div></li>`;
+    // The game's own cover art (cardbound-news.js checks the address). Decorative: the title names the article.
+    const cover = home && x.cover ? `<img class="ch-cover" src="${esc(x.cover)}" width="96" height="80" alt="" loading="lazy" decoding="async">` : "";
+    return `<li class="ch-row${cover ? " has-cover" : ""}" data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}>${tag(x.t)}<div><b>${title}${link}</b>${text}</div>${cover}</li>`;
   };
   function feed(kind, areas) {
     const home = kind === "home";
@@ -122,7 +124,7 @@ export function guestbook(lang, entries = []) {
   const de = lang !== "en";
   const n = entries.length;
   const msgs = n
-    ? entries.map((x) => `<article class="msg">${x.avatar ? `<img src="${esc(x.avatar)}" width="28" height="28" alt="" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${initial(x.name)}</span>`}<div><b>${esc(x.name)}</b> <time datetime="${esc(String(x.created_at).replace(" ", "T"))}Z">${esc(fmtDate(x.created_at, lang))}</time><p>${esc(x.message)}</p></div></article>`).join("")
+    ? entries.map((x) => `<article class="msg"${Number.isSafeInteger(x.id) ? ` data-gb-id="${x.id}"` : ""}>${x.avatar ? `<img src="${esc(x.avatar)}" width="28" height="28" alt="" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${initial(x.name)}</span>`}<div><b>${esc(x.name)}</b> <time datetime="${esc(String(x.created_at).replace(" ", "T"))}Z">${esc(fmtDate(x.created_at, lang))}</time><p>${esc(x.message)}</p></div></article>`).join("")
     : `<p class="sys"><strong>${de ? "Die erste Seite ist noch frei." : "The first page is yours."}</strong>${de ? "Wie bist du auf meinem Desktop gelandet? Schreib den ersten Eintrag." : "How did you end up on my desktop? Be the first to write it down."}</p>`;
   const count = n === 50 ? (de ? "Letzte 50 Einträge" : "Latest 50 entries")
     : de ? `${n} ${n === 1 ? "Eintrag" : "Einträge"}` : `${n} ${n === 1 ? "entry" : "entries"}`;

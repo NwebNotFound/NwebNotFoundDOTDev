@@ -1,6 +1,8 @@
 // Card Bound's public RSS is the only source. No account data, previews,
 // request headers or cookies ever cross from the desktop to the game.
 export const CARD_BOUND_FEED = "https://cardbound.nwebnotfound.dev/feed.xml";
+// Covers are content-addressed PNGs on the game's own host. Nothing else may become an image source.
+const coverUrl = /^https:\/\/cardbound\.nwebnotfound\.dev\/updates\/covers\/[0-9a-f]{64}\.png$/;
 const article = /^https:\/\/cardbound\.nwebnotfound\.dev\/updates\/([a-z0-9][a-z0-9-]{0,159})$/;
 const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 const maxBytes = 256 * 1024;
@@ -18,8 +20,8 @@ export function isCardBoundPost(e) {
 }
 
 // Read the game's fixed RSS 2.0 format, including its escaped first paragraph.
-// Ignore all embedded links, media, and markup. Only canonical article URLs
-// with matching permanent IDs can become links in either renderer.
+// Ignore all embedded links and markup. Only canonical article URLs with matching
+// permanent IDs can become links, and only the game's own cover files become images.
 export function cardBoundItems(xml, now = Date.now()) {
   if (!/<rss\b/.test(xml) || !/<channel>/.test(xml) || !/<\/channel>\s*<\/rss>\s*$/.test(xml) || /<!/.test(xml)) return [];
   const items = new Map();
@@ -41,7 +43,8 @@ export function cardBoundItems(xml, now = Date.now()) {
     // Some readers treat RSS descriptions as HTML after XML decoding.
     const summary = plain(decode(paragraph));
     const text = /[<>]/.test(summary) ? "" : [...summary].slice(0, 500).join("");
-    items.set(id, { ...entry, day: day.format(published_at), title, text, published_at });
+    const cover = /<media:thumbnail url="([^"]+)"/.exec(fields)?.[1] || "";
+    items.set(id, { ...entry, day: day.format(published_at), title, text, published_at, ...(coverUrl.test(cover) ? { cover } : {}) });
   }
   // Keep the game's editorial ordering on releases with the same timestamp.
   return [...items.values()].sort((a, b) => b.published_at - a.published_at).slice(0, 30);
@@ -68,7 +71,7 @@ async function readFeed(fetcher) {
 // Cache only sanitized game rows across both languages and both renderers.
 // Keep failures short-lived and always let the site's own news through.
 export async function cardBoundNews(cache = globalThis.caches?.default, fetcher = fetch) {
-  const key = new Request("https://nwebnotfound.dev/__cache/cardbound-rss-v1");
+  const key = new Request("https://nwebnotfound.dev/__cache/cardbound-rss-v2");
   try {
     const cached = await cache?.match(key);
     if (cached) return await cached.json();

@@ -145,6 +145,13 @@ assert.deepEqual(cardBoundItems(body.slice(0,-6)), []);
 assert.deepEqual(cardBoundItems("<!DOCTYPE rss>" + body), []);
 assert.deepEqual(cardBoundItems(channel(gameItem("one","bad-date"))), []);
 assert.equal(cardBoundItems(channel(gameItem("one").replace("A &amp;amp; B", "&amp;lt;img src=x&amp;gt;")))[0].text, "");
+{ // Covers: only the game's own content-addressed PNGs may become images.
+  const file = "https://cardbound.nwebnotfound.dev/updates/covers/" + "a1".repeat(32) + ".png";
+  const parse = url => cardBoundItems(channel(gameItem("one").replace("</item>", `<media:thumbnail url="${url}" width="96" height="80"/></item>`)))[0];
+  assert.equal(parse(file).cover, file);
+  for (const bad of ["https://bad.example/a.png", file.replace("https:", "http:"), file.replace(".png", ".svg"), file + "?x=1", "javascript:alert(1)"])
+    assert.ok(!("cover" in parse(bad)), bad);
+}
 for (const lang of ["de", "en"]) {
   const rows = [...games, { ...games[0], href:"https://bad.example" }];
   const page = changelog(lang, new Date(), [], rows);
