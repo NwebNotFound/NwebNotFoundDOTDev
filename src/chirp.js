@@ -162,8 +162,10 @@ export const GB_HELLO = {
 export function guestbook(lang, entries = []) {
   const de = lang !== "en";
   const n = entries.length;
+  // Replies follow their entry. Same markup as entryHTML in public/design/nwebos.js.
+  const msg = (x, to) => `<article class="msg${to ? " re" : ""}"${Number.isSafeInteger(x.id) ? ` data-gb-id="${x.id}"` : ""}${to ? ` aria-label="${esc(de ? `Antwort von ${x.name} auf ${to.name}` : `Reply from ${x.name} to ${to.name}`)}"` : ""}>${x.avatar ? `<img src="${esc(x.avatar)}" width="28" height="28" alt="" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${initial(x.name)}</span>`}<div><b>${esc(x.name)}</b> <time datetime="${esc(String(x.created_at).replace(" ", "T"))}Z">${esc(fmtDate(x.created_at, lang))}</time><p>${esc(x.message)}</p><div class="gb-acts" data-hearts="${x.hearts || 0}">${x.hearts ? `<span class="gb-heart" role="img" aria-label="${x.hearts} ${de ? (x.hearts === 1 ? "Herz" : "Herzen") : (x.hearts === 1 ? "heart" : "hearts")}">♥\uFE0E ${x.hearts}</span>` : ""}</div></div></article>`;
   const msgs = n
-    ? entries.map((x) => `<article class="msg"${Number.isSafeInteger(x.id) ? ` data-gb-id="${x.id}"` : ""}>${x.avatar ? `<img src="${esc(x.avatar)}" width="28" height="28" alt="" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${initial(x.name)}</span>`}<div><b>${esc(x.name)}</b> <time datetime="${esc(String(x.created_at).replace(" ", "T"))}Z">${esc(fmtDate(x.created_at, lang))}</time><p>${esc(x.message)}</p></div></article>`).join("")
+    ? entries.map((x) => msg(x) + (x.replies || []).map((r) => msg(r, x)).join("")).join("")
     : `<p class="sys"><strong>${de ? "Die erste Seite ist noch frei." : "The first page is yours."}</strong>${de ? "Wie bist du auf meinem Desktop gelandet? Schreib den ersten Eintrag." : "How did you end up on my desktop? Be the first to write it down."}</p>`;
   const count = n === 50 ? (de ? "Letzte 50 Einträge" : "Latest 50 entries")
     : de ? `${n} ${n === 1 ? "Eintrag" : "Einträge"}` : `${n} ${n === 1 ? "entry" : "entries"}`;

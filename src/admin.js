@@ -342,7 +342,7 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
       const where = { new: "hidden = 0 AND created_at >= datetime('now', '-7 days')", all: "1 = 1", reported: "reported = 1", hidden: "hidden = 1" }[f];
       if (!where) return out({ error: "invalid_filter" }, 400);
       const [list, cnt] = await env.DB.batch([
-        env.DB.prepare(`SELECT id, name, message, created_at, discord_id, hidden, reported FROM entries WHERE ${where} ORDER BY id DESC LIMIT 200`),
+        env.DB.prepare(`SELECT id, name, message, created_at, discord_id, hidden, reported, parent_id, (SELECT p.name FROM entries p WHERE p.id = entries.parent_id) AS reply_to FROM entries WHERE ${where} ORDER BY id DESC LIMIT 200`),
         env.DB.prepare("SELECT SUM(hidden = 0 AND created_at >= datetime('now', '-7 days')) AS new, SUM(reported = 1) AS reported, SUM(hidden = 1) AS hidden, COUNT(*) AS all_ FROM entries"),
       ]);
       const c = cnt.results?.[0] || {};

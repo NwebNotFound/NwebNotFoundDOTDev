@@ -1508,6 +1508,30 @@ try {
       const keep = await AP("POST", `/api/admin/guestbook/${sid}/keep`, {}), again = await rep(), settled = flag();
       ok(sent.s === 200 && after === 1 && JSON.stringify(pub.j).includes("e2e-ausblenden") && JSON.stringify(queue.j).includes("e2e-ausblenden") && keep.s === 200 && again.s === 200 && settled === 2,
         "Gästebuch melden: Eintrag bleibt öffentlich, steht unter Gemeldet, Behalten erledigt ihn dauerhaft", `${sent.s} ${after} ${keep.s} ${settled}`); }
+    // Replies and hearts: one level, signed in and same-origin, hidden with their entry, gone with it.
+    { const RA = "100000000000000088";
+      sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES ('sreply','${RA}','antwort','Antwort',datetime('now','+1 day'))`);
+      const cr = await cookieFor("sreply"), base = { method: "POST", cookie: cr, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev" };
+      const list = async () => (await req("/api/guestbook", { testHost: "nwebnotfound.dev" })).j.entries;
+      const say = (reply_to) => req("/api/guestbook", { ...base, body: { message: "e2e-antwort", reply_to, token: "XXXX.DUMMY.TOKEN.XXXX" } });
+      const heart = (o, on = true, id = sid) => req("/api/guestbook/heart", { ...base, body: { id, on }, ...o });
+      const sent = await say(sid), rid = sent.j?.id, nested = await say(rid), none = await say(99999999), odd = await say("1 OR 1");
+      const top = (await list()).find((e) => e.id === sid);
+      ok(sent.s === 201 && top?.replies?.length === 1 && top.replies[0].id === rid && !("discord_id" in top.replies[0]) && !("parent_id" in top.replies[0]) && !(await list()).some((e) => e.id === rid) && nested.s === 404 && none.s === 404 && odd.s === 400,
+        "Gästebuch: Antwort steht unter ihrem Eintrag, nur eine Ebene, ohne Kontofelder", `${sent.s} ${nested.s} ${none.s} ${odd.s}`);
+      const anon = await heart({ cookie: "" }), foreign = await heart({ origin: "https://evil.example" }), lost = await heart({}, true, 99999999), bad = await heart({}, "ja");
+      const on = await heart(), twice = await heart(), onReply = await heart({}, true, rid), mine = await req("/api/guestbook/heart", { cookie: cr, testHost: "nwebnotfound.dev" }), shown = (await list()).find((e) => e.id === sid), off = await heart({}, false);
+      ok(anon.s === 401 && foreign.s === 403 && lost.s === 404 && bad.s === 400 && on.j?.hearts === 1 && twice.j?.hearts === 1 && onReply.j?.hearts === 1 && mine.j?.mine?.join() === [rid, sid].join() && /private/.test(mine.h.get("cache-control") || "") && shown.hearts === 1 && shown.replies[0].hearts === 1 && off.j?.hearts === 0,
+        "Gästebuch: ein Herz je Konto und Eintrag, zurücknehmbar, nur angemeldet", `${anon.s} ${foreign.s} ${lost.s} ${bad.s} ${on.j?.hearts} ${twice.j?.hearts} ${mine.j?.mine} ${off.j?.hearts}`);
+      const ex = await req("/api/profile/export", { cookie: cr, testHost: "nwebnotfound.dev" });
+      sql(`UPDATE entries SET hidden = 1 WHERE id = ${sid}`);
+      const away = JSON.stringify(await list()), late = await say(sid), lateHeart = await heart({}, true, rid);
+      sql(`UPDATE entries SET hidden = 0 WHERE id = ${sid}`);
+      ok(ex.j?.guestbook_hearts?.length === 1 && !away.includes("e2e-antwort") && late.s === 404 && lateHeart.s === 404, "Gästebuch: mit dem Eintrag verschwinden seine Antworten, Herzen stehen im Export", `${late.s} ${lateHeart.s}`);
+      await heart();
+      const del = await req("/api/profile/delete", { ...base, body: { confirm: "delete" } });
+      const left = sqlRows(`SELECT (SELECT COUNT(*) FROM entries WHERE discord_id='${RA}') AS e, (SELECT COUNT(*) FROM entry_hearts WHERE discord_id='${RA}') AS h`)[0];
+      ok(del.s === 200 && left.e === 0 && left.h === 0, "Gästebuch: Profil löschen entfernt eigene Antworten und Herzen", JSON.stringify(left)); }
     const hide = await AP("POST", `/api/admin/guestbook/${sid}/hide`, {});
     const gbPub = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }), gbAdm = await AP("GET", "/api/admin/guestbook?filter=hidden");
     ok(hide.s === 200 && !JSON.stringify(gbPub.j).includes("e2e-ausblenden") && JSON.stringify(gbAdm.j).includes("e2e-ausblenden"), "Verwaltung: ausgeblendeter Gästebucheintrag nicht öffentlich, in der Moderation sichtbar", hide.s);
@@ -1801,6 +1825,9 @@ try {
   py("NwebOS discoveries failed", "scripts/nwebos-secrets-ui.py", BASE, c1);
   // Chirp: three live blog rows on one day become one grouped row on Home (removed again after the suite).
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-03', 'blog', 'Chirp-Gruppe 1', 'x', 'live', 0, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 2', 'x', 'live', 1, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 3', 'x', 'live', 2, 1, 0), ('2026-11-03', 'website', 'Chirp-Quelle', 'x', 'live', 3, 1, 0)");   // a website row of its own: the bundled fallback has no entry ids to follow
+  sql("INSERT INTO entries (id, name, message, discord_id) VALUES (900001, 'Faden', 'chirp-thread', '801')");
+  sql("INSERT INTO entries (id, name, message, discord_id, parent_id) VALUES (900002, 'Antwort', 'chirp-antwort', '802', 900001)");
+  sql("INSERT INTO entry_hearts (entry_id, discord_id, created_at) VALUES (900001, '802', 0)");
   try { py("Chirp (Tabs, alte Adressen, gespeicherte Fenster, Gruppen, Gästebuch-Limit, Tray, Startmenü) im Browser fehlgeschlagen", "scripts/nwebos-chirp-ui.py", BASE, c1); }
   finally { sql("DELETE FROM changelog WHERE title_de LIKE 'Chirp-Gruppe %' OR title_de = 'Chirp-Quelle'"); }
   py("NwebOS: Projects-Fenster und Touch-Bedienung fehlgeschlagen", "scripts/nwebos-touch-ui.py", BASE);

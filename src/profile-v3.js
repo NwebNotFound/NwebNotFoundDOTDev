@@ -177,7 +177,7 @@ export function makeProfile({ json, getUser, MAIN }) {
     async exportData(req, env) {
       const o = await own(req, env, "GET"); if (o.err) return o.err;
       const q = (sql) => env.DB.prepare(sql).bind(o.id).all().then((x) => x.results || []).catch(() => []);
-      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports] = await Promise.all([
+      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports, hearts] = await Promise.all([
         q("SELECT name, message, created_at FROM entries WHERE discord_id = ? ORDER BY id"),
         q("SELECT post_id, pct, updated_at FROM blog_reads WHERE discord_id = ?"),
         q("SELECT post_id, kind, created_at FROM blog_reactions WHERE discord_id = ?"),
@@ -193,8 +193,9 @@ export function makeProfile({ json, getUser, MAIN }) {
         q(`SELECT l.x, l.y, r.sent_at * 1000 AS reported_at, r.reviewed FROM pixelwand_reports r
           JOIN pixel_log l ON l.id = r.placement_id WHERE r.actor = (SELECT actor FROM pixelwand_members WHERE discord_id = ?)
           AND r.sent_at >= unixepoch() - 604800 ORDER BY r.sent_at DESC LIMIT 10081`),
+        q("SELECT entry_id, created_at FROM entry_hearts WHERE discord_id = ?"),
       ]);
-      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, reading: reads, reactions, prefs: prefs[0] || null, games, badges, sessions, minecraft: link[0] || null,
+      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, guestbook_hearts: hearts, reading: reads, reactions, prefs: prefs[0] || null, games, badges, sessions, minecraft: link[0] || null,
         pixelwand: wall[0] ? { ...wall[0], placements, reports } : null };
       return new Response(JSON.stringify(body, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="nwebnotfound-meine-daten.json"', "cache-control": "private, no-store" } });
     },

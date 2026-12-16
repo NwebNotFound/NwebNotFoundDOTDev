@@ -307,6 +307,60 @@ def guestbook_limit(br):
     print("PASS Chirp guestbook: a 429 keeps the draft and says when to try again, in German and English")
 
 
+def guestbook_replies(br):
+    """e2e.mjs seeds 'chirp-thread' with the reply 'chirp-antwort' and one heart. The reply itself is mocked, hearts are real."""
+    for width, en in ((1280, False), (390, True)):
+        sent = []
+
+        def post(r):
+            sent.append(r.request.post_data_json); r.fulfill(status=201, json={"ok": True, "id": rid})
+
+        path = f"https://{H}{'/en' if en else ''}/chirp?tab=guestbook"
+        c = ctx_for(br, width, 800, motion="reduce"); pg = c.new_page(); pg.goto(path, wait_until="load")
+        thread = chirp(pg).locator(".msg", has_text="chirp-thread"); answer = chirp(pg).locator(".msg.re", has_text="chirp-antwort")
+        expect(answer).to_be_visible(); expect(thread.locator(".gb-heart")).to_contain_text("1")
+        expect(chirp(pg).locator("button.gb-act")).to_have_count(0)
+        rid = int(answer.get_attribute("data-gb-id"))
+        close_static_context(c)
+
+        c = ctx_for(br, width, 800, signed=True, motion="reduce", gb_post=post); pg = c.new_page(); pg.goto(path, wait_until="load")
+        win = chirp(pg); thread = win.locator(".msg", has_text="chirp-thread"); answer = win.locator(".msg.re", has_text="chirp-antwort")
+        heart = thread.locator("button.gb-heart")
+        expect(heart).to_have_attribute("aria-pressed", "false")
+        with pg.expect_response("**/api/guestbook/heart"): heart.click()
+        expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart).to_contain_text("2")
+        pg.reload(wait_until="load"); expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart).to_contain_text("2")
+        with pg.expect_response("**/api/guestbook/heart"): heart.click()
+        expect(heart).to_contain_text("1")
+        # A new window shows the count after the click, not the one from the page load.
+        with pg.expect_response("**/api/guestbook/heart"): heart.click()
+        expect(heart).to_contain_text("2")
+        win.locator('[data-ch-tab="guestbook"]').focus(); pg.keyboard.press("Escape"); expect(win).to_have_count(0)
+        pg.evaluate("u => NwebOS.open(u)", urlsplit(path).path + "?tab=guestbook"); selected(pg, "guestbook")
+        expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart).to_contain_text("2")
+        with pg.expect_response("**/api/guestbook/heart"): heart.click()
+        expect(heart).to_contain_text("1")
+        expect(answer.locator("button.gb-act")).to_have_count(2)   # heart and report: one level of replies
+        ta = win.locator("[data-gb-compose] textarea"); bar = win.locator(".gb-to"); go = win.locator("[data-gb-compose] [type=submit]")
+        reply = thread.locator("button.gb-act", has_text="Reply" if en else "Antworten")
+        reply.click(); expect(bar).to_be_visible(); expect(ta).to_be_focused(); expect(go).to_have_text("Reply" if en else "Antworten")
+        pg.keyboard.press("Escape"); expect(bar).to_be_hidden(); expect(reply).to_be_focused(); expect(win).to_be_visible()
+        reply.click(); bar.locator("button").focus(); pg.keyboard.press("Escape"); expect(bar).to_be_hidden(); expect(win).to_be_visible()
+        reply.click(); ta.fill("Hallo zurück")
+        # The mocked Turnstile has no height. Give it one: it belongs between the text and the buttons.
+        win.locator(".gb-form .cf-turnstile").evaluate("e => { e.style.height = '65px'; }")
+        y = win.locator(".gb-form").evaluate("f => ['textarea', '.cf-turnstile', '[type=submit]'].map(s => f.querySelector(s).getBoundingClientRect().top)")
+        assert y[0] < y[1] and y[1] <= y[2], y
+        win.locator(".gb-form .cf-turnstile").evaluate("e => { e.style.height = ''; }")
+        shot(pg, f"chirp-reply-{width}-{'en' if en else 'de'}.png")
+        assert win.locator(".chat").evaluate("e => e.scrollWidth <= e.clientWidth"), "no sideways scrolling"
+        go.click(); expect(win.locator(".gb-st")).to_contain_text("Your reply is in" if en else "Deine Antwort ist drin")
+        assert sent[0]["reply_to"] == int(thread.get_attribute("data-gb-id")) and sent[0]["message"] == "Hallo zurück", sent
+        expect(bar).to_be_hidden(); expect(answer).to_have_class(re.compile(r"\bnew\b")); expect(answer).to_be_in_viewport()
+        close_static_context(c)
+    print("PASS Chirp guestbook: replies under their entry, reply and cancel from the keyboard, hearts (1280 DE, 390 EN)")
+
+
 def tray_account(br):
     for signed in (False, True):
         for en in (False, True):
@@ -373,6 +427,7 @@ if __name__ == "__main__":
             links_saved_search(br)
             profiles(br)
             guestbook_limit(br)
+            guestbook_replies(br)
             tray_account(br)
             start_menu_short(br)
         finally:
