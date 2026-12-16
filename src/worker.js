@@ -38,7 +38,7 @@ import { cardBoundNews } from "./cardbound-news.js";
 import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
-import { chirp as osChirp, chirpNews, chirpFragment, chirpTab, chirpPost, chirpQuery } from "./chirp.js";
+import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
 import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, safeEq, sign, unsign } from "./discord-session.js";
@@ -455,7 +455,7 @@ async function profileDelete(req, env) {
     env.DB.prepare("DELETE FROM blog_reactions WHERE discord_id = ?").bind(String(u.id)),
   ]);
   // profile v3 (migration 0018): settings, game stats, badges — own batch, so the old deletes never depend on it
-  await env.DB.batch(["user_prefs", "game_stats", "user_badges"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
+  await env.DB.batch(["user_prefs", "game_stats", "user_badges", "post_hearts"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
   return json({ ok: true }, 200, { "set-cookie": sessCookie("", 0) });
 }
 
@@ -986,22 +986,24 @@ const cardBoundLive = (req, env) => {
   const host = new URL(req.url).hostname;
   return host === MAIN || (env.CARDBOUND_NEWS_PREVIEW === "1" && ["127.0.0.1", "localhost", "[::1]"].includes(host));
 };
-async function newsBody(req, env, lang, render = osChangelog) {
-  const [site, extra, game] = await Promise.all([
+async function newsBody(req, env, lang, render = osChangelog, social = false) {
+  const [site, extra, game, talk] = await Promise.all([
     siteData(env, Date.now(), true), publicNews(env, lang),
     // Keep local tests and preview Workers independent of production data. A local playtest may opt in
     // (CARDBOUND_NEWS_PREVIEW=1 on a loopback host) to read the public game feed read-only.
     cardBoundLive(req, env) ? cardBoundNews() : [],
+    // Chirp only: visitor posts and the heart and reply counts. Never part of RSS or announcements.
+    social ? chirpSocial(env) : null,
   ]);
   extra.push(...game);
   extra.sort((a, b) => b.published_at - a.published_at);
-  return render(lang, new Date(), site.changelog, extra, site.blocks?.["chirp.pins"]?.["*"]);
+  return render(lang, new Date(), site.changelog, extra, site.blocks?.["chirp.pins"]?.["*"], talk);
 }
 // view=chirp: Chirp's two timeline tabs for its live refresh. The default fragment stays the What's New markup
 // for tabs that were open before the upgrade.
 async function newsResponse(req, env, lang, rss = false, view = "") {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405, headers:{allow:"GET, HEAD"}});
-  const body = await newsBody(req, env, lang, rss ? (l, day, rows, extra) => osChangelogFeed(l, day, rows, extra, view) : view === "chirp" ? chirpFragment : osChangelog);
+  const body = await newsBody(req, env, lang, rss ? (l, day, rows, extra) => osChangelogFeed(l, day, rows, extra, view) : view === "chirp" ? chirpFragment : osChangelog, view === "chirp" && !rss);
   const bytes = new TextEncoder().encode(body);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const etag = '"' + Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") + '"';
@@ -1135,7 +1137,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       for (const b of late) { await P3().award(env, u.id, b); (v3.badges = v3.badges || []).push({ badge: b, earned_at: Date.now() }); }
       content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
     } else content.profile = osProfile(lang, null);
-  } else if (k === "chirp") news = await newsBody(req, env, lang, chirpNews);
+  } else if (k === "chirp") news = await newsBody(req, env, lang, chirpNews, true);
   else if (k === "writing") {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);
@@ -1156,25 +1158,46 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
-  if (k === "chirp") content.chirp = osChirp(lang, { news, entries, tab: chirpTab(url.searchParams), area: url.searchParams.get("area") || "", post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams) });
+  if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams) });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
   const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
 // Latest guestbook entries (Discord avatar per rule 10), for the API and the server-rendered NwebOS window.
-async function guestEntries(env) {
+async function guestEntries(env, about = true) {
   // hidden = moderated in the Verwaltung. A reply shows only under a visible entry of this list.
-  const cols = "e.id, e.parent_id, e.name, e.message, e.created_at, e.discord_id, e.avatar, (SELECT COUNT(*) FROM entry_hearts h WHERE h.entry_id = e.id) AS hearts";
+  const cols = `e.id, e.parent_id, e.name, e.message, e.created_at, e.discord_id, e.avatar, ${about ? "e.about" : "NULL AS about"}, (SELECT COUNT(*) FROM entry_hearts h WHERE h.entry_id = e.id) AS hearts`;
   const top = "SELECT id FROM entries WHERE hidden = 0 AND parent_id IS NULL ORDER BY id DESC LIMIT 50";
   const [list, answers] = await env.DB.batch([
     env.DB.prepare(`SELECT ${cols} FROM entries e WHERE e.id IN (${top}) ORDER BY e.id DESC`),
     env.DB.prepare(`SELECT ${cols} FROM entries e WHERE e.hidden = 0 AND e.parent_id IN (${top}) ORDER BY e.id DESC LIMIT 300`),
   ]);
-  const pub = r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null, hearts: r.hearts || 0 });
+  const pub = r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null, hearts: r.hearts || 0, ...(r.about ? { about: r.about } : {}) });
   const replies = Map.groupBy(answers.results.reverse(), r => r.parent_id);
   return list.results.map(r => ({ ...pub(r), replies: (replies.get(r.id) || []).map(pub) }));
 }
+
+// Chirp's social layer in one round trip: the latest visitor posts and the public counts on official posts.
+// A database without migration 0031 still shows visitor posts, just without hearts and replies on official posts.
+async function chirpSocial(env) {
+  const counts = async () => {
+    const [hearts, replies] = await env.DB.batch([
+      env.DB.prepare("SELECT post_id AS id, COUNT(*) AS n FROM post_hearts GROUP BY post_id"),
+      env.DB.prepare("SELECT about AS id, COUNT(*) AS n FROM entries WHERE about IS NOT NULL AND hidden = 0 GROUP BY about"),
+    ]);
+    const map = rows => Object.fromEntries(rows.results.map(r => [r.id, r.n]));
+    return { hearts: map(hearts), replies: map(replies) };
+  };
+  try {
+    const [entries, c] = await Promise.all([guestEntries(env), counts()]);
+    return { entries, ...c, ready: true };
+  } catch {
+    return { entries: await guestEntries(env, false).catch(() => []), hearts: {}, replies: {}, ready: false };
+  }
+}
+// What a visitor may heart or answer: the IDs the public timeline gives its official posts (see changelogDays).
+const POST_ID = /^(?:release-\d{1,9}|blog-[a-z0-9-]{1,80}|music-[\w-]{1,40}|stories-[a-z0-9-]{1,80}|cardbound:updates:[\w.-]{1,120})$/;
 
 // At most GB_MAX entries per account in GB_WINDOW_MIN minutes. No schema change: entries already carry discord_id.
 const GB_MAX = 3, GB_WINDOW_MIN = 10;
@@ -1186,8 +1209,10 @@ async function guestbookApi(req, env) {
     let b; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
     const message = String(b.message || "").trim();
     if (!message || message.length > 500) return json({ error: "Nachricht 1–500 Zeichen" }, 400);
-    const parent = b.reply_to ?? null;
+    const parent = b.reply_to ?? null, about = b.about ?? null;
     if (parent !== null && (!Number.isSafeInteger(parent) || parent < 1)) return json({ error: "Ungültige Anfrage" }, 400);
+    // A reply to an official post is a new top-level entry that names the post. Never both at once.
+    if (about !== null && (typeof about !== "string" || !POST_ID.test(about) || parent !== null)) return json({ error: "Ungültige Anfrage" }, 400);
     // One level: a reply belongs to a visible entry, never to another reply.
     const gone = () => json({ error: "Eintrag nicht gefunden", gone: true }, 404);
     const parentOpen = async () => parent === null || !!(await env.DB.prepare("SELECT 1 FROM entries WHERE id = ? AND hidden = 0 AND parent_id IS NULL").bind(parent).first());
@@ -1205,8 +1230,8 @@ async function guestbookApi(req, env) {
     const row = await env.DB.prepare("SELECT avatar FROM sessions WHERE id = ?").bind(user.sid).first();
     // The insert re-checks the limit and the parent in the same statement: parallel posts from two tabs cannot slip past
     // the limit, and an entry hidden or deleted during the Turnstile check takes no reply.
-    const ins = await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar, parent_id) SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ? AND (? IS NULL OR EXISTS (SELECT 1 FROM entries WHERE id = ? AND hidden = 0 AND parent_id IS NULL))")
-      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, parent, user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX, parent, parent).run();
+    const ins = await env.DB.prepare(`INSERT INTO entries (name, message, discord_id, avatar, parent_id${about ? ", about" : ""}) SELECT ?, ?, ?, ?, ?${about ? ", ?" : ""} WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ? AND (? IS NULL OR EXISTS (SELECT 1 FROM entries WHERE id = ? AND hidden = 0 AND parent_id IS NULL))`)
+      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, parent, ...(about ? [about] : []), user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX, parent, parent).run();
     if (!ins.meta?.changes && !(await parentOpen())) return gone();
     if (!ins.meta?.changes) return busy(await env.DB.prepare("SELECT MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => ({})) || {});
     const first = await P3().award(env, user.id, "gruss");
@@ -1223,9 +1248,25 @@ async function guestbookHeart(req, env) {
   const uid = String(user.id), priv = { "cache-control": "private, no-store" };
   if (req.method === "GET") {
     const { results } = await env.DB.prepare("SELECT entry_id FROM entry_hearts WHERE discord_id = ? ORDER BY entry_id DESC LIMIT 1000").bind(uid).all();
-    return json({ mine: results.map(r => r.entry_id) }, 200, priv);
+    // Official posts in the same answer: Chirp asks once per window, not once per kind of post.
+    const posts = await env.DB.prepare("SELECT post_id FROM post_hearts WHERE discord_id = ? ORDER BY created_at DESC LIMIT 1000").bind(uid).all().then(r => r.results.map(x => x.post_id)).catch(() => []);
+    return json({ mine: results.map(r => r.entry_id), posts }, 200, priv);
   }
   const b = await req.json().catch(() => null);
+  if (typeof b?.post === "string") {
+    if (!POST_ID.test(b.post) || typeof b.on !== "boolean") return json({ error: "invalid" }, 400);
+    if (b.on) {
+      // Plenty for any person, and a ceiling on what one account can write.
+      const mine = await env.DB.prepare("SELECT COUNT(*) AS n FROM post_hearts WHERE discord_id = ?").bind(uid).first();
+      if (mine.n >= 2000) return json({ error: "too_many" }, 429);
+    }
+    const [, n] = await env.DB.batch([
+      b.on ? env.DB.prepare("INSERT OR IGNORE INTO post_hearts (post_id, discord_id, created_at) VALUES (?, ?, ?)").bind(b.post, uid, Date.now())
+        : env.DB.prepare("DELETE FROM post_hearts WHERE post_id = ? AND discord_id = ?").bind(b.post, uid),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM post_hearts WHERE post_id = ?").bind(b.post),
+    ]);
+    return json({ ok: true, on: b.on, hearts: n.results[0].n }, 200, priv);
+  }
   if (!Number.isSafeInteger(b?.id) || b.id < 1 || typeof b.on !== "boolean") return json({ error: "invalid" }, 400);
   const open = await env.DB.prepare("SELECT 1 FROM entries e LEFT JOIN entries p ON p.id = e.parent_id WHERE e.id = ? AND e.hidden = 0 AND COALESCE(p.hidden, 0) = 0").bind(b.id).first();
   if (!open) return json({ error: "not_found" }, 404);

@@ -89,7 +89,9 @@ const phoneSuites = new Set([
   "scripts/nwebos-admin-mobile-ui.py", "scripts/nwebos-startup-ui.py", "scripts/nwebos-touch-ui.py",
   "scripts/studio-ui.py", "scripts/fuenf-ui.py", "scripts/draft-import-ui.py",
 ]);
-const enginesFor = script => !BROWSER ? [] :
+// E2E_ONLY=chirp,phone runs only the browser scripts whose path contains one of the words (every HTTP check still runs).
+const ONLY = (process.env.E2E_ONLY || "").split(",").map(s => s.trim()).filter(Boolean);
+const enginesFor = script => !BROWSER || (ONLY.length && !ONLY.some(w => script.includes(w))) ? [] :
   process.env.E2E_WEBKIT === "1" && phoneSuites.has(script) ? ["chromium", "webkit"] : ["chromium"];
 const pyFor = (engine, label, script, ...args) => {
   const env = { ...process.env, PYTHONIOENCODING: "utf-8", NWEBOS_TEST_ENGINE: engine };

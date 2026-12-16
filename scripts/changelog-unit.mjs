@@ -259,6 +259,6 @@ if (sqlite) {
   assert.deepEqual(onlyFuture, [], "a managed table with only future rows shows nothing, not the bundled fallback");
   const feed = changelogFeed("de", new Date("2026-12-16T12:00:00Z"), before);
   assert.ok(feed.includes("Heute") && !feed.includes("Morgen"), "RSS never carries the future row");
-  assert.ok(!chirpNews("de", new Date("2026-12-16T12:00:00Z"), before).changelog.includes("Morgen"), "nor does Chirp");
+  assert.ok(!chirpNews("de", new Date("2026-12-16T12:00:00Z"), before).home.includes("Morgen"), "nor does Chirp");
 }
 console.log("changelog-unit ok");

@@ -8,7 +8,7 @@ import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS, owner
 import { SHARE } from "../src/share.js";
 import { cleanBlock } from "../src/admin.js";
 import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text } from "../src/nwebos-apps.js";
-import { chirp, chirpNews, chirpPost, chirpQuery, chirpTab, dayLabel, CHIRP_TABS } from "../src/chirp.js";
+import { chirp, chirpNews, chirpPost, chirpQuery, chirpView, dayLabel, CHIRP_FILTERS, CHIRP_VIEWS } from "../src/chirp.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
 
@@ -112,7 +112,7 @@ assert.match(nwebosPage({ lang: "en", app: "notfound", status: 404 }), /design\/
 
 for (const lang of ["de", "en"]) assert.doesNotMatch(nwebosPage({ lang }), /Sommer Edition|Summer Edition/);
 const evil = { name: '"><img src=x onerror=alert(1)>', message: "<script>alert(2)</script>", created_at: "2026-11-07 10:00:00", avatar: 'https://cdn.discordapp.com/x.png"onload="alert(3)' };
-const gb = nwebosPage({ lang: "de", app: "chirp", content: { chirp: chirp("de", { entries: [evil], tab: "guestbook" }) }, sitekey: "0xKEY" });
+const gb = nwebosPage({ lang: "de", app: "chirp", content: { chirp: chirp("de", { news: chirpNews("de", new Date(), [], [], null, { ready: true, hearts: {}, replies: {}, entries: [{ ...evil, id: 9, hearts: 0 }] }), view: { f: "guestbook", view: "" } }) }, sitekey: "0xKEY" });
 assert.ok(!/<script>alert|<img src=x|"onload=/.test(gb), "entries are escaped");
 assert.ok(gb.indexOf('id="app-chirp"') < gb.indexOf('id="app-about"'), "current app first (no-JS readers, crawlers)");
 assert.match(gb, /<title>Chirp · NwebOS<\/title>/);
@@ -210,17 +210,20 @@ console.log("nwebos-unit ok");
 // ---------- Chirp (src/chirp.js) ----------
 {
   const q = (s) => new URLSearchParams(s);
-  assert.deepEqual(CHIRP_TABS, ["home", "changelog", "guestbook", "rss", "search", "saved"]);
-  assert.equal(chirpTab(q("")), "home");
-  assert.equal(chirpTab(q("tab=guestbook")), "guestbook");
-  assert.equal(chirpTab(q("tab=rss")), "rss");
-  assert.equal(chirpTab(q("tab=saved")), "saved");
-  assert.equal(chirpTab(q("tab=following")), "home", "no placeholder tabs");
+  assert.deepEqual(CHIRP_FILTERS, ["all", "following", "games", "music", "reading", "updates", "guestbook"]);
+  assert.deepEqual(CHIRP_VIEWS, ["search", "saved", "rss"]);
+  assert.deepEqual(chirpView(q("")), { f: "all", view: "" });
+  assert.deepEqual(chirpView(q("f=music")), { f: "music", view: "" });
+  assert.deepEqual(chirpView(q("f=nope")), { f: "all", view: "" }, "unknown filters fall back to All");
+  assert.deepEqual(chirpView(q("tab=guestbook")), { f: "guestbook", view: "" }, "old guestbook links land on the Guestbook filter");
+  assert.deepEqual(chirpView(q("tab=changelog")), { f: "updates", view: "" }, "old Changelog links land on Updates");
+  assert.deepEqual(chirpView(q("tab=rss")), { f: "all", view: "rss" });
+  assert.deepEqual(chirpView(q("tab=saved")), { f: "all", view: "saved" });
+  assert.deepEqual(chirpView(q("area=cardbound")), { f: "games", view: "" }, "Card Bound links keep ?area=");
+  assert.deepEqual(chirpView(q("area=server")), { f: "updates", view: "" });
   assert.equal(chirpPost(q("post=cardbound:updates:card-3")), "cardbound:updates:card-3");
   assert.equal(chirpPost(q("post=" + encodeURIComponent('"><img src=x>'))), "", "a permalink is an entry ID, nothing else");
   assert.equal(chirpQuery(q("q=++new+++world+")), "new world");
-  assert.equal(chirpTab(q("area=cardbound")), "home", "Card Bound links keep ?area= and open Home");
-  assert.equal(chirpTab(q("area=server")), "changelog", "a technical area opens the Changelog tab");
   assert.equal(dayLabel("2026-12-16", "de"), "16.12.2026");
   assert.equal(dayLabel("2026-12-16", "en"), "16 Dec 2026", "English dates are English");
   const now = new Date("2026-12-16T12:00:00Z");
@@ -232,54 +235,82 @@ console.log("nwebos-unit ok");
   const music2 = [1, 2].map((i) => ({ day: "2026-12-16", area: "music", title: "Track " + i, text: "Track", href: "/en/music?track=t" + i, id: "music-t" + i, published_at: now.getTime() - 100 - i }));
   const music5 = [1, 2, 3, 4, 5].map((i) => ({ day: "2026-12-14", area: "music", title: "Song " + i, text: "Track", href: "/en/music?track=s" + i, id: "music-s" + i, published_at: now.getTime() - 2 * 864e5 - i }));
   const n = chirpNews("en", now, rows, [...cb, ...music2, ...music5]);
-  assert.match(n.home, /Card Bound · 16 updates/, "16 Card Bound posts of one day become one row");
-  assert.match(n.home, /Music · 5 new tracks/);
-  assert.equal((n.home.match(/class="ch-gb" aria-expanded="false" aria-controls="chg-en-[^"]+"/g) || []).length, 2, "two group toggles");
+  assert.match(n.home, /data-g="2026-12-16\/cardbound">.*?<b>Card Bound<\/b>.*?<b class="ch-ti">16 updates<\/b>/, "16 Card Bound posts of one day become one post");
+  assert.match(n.home, /data-g="2026-12-14\/music">.*?<b class="ch-ti">5 new tracks<\/b>/);
+  assert.equal((n.home.match(/class="ch-gb" aria-expanded="false" aria-controls="chg-en-[^"]+-(?:cardbound|music)"/g) || []).length, 2, "two group toggles for the publications");
   assert.equal((n.home.match(/data-entry="cardbound:updates:card-/g) || []).length, 16, "every item is still in the group");
-  assert.equal((n.home.match(/class="ch-row" data-t="music"/g) || []).length, 7, "two tracks stay single rows, five are grouped");
-  assert.ok(!/github\.com|#321|Start menu fits|New world/.test(n.home), "Home has no website/server rows and no PR numbers");
-  assert.ok(n.changelog.includes("Start menu fits") && n.changelog.includes("New world") && n.changelog.includes("#321 ↗") && !/Card 1|Track 1/.test(n.changelog), "Changelog: technical rows with PR links");
-  assert.match(n.changelog, /<strong class="cl-type">Fixed<\/strong>/);
+  assert.equal((n.home.match(/class="ch-row" data-t="music"/g) || []).length, 7, "two tracks stay single posts, five are grouped");
+  assert.ok(n.home.includes("Start menu fits") && n.home.includes("New world") && n.home.includes("#321 ↗"), "one timeline: release notes with their PR link");
+  assert.match(n.home, /<strong class="cl-type">Fixed<\/strong>/);
+  assert.match(n.home, /<li data-f="updates" class="ch-row" data-t="website" data-entry="release-7">/);
+  assert.match(n.home, /<audio controls preload="none" src="\/api\/studio\/t1\/0" aria-label="Play: Track 1"><\/audio>/, "a track plays in place and loads nothing before Play");
+  assert.ok(!n.home.includes("data-ch-heart"), "no hearts or replies before the social data is there");
   // Pins: inside the profile head, never a second timeline row; an entry that is gone shows nothing.
   const pins = chirpNews("en", now, rows, [...cb, ...music2], { website: "release-7", cardbound: "cardbound:updates:card-3" });
-  assert.match(pins.changelog, /data-ch-prof="website".*class="ch-pin"><small>Pinned<\/small>.*href="\/en\/chirp\?post=release-7">Start menu fits</s);
+  assert.match(pins.home, /data-ch-prof="website".*class="ch-pin"><small>Pinned<\/small>.*href="\/en\/chirp\?post=release-7">Start menu fits</s);
   assert.match(pins.home, /class="ch-pin">.*href="https:\/\/cardbound\.nwebnotfound\.dev\/updates\/card-3"/s);
   assert.equal((pins.home.match(/data-entry="cardbound:updates:card-3"/g) || []).length, 1);
-  assert.ok(!chirpNews("en", now, rows, [...cb, ...music2], { website: "release-99", cardbound: "" }).changelog.includes("ch-pin"));
+  assert.ok(!chirpNews("en", now, rows, [...cb, ...music2], { website: "release-99", cardbound: "" }).home.includes("ch-pin"));
   assert.match(n.stamp, /Last updated <time datetime="2026-12-16">16 Dec 2026<\/time>/);
-  const page = chirp("en", { news: n, entries: [], tab: "home" });
-  assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its source chip");
-  assert.equal((page.match(/data-ch-prof="website"[^>]* hidden>/g) || []).length, 1);
-  assert.match(page, /<nav class="ch-tabs" role="tablist" aria-label="Chirp">/);
-  assert.equal((page.match(/role="tab" /g) || []).length, 6);
-  assert.match(page, /<a href="\/en\/chirp\?post=cardbound%3Aupdates%3Acard-3" data-ch-link/, "every entry has its own address");
-  const linked = chirp("en", { news: n, tab: "guestbook", post: "cardbound:updates:card-3" });
-  assert.match(linked, /data-chirp data-tab="home"/, "a permalink opens the tab that has the entry");
-  assert.match(linked, /<li class="ch-grp open" data-t="cardbound" data-g="2026-12-16\/cardbound"><button type="button" class="ch-gb" aria-expanded="true"/);
-  assert.equal((linked.match(/<li aria-current="true" class="ch-row is-post[^>]*data-entry="cardbound:updates:card-3"/g) || []).length, 1);
+  // Visitors: posts join their day, replies to an official post hang under it, counts are plain numbers.
+  const social = {
+    ready: true, hearts: { "music-t1": 3 }, replies: { "music-t1": 1 },
+    entries: [
+      { id: 41, name: "Ada", message: "Hallo <b>", created_at: "2026-12-16 09:00:00", avatar: null, hearts: 2, replies: [{ id: 43, name: "Bo", message: "Hi Ada", created_at: "2026-12-16 09:30:00", avatar: null, hearts: 0 }] },
+      { id: 42, name: "Cy", message: "Love it", created_at: "2026-12-16 10:00:00", avatar: null, hearts: 0, about: "music-t1" },
+      { id: 44, name: "Di", message: "Old one", created_at: "2026-12-16 10:05:00", avatar: null, hearts: 0, about: "music-gone" },
+    ],
+  };
+  const s = chirpNews("en", now, rows, [...cb, ...music2], null, social);
+  assert.match(s.home, /<li data-f="guestbook" class="ch-row ch-v" data-t="guestbook" data-entry="gb-41" data-gb-id="41">/);
+  assert.ok(s.home.includes("Hallo &lt;b&gt;") && !s.home.includes("Hallo <b>"), "visitor text is escaped");
+  assert.match(s.home, /data-entry="gb-41".*<ul class="ch-thread"><li class="ch-row ch-v re" data-t="guestbook" data-entry="gb-43"/s, "a reply follows its post");
+  assert.match(s.home, /data-entry="music-t1".*<ul class="ch-thread"><li class="ch-row ch-v re"[^>]*data-entry="gb-42"/s, "a reply to an official post hangs under it");
+  assert.equal((s.home.match(/data-entry="gb-42"/g) || []).length, 1, "and is not a post of its own");
+  assert.match(s.home, /data-entry="gb-44".*Replying to an older post/s, "a reply whose post is gone stays visible");
+  assert.match(s.home, /data-ch-heart="music-t1" data-hearts="3" aria-pressed="false" aria-label="Heart: Track 1 · 3"/);
+  assert.match(s.home, /data-ch-reply="music-t1" aria-label="Reply: Track 1">.*?<span>1<\/span>/);
+  assert.equal(JSON.parse(s.home.match(/data-counts="([^"]+)"/)[1].replace(/&quot;/g, '"')).guestbook, 2, "counts cover visitor posts");
+  // The whole window
+  const page = chirp("en", { news: n, view: { f: "all", view: "" } });
+  assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its filter");
+  assert.match(page, /<nav class="ch-tabs" aria-label="Chirp">/);
+  for (const f of CHIRP_FILTERS) assert.match(page, new RegExp(`href="/en/chirp${f === "all" ? "" : "\\?f=" + f}" data-ch-f="${f}"`), "a link per filter: " + f);
+  assert.match(page, /data-ch-f="all" aria-current="page"/);
+  for (const v of CHIRP_VIEWS) assert.match(page, new RegExp(`class="ch-tool" href="/en/chirp\\?tab=${v}" data-ch-view="${v}"`));
+  assert.match(page, /<section class="ch-pane" data-ch-pane="home"><div class="ch-compose" data-gb-compose>/, "the composer sits above the timeline");
+  assert.match(page, /next=https%3A%2F%2Fnwebnotfound\.dev%2Fen%2Fchirp/, "sign-in returns to Chirp");
+  assert.match(page, /<section class="ch-pane" data-ch-pane="rss" hidden>/);
+  assert.match(page, /<a class="ch-a" href="\/en\/chirp\?post=cardbound%3Aupdates%3Acard-3" data-ch-link/, "every entry has its own address");
+  // Filters work without JS: the server hides other posts and empty days.
+  const music = chirp("en", { news: n, view: { f: "music", view: "" } });
+  assert.match(music, /data-ch-f="music" aria-current="page"/);
+  assert.match(music, /<li hidden data-f="updates" class="ch-row" data-t="website"/);
+  assert.match(music, /<li data-f="music" class="ch-row" data-t="music" data-entry="music-t1">/);
+  assert.match(music, /<li hidden data-ch-fs="updates">/, "a day without music is hidden");
+  // Permalinks open All with the post marked, its group opened.
+  const linked = chirp("en", { news: n, view: { f: "guestbook", view: "" }, post: "cardbound:updates:card-3" });
+  assert.match(linked, /data-chirp data-f="all" data-view=""/, "a permalink opens the timeline that has the entry");
+  assert.match(linked, /class="ch-grp open" data-t="cardbound" data-g="2026-12-16\/cardbound">.*?<button type="button" class="ch-gb" aria-expanded="true"/s);
+  assert.equal((linked.match(/aria-current="true" class="ch-row is-post[^>]*data-entry="cardbound:updates:card-3"/g) || []).length, 1);
   assert.equal((linked.match(/ch-grp open/g) || []).length, 1, "other groups stay closed");
-  assert.match(chirp("en", { news: n, post: "release-7" }), /data-chirp data-tab="changelog"/);
+  const single = chirp("en", { news: n, post: "music-t1" });
+  assert.equal((single.match(/ch-grp open/g) || []).length, 0, "a post outside a group opens none");
   const lost = chirp("en", { news: n, post: "release-999" });
   assert.ok(lost.includes("ch-gone") && !lost.includes("is-post"), "a missing entry says so");
-  const found = chirp("en", { news: n, tab: "search", q: "WORLD new" });
+  const found = chirp("en", { news: n, view: { f: "all", view: "search" }, q: "WORLD new" });
   assert.match(found, /data-ch-hits>1 result</);
-  assert.match(found, /data-ch-results><li class="ch-row" data-t="server"/);
-  assert.match(chirp("de", { news: n, tab: "search", q: '"><script>' }), /value="&quot;&gt;&lt;script&gt;"/);
-  assert.ok(!/Ada|Hallo/.test(chirp("en", { news: n, entries: [{ name: "Ada", message: "Hallo", created_at: "2026-12-16 09:00:00" }], tab: "search", q: "hallo" }).split("data-ch-results>")[1]), "search never lists guestbook entries");
-  assert.match(page, /<a role="tab" id="ch-t-guestbook" href="\/en\/chirp\?tab=guestbook" data-ch-tab="guestbook" aria-controls="ch-p-guestbook" aria-selected="false" tabindex="-1">/);
-  assert.match(page, /id="ch-p-home" role="tabpanel" aria-labelledby="ch-t-home" data-ch-pane="home">/);
-  assert.match(page, /id="ch-p-rss" role="tabpanel" aria-labelledby="ch-t-rss" data-ch-pane="rss" hidden>/);
-  assert.match(page, /The first page is yours\./, "empty guestbook invites the first entry");
-  assert.match(page, /Glad you dropped by/);
+  assert.match(found, /data-ch-results><li data-f="updates" class="ch-row" data-t="server"/);
+  assert.match(chirp("de", { news: n, view: { f: "all", view: "search" }, q: '"><script>' }), /value="&quot;&gt;&lt;script&gt;"/);
+  assert.match(chirp("en", { news: s, view: { f: "all", view: "search" }, q: "hallo" }), /data-ch-results><li data-f="guestbook" class="ch-row ch-v"[^>]*data-gb-id="41"/, "search covers visitor posts");
   for (const feed of ["https://nwebnotfound.dev/changelog/feed.xml", "https://nwebnotfound.dev/en/changelog/feed.xml", "https://nwebnotfound.dev/blog/feed.xml", "https://nwebnotfound.dev/en/blog/feed.xml", "https://nwebnotfound.dev/writing/feed.xml",
     "https://cardbound.nwebnotfound.dev/feed.xml", ...["news", "patch-notes", "cards", "expansions", "lore", "stories"].map((k) => `https://cardbound.nwebnotfound.dev/feeds/${k}.xml`)])
     assert.ok(page.includes(`data-copy-feed="${feed}"`), "RSS center lists " + feed);
   assert.equal((page.match(/data-copy-feed=/g) || []).length, 15, "no invented feeds");
-  const de = chirp("de", { entries: [{ name: "Ada", message: "Hallo", created_at: "2026-12-16 09:00:00", avatar: "" }], tab: "guestbook" });
-  assert.match(de, /Schön, dass du vorbeischaust/);
-  assert.match(de, /1 Eintrag/);
-  assert.match(de, /next=https%3A%2F%2Fnwebnotfound\.dev%2Fchirp%3Ftab%3Dguestbook/, "sign-in returns to the guestbook tab");
-  assert.match(de, /id="ch-p-guestbook" role="tabpanel" aria-labelledby="ch-t-guestbook" data-ch-pane="guestbook">/);
+  const de = chirp("de", { news: chirpNews("de", now, [], [], null, { ready: true, hearts: {}, replies: {}, entries: [] }) });
+  assert.match(de, /Schreib Nils etwas\. Dein Beitrag und dein Discord-Name sind öffentlich\./);
+  assert.match(de, /next=https%3A%2F%2Fnwebnotfound\.dev%2Fchirp"/);
+  assert.match(de, /href="\/chirp\?f=guestbook" data-ch-f="guestbook">Gästebuch</);
 }
 console.log("chirp unit ok");
 // phone polish 3: no text glyphs in the player (iOS draws them as emoji), pixel icons, no made-up tracks

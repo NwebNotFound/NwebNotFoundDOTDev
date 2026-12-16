@@ -1,19 +1,20 @@
-/* NwebOS · Chirp, the publication hub (src/chirp.js). A 2005 desktop microblog client in XP clothes:
-   a compact header with the bird, XP tabs, dense rows with source tags. Same tokens as the reading windows,
-   square XP bevels, no cards. The guestbook tab reuses nwebos-guestbook.css. Behaviour: nwebos-apps.js. */
+/* NwebOS · Chirp (src/chirp.js): one timeline for Nils' news and the guestbook. A 2005 desktop microblog client in
+   XP clothes: the bird in the header, quiet filter words, posts with a picture, a name and plain actions. Square XP
+   edges, no cards, no gradients on rows. The composer lives in nwebos-guestbook.css. Behaviour: nwebos-apps.js. */
 .chirp{
- --ch-rule:#cad7e7;--ch-soft:#eff5fc;--ch-over:#dfecff;--ch-link:#154ea5;--ch-mut:#4a576b;
- --ch-head:linear-gradient(#fff,#e4edfa);--ch-edge:#8d9189;--ch-bevel:#fff;--ch-tab:linear-gradient(#fffdf5,#e5e0d1);
- --ch-hit:30px;
+ --ch-rule:#cad7e7;--ch-soft:#eff5fc;--ch-over:#dfecff;--ch-link:#154ea5;--ch-mut:#4a576b;--ch-heart:#b3261e;
+ --ch-head:linear-gradient(#fff,#e4edfa);--ch-edge:#8d9189;
+ --ch-hit:30px;--ch-av:44px;
  container:chirp/inline-size;display:flex;flex-direction:column;height:100%;min-height:0;
  background:var(--pn);color:var(--txt);font:13px/1.4 var(--f);overflow-wrap:anywhere
 }
 [data-theme=summer-night] .chirp{
- --ch-rule:#42547b;--ch-soft:#222e50;--ch-over:#334976;--ch-link:#adceff;--ch-mut:#bbc5dc;
- --ch-head:linear-gradient(#33446b,#24304f);--ch-edge:#8793b9;--ch-bevel:#657399;--ch-tab:linear-gradient(#384668,#252e49)
+ --ch-rule:#42547b;--ch-soft:#222e50;--ch-over:#334976;--ch-link:#adceff;--ch-mut:#bbc5dc;--ch-heart:#ff9c92;
+ --ch-head:linear-gradient(#33446b,#24304f);--ch-edge:#8793b9
 }
 @media (any-pointer:coarse),(max-width:700px){.chirp{--ch-hit:44px}}
 .chirp :is(a,button):focus-visible{outline:2px solid var(--ch-link);outline-offset:-2px}
+.chirp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* header: the bird, the name, the last update */
 .ch-head{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px 7px;background:var(--ch-head)}
@@ -23,91 +24,160 @@
 .ch-head small{color:var(--ch-mut);font:12px/1.35 var(--f);font-variant-numeric:tabular-nums}
 .ch-tag{margin-left:auto;padding-left:8px;color:var(--ch-mut);font:400 9px/1.3 var(--px);text-align:right;text-transform:uppercase;letter-spacing:.06em}
 
-/* XP tab strip, same shape as the profile tabs */
-.ch-tabs{flex:none;display:flex;gap:2px;padding:0 10px;overflow-x:auto;scrollbar-width:none;background:var(--ch-head);box-shadow:inset 0 -1px var(--xp-well)}
+/* Filters: plain words, the chosen one underlined in XP orange. Search, Saved and RSS are icons on the right. */
+.ch-tabs{flex:none;display:flex;align-items:stretch;padding:0 6px;overflow-x:auto;scrollbar-width:none;background:var(--pn);border-bottom:1px solid var(--xp-well)}
 .ch-tabs::-webkit-scrollbar{display:none}
 .ch-tabs a{
- flex:none;display:inline-flex;align-items:center;min-height:var(--ch-hit);padding:3px 13px 2px;
- border:1px solid var(--xp-well);border-bottom:0;border-radius:3px 3px 0 0;background:var(--xp-face,#ece9d8);
- box-shadow:inset 1px 1px var(--xp-light,#fff);color:var(--txt);font:13px var(--f);text-decoration:none;white-space:nowrap
+ flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:2px 9px;
+ color:var(--ch-link);font:13.5px var(--f);text-decoration:none;white-space:nowrap
 }
-.ch-tabs a:hover{color:var(--ch-link)}
-.ch-tabs a[aria-selected=true]{position:relative;z-index:1;font-weight:700;background:var(--pn);box-shadow:inset 0 3px var(--xp-hot,#e39729);margin-bottom:-1px;padding-bottom:3px}
-/* RSS, Search and Saved are tools, not places: they sit apart on the right without a tab shape until opened. */
-.ch-tabs [data-ch-tab=rss]{margin-left:auto}
-.ch-tabs :is([data-ch-tab=rss],[data-ch-tab=search],[data-ch-tab=saved]):not([aria-selected=true]){padding-inline:8px;border-color:transparent;background:none;box-shadow:none;color:var(--ch-link)}
-.ch-tabs :is([data-ch-tab=rss],[data-ch-tab=search],[data-ch-tab=saved]):not([aria-selected=true]):hover{text-decoration:underline;text-underline-offset:3px}
-.ch-tabs a:focus-visible{outline:1px dotted currentColor;outline-offset:-5px}
+.ch-tabs a:hover{text-decoration:underline;text-underline-offset:3px}
+.ch-tabs a[aria-current=page]{color:var(--txt);font-weight:700;box-shadow:inset 0 -3px var(--xp-hot,#e39729);text-decoration:none}
+.ch-tabs a:focus-visible{outline:2px solid var(--ch-link);outline-offset:-4px}
+.ch-tabs a.fresh::after{content:"";display:inline-block;width:7px;height:7px;margin-left:6px;background:#c8401f}
+/* The tools stay in view when the filter words scroll sideways on a phone. */
+.ch-tools{position:sticky;right:0;display:flex;margin-left:auto;padding-left:8px;background:var(--pn)}
+@container chirp (max-width:600px){.ch-tools{padding-left:2px;border-left:1px solid var(--ch-rule)}}
+.ch-tools a{min-width:38px;padding:2px 8px}
+.ch-i{flex:none;width:14px;height:14px;fill:currentColor;shape-rendering:crispEdges}
+.ch-tools .ch-i{width:15px;height:15px}
 
 /* panes: one scrolls at a time */
 .ch-pane{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
 .ch-pane[hidden]{display:none}
-.ch-pane:has(>.chat){display:flex;flex-direction:column;overflow:hidden}
-.ch-pane>.chat{flex:1 1 0;min-height:0;height:auto}
 
-/* Source filter: plain words on one quiet line, so only the tabs above look like tabs. */
-.ch-chips{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;padding:0 8px;border-bottom:1px solid var(--ch-rule);background:var(--pn)}
-.no-js .ch-chips{display:none}
-.ch-chips button{
- min-width:30px;min-height:var(--ch-hit);padding:2px 8px;border:0;border-radius:0;background:none;
- color:var(--ch-link);font:13px var(--f);cursor:pointer;touch-action:manipulation
-}
-.ch-chips button:hover{text-decoration:underline;text-underline-offset:3px}
-.ch-chips button[aria-pressed=true]{color:var(--txt);font-weight:700;text-decoration:underline;text-decoration-color:var(--xp-hot,#e39729);text-decoration-thickness:2px;text-underline-offset:6px}
-
-/* timeline */
-.ch-tl,.ch-tl ul,.ch-sub,.ch-feeds{list-style:none;margin:0;padding:0}
-.ch-tl>li+li{border-top:1px solid var(--ch-rule)}
+/* the timeline: days as quiet separators, posts as rows with a picture on the left */
+.ch-tl,.ch-tl ul,.ch-sub,.ch-thread,.ch-feeds,.ch-list{list-style:none;margin:0;padding:0}
 .ch-tl h3{
- display:flex;align-items:center;gap:8px;margin:0;padding:5px 12px;background:var(--ch-soft);border-bottom:1px solid var(--ch-rule);
- color:var(--ch-link);font:700 12.5px/1.35 var(--f);font-variant-numeric:tabular-nums;scroll-margin-top:44px
+ position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;margin:0;padding:4px 14px;
+ background:var(--ch-soft);border-bottom:1px solid var(--ch-rule);
+ color:var(--ch-mut);font:700 12px/1.35 var(--f);font-variant-numeric:tabular-nums;scroll-margin-top:0
 }
 .ch-tl h3:target{background:var(--ch-over);box-shadow:inset 4px 0 #e39729}
 .ch-tl .today{margin:0;padding:0 5px;background:#a83027;color:#fff;font:700 10px/16px var(--f);font-style:normal;text-transform:uppercase}
-.ch-tl ul>li+li,.ch-sub>li{border-top:1px solid var(--ch-rule)}
-.ch-row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:2px 10px;align-items:baseline;padding:7px 12px}
-.ch-row.has-cover{grid-template-columns:78px minmax(0,1fr) 96px;align-items:start}
-.ch-cover{display:block;width:96px;height:80px;background:#101d33;image-rendering:pixelated;object-fit:cover}
-.ch-row b{font:700 13.5px/1.4 var(--f)}
-.ch-row p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
-.ch-row a,.ch-rss a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
-.ch-row a:hover{color:var(--txt)}
-.chirp .ctag{
- display:block;min-width:0;margin:0;padding:1px 0;border:0;border-radius:0;
- background:#dfe7fb;color:#244586;font:700 11px/17px var(--f);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
-}
-.chirp .t-server{background:#dff3d8;color:#226120}.chirp .t-blog{background:#fff3c2;color:#754700}
-.chirp .t-pixelwall{background:#fce4e5;color:#76263c}.chirp .t-cardbound{background:#ffe5cb;color:#783508}
-.chirp .t-music{background:#eee2ff;color:#5e2c86}.chirp .t-stories{background:#d8f4f3;color:#0c5259}
+.ch-tl>li>ul>li{border-bottom:1px solid var(--ch-rule)}
+.ch-row,.ch-grp{display:grid;grid-template-columns:var(--ch-av) minmax(0,1fr);gap:0 12px;padding:12px 14px 4px}
+.ch-av{display:grid;place-items:center;width:var(--ch-av);height:var(--ch-av);border:1px solid var(--xp-well);background:var(--ch-soft);overflow:hidden}
+.ch-av :is(img,svg){width:100%;height:100%;object-fit:cover;object-position:50% 12%;image-rendering:pixelated}
+.ch-v .ch-av img{image-rendering:auto;object-position:center}
+.ch-av .ini{font:700 18px/1 var(--f);color:var(--ch-link)}
+.ch-body{min-width:0}
+.ch-by{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;margin:0;color:var(--ch-mut);font:12.5px/1.45 var(--f)}
+.ch-by b{color:var(--txt);font:700 14px/1.4 var(--f)}
+.ch-by small{font:12px var(--f)}
+.ch-by time{font-variant-numeric:tabular-nums}
+.ch-to{margin:0;color:var(--ch-mut);font:12.5px/1.4 var(--f)}
+.ch-ti{display:block;margin:1px 0 2px;font:700 15px/1.35 var(--f)}
+.ch-ti>a,.ch-to a,.chirp .hint a,.ch-rss a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
+.ch-ti>a{text-decoration:none}
+.ch-ti>a:hover,.ch-to a:hover{text-decoration:underline;color:var(--txt)}
+.ch-body>p:not(.ch-by,.ch-to),.ch-msg{margin:0;font:14px/1.5 var(--f);color:var(--txt);white-space:pre-line}
 .ch-row .cl-type{color:var(--ch-link);margin-inline-end:4px}
-.ch-row .release-link{display:inline-block;padding-inline:4px;font:400 12px/1.5 var(--f);text-decoration:none;white-space:nowrap}
+.ch-row .release-link{display:inline-block;padding-inline:4px;color:var(--ch-mut);font:400 12px/1.5 var(--f);text-decoration:none;white-space:nowrap}
 .ch-row .release-link:hover{text-decoration:underline}
+.ch-day{display:block;color:var(--ch-mut);font:12px/1.5 var(--f);font-variant-numeric:tabular-nums}
+.ch-by .ch-day{display:inline}
+.ch-cover{display:block;width:288px;max-width:100%;height:auto;aspect-ratio:288/240;margin:8px 0 0;border:1px solid var(--xp-well);background:#101d33;image-rendering:pixelated}
 
-/* flood control: one row per source and day, opened in place */
-.ch-grp{padding:0}
-.ch-gb{
- display:grid;grid-template-columns:78px minmax(0,1fr) 14px;gap:2px 10px;align-items:center;width:100%;margin:0;padding:7px 12px;
- border:0;background:none;color:var(--txt);font:inherit;text-align:left;cursor:pointer
+/* the actions under a post: reply, heart, save, copy link. Icons with their count; the heart is red when given. */
+.ch-act{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;margin:2px 0 0 -7px}
+.gb-acts{display:contents}
+.ch-a{
+ display:inline-flex;align-items:center;gap:6px;min-width:var(--ch-hit);min-height:var(--ch-hit);padding:0 7px;
+ border:0;background:none;color:var(--ch-mut);font:12.5px var(--f);font-variant-numeric:tabular-nums;text-decoration:none;cursor:pointer;touch-action:manipulation
 }
-.ch-gb:hover{background:var(--ch-soft)}
-.ch-gb span{display:flex;flex-direction:column;min-width:0}
-.ch-gb b{font:700 13.5px/1.4 var(--f)}
-.ch-gb small{overflow:hidden;color:var(--ch-mut);font-size:12px;white-space:nowrap;text-overflow:ellipsis}
-.ch-chev{width:9px;height:9px;justify-self:center;border:solid var(--ch-link);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
-.ch-gb[aria-expanded=true]{background:var(--ch-soft);box-shadow:inset 3px 0 var(--ch-link)}
+.ch-a:hover{color:var(--ch-link)}
+.ch-a span:empty{display:none}
+.ch-act>.ch-a:is([data-ch-save],[data-ch-link]){margin-left:auto}
+.ch-act>.ch-a:is([data-ch-save])~[data-ch-link]{margin-left:0}
+.ch-a[aria-pressed=true]{color:var(--ch-link);font-weight:700}
+.ch-a:is([data-ch-heart],.gb-heart,.gb-count)[aria-pressed=true],.ch-a.gb-heart:hover,.ch-a[data-ch-heart]:hover{color:var(--ch-heart)}
+.ch-a.gb-count{cursor:default}
+.ch-a.gb-count:hover{color:var(--ch-mut)}
+.ch-a.gb-rep{margin-left:auto}
+.ch-a.gb-rep[data-ask]{color:var(--ch-heart);font-weight:700}
+.gb-rep.done{color:var(--ch-mut);font:12.5px/30px var(--f)}
+.ch-a[data-tip]{position:relative}
+.ch-a[data-tip]::after{content:attr(data-tip);position:absolute;bottom:calc(100% - 2px);left:50%;transform:translateX(-50%);padding:1px 6px;border:1px solid var(--xp-well);background:#ffffe1;color:#000;font:12px/18px var(--f);white-space:nowrap;pointer-events:none}
+.no-js .ch-act button{display:none}
+
+/* Replies hang under their post on a thin line from the picture, like a 2005 forum thread. */
+.ch-thread{margin:2px 0 6px calc(-1 * (var(--ch-av) / 2 + 13px));padding-left:calc(var(--ch-av) / 2 + 1px);border-left:2px solid var(--ch-rule)}
+.ch-thread>.ch-row{--ch-av:32px;padding:8px 0 2px 12px}
+.ch-thread>.ch-row+.ch-row{border-top:1px solid var(--ch-rule)}
+.ch-row.new{box-shadow:inset 3px 0 var(--xp-hot,#e39729);animation:ch-new .6s ease-out}
+@keyframes ch-new{from{background:var(--ch-over)}}
+
+/* A permalink (?post=) and the day a feed link points at. */
+.ch-row.is-post{background:var(--ch-over);box-shadow:inset 4px 0 #e39729}
+
+/* the inline player: the native audio element without JS; dressed by nwebos-apps.js with it */
+.ch-play{margin:8px 0 2px;max-width:420px}
+.ch-play audio{display:block;width:100%;height:36px}
+.ch-play[data-ready]{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 10px;border:1px solid var(--xp-well);background:#101d33;color:#eaf2ff}
+.ch-play[data-ready] audio{display:none}
+.ch-pbtn{grid-row:1/3;display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #0e162a;background:linear-gradient(#fff,#d5dde8);color:#102037;cursor:pointer}
+.ch-pbtn:hover{background:#fff}
+.ch-pbtn:focus-visible{outline:2px solid #88f5a2!important;outline-offset:1px!important}
+.ch-play b{min-width:0;overflow:hidden;font:700 13px/1.3 var(--f);white-space:nowrap;text-overflow:ellipsis}
+.ch-clock{color:#b9c8e0;font:12px/1.3 Consolas,"Lucida Console",monospace;white-space:nowrap}
+.ch-play input[type=range]{
+ grid-column:2/4;width:100%;height:16px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer
+}
+.ch-play input[type=range]::-webkit-slider-runnable-track{height:6px;background:linear-gradient(90deg,#88f5a2 var(--p,0%),#2b3d5e var(--p,0%))}
+.ch-play input[type=range]::-moz-range-track{height:6px;background:linear-gradient(90deg,#88f5a2 var(--p,0%),#2b3d5e var(--p,0%))}
+.ch-play input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:14px;margin-top:-4px;border:1px solid #0e162a;background:#fff}
+.ch-play input[type=range]::-moz-range-thumb{width:8px;height:14px;border:1px solid #0e162a;border-radius:0;background:#fff}
+.ch-play input[type=range]:disabled{cursor:default;opacity:.6}
+.ch-play input[type=range]:focus-visible{outline:2px solid #88f5a2;outline-offset:2px}
+.ch-play.err .ch-pbtn{opacity:.5}
+
+/* flood control: one post per source and day, opened in place */
+.ch-gb{
+ display:grid;grid-template-columns:minmax(0,1fr) 14px;gap:0 8px;align-items:center;width:100%;margin:2px 0 8px;padding:6px 9px;
+ border:1px solid var(--ch-rule);background:var(--ch-soft);color:var(--ch-link);font:13.5px var(--f);text-align:left;cursor:pointer
+}
+.ch-gb:hover{background:var(--ch-over)}
+.ch-gb span{font-weight:700}
+.ch-gb small{grid-column:1;overflow:hidden;color:var(--ch-mut);font:12.5px/1.4 var(--f);white-space:nowrap;text-overflow:ellipsis}
+.ch-chev{grid-column:2;grid-row:1/span 2;width:9px;height:9px;justify-self:center;border:solid var(--ch-link);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
 .ch-gb[aria-expanded=true] .ch-chev{transform:translateY(2px) rotate(-135deg)}
 .ch-gb[aria-expanded=true] small{display:none}
-.ch-sub{margin-left:12px;border-left:2px solid var(--ch-rule)}
-.ch-sub .ctag{visibility:hidden}
-.js .ch-grp:not(.open)>.ch-sub{display:none}
+.ch-sub{margin:0 0 8px;border:1px solid var(--ch-rule)}
+.ch-sub>.ch-row{--ch-av:0px;display:block;padding:8px 10px 2px}
+.ch-sub>.ch-row>.ch-av,.ch-sub .ch-by{display:none}
+.ch-sub>.ch-row+.ch-row{border-top:1px solid var(--ch-rule)}
+.ch-sub .ch-ti{font-size:14px}
+.js .ch-grp:not(.open) .ch-sub{display:none}
 .no-js .ch-chev{display:none}
-@media (prefers-reduced-motion:reduce){.ch-chev{transition:none}}
+@media (prefers-reduced-motion:reduce){.ch-chev{transition:none}.ch-row.new{animation:none}}
 
 .ch-empty,.ch-none:not(:empty),.chirp .hint{margin:0;padding:12px 14px;background:var(--ch-soft);color:var(--txt);font:13px/1.5 var(--f)}
 .ch-none:empty{display:none}
 .ch-empty{padding:28px 18px;text-align:center}
 .chirp .hint{border-top:1px solid var(--ch-rule)}
-.chirp .hint a{color:var(--ch-link)}
+.chirp p.hint[hidden]{display:none}
+
+/* An official profile above its posts (Games, Updates …): banner, picture, follow, links, the pinned post. */
+.ch-prof{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:0 12px;align-items:start;padding:0 14px 12px;border-bottom:1px solid var(--xp-well)}
+.ch-prof[hidden]{display:none}
+.ch-ban{grid-column:1/-1;height:64px;margin:0 -14px;background:#3d83dc url(/design/desktop/meadow.webp) center 62%/cover}
+.p-cardbound .ch-ban{background:#14182f url(/design/desktop/card-bound.png) right 14%/192px auto no-repeat;image-rendering:pixelated}
+.ch-pav{display:grid;place-items:center;width:64px;height:64px;margin-top:-26px;border:1px solid var(--xp-well);background:var(--pn);box-shadow:inset 0 0 0 3px var(--pn)}
+.ch-pav img{width:58px;height:58px;object-fit:cover;object-position:50% 12%;image-rendering:pixelated}
+.ch-who{padding-top:7px}
+.ch-who b{font:700 15px/1.3 var(--f)}
+.ch-who small{color:var(--ch-mut);font:12px var(--f)}
+.ch-who p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
+.ch-pa{display:flex;flex-wrap:wrap;gap:4px;padding-top:8px}
+.ch-pa .xpbtn{min-height:var(--ch-hit);text-decoration:none}
+.ch-pa [aria-pressed=true]{font-weight:700}
+.ch-pin{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:baseline;margin-top:10px;padding:6px 10px;border:1px solid var(--ch-rule);border-inline-start:4px solid #e39729;background:var(--ch-over)}
+.ch-pin small{color:var(--ch-mut);font:12px/1.4 var(--f)}
+.ch-pin b{font:700 13.5px/1.4 var(--f)}
+.ch-pin a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
+.ch-pin a:hover{color:var(--txt)}
+.ch-pin p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
 
 /* RSS center */
 .ch-rss{padding:0 0 4px}
@@ -124,74 +194,10 @@
 .ch-copy{min-width:80px;min-height:var(--ch-hit)!important;padding:2px 10px!important;font-size:12.5px!important;white-space:nowrap}
 .no-js .ch-copy{display:none}
 
-/* narrow windows and phones */
-@container chirp (max-width:440px){
- .ch-tag{display:none}
- .ch-tabs{padding:0 6px}
- .ch-tabs a{padding-inline:7px}
- .ch-tabs :is([data-ch-tab=rss],[data-ch-tab=search],[data-ch-tab=saved]):not([aria-selected=true]){padding-inline:4px}
- .ch-row,.ch-gb{grid-template-columns:minmax(0,1fr);padding-inline:10px}
- .ch-gb{grid-template-columns:minmax(0,1fr) 14px}
- .ch-row .ctag,.ch-gb .ctag{justify-self:start;padding-inline:6px}
- .ch-row.has-cover{grid-template-columns:minmax(0,1fr) 72px}
- .ch-row.has-cover>:is(.ctag,div){grid-column:1}
- .ch-row .ch-cover{grid-column:2;grid-row:1/span 2;width:72px;height:60px;margin-top:4px}
- .ch-gb .ctag{grid-column:1}
- .ch-gb span{grid-column:1}
- .ch-gb .ch-chev{grid-column:2;grid-row:1/span 2}
- .ch-sub .ctag{display:none}
- /* Keep Copy beside the feed on a phone: a full row per button made the list three times as long. */
- .ch-feeds>li{grid-template-columns:18px minmax(0,1fr) auto;gap:0 8px;padding-inline:10px}
- .ch-copy{min-width:58px;padding-inline:8px!important}
-}
-
-/* guestbook tab: the welcome line replaces the old window title in the buddy bar */
-.nwebos .chirp .chat .buddy{background:var(--pn);box-shadow:none}
-.nwebos .chirp .chat .buddy .gb-hi{flex:1;min-width:0;margin:0;font:italic 13px/1.4 var(--f);color:var(--txt)}
-.nwebos .chirp .chat .buddy small{flex:none;white-space:nowrap}
-@container chirp (max-width:440px){.nwebos .chirp .chat .buddy small{display:none}}
-.no-js .chirp{height:auto}
-.no-js .ch-pane,.no-js .ch-pane>.chat{flex:none;overflow:visible}
-.no-js .ch-pane .msgs{max-height:none;overflow:visible}
-.ch-sub .ch-row{padding-block:5px}
-.ch-sub{border-left-color:var(--ch-over)}
-/* touch: every row link, PR link and feed address is a full 44px target */
-@media (any-pointer:coarse),(max-width:700px){
- .ch-row b a,.ch-url{display:inline-flex;align-items:center;min-height:44px}
- .ch-row .release-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
- .ch-row{padding-block:2px}
- .ch-row p{padding-bottom:6px}
- .ch-row b:has(a)+p{margin-top:-6px}   /* only a tall linked title gives back its extra height */
-}
-
-/* Phone: every tab is at least 44px wide (short labels such as RSS too). */
-@media (any-pointer:coarse),(max-width:700px){.ch-tabs a,.ch-chips button{min-width:44px;justify-content:center}}
-/* Phone landscape and other short windows: the title bar already says Chirp; give the rows the room. */
-@media (max-height:460px){
- .js .ch-head{display:none}
- /* The guestbook scrolls as one page here, so the composer and its button are always reachable. */
- .nwebos .chirp .ch-pane:has(>.chat){display:block;overflow:auto}
- .nwebos .chirp .ch-pane>.chat{display:block;height:auto}
- .nwebos .chirp .chat .msgs{max-height:none;overflow:visible}
-}
-
-/* An entry's own actions sit under its source tag: save it, or copy its address. Quiet until the row is in use. */
-.ch-row>div{grid-row:1/span 2;grid-column:2}
-.ch-row>.ch-cover{grid-row:1/span 2}
-.ch-act{grid-row:2;grid-column:1;align-self:start;display:flex;justify-content:center;gap:2px;font-size:11.5px}
-.ch-act :is(a,button){min-height:24px;padding:2px 4px;border:0;background:none;color:var(--ch-mut);font:11.5px/20px var(--f);text-decoration:underline;text-underline-offset:2px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
-.ch-act :is(a,button):hover{color:var(--ch-link)}
-.ch-act [aria-pressed=true]{color:var(--ch-link);font-weight:700}
-.no-js .ch-act button{display:none}
-@media (min-width:701px) and (hover:hover) and (pointer:fine){
- .js .ch-row:not(:hover,:focus-within,.is-post) .ch-act :not([aria-pressed=true]){opacity:0}
-}
-.ch-row.is-post{background:var(--ch-over);box-shadow:inset 4px 0 #e39729}
-.ch-day{display:block;color:var(--ch-mut);font:12px/1.5 var(--f);font-variant-numeric:tabular-nums}
-.ch-list{list-style:none;margin:0;padding:0}
-.ch-list>li{border-top:1px solid var(--ch-rule)}
-.ch-list .ctag{visibility:visible}
-.ch-find form{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--ch-soft)}
+/* Search and Saved: the same posts, without their threads */
+.ch-list>li{border-bottom:1px solid var(--ch-rule)}
+.ch-list .ch-old{--ch-av:0px;display:block}
+.ch-find form{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--ch-soft);border-bottom:1px solid var(--ch-rule)}
 .ch-find label{font-weight:700}
 .ch-find input[type=search]{flex:1;min-width:0;min-height:var(--ch-hit);padding:2px 8px;border:1px solid var(--ch-edge);border-radius:0;background:var(--pn);color:var(--txt);font:14px var(--f)}
 .ch-find input[type=search]:focus-visible{outline:2px solid var(--ch-link);outline-offset:-1px}
@@ -200,37 +206,33 @@
 .js .ch-keep .nojs-h{display:none}
 .no-js .ch-keep .ch-empty{display:none}
 [data-ch-saved-empty][hidden]{display:none}
+
+/* without JS the page scrolls as one */
+.no-js .chirp{height:auto}
+.no-js .ch-pane{flex:none;overflow:visible}
+
+/* narrow windows and phones */
+@container chirp (max-width:440px){
+ .chirp{--ch-av:36px}
+ .ch-tag{display:none}
+ .ch-tabs a{padding-inline:7px}
+ .ch-tools{padding-left:2px}
+ .ch-tools a{padding-inline:4px}
+ .ch-row,.ch-grp{gap:0 10px;padding:10px 10px 2px}
+ .ch-act{gap:0 6px}
+ .ch-ti{font-size:14.5px}
+ .ch-feeds>li{gap:0 8px;padding-inline:10px}
+ .ch-copy{min-width:58px;padding-inline:8px!important}
+}
+@container chirp (max-width:540px){.ch-pa{grid-column:1/-1}.ch-pin{grid-template-columns:minmax(0,1fr)}.ch-pin a{display:inline-flex;align-items:center;min-height:var(--ch-hit)}}
+/* touch: every link and action is a full 44px target */
 @media (any-pointer:coarse),(max-width:700px){
- .ch-act :is(a,button){display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:13px}
+ .ch-tabs a{min-width:44px;min-height:44px}
+ .ch-ti>a,.ch-to a,.ch-url{display:inline-flex;align-items:center;min-height:44px}
+ .ch-row .release-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+ .ch-gb{min-height:44px}
+ .ch-pbtn{width:44px;height:44px}
  .ch-find input[type=search]{font-size:16px}
 }
-@container chirp (max-width:440px){
- .ch-row>div{grid-row:2;grid-column:1}
- .ch-row>.ctag{grid-row:1;grid-column:1;align-self:center}
- .ch-row>.ch-act{grid-row:1;grid-column:1;justify-self:end;align-self:center}
- .ch-sub .ch-row>div{grid-row:1}
- .ch-sub .ch-row>.ch-act{grid-row:2;justify-self:start;margin-left:-4px}
-}
-
-/* An official profile: one source's banner, picture and links above its rows. Existing art only. */
-.ch-prof{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:0 12px;align-items:start;padding:0 12px 10px;border-bottom:1px solid var(--xp-well)}
-.ch-prof[hidden]{display:none}
-.ch-ban{grid-column:1/-1;height:56px;margin:0 -12px;background:#3d83dc url(/design/desktop/meadow.webp) center 62%/cover}
-.p-cardbound .ch-ban{background:#14182f url(/design/desktop/card-bound.png) right 14%/192px auto no-repeat;image-rendering:pixelated}
-.ch-av{display:grid;place-items:center;width:56px;height:56px;margin-top:-22px;border:1px solid var(--xp-well);background:var(--pn);box-shadow:inset 0 0 0 3px var(--pn)}
-.ch-av img{width:50px;height:50px;object-fit:cover;object-position:50% 12%;image-rendering:pixelated}
-.ch-who{padding-top:7px}
-.ch-who b{font:700 15px/1.3 var(--f)}
-.ch-who small{color:var(--ch-mut);font:12px var(--f)}
-.ch-who p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
-.ch-pa{display:flex;flex-wrap:wrap;gap:4px;padding-top:8px}
-.ch-pa .xpbtn{min-height:var(--ch-hit);text-decoration:none}
-.ch-pa [aria-pressed=true]{font-weight:700}
-.ch-chips button.fresh::after{content:"";display:inline-block;width:7px;height:7px;margin-left:6px;background:#c8401f;vertical-align:1px}
-.ch-pin{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:baseline;margin-top:10px;padding:6px 10px;border:1px solid var(--ch-rule);border-inline-start:4px solid #e39729;background:var(--ch-over)}
-.ch-pin small{color:var(--ch-mut);font:12px/1.4 var(--f)}
-.ch-pin b{font:700 13.5px/1.4 var(--f)}
-.ch-pin a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
-.ch-pin a:hover{color:var(--txt)}
-.ch-pin p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
-@container chirp (max-width:540px){.ch-pa{grid-column:1/-1}.ch-pin{grid-template-columns:minmax(0,1fr)}.ch-pin a{display:inline-flex;align-items:center;min-height:var(--ch-hit)}}
+/* Phone landscape and other short windows: the title bar already says Chirp; give the posts the room. */
+@media (max-height:460px){.js .ch-head{display:none}}

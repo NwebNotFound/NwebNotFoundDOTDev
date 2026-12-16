@@ -525,41 +525,47 @@
       });
     }
   }
-  // Chirp's Home and Changelog tabs are a public fragment (/api/changelog?view=chirp). Keep the tab, the source
-  // chips (mounted, so a focused chip keeps focus), open groups and the row being read. The guestbook tab and its
-  // draft are never touched.
+  // Chirp's timeline is a public fragment (/api/changelog?view=chirp): one feed with official posts and the
+  // guestbook. Keep the filter, open groups, a playing tune and the row being read. The composer and its draft sit
+  // outside the feed and are never touched.
   function updateChirp(el, next) {
     var root = $(".chirp", el), source = $(".chirp", APPS.chirp);
     if (!root || !source) return;
     var stamp = $("[data-ch-stamp]", next);
     if (stamp) [root, source].forEach(function (r) { var old = $("[data-ch-stamp]", r); if (old) old.replaceWith(stamp.cloneNode(true)); });
-    $$("[data-ch-feed]", next).forEach(function (fresh) {
-      var kind = fresh.dataset.chFeed, old = $('[data-ch-feed="' + kind + '"]', source), cur = $('[data-ch-feed="' + kind + '"]', root);
-      if (!old || !cur || old.isEqualNode(fresh)) return;
-      old.replaceWith(fresh.cloneNode(true));
-      var pane = cur.closest(".ch-pane"), top = pane.scrollTop, edge = pane.getBoundingClientRect().top;
-      var rowKey = function (r) { return r.dataset.entry || r.dataset.g || r.textContent; };
-      var anchor = top && $$(".ch-row,.ch-grp", cur).find(function (r) { return r.offsetParent && r.getBoundingClientRect().bottom > edge; });
-      var key = anchor && rowKey(anchor), y = anchor && anchor.getBoundingClientRect().top;
-      var state = NwebOS.chirp ? NwebOS.chirp.state(cur) : null, copy = fresh.cloneNode(true);
-      // Everything but the chips is replaced. Chips stay mounted while the same sources exist, so focus stays put.
-      var chips = $(".ch-chips", cur), freshChips = $(".ch-chips", copy);
-      var same = chips && freshChips && $$("[data-chf]", chips).map(function (b) { return b.dataset.chf; }).join() === $$("[data-chf]", freshChips).map(function (b) { return b.dataset.chf; }).join();
-      var focusArea = chips && chips.contains(document.activeElement) ? document.activeElement.dataset.chf : null;
-      if (same) {
-        $$("[data-chf]", freshChips).forEach(function (b, i) { $$("[data-chf]", chips)[i].dataset.count = b.dataset.count; });
-        freshChips.replaceWith(chips);
-      }
-      cur.replaceWith(copy);
-      if (state) NwebOS.chirp.apply(copy, state);
-      if (focusArea !== null && !copy.contains(document.activeElement)) {
-        var again = $$("[data-chf]", copy).find(function (b) { return b.dataset.chf === focusArea; }) || $("[data-chf]", copy);
-        if (again) again.focus({ preventScroll: true });
-      }
-      var match = anchor && $$(".ch-row,.ch-grp", copy).find(function (r) { return rowKey(r) === key && r.offsetParent; });
-      pane.scrollTop = match ? pane.scrollTop + match.getBoundingClientRect().top - y : top;
-    });
+    var fresh = $('[data-ch-feed="home"]', next), old = $('[data-ch-feed="home"]', source), cur = $('[data-ch-feed="home"]', root);
+    if (!fresh || !old || !cur || old.isEqualNode(fresh)) return;
+    old.replaceWith(fresh.cloneNode(true));
+    // A tune that is playing keeps playing: its player moves into the new feed.
+    var playing = $$("audio", cur).find(function (a) { return !a.paused; });
+    var pane = cur.closest(".ch-pane"), top = pane.scrollTop, edge = pane.getBoundingClientRect().top;
+    var rowKey = function (r) { return r.dataset.entry || r.dataset.g || r.textContent; };
+    var anchor = top && $$(".ch-row,.ch-grp", cur).find(function (r) { return r.offsetParent && r.getBoundingClientRect().bottom > edge; });
+    var key = anchor && rowKey(anchor), y = anchor && anchor.getBoundingClientRect().top;
+    var state = NwebOS.chirp ? NwebOS.chirp.state(cur) : null, copy = fresh.cloneNode(true);
+    if (playing) {
+      var box = playing.closest("[data-ch-play]"), src = playing.getAttribute("src");
+      var spot = box && $$("[data-ch-play] audio", copy).find(function (a) { return a.getAttribute("src") === src; });
+      if (spot) spot.closest("[data-ch-play]").replaceWith(box);
+    }
+    cur.replaceWith(copy);
+    if (state) NwebOS.chirp.apply(copy, state);
+    if (gbArm) gbArm(copy);
+    var match = anchor && $$(".ch-row,.ch-grp", copy).find(function (r) { return rowKey(r) === key && r.offsetParent; });
+    pane.scrollTop = match ? pane.scrollTop + match.getBoundingClientRect().top - y : top;
     if (NwebOS.chirp && NwebOS.chirp.ids) NwebOS.chirp.ids(root);
+  }
+  function chirpFetch(etag, signal) {
+    var headers = { accept: "text/html" };
+    if (etag) headers["if-none-match"] = etag;
+    return fetch("/api/changelog?lang=" + lang + "&view=chirp", {
+      credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", headers: headers, signal: signal
+    }).then(async function (response) {
+      if (response.status === 304 || !response.ok) return null;
+      var next = $(".ch-fresh", new DOMParser().parseFromString(await response.text(), "text/html"));
+      if (!next || $$("[data-ch-feed]", next).length !== 1) return null;
+      return { next: next, etag: response.headers.get("x-news-revision") || response.headers.get("etag") || "" };
+    });
   }
   var newsWindow = null, newsTimer, newsRequest;
   async function checkChangelog(force) {
@@ -573,15 +579,10 @@
     newsTimer = setTimeout(function () { checkChangelog(true); }, 120000);
     newsRequest = new AbortController();
     var signal = newsRequest.signal, source = APPS.chirp;
-    var headers = { accept: "text/html" };
-    if (source.dataset.etag) headers["if-none-match"] = source.dataset.etag;
     try {
-      var response = await fetch("/api/changelog?lang=" + lang + "&view=chirp", {
-        credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", headers: headers, signal: signal
-      });
-      if (response.status === 304 || !response.ok) return;
-      var next = $(".ch-fresh", new DOMParser().parseFromString(await response.text(), "text/html"));
-      if (!next || $$("[data-ch-feed]", next).length !== 2) return;
+      var got = await chirpFetch(source.dataset.etag, signal);
+      if (!got) return;
+      var next = got.next;
       function apply() {
         if (signal.aborted || source !== APPS.chirp) return;
         var selection = window.getSelection(), active = document.activeElement;
@@ -595,7 +596,7 @@
           return;
         }
         updateChirp(o.el, next);
-        source.dataset.etag = response.headers.get("x-news-revision") || response.headers.get("etag") || "";
+        source.dataset.etag = got.etag;
       }
       apply();
     } catch (e) { /* Offline or switched windows. Keep the last readable edition. */ }
@@ -728,8 +729,8 @@
       file.unshift({ label: en ? "Subscribe" : "Abonnieren", icon: icon && icon.cloneNode(true), className: "wm-rss",
         run: function () { subscribe("changelog", (en ? "/en" : "") + "/changelog/feed.xml", true); } });
     }
-    if (k === "chirp") $$(".ch-tabs [data-ch-tab]", el).forEach(function (tab) {
-      view.push({ label: tab.textContent.trim(), pressed: function () { return tab.getAttribute("aria-selected") === "true"; },
+    if (k === "chirp") $$(".ch-tabs [data-ch-f], .ch-tabs [data-ch-view]", el).forEach(function (tab) {
+      view.push({ label: tab.textContent.trim() || tab.getAttribute("aria-label"), pressed: function () { return tab.getAttribute("aria-current") === "page"; },
         run: function () { tab.click(); tab.focus({ preventScroll: true }); } });
     });
     if (k === "blog" && $(".bl-main [data-cat]", el)) {
@@ -927,8 +928,8 @@
     var showEditButton = editPath && (!prefersEditMenu || !hasMenu);
     var edit = editPath ? function () {
       sound.click();
-      // Chirp edits what is on screen: guestbook moderation from the Guestbook tab, release notes elsewhere.
-      var target = k === "chirp" && $(".chirp", el)?.dataset.tab === "guestbook" ? (lang === "en" ? "/en" : "") + "/admin/guestbook" : editPath;
+      // Chirp edits what is on screen: guestbook moderation from the Guestbook filter, release notes elsewhere.
+      var target = k === "chirp" && $(".chirp", el)?.dataset.f === "guestbook" ? (lang === "en" ? "/en" : "") + "/admin/guestbook" : editPath;
       var opening = openUrl(target);
       if (prefersEditMenu) opening.then(function (key) {
         var editor = open.get(key);
@@ -1333,7 +1334,7 @@
     var a = e.target.closest("#desk a[href]");
     if (a && a.matches("[data-p3-lang], .rd a[hreflang]")) { save(); return; }
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
-    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-tab") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
+    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-f") && !a.hasAttribute("data-ch-view") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
     var cw = e.target.closest("[data-closewin]"); if (cw) { var w = cw.closest(".win"); open.forEach(function (o, k) { if (o.el === w) close(k, true); }); return; }
     var egg = e.target.closest("[data-egg]"); if (egg) { closeStart(); if (eggs[egg.dataset.egg]) eggs[egg.dataset.egg](); }
@@ -1607,7 +1608,7 @@
       return;
     }
     if (!MCAV && img.tagName === "IMG" && img.src !== GUEST_AV &&
-        img.matches(".admin-me img,.admin-msg img,.msg>img,.p3 .dav,.p3 .p3-acc,.shx .acct img,.shx .hero img,[data-me-av]")) img.src = GUEST_AV;
+        img.matches(".admin-me img,.admin-msg img,.ch-v .ch-av img,.p3 .dav,.p3 .p3-acc,.shx .acct img,.shx .hero img,[data-me-av]")) img.src = GUEST_AV;
   }, true);
   function setUser() {
     /* Account chrome (Start bar, phone quick menu, desktop shortcut) follows the confirmed Discord session, even if the shell was last opened as a guest. */
@@ -1708,79 +1709,60 @@
   window.NwebOS.guestbook = function (win) { guestbook(win); };
   $("[data-login-link]").href = L.login + encodeURIComponent(location.href);
 
-  /* ---------- Chirp's guestbook tab: Discord login, Turnstile on demand, live list ---------- */
+  /* ---------- Chirp: the composer above the timeline, hearts and replies on every post ----------
+     Signed out, the server's sign-in line stays and the heart and reply buttons point at it. Signed in, one
+     composer writes new posts, replies to visitors (reply_to) and replies to official posts (about). Turnstile
+     loads on the first focus of the text field, never just because Chirp was opened. */
   var tsLoad = function () { return window.__tsP || (window.__tsP = new Promise(function (res, rej) { if (window.turnstile) return res(); var s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true; s.onload = function () { res(); }; s.onerror = rej; document.head.appendChild(s); })); };
   function heartWords(n) { return n + (lang === "en" ? n === 1 ? " heart" : " hearts" : n === 1 ? " Herz" : " Herzen"); }
-  function renderEntries(box, entries) {
-    var count = $("[data-gb-count]", box.parentElement), n = entries.length;
-    if (count) count.textContent = n === 50 ? (lang === "en" ? "Latest 50 entries" : "Letzte 50 Einträge")
-      : n + (lang === "en" ? n === 1 ? " entry" : " entries" : n === 1 ? " Eintrag" : " Einträge");
-    // Same markup as msg() in src/chirp.js: replies follow their entry.
-    var entryHTML = function (x, to) {
-      var en = lang === "en", av = x.avatar && /^https:\/\//.test(x.avatar) ? '<img src="' + esc(x.avatar) + '" width="28" height="28" alt="" loading="lazy" decoding="async">' : '<span class="ini" aria-hidden="true">' + esc(String(x.name || "?")[0].toUpperCase()) + "</span>";
-      var d = new Date(String(x.created_at).replace(" ", "T") + "Z");
-      return '<article class="msg' + (to ? " re" : "") + '"' + (Number.isSafeInteger(x.id) ? ' data-gb-id="' + x.id + '"' : "") + (to ? ' aria-label="' + esc(en ? "Reply from " + x.name + " to " + to.name : "Antwort von " + x.name + " auf " + to.name) + '"' : "") + ">" + av + "<div><b>" + esc(x.name) + '</b> <time>' + esc(isNaN(d) ? x.created_at : d.toLocaleDateString(en ? "en-GB" : "de-DE", { dateStyle: "medium" })) + "</time><p>" + esc(x.message) + '</p><div class="gb-acts" data-hearts="' + (Number(x.hearts) || 0) + '">' + (x.hearts ? '<span class="gb-heart" role="img" aria-label="' + heartWords(+x.hearts) + '">\u2665\uFE0E ' + +x.hearts + "</span>" : "") + "</div></div></article>";
-    };
-    box.innerHTML = entries.length ? entries.map(function (x) {
-      return entryHTML(x) + (x.replies || []).map(function (r) { return entryHTML(r, x); }).join("");
-    }).join("") : '<p class="sys">' + (lang === "en"
-      ? "<strong>The first page is yours.</strong>How did you end up on my desktop? Be the first to write it down."
-      : "<strong>Die erste Seite ist noch frei.</strong>Wie bist du auf meinem Desktop gelandet? Schreib den ersten Eintrag.") + "</p>";
+  var GB_ICON = {
+    reply: "M5 2v3h5v1h2v6h-2V8H5v3H4v-1H3V9H2V8H1V5h1V4h1V3h1V2z",
+    heart: "M2 2h3v1h1v1h2V3h1V2h3v1h1v4h-1v1h-1v1h-1v1h-1v1H8v1H6v-1H5v-1H4V9H3V8H2V7H1V3h1z",
+    flag: "M2 1h9v1h1v5H4v6H2z",
+  };
+  function gbIcon(k) { return '<svg class="ch-i" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="' + GB_ICON[k] + '"/></svg>'; }
+  // The hearts this account gave, asked once per session (not on every refresh of the timeline).
+  var gbArm = null, gbUser = null, heartsMine = null;
+  function myHearts() {
+    return heartsMine || (heartsMine = fetch("/api/guestbook/heart", { credentials: "include" })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+      .then(function (j) { return { mine: new Set(j.mine || []), posts: new Set(j.posts || []) }; })
+      .catch(function () { heartsMine = null; return { mine: new Set(), posts: new Set() }; }));
   }
-  // Signed in: a heart on every entry, a reply under every top-level entry, and a report for Nils. The first click on
-  // Report asks, the second sends; nothing disappears by itself.
-  function entryActions(list, reply) {
-    var en = lang === "en", hearts = [];
-    $$("[data-gb-id]", list).forEach(function (msg) {
-      var acts = $(".gb-acts", msg);
-      if (!acts || $(".gb-rep", acts)) return;
-      var name = $("b", msg).textContent, id = +msg.dataset.gbId;
-      acts.replaceChildren(heartButton(acts, id, name, hearts));
-      if (!msg.classList.contains("re")) {
-        var r = document.createElement("button");
-        r.type = "button"; r.className = "gb-act"; r.textContent = en ? "Reply" : "Antworten"; r.setAttribute("aria-label", r.textContent + " · " + name);
-        r.onclick = function () { reply({ id: id, name: name, from: r }); };
-        acts.append(r);
-      }
-      acts.append(reportButton(id, name));
-    });
-    if (hearts.length) fetch("/api/guestbook/heart", { credentials: "include" }).then(function (r) { return r.ok ? r.json() : { mine: [] }; })
-      .then(function (j) { hearts.forEach(function (h) { h(j.mine.includes(h.id)); }); }).catch(function () {});
-  }
-  function heartButton(acts, id, name, hearts) {
-    var en = lang === "en", b = document.createElement("button"), on = false, busy = false, touched = false, known = null, n = +acts.dataset.hearts || 0;
+  // One heart button for both kinds of post. payload is { id } for a visitor post, { post } for an official one.
+  function heartToggle(b, label, payload, key, kind) {
+    var en = lang === "en", on = false, busy = false, touched = false, known = null, n = +b.dataset.hearts || 0;
+    if (!$("span", b)) b.insertAdjacentHTML("beforeend", "<span></span>");
     var paint = function () {
       b.setAttribute("aria-pressed", String(on));
-      b.textContent = (on ? "\u2665" : "\u2661") + "\uFE0E" + (n ? " " + n : "");
-      b.setAttribute("aria-label", (en ? "Heart" : "Herz") + " · " + name + (n ? " · " + heartWords(n) : ""));
+      $("span", b).textContent = n || "";
+      b.setAttribute("aria-label", (en ? "Heart" : "Herz") + ": " + label + (n ? " · " + heartWords(n) : ""));
     };
-    b.type = "button"; b.className = "gb-act gb-heart"; paint();
+    b.dataset.armed = "1";
     b.onclick = function () {
       if (busy) return;
       var before = [on, n];
       busy = touched = true; on = !on; n = Math.max(0, n + (on ? 1 : -1)); paint();
-      fetch("/api/guestbook/heart", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: id, on: on }) })
+      fetch("/api/guestbook/heart", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({ on: on }, payload)) })
         .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
         .then(function (j) {
-          on = known = j.on; n = j.hearts; acts.dataset.hearts = n;
-          // The next Chirp window is cloned from this copy.
-          var source = $('#app-chirp [data-gb-id="' + id + '"] .gb-acts'); if (source) source.dataset.hearts = n;
+          on = known = j.on; n = j.hearts; b.dataset.hearts = n;
+          myHearts().then(function (h) { h[kind][on ? "add" : "delete"](key); });
         })
         .catch(function () { on = known == null ? before[0] : known; n = before[1]; touched = false; })
         .then(function () { busy = false; paint(); });
     };
-    var mine = function (yes) { if (known == null) known = yes; if (!touched) { on = yes; paint(); } };
-    mine.id = id; hearts.push(mine);
-    return b;
+    paint();
+    myHearts().then(function (h) { if (known == null) known = h[kind].has(key); if (!touched) { on = known; paint(); } });
   }
   function reportButton(id, name) {
     var en = lang === "en", b = document.createElement("button");
     var set = function (ask, text) {
       b.toggleAttribute("data-ask", ask);
-      b.textContent = text || (ask ? (en ? "Really report?" : "Wirklich melden?") : (en ? "Report" : "Melden"));
-      b.setAttribute("aria-label", b.textContent + " · " + name);
+      b.innerHTML = gbIcon("flag") + (ask || text ? "<span>" + esc(text || (en ? "Really report?" : "Wirklich melden?")) + "</span>" : "");
+      b.setAttribute("aria-label", (ask ? (en ? "Really report?" : "Wirklich melden?") : text || (en ? "Report" : "Melden")) + " · " + name);
     };
-    b.type = "button"; b.className = "gb-act gb-rep"; set(false);
+    b.type = "button"; b.className = "ch-a gb-rep"; set(false);
     b.onblur = function () { if (!b.disabled) set(false); };
     b.onclick = function () {
       if (!b.hasAttribute("data-ask")) { set(true); return; }
@@ -1788,43 +1770,78 @@
       fetch("/api/guestbook/report", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: id }) })
         .then(function (r) {
           if (!r.ok) throw new Error();
-          var done = document.createElement("span"); done.className = "gb-act gb-rep done"; done.setAttribute("role", "status");
+          var done = document.createElement("span"); done.className = "gb-rep done"; done.setAttribute("role", "status");
           b.replaceWith(done); done.textContent = en ? "Reported. Nils will take a look." : "Gemeldet. Nils schaut es sich an.";
         }).catch(function () { b.disabled = false; set(false, en ? "Didn’t work, try again" : "Hat nicht geklappt, nochmal"); });
     };
     return b;
   }
-  // Runs when the Guestbook tab is shown (or the account changes while it is): a hidden tab renders no Turnstile.
+  // Signed in: a heart and a reply on every post, plus a report on visitor posts. Runs on the window's feed after
+  // every refresh; the hidden source copy is never armed.
+  function armFeed(feed) {
+    var en = lang === "en", root = feed.closest(".chirp");
+    if (!root || root.closest("#app-chirp")) return;
+    var reply = function (to) { var c = $("[data-gb-compose]", root); if (c && c.gbReply) c.gbReply(to); };
+    $$(".ch-row[data-gb-id]", feed).forEach(function (row) {
+      var acts = $(":scope > .ch-body > .ch-act > .gb-acts", row);
+      if (!acts || acts.dataset.armed) return;
+      acts.dataset.armed = "1";
+      var name = $(":scope > .ch-body > .ch-by b", row).textContent, id = +row.dataset.gbId;
+      var heart = document.createElement("button");
+      heart.type = "button"; heart.className = "ch-a gb-heart"; heart.dataset.hearts = acts.dataset.hearts || "0"; heart.innerHTML = gbIcon("heart");
+      acts.replaceChildren();
+      if (!row.classList.contains("re")) {
+        var r = document.createElement("button");
+        r.type = "button"; r.className = "ch-a"; r.innerHTML = gbIcon("reply"); r.setAttribute("aria-label", (en ? "Reply" : "Antworten") + ": " + name);
+        r.onclick = function () { reply({ id: id, name: name, from: r }); };
+        acts.append(r);
+      }
+      acts.append(heart, reportButton(id, name));
+      heartToggle(heart, name, { id: id }, id, "mine");
+    });
+    $$("[data-ch-heart]:not([data-armed])", feed).forEach(function (b) {
+      heartToggle(b, b.getAttribute("aria-label").replace(/^[^:]*:\s*/, "").replace(/ · .*$/, ""), { post: b.dataset.chHeart }, b.dataset.chHeart, "posts");
+    });
+    $$("[data-ch-reply]:not([data-armed])", feed).forEach(function (b) {
+      b.dataset.armed = "1";
+      b.onclick = function () { reply({ post: b.dataset.chReply, name: b.getAttribute("aria-label").replace(/^[^:]*:\s*/, ""), from: b }); };
+    });
+  }
+  // Runs when the timeline is shown (or the account changes while it is): a hidden pane renders nothing.
   function guestbook(win) {
-    var box = $("[data-gb-compose]", win), list = $("[data-gb-list]", win), de = lang !== "en";
+    var box = $("[data-gb-compose]", win), de = lang !== "en";
     var pane = box && box.closest("[data-ch-pane]");
     if (!box || (pane && pane.hidden) || box.dataset.gbPending) return;
     box.dataset.gbPending = "1";
     meP.then(function (u) {
       delete box.dataset.gbPending;
-      if (!u || !box || !box.isConnected) return;
-      entryActions(list, function (to) { box.gbReply?.(to); });
+      if (!u || !box.isConnected) return;
+      if (gbUser !== String(u.id)) { gbUser = String(u.id); heartsMine = null; }
+      gbArm = armFeed;
+      var feedOf = function () { return $('[data-ch-feed="home"]', win); };
+      if (feedOf()) armFeed(feedOf());
       // Preserve any in-progress message and the existing verification widget.
       const author = $(".gb-caption b", box);
       if (author) { author.textContent = u.name; return; }
-      var msgId = "gb-m-" + seq;
+      var msgId = "gb-m-" + seq, ask = de ? "Was gibt’s Neues?" : "What’s on your mind?";
       box.innerHTML = '<form><div class="gb-caption"><label for="' + msgId + '">' + (de ? "Öffentlich als " : "Posting publicly as ") + '<b>' + esc(u.name) + '</b></label><span class="cnt" aria-hidden="true">0 / 500</span></div>' +
         '<div class="gb-to" hidden><span></span><button type="button" class="gb-act">' + (de ? "Abbrechen" : "Cancel") + '</button></div>' +
-        '<textarea id="' + msgId + '" name="message" maxlength="500" required placeholder="' + (de ? "Schreib was ins Gästebuch …" : "Write something in the guestbook…") + '"></textarea>' +
+        '<textarea id="' + msgId + '" name="message" maxlength="500" rows="2" required placeholder="' + ask + '"></textarea>' +
         '<div class="cf-turnstile"></div><div class="row"><span class="gb-st" role="status"></span>' +
         '<button type="button" class="xpbtn" data-gb-retry hidden>' + (de ? "Erneut versuchen" : "Retry") + '</button>' +
-        '<button class="xpbtn go" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">' + (de ? "Eintragen" : "Post entry") + '</button></div></form>';
+        '<button class="xpbtn go" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">' + (de ? "Posten" : "Post") + '</button></div></form>';
       var form = $("form", box), st = $(".gb-st", box), host = $(".cf-turnstile", box), ta = $("textarea", form), cnt = $(".cnt", form);
-      var send = $("[type=submit]", form), retry = $("[data-gb-retry]", form), widget, sending = false;
-      // Replying uses the same composer: a line above the text names the entry, Cancel or Escape goes back to a new entry.
+      var send = $("[type=submit]", form), retry = $("[data-gb-retry]", form), widget, sending = false, started = false;
+      // Replying uses the same composer: a line above the text names the post, Cancel or Escape goes back to a new post.
       var to = null, toBar = $(".gb-to", form);
       function replyTo(next) {
         var from = to && to.from;
         to = next;
         toBar.hidden = !to;
         $("span", toBar).textContent = to ? (de ? "Antwort auf " : "Replying to ") + to.name : "";
-        send.textContent = to ? (de ? "Antworten" : "Reply") : (de ? "Eintragen" : "Post entry");
-        if (to) { ta.setAttribute("aria-describedby", toBar.id = msgId + "-to"); ta.focus(); }
+        send.textContent = to ? (de ? "Antworten" : "Reply") : (de ? "Posten" : "Post");
+        ta.placeholder = to ? (de ? "Deine Antwort …" : "Your reply…") : ask;
+        if (to) { ta.setAttribute("aria-describedby", toBar.id = msgId + "-to"); box.scrollIntoView({ block: "nearest" }); ta.focus({ preventScroll: true }); }
         else { ta.removeAttribute("aria-describedby"); return from; }
       }
       box.gbReply = function (next) { if (!sending) replyTo(next); };
@@ -1836,8 +1853,10 @@
         return true;
       }
       function verify() {
+        started = true;
         retry.hidden = true;
         status("", "");
+        box.classList.add("open");
         tsLoad().then(function () {
           if (!host.isConnected) return;
           if (widget != null && window.turnstile.remove) window.turnstile.remove(widget);
@@ -1852,7 +1871,7 @@
         }).catch(function () { window.__tsP = null; challengeError(); });
       }
       retry.onclick = verify;
-      verify();
+      ta.addEventListener("focus", function () { if (!started) verify(); });
       ta.addEventListener("input", function () {
         cnt.textContent = ta.value.length + " / 500";
         ta.setCustomValidity(ta.value && !ta.value.trim() ? (de ? "Bitte schreibe eine Nachricht." : "Enter a message.") : "");
@@ -1873,6 +1892,7 @@
       form.onsubmit = async function (ev) {
         ev.preventDefault();
         if (sending) return;
+        if (!started) verify();
         var token = new FormData(form).get("cf-turnstile-response");
         if (!token) {
           if (retry.hidden) {
@@ -1885,45 +1905,46 @@
         status("", de ? "Sende …" : "Sending…");
         try {
           var response = await fetch("/api/guestbook", { method: "POST", credentials: "include",
-            headers: { "content-type": "application/json" }, body: JSON.stringify({ message: ta.value, token: token, reply_to: to ? to.id : undefined }) });
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ message: ta.value, token: token, reply_to: to && to.id ? to.id : undefined, about: to && to.post ? to.post : undefined }) });
           if (!response.ok) {
             var expired = response.status === 401, check = response.status === 403, busy = response.status === 429, gone = response.status === 404;
             var wait = busy ? Math.max(1, Math.ceil((Number((await response.json().catch(function () { return {}; })).retry_after) || 600) / 60)) : 0;
             status("err", expired ? (de ? "Bitte melde dich erneut an." : "Please sign in again.")
               : check ? (de ? "Prüfung fehlgeschlagen. Versuche es erneut." : "Verification failed. Try again.")
-              : busy ? (de ? "Langsam, kleiner Spatz: höchstens drei Einträge in zehn Minuten. Dein Text bleibt hier, probier’s in " + wait + (wait === 1 ? " Minute" : " Minuten") + " nochmal."
-                : "Easy there, little sparrow: three entries per ten minutes at most. Your text stays here, try again in " + wait + (wait === 1 ? " minute." : " minutes."))
-              : gone ? (de ? "Diesen Eintrag gibt es nicht mehr. Dein Text bleibt hier." : "That entry is gone. Your text is still here.")
-              : (de ? "Der Eintrag konnte nicht gespeichert werden." : "Could not save your entry."));
+              : busy ? (de ? "Langsam, kleiner Spatz: höchstens drei Beiträge in zehn Minuten. Dein Text bleibt hier, probier’s in " + wait + (wait === 1 ? " Minute" : " Minuten") + " nochmal."
+                : "Easy there, little sparrow: three posts per ten minutes at most. Your text stays here, try again in " + wait + (wait === 1 ? " minute." : " minutes."))
+              : gone ? (de ? "Diesen Beitrag gibt es nicht mehr. Dein Text bleibt hier." : "That post is gone. Your text is still here.")
+              : (de ? "Der Beitrag konnte nicht gespeichert werden." : "Could not save your post."));
             return;
           }
           form.reset();
           cnt.textContent = "0 / 500";
-          status("ok", to ? (de ? "✓ Danke! Deine Antwort ist drin." : "✓ Thanks! Your reply is in.") : de ? "✓ Danke! Dein Eintrag ist drin." : "✓ Thanks! Your entry is in.");
+          status("ok", to ? (de ? "✓ Danke! Deine Antwort ist drin." : "✓ Thanks! Your reply is in.") : de ? "✓ Danke! Dein Beitrag ist drin." : "✓ Thanks! Your post is in.");
           replyTo(null);
           var result = await response.json().catch(function () { return {}; });
           if (result.unlocked?.includes("gruss")) NwebOS.unlock?.("gruss", { account: true });
           sound.open();
           try {
-            var fresh = await fetch("/api/guestbook", { cache: "no-store", signal: AbortSignal.timeout(10000) });
-            if (!fresh.ok) throw new Error();
-            var data = await fresh.json();
-            if (!Array.isArray(data.entries)) throw new Error();
-            var source = $("#app-chirp [data-gb-list]");
-            if (source && source !== list) renderEntries(source, data.entries);
-            renderEntries(list, data.entries);
-            entryActions(list, box.gbReply);
-            var posted = $('[data-gb-id="' + Number(result.id) + '"]', list) || $(".msg", list);
+            var got = await chirpFetch("", AbortSignal.timeout(10000));
+            if (!got) throw new Error();
+            updateChirp(win, got.next);
+            APPS.chirp.dataset.etag = got.etag;
+            var root = $(".chirp", win), posted = $('[data-gb-id="' + Number(result.id) + '"]', win);
+            // A new post is shown even when another filter was chosen.
+            if (posted && posted.closest("[hidden]")) { var all = $('.ch-tabs [data-ch-f="all"]', root); if (all) all.click(); }
+            var group = posted && posted.closest(".ch-grp:not(.open)");
+            if (group) $(".ch-gb", group).click();
             if (posted) {
               posted.classList.add("new");
-              list.scrollTop += posted.getBoundingClientRect().top - list.getBoundingClientRect().top - (posted.classList.contains("re") ? 60 : 0);
+              posted.scrollIntoView({ block: "nearest" });
             }
           } catch {
-            status("ok", de ? "✓ Danke! Gespeichert. Lade die Seite neu, um die Liste zu aktualisieren."
-              : "✓ Posted. Reload this page to refresh the list.");
+            status("ok", de ? "✓ Danke! Gespeichert. Lade die Seite neu, um ihn zu sehen."
+              : "✓ Posted. Reload this page to see it.");
           }
         } catch {
-          status("err", de ? "Verbindung unterbrochen. Prüfe vor dem erneuten Senden die Liste." : "Connection lost. Check the list before sending again.");
+          status("err", de ? "Verbindung unterbrochen. Schau vor dem erneuten Senden in die Zeitleiste." : "Connection lost. Check the timeline before sending again.");
         } finally {
           sending = send.disabled = ta.readOnly = false;
           try { window.turnstile.reset(widget); } catch { challengeError(); }

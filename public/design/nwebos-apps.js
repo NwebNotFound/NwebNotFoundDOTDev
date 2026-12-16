@@ -317,76 +317,88 @@
   }
   function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
 
-  /* ---------- Chirp: tabs (?tab=), source chips (?area=), grouped rows, copy buttons ----------
-     The server renders the selected tab; links keep every tab reachable without JS. Here the tabs become one
-     keyboard tablist (arrows, Home, End) and every change goes through nwebos:query, so the address, reload,
-     back/forward, language links and the saved window all agree. */
-  var CHIRP_TABS = ["home", "changelog", "guestbook", "rss", "search", "saved"], LOG = ["website", "server"];
+  /* ---------- Chirp: one timeline, filters (?f=), views (?tab=search|saved|rss), grouped posts, copy buttons ----------
+     The server renders the chosen filter and view; links keep every one reachable without JS. Here every change goes
+     through nwebos:query, so the address, reload, back/forward, language links and the saved window all agree. */
+  var CHIRP_FILTERS = ["all", "following", "games", "music", "reading", "updates", "guestbook"], CHIRP_VIEWS = ["search", "saved", "rss"];
+  var FILTER_OF = { cardbound: "games", music: "music", blog: "reading", stories: "reading", website: "updates", server: "updates", pixelwall: "updates", guestbook: "guestbook" };
   function chirpQuery(root) {
     var win = root.closest(".win"), here = /\/chirp$/.test(location.pathname) && win && win.classList.contains("focus");
     return new URLSearchParams(here ? location.search : ($("#app-chirp") && $("#app-chirp").dataset.q) || "");
   }
-  function chirpTabOf(q) {
-    var tab = q.get("tab");
-    if (CHIRP_TABS.indexOf(tab) >= 0) return tab;
-    return LOG.indexOf(q.get("area")) >= 0 ? "changelog" : "home";
+  // Same rules as chirpView in src/chirp.js: old ?tab=changelog, ?tab=guestbook and ?area= addresses still land.
+  function chirpStateOf(q) {
+    var tab = q.get("tab"), f = q.get("f"), area = q.get("area");
+    return {
+      view: CHIRP_VIEWS.indexOf(tab) >= 0 ? tab : "",
+      f: CHIRP_FILTERS.indexOf(f) >= 0 ? f : tab === "changelog" ? "updates" : tab === "guestbook" ? "guestbook" : FILTER_OF[area] || "all",
+    };
   }
-  function chirpShow(root, tab, focus) {
-    if (root.dataset.tab !== tab && $(".ch-gone", root)) $(".ch-gone", root).remove();   // the note about a missing entry has been read
-    root.dataset.tab = tab;
-    $$(".ch-tabs [data-ch-tab]", root).forEach(function (t) {
-      var on = t.dataset.chTab === tab;
-      t.setAttribute("aria-selected", String(on));
-      t.tabIndex = on ? 0 : -1;
-      if (on && focus) t.focus({ preventScroll: true });
-      if (on) { var strip = t.parentElement; strip.scrollLeft = Math.max(0, t.offsetLeft - strip.offsetLeft - (strip.clientWidth - t.offsetWidth) / 2); }
-    });
-    if (tab === "saved") chirpSavedList(root);
-    $$("[data-ch-pane]", root).forEach(function (p) { p.hidden = p.dataset.chPane !== tab; });
-    // Day anchors (#2026-12-16) live in the visible tab only, never in a hidden one or the source section.
+  function chirpParams(f, view) {
+    var p = {};
+    if (view) p.tab = view; else if (f && f !== "all") p.f = f;
+    return p;
+  }
+  function chirpShow(root, view) {
+    if (root.dataset.view !== view && $(".ch-gone", root)) $(".ch-gone", root).remove();   // the note about a missing post has been read
+    root.dataset.view = view;
+    $$(".ch-tabs [data-ch-f]", root).forEach(function (a) { if (!view && a.dataset.chF === root.dataset.f) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    $$(".ch-tabs [data-ch-view]", root).forEach(function (a) { if (a.dataset.chView === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    if (view === "saved") chirpSavedList(root);
+    $$("[data-ch-pane]", root).forEach(function (p) { p.hidden = p.dataset.chPane !== (view || "home"); });
+    // Day anchors (#2026-12-16) live in the visible timeline only, never in the hidden source section.
     $$("#app-chirp h3[id], .chirp h3[id]").forEach(function (h) { h.removeAttribute("id"); });
-    var pane = $('[data-ch-pane="' + tab + '"]', root);
-    if (pane) $$("h3[data-day]", pane).forEach(function (h) { h.id = h.dataset.day; });
-    // The composer is built once, when the tab is first shown (a hidden tab loads no Turnstile). Never rebuilt here:
+    if (!view) $$('[data-ch-pane="home"] h3[data-day]', root).forEach(function (h) { h.id = h.dataset.day; });
+    // The composer is built when the timeline is first shown (a hidden one loads nothing). Never rebuilt here:
     // that would drop a draft.
-    if (tab === "guestbook" && window.NwebOS && NwebOS.guestbook && !$("[data-gb-compose] form", root)) NwebOS.guestbook(root.closest(".win") || root);
+    if (!view && window.NwebOS && NwebOS.guestbook) NwebOS.guestbook(root.closest(".win") || root);
   }
-  /* Following: { area: newest entry seen }, kept in this browser. A followed source with something newer gets a dot on
-     its chip; opening the source clears it. */
+  /* Following: { area: newest entry seen }, kept in this browser. A followed source with something newer puts a dot on
+     the Following filter; looking at Following clears it. */
   var FOLLOW = "nwebos.chirp.follow";
   function follows() { try { var f = JSON.parse(localStorage.getItem(FOLLOW) || "{}"); return f && typeof f === "object" && !Array.isArray(f) ? f : {}; } catch (e) { return {}; } }
   function keepFollows(f) { try { localStorage.setItem(FOLLOW, JSON.stringify(f)); } catch (e) {} }
-  function newestOf(feed, area) { var row = $('.ch-row[data-t="' + area + '"][data-entry]', feed); return row ? row.dataset.entry : ""; }
-  function chirpFollows(feed, shown) {
-    var f = follows(), newest = shown && newestOf(feed, shown), pane = feed.closest("[data-ch-pane]");
-    // Only a source the visitor can really see counts as read, not one in the hidden source section.
-    if (newest && typeof f[shown] === "string" && f[shown] !== newest && feed.closest(".win") && pane && !pane.hidden) { f[shown] = newest; keepFollows(f); }
+  function newestOf(feed, area) { var row = $('.ch-tl .ch-row[data-t="' + area + '"][data-entry]', feed); return row ? row.dataset.entry : ""; }
+  function chirpFollows(root, seen) {
+    var feed = $("[data-ch-feed]", root); if (!feed) return;
+    var f = follows(), changed = false, fresh = false;
+    Object.keys(f).forEach(function (area) {
+      var newest = newestOf(feed, area);
+      if (typeof f[area] !== "string" || !newest || f[area] === newest) return;
+      if (seen) { f[area] = newest; changed = true; } else fresh = true;
+    });
+    if (changed) keepFollows(f);
     $$("[data-ch-follow]", feed).forEach(function (b) {
       var on = typeof f[b.dataset.chFollow] === "string";
       b.setAttribute("aria-pressed", String(on)); b.textContent = on ? (EN ? "Following" : "Gefolgt") : (EN ? "Follow" : "Folgen");
     });
-    $$("[data-chf]", feed).forEach(function (chip) {
-      var area = chip.dataset.chf, fresh = !!area && typeof f[area] === "string" && !!newestOf(feed, area) && f[area] !== newestOf(feed, area);
-      chip.classList.toggle("fresh", fresh);
-      if (fresh) chip.setAttribute("aria-label", chip.textContent + (EN ? ", something new" : ", etwas Neues")); else chip.removeAttribute("aria-label");
-    });
+    var link = $('.ch-tabs [data-ch-f="following"]', root);
+    if (link) {
+      link.classList.toggle("fresh", fresh);
+      if (fresh) link.setAttribute("aria-label", link.textContent + (EN ? ", something new" : ", etwas Neues")); else link.removeAttribute("aria-label");
+    }
   }
-  function chirpFilter(feed, area) {
-    var chips = $$("[data-chf]", feed), chip = chips.find(function (b) { return b.dataset.chf === area; }) || chips[0];
-    chips.forEach(function (b) { b.setAttribute("aria-pressed", String(b === chip)); });
-    var want = chip ? chip.dataset.chf : "", count = 0;
+  function chirpFilter(root, f) {
+    var feed = $("[data-ch-feed]", root); if (!feed) return "all";
+    if (CHIRP_FILTERS.indexOf(f) < 0) f = "all";
+    var mine = follows(), count = 0;
+    var ok = function (row) {
+      return f === "all" || (f === "following" ? typeof mine[row.dataset.t] === "string" : row.dataset.f === f);
+    };
     $$(".ch-tl > li", feed).forEach(function (day) {
       var any = false;
-      $$(":scope > ul > li", day).forEach(function (row) { var ok = !want || row.dataset.t === want; row.hidden = !ok; any = any || ok; if (ok) count++; });
+      $$(":scope > ul > li", day).forEach(function (row) { var on = ok(row); row.hidden = !on; any = any || on; if (on) count++; });
       day.hidden = !any;
     });
-    $$("[data-ch-prof]", feed).forEach(function (p) { p.hidden = p.dataset.chProf !== want; });
-    chirpFollows(feed, want);
+    $$("[data-ch-prof]", feed).forEach(function (p) { p.hidden = p.dataset.f !== f; });
+    $$("p.hint[data-f]", feed).forEach(function (p) { p.hidden = f !== "all" && p.dataset.f !== f; });
+    root.dataset.f = f;
+    chirpFollows(root, f === "following");
     var none = $(".ch-none", feed);
-    if (none) none.textContent = count || !$(".ch-tl", feed) ? "" : none.dataset.message;
-    return want;
+    if (none) none.textContent = count || !$(".ch-tl", feed) ? "" : f === "following" && !Object.keys(mine).length ? none.dataset.follow : none.dataset.message;
+    return f;
   }
-  /* ---------- permalinks (?post=), saved entries (this browser only) and search ---------- */
+  /* ---------- permalinks (?post=), saved posts (this browser only) and search ---------- */
   var SAVED = "nwebos.chirp.saved", SAVED_MAX = 200;
   function savedItems() {
     try {
@@ -396,20 +408,17 @@
   }
   function entryRow(root, id) { return $$("[data-ch-feed] .ch-row[data-entry]", root).find(function (r) { return r.dataset.entry === id; }); }
   function rowDay(row) { var day = row.closest(".ch-tl > li"), time = day && $("h3 time", day); return time ? time.cloneNode(true) : null; }
-  // A row for the Search and Saved lists: the timeline's own row plus its date.
+  // A row for the Search and Saved lists: the timeline's own post plus its date, without its thread.
   function listRow(row) {
-    var copy = row.cloneNode(true), time = rowDay(row);
-    copy.hidden = false; copy.classList.remove("is-post"); copy.removeAttribute("aria-current");
-    if (time) { var small = document.createElement("small"); small.className = "ch-day"; small.appendChild(time); $("div", copy).appendChild(small); }
+    var copy = row.cloneNode(true), time = rowDay(row), body = $(".ch-body", copy);
+    copy.hidden = false; copy.classList.remove("is-post", "re"); copy.removeAttribute("aria-current");
+    $$(".ch-thread", copy).forEach(function (t) { t.remove(); });
+    if (time && body && !$(".ch-day", copy) && !copy.dataset.gbId) { var small = document.createElement("small"); small.className = "ch-day"; small.appendChild(time); $(".ch-by", body).appendChild(small); }
     return copy;
   }
   function chirpSaves(root) {
     var ids = savedItems().map(function (x) { return x.id; });
-    $$("[data-ch-save]", root).forEach(function (b) {
-      var on = ids.indexOf(b.dataset.chSave) >= 0;
-      b.setAttribute("aria-pressed", String(on));
-      b.textContent = on ? (EN ? "Saved" : "Gemerkt") : (EN ? "Save" : "Merken");
-    });
+    $$("[data-ch-save]", root).forEach(function (b) { b.setAttribute("aria-pressed", String(ids.indexOf(b.dataset.chSave) >= 0)); });
   }
   function chirpSavedList(root) {
     var ul = $("[data-ch-saved]", root); if (!ul) return;
@@ -418,18 +427,18 @@
       var live = entryRow(root, x.id);
       if (live) return listRow(live);
       // Older than the timeline: what was stored when it was saved. Only addresses this site or the game could have given.
-      var li = document.createElement("li"), div = document.createElement("div"), b = document.createElement("b"), act = document.createElement("span"), rm = document.createElement("button");
-      li.className = "ch-row"; li.dataset.entry = x.id;
-      var tag = document.createElement("span"); tag.className = "ctag" + (/^[a-z]+$/.test(x.t) ? " t-" + x.t : ""); tag.textContent = String(x.tag || "");
+      var li = document.createElement("li"), body = document.createElement("div"), by = document.createElement("p"), who = document.createElement("b"), b = document.createElement("b"), act = document.createElement("div"), rm = document.createElement("button");
+      li.className = "ch-row ch-old"; li.dataset.entry = x.id; body.className = "ch-body"; by.className = "ch-by"; b.className = "ch-ti";
+      who.textContent = String(x.tag || ""); by.appendChild(who);
+      if (x.day) { var small = document.createElement("small"); small.className = "ch-day"; small.textContent = String(x.day); by.appendChild(small); }
       if (/^(\/(?!\/)|https:\/\/cardbound\.nwebnotfound\.dev\/)/.test(x.href || "")) {
         var a = document.createElement("a"); a.href = x.href; a.textContent = x.title;
         if (x.href[0] !== "/") { a.target = "_blank"; a.rel = "noopener"; }
         b.appendChild(a);
       } else b.textContent = x.title;
-      div.appendChild(b);
-      if (x.day) { var small = document.createElement("small"); small.className = "ch-day"; small.textContent = String(x.day); div.appendChild(small); }
-      act.className = "ch-act"; rm.type = "button"; rm.dataset.chSave = x.id; rm.setAttribute("aria-label", (EN ? "Save" : "Merken") + ": " + x.title); act.appendChild(rm);
-      li.append(tag, div, act);
+      act.className = "ch-act"; rm.type = "button"; rm.className = "ch-a"; rm.dataset.chSave = x.id; rm.setAttribute("aria-label", (EN ? "Save" : "Merken") + ": " + x.title);
+      rm.innerHTML = '<svg class="ch-i" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 1h8v13l-4-3-4 3z"/></svg>';
+      act.appendChild(rm); body.append(by, b, act); li.appendChild(body);
       return li;
     }));
     $("[data-ch-saved-empty]", root).hidden = items.length > 0;
@@ -439,32 +448,41 @@
     var root = button.closest(".chirp"), id = button.dataset.chSave, list = savedItems(), at = list.findIndex(function (x) { return x.id === id; });
     if (at >= 0) list.splice(at, 1);
     else {
-      var row = button.closest(".ch-row"), link = $("b > a:not(.release-link)", row), time = $(".ch-day time", row) || rowDay(row), tag = $(".ctag", row);
-      list.unshift({ id: id, t: row.dataset.t || "", tag: tag ? tag.textContent : "", title: link ? link.textContent : $("b", row).firstChild.textContent, href: link ? link.getAttribute("href") : "", day: time ? time.textContent : "" });
+      var row = button.closest(".ch-row"), link = $(".ch-ti > a:not(.release-link)", row), title = link ? link.textContent : $(".ch-ti", row) ? $(".ch-ti", row).firstChild.textContent : $(".ch-msg", row) ? $(".ch-msg", row).textContent.slice(0, 80) : "";
+      var time = $(".ch-day time", row) || rowDay(row), who = $(".ch-by b", row);
+      list.unshift({ id: id, t: row.dataset.t || "", tag: who ? who.textContent : "", title: title, href: link ? link.getAttribute("href") : $("[data-ch-link]", row) ? $("[data-ch-link]", row).getAttribute("href") : "", day: time ? time.textContent : "" });
     }
     try { localStorage.setItem(SAVED, JSON.stringify(list.slice(0, SAVED_MAX))); } catch (e) { return; }
     var inList = button.closest("[data-ch-saved]"), rows = inList && $$("[data-ch-save]", inList), pos = rows ? rows.indexOf(button) : -1;
     chirpSaves(root);
+    tip(button, at >= 0 ? (EN ? "Removed" : "Entfernt") : (EN ? "Saved" : "Gemerkt"));
     if (inList) {
       chirpSavedList(root);
-      // The row is gone: keep the keyboard in the list, or on the tab when the list is empty.
+      // The row is gone: keep the keyboard in the list, or on the Saved icon when the list is empty.
       var left = $$("[data-ch-save]", inList);
-      (left[Math.min(pos, left.length - 1)] || $('[data-ch-tab="saved"]', root)).focus({ preventScroll: true });
+      (left[Math.min(pos, left.length - 1)] || $('[data-ch-view="saved"]', root)).focus({ preventScroll: true });
     }
+  }
+  // A short word next to an icon button ("Copied", "Saved"), also read out through the window's status line.
+  function tip(button, text) {
+    button.dataset.tip = text;
+    clearTimeout(button.chirpTimer);
+    button.chirpTimer = setTimeout(function () { delete button.dataset.tip; }, 1800);
+    var root = button.closest(".chirp"), say = root && $(".ch-say", root);
+    if (say) { say.textContent = ""; setTimeout(function () { say.textContent = text; }, 30); }
   }
   function chirpFind(root, text) {
     var out = $("[data-ch-results]", root), status = $("[data-ch-hits]", root); if (!out) return;
     var q = text.replace(/\s+/g, " ").trim(), words = q.toLowerCase().split(" ").filter(Boolean);
     var hits = !words.length ? [] : $$("[data-ch-feed] .ch-row", root).filter(function (r) {
-      var hay = ($(".ctag", r).textContent + " " + $("div", r).textContent).toLowerCase();
+      var by = $(".ch-by b", r), hay = ((by ? by.textContent : "") + " " + $$(".ch-ti, .ch-body > p:not(.ch-by), .ch-msg", r).filter(function (p) { return p.closest(".ch-row") === r; }).map(function (p) { return p.textContent; }).join(" ")).toLowerCase();
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
     });
-    // Both tabs in one list, newest day first (the sort keeps the order within a day).
     var dayOf = function (r) { var t = rowDay(r); return t ? t.getAttribute("datetime") : ""; };
     hits = hits.map(function (r) { return { r: r, d: dayOf(r) }; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
     out.replaceChildren.apply(out, hits.slice(0, 60).map(function (h) { return listRow(h.r); }));
     chirpSaves(out);
-    status.textContent = !words.length ? (EN ? "Searches everything on Home and in the Changelog." : "Durchsucht alles auf Home und im Changelog.")
+    status.textContent = !words.length ? (EN ? "Searches every post." : "Durchsucht alle Beiträge.")
       : !hits.length ? (EN ? "Nothing found. Try a shorter word." : "Nichts gefunden. Versuch es mit einem kürzeren Wort.")
       : EN ? hits.length + (hits.length === 1 ? " result" : " results") : hits.length + " Treffer";
   }
@@ -476,64 +494,73 @@
     return row;
   }
   function chirpSync(root, search) {
-    var q = new URLSearchParams(search == null ? chirpQuery(root).toString() : search), tab = chirpTabOf(q);
+    var q = new URLSearchParams(search == null ? chirpQuery(root).toString() : search), state = chirpStateOf(q);
     var post = chirpMark(root, q.get("post"));
-    if (post) tab = post.closest("[data-ch-pane]").dataset.chPane;
-    if (tab === "search") {
+    if (post) state = { f: "all", view: "" };
+    if (state.view === "search") {
       var field = $("[data-ch-search] [name=q]", root);
       if (field && document.activeElement !== field) field.value = (q.get("q") || "").slice(0, 80);
       chirpFind(root, q.get("q") || "");
     }
     chirpSaves(root);
-    // Feed links point at a day (#2026-12-16). Without an explicit tab, open the tab that has that day.
+    // Feed links point at a day (#2026-12-16): show everything, so that day is there.
     var hashDay = /\/chirp$/.test(location.pathname) && /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : "";
-    if (hashDay && !q.get("tab") && !$('[data-ch-pane="' + tab + '"] h3[data-day="' + hashDay + '"]', root)) {
-      var other = $('[data-ch-pane] h3[data-day="' + hashDay + '"]', root);
-      if (other) tab = other.closest("[data-ch-pane]").dataset.chPane;
-    }
-    var feed = $('[data-ch-feed="' + tab + '"]', root);
-    if (feed) {
-      var area = q.get("area") || "", used = chirpFilter(feed, area);
-      // A source that has disappeared (its last entry was withdrawn) falls back to All in the address too.
-      if (area && used !== area) document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: tab === "home" ? {} : { tab: tab }, replace: true } }));
-    }
-    chirpShow(root, tab, false);
+    if (hashDay && !q.get("f") && !q.get("tab")) state = { f: "all", view: "" };
+    chirpFilter(root, state.f);
+    chirpShow(root, state.view);
+    chirpPlayers(root);
     if (post) post.scrollIntoView({ block: "center" });
-    var day = /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) && /\/chirp$/.test(location.pathname) ? document.getElementById(location.hash.slice(1)) : null;
+    var day = hashDay ? document.getElementById(hashDay) : null;
     if (day && root.contains(day) && !day.closest("[hidden]")) day.scrollIntoView({ block: "start" });
   }
-  function chirpParams(root, tab, area) {
-    var p = {};
-    if (tab !== "home" && !(tab === "changelog" && area && LOG.indexOf(area) >= 0)) p.tab = tab;
-    if (area) p.area = area;
-    return p;
-  }
-  function pressedChip(feed) { var chip = feed && $("[data-chf][aria-pressed=true]", feed); return chip ? chip.dataset.chf : ""; }
-  // The hidden source section and the window share the server's ids (tabs, panes, groups). Only the window keeps
-  // them, so aria-controls and aria-labelledby point at what is on screen. Day ids are handled by chirpShow.
+  // The hidden source section and the window share the server's ids (groups, the search field). Only the window
+  // keeps them, so aria-controls and labels point at what is on screen. Day ids are handled by chirpShow.
   function chirpIds(root) {
     var src = document.getElementById("app-chirp");
     if (src && !src.contains(root)) $$("[id]", src).forEach(function (e) { if (e.tagName !== "H3") e.dataset.chId = e.id; e.removeAttribute("id"); });
     $$("[data-ch-id]", root).forEach(function (e) { e.id = e.dataset.chId; });
-    var pane = $(".ch-pane:not([hidden])", root);
-    if (pane) $$("h3[data-day]", pane).forEach(function (h) { h.id = h.dataset.day; });
+    if (!root.dataset.view) $$('[data-ch-pane="home"] h3[data-day]', root).forEach(function (h) { h.id = h.dataset.day; });
+  }
+  /* ---------- the inline player: the native <audio> works without JS; this dresses it like the desktop ----------
+     One tune at a time across Chirp. Nothing loads before Play (preload="none"). */
+  function fmtClock(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  function chirpPlayers(root) {
+    $$("[data-ch-play]:not([data-ready])", root).forEach(function (box) {
+      var audio = $("audio", box); if (!audio) return;
+      box.dataset.ready = "1";
+      var label = audio.getAttribute("aria-label") || "", title = label.replace(/^[^:]*:\s*/, "");
+      var play = document.createElement("button"), seek = document.createElement("input"), clock = document.createElement("span"), name = document.createElement("b");
+      play.type = "button"; play.className = "ch-pbtn"; name.textContent = title; clock.className = "ch-clock";
+      seek.type = "range"; seek.min = "0"; seek.max = "0"; seek.step = "0.1"; seek.value = "0"; seek.disabled = true; seek.setAttribute("aria-label", (EN ? "Position" : "Position") + " · " + title);
+      var paint = function () {
+        var on = !audio.paused && !audio.ended;
+        play.innerHTML = on ? '<svg class="ch-i" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 2h3v10H3zM8 2h3v10H8z"/></svg>'
+          : '<svg class="ch-i" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 1h2v1h2v1h2v1h2v1h1v2h-1v1H9v1H7v1H5v1H3z"/></svg>';
+        play.setAttribute("aria-label", (on ? (EN ? "Pause" : "Pause") : (EN ? "Play" : "Abspielen")) + " · " + title);
+        play.setAttribute("aria-pressed", String(on));
+        var d = Number.isFinite(audio.duration) ? audio.duration : 0;
+        if (d) { seek.max = String(d); seek.disabled = false; }
+        if (document.activeElement !== seek) seek.value = String(audio.currentTime || 0);
+        seek.style.setProperty("--p", d ? (audio.currentTime / d * 100).toFixed(2) + "%" : "0%");
+        clock.textContent = fmtClock(audio.currentTime) + (d ? " / " + fmtClock(d) : "");
+      };
+      play.onclick = function () {
+        if (audio.paused) { $$("audio", document).forEach(function (a) { if (a !== audio && !a.paused) a.pause(); }); NwebOS.musicStop?.(); audio.play().catch(function () { box.classList.add("err"); }); }
+        else audio.pause();
+      };
+      seek.oninput = function () { audio.currentTime = +seek.value; paint(); };
+      ["play", "pause", "ended", "timeupdate", "loadedmetadata", "durationchange"].forEach(function (ev) { audio.addEventListener(ev, paint); });
+      audio.addEventListener("error", function () { box.classList.add("err"); clock.textContent = EN ? "Not available" : "Nicht verfügbar"; });
+      audio.controls = false;
+      box.append(play, name, clock, seek);
+      paint();
+    });
   }
   function initChirp(root) {
     chirpIds(root);
     if (root.dataset.ready) return chirpSync(root);
     root.dataset.ready = "1";
-    var tabs = $(".ch-tabs", root);
-    tabs.addEventListener("keydown", function (event) {
-      var list = $$("[data-ch-tab]", tabs), current = list.indexOf(event.target);
-      if (current < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === " ") { event.preventDefault(); event.target.click(); return; }
-      var next = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: list.length - 1 }[event.key];
-      if (!Number.isInteger(next)) return;
-      event.preventDefault();
-      var tab = list[(next + list.length) % list.length];
-      tab.focus({ preventScroll: true });
-      tab.click();
-    });
+    if (!$(".ch-say", root)) { var say = document.createElement("p"); say.className = "ch-say sr"; say.setAttribute("role", "status"); root.appendChild(say); }
     var form = $("[data-ch-search]", root), timer;
     if (form) {
       var find = function (replace) {
@@ -543,29 +570,29 @@
         document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: params, replace: replace } }));
       };
       form.addEventListener("submit", function (event) { event.preventDefault(); clearTimeout(timer); find(true); });
-      form.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { if (root.dataset.tab === "search") find(true); }, 150); });
+      form.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { if (root.dataset.view === "search") find(true); }, 150); });
     }
     chirpSync(root);
   }
-  // A group row ("Card Bound · 16 updates") opens in place; the rows inside are ordinary links.
+  // A grouped post ("Music · 27 new tracks") opens in place; the posts inside are ordinary posts.
   function chirpGroup(button, open) {
     if (open == null) open = button.getAttribute("aria-expanded") !== "true";
     button.setAttribute("aria-expanded", String(open));
     button.closest(".ch-grp").classList.toggle("open", open);
+    if (open) chirpPlayers(button.closest(".ch-grp"));
   }
   NwebOS.chirp = {
     ids: chirpIds,
     sync: function (win) { $$(".chirp", win).forEach(function (root) { chirpSync(root); }); },
     // the live refresh keeps the reader's filter and open groups
-    state: function (feed) { return { area: pressedChip(feed), open: $$(".ch-grp.open", feed).map(function (g) { return g.dataset.g; }) }; },
+    state: function (feed) { var root = feed.closest(".chirp"); return { f: root ? root.dataset.f : "all", open: $$(".ch-grp.open", feed).map(function (g) { return g.dataset.g; }) }; },
     apply: function (feed, state) {
-      var root = feed.closest(".chirp");
-      // The last entry of the chosen source was withdrawn: show All, and say so in the address (no new history entry).
-      if (chirpFilter(feed, state.area) !== state.area && root && feed.closest(".ch-pane") && !feed.closest(".ch-pane").hidden)
-        document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: chirpParams(root, root.dataset.tab, ""), replace: true } }));
-      if (root) { chirpSaves(root); chirpMark(root, chirpQuery(root).get("post")); }
-      state.open.forEach(function (g) { var row = $('.ch-grp[data-g="' + g + '"] > .ch-gb', feed); if (row) chirpGroup(row, true); });
-      if (!feed.closest("[hidden]")) $$("h3[data-day]", feed).forEach(function (h) { h.id = h.dataset.day; });
+      var root = feed.closest(".chirp"); if (!root) return;
+      chirpFilter(root, state.f);
+      chirpSaves(root); chirpMark(root, chirpQuery(root).get("post"));
+      state.open.forEach(function (g) { var row = $('.ch-grp[data-g="' + g + '"] .ch-gb', feed); if (row) chirpGroup(row, true); });
+      chirpPlayers(root);
+      if (!root.dataset.view && !feed.closest("[hidden]")) $$("h3[data-day]", feed).forEach(function (h) { h.id = h.dataset.day; });
     }
   };
   function copyText(text) {
@@ -662,33 +689,35 @@
     }
     if ((b = t.closest("[data-p3-merge-no]"))) { GUEST.forEach(function (g) { try { localStorage.removeItem(g[1]); } catch (e) {} }); var mc = b.closest("[data-p3-merge]"); if (mc) mc.hidden = true; return; }
     if ((b = t.closest(".clf [data-clf]"))) { filterChangelog(b); return; }
-    if ((b = t.closest(".chirp [data-ch-tab]"))) {
+    if ((b = t.closest(".chirp .ch-tabs a[data-ch-f], .chirp .ch-tabs a[data-ch-view]"))) {
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // a new browser tab gets the no-JS page
       e.preventDefault();
-      var chirpRoot = b.closest(".chirp"), next = b.dataset.chTab;
-      if (chirpRoot.dataset.tab === next) return;
-      var area = pressedChip($('[data-ch-feed="' + next + '"]', chirpRoot));
-      chirpShow(chirpRoot, next, false);
-      document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: chirpParams(chirpRoot, next, area) } }));
-      return;
-    }
-    if ((b = t.closest(".chirp [data-chf]"))) {
-      var cr = b.closest(".chirp"), chosen = chirpFilter(b.closest("[data-ch-feed]"), b.dataset.chf);
-      document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: chirpParams(cr, cr.dataset.tab, chosen) } }));
+      var chirpRoot = b.closest(".chirp"), view = b.dataset.chView || "", f = b.dataset.chF || chirpRoot.dataset.f || "all";
+      if (b.dataset.chF) chirpFilter(chirpRoot, f);
+      chirpShow(chirpRoot, view);
+      if (view === "search") { var field = $("[data-ch-search] [name=q]", chirpRoot); if (field) field.focus(); }
+      var pane = $('[data-ch-pane="home"]', chirpRoot); if (b.dataset.chF && pane) pane.scrollTop = 0;
+      document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: chirpParams(f, view) } }));
       return;
     }
     if ((b = t.closest(".chirp .ch-gb"))) { chirpGroup(b); return; }
     if ((b = t.closest(".chirp [data-ch-follow]"))) {
       var followed = follows(), source = b.dataset.chFollow, home = b.closest("[data-ch-feed]");
       if (typeof followed[source] === "string") delete followed[source]; else followed[source] = newestOf(home, source);
-      keepFollows(followed); chirpFollows(home, source); return;
+      keepFollows(followed); chirpFollows(b.closest(".chirp"), false); return;
     }
     if ((b = t.closest(".chirp [data-ch-save]"))) { chirpSave(b); return; }
     if ((b = t.closest(".chirp [data-ch-link]"))) {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, like any link
       e.preventDefault();
-      copyText(b.href).then(function () { b.textContent = EN ? "Copied" : "Kopiert"; }, function () { location.href = b.href; })
-        .then(function () { clearTimeout(b.chirpTimer); b.chirpTimer = setTimeout(function () { b.textContent = "Link"; }, 2400); });
+      var url = new URL(b.getAttribute("href"), location.origin).href;
+      copyText(url).then(function () { tip(b, EN ? "Link copied" : "Link kopiert"); }, function () { location.href = url; });
+      return;
+    }
+    // Hearts and replies without an account: point at the sign-in above the timeline.
+    if ((b = t.closest(".chirp [data-ch-heart]:not([data-armed]), .chirp [data-ch-reply]:not([data-armed])"))) {
+      var cr = b.closest(".chirp"), signIn = cr && $(".ch-compose .discord", cr);
+      if (signIn) { signIn.scrollIntoView({ block: "nearest" }); signIn.focus(); tip(b, EN ? "Sign in first" : "Erst anmelden"); }
       return;
     }
     if ((b = t.closest(".chirp [data-copy-feed]"))) {
