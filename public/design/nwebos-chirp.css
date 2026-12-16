@@ -206,3 +206,20 @@
  .ch-sub .ch-row>div{grid-row:1}
  .ch-sub .ch-row>.ch-act{grid-row:2;justify-self:start;margin-left:-4px}
 }
+
+/* An official profile: one source's banner, picture and links above its rows. Existing art only. */
+.ch-prof{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:0 12px;align-items:start;padding:0 12px 10px;border-bottom:1px solid var(--xp-well)}
+.ch-prof[hidden]{display:none}
+.ch-ban{grid-column:1/-1;height:56px;margin:0 -12px;background:#3d83dc url(/design/desktop/meadow.webp) center 62%/cover}
+.p-cardbound .ch-ban{background:#14182f url(/design/desktop/card-bound.png) right 14%/192px auto no-repeat;image-rendering:pixelated}
+.ch-av{display:grid;place-items:center;width:56px;height:56px;margin-top:-22px;border:1px solid var(--xp-well);background:var(--pn);box-shadow:inset 0 0 0 3px var(--pn)}
+.ch-av img{width:50px;height:50px;object-fit:cover;object-position:50% 12%;image-rendering:pixelated}
+.ch-who{padding-top:7px}
+.ch-who b{font:700 15px/1.3 var(--f)}
+.ch-who small{color:var(--ch-mut);font:12px var(--f)}
+.ch-who p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
+.ch-pa{display:flex;flex-wrap:wrap;gap:4px;padding-top:8px}
+.ch-pa .xpbtn{min-height:var(--ch-hit);text-decoration:none}
+.ch-pa [aria-pressed=true]{font-weight:700}
+.ch-chips button.fresh::after{content:"";display:inline-block;width:7px;height:7px;margin-left:6px;background:#c8401f;vertical-align:1px}
+@container chirp (max-width:540px){.ch-pa{grid-column:1/-1}}

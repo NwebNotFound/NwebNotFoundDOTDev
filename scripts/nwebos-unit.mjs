@@ -233,6 +233,8 @@ console.log("nwebos-unit ok");
   assert.match(n.changelog, /<strong class="cl-type">Fixed<\/strong>/);
   assert.match(n.stamp, /Last updated <time datetime="2026-12-16">16 Dec 2026<\/time>/);
   const page = chirp("en", { news: n, entries: [], tab: "home" });
+  assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its source chip");
+  assert.equal((page.match(/data-ch-prof="website"[^>]* hidden>/g) || []).length, 1);
   assert.match(page, /<nav class="ch-tabs" role="tablist" aria-label="Chirp">/);
   assert.equal((page.match(/role="tab" /g) || []).length, 6);
   assert.match(page, /<a href="\/en\/chirp\?post=cardbound%3Aupdates%3Acard-3" data-ch-link/, "every entry has its own address");
