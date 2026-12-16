@@ -124,7 +124,7 @@ for (const a of APPS.filter((x) => x.win)) assert.ok(home.includes(`data-open="$
   assert.match(nwebosPage({ lang: "en" }), /data-egg="logout">Sign out<\/button><button type="button" data-egg="shutdown" class="sd">Shut down</);
   assert.match(home, /<ul class="side">.*<a href="\/chirp" data-open="chirp">.*<span>Chirp<\/span>/s, "the start menu's What's New entry is Chirp");
   assert.equal((home.match(/href="\/chirp" data-open="chirp"/g) || []).length >= 2, true, "desktop icon and start menu");
-  assert.match(home, /<span class="dl">Minecraft-Server<\/span><span class="ds">Minecraft<\/span>/, "short phone label");
+  assert.match(home, /<span title="Minecraft-Server">Minecraft<\/span>/, "short desktop label, full name as tooltip");
   const enIdx = JSON.parse(/<script type="application\/json" id="os-l">(.*?)<\/script>/.exec(nwebosPage({ lang: "en" }))[1]).idx;
   assert.ok(enIdx.some((r) => r.t === "Minecraft server") && !enIdx.some((r) => r.t === "Minecraft-Server"), "English search says Minecraft server");
   assert.ok(enIdx.some((r) => r.t === "Guestbook" && r.p === "/en/chirp?tab=guestbook"), "Guestbook is searchable and opens Chirp");

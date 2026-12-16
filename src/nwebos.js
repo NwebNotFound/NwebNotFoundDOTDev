@@ -275,8 +275,8 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   // the Minecraft server is the Block Edition desktop: its icon plays the switch overlay (public/design/nwebos-mc.js)
   const opens = (a) => a === CARD_BOUND ? ` target="_blank" rel="noopener noreferrer" title="Card Bound (${t.newTab})"` :
     a.win ? ` data-open="${a.k}"` : a.k === "minecraft" ? ' data-os-switch="mc"' : "";
-  // A long name gets a short phone label ("Minecraft"): only one of the two is ever rendered, so the name stays single.
-  const label = (a) => a.short && a.short !== a[lang] ? `<span><span class="dl">${esc(a[lang])}</span><span class="ds">${esc(a.short)}</span></span>` : `<span>${esc(a[lang])}</span>`;
+  // A long name gets a short desktop label ("Minecraft") so it never wraps; the full name stays in the tooltip, Start menu and search.
+  const label = (a) => a.short && a.short !== a[lang] ? `<span title="${esc(a[lang])}">${esc(a.short)}</span>` : `<span>${esc(a[lang])}</span>`;
   const terminalButton = (a, size, attrs = "") => `<li><button type="button"${attrs}${opens(a)}>${icon(a.k, size)}<span>${esc(a[lang])}</span></button></li>`;
   const cardBound = playableGame(site);
   const desktop = [...APPS];

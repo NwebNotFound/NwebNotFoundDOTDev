@@ -369,9 +369,6 @@ button.about-picture:hover .av {bottom:5px}
   #desk .desktop-scene .dicon {--desktop-icon-size:32px;gap:1px;padding-block:0}
 }
 .no-js button.about-picture {cursor:default;pointer-events:none}
-/* Long icon names get a short phone label (Minecraft-Server → Minecraft): one line under a 4-column grid. */
-.dicon .ds{display:none}
-@media (max-width:700px){.dicon .dl{display:none}.dicon .ds{display:inline}}
 /* Account button in the tray (replaced the Sign in desktop tile): Discord glyph signed out, avatar signed in. */
 .tray .tacct{display:grid;place-items:center;flex:none;width:28px;height:24px;padding:0;border:1px solid transparent;border-radius:3px;color:#fff;text-decoration:none}
 .tray .tacct .dsc{display:grid;place-items:center;width:20px;height:20px;border-radius:4px;background:#5865f2;box-shadow:0 0 0 1px #ffffff90}
