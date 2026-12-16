@@ -38,7 +38,7 @@ import { cardBoundNews } from "./cardbound-news.js";
 import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
-import { chirp as osChirp, chirpNews, chirpFragment, chirpTab } from "./chirp.js";
+import { chirp as osChirp, chirpNews, chirpFragment, chirpTab, chirpPost, chirpQuery } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
 import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, safeEq, sign, unsign } from "./discord-session.js";
@@ -1155,7 +1155,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
-  if (k === "chirp") content.chirp = osChirp(lang, { news, entries, tab: chirpTab(url.searchParams), area: url.searchParams.get("area") || "" });
+  if (k === "chirp") content.chirp = osChirp(lang, { news, entries, tab: chirpTab(url.searchParams), area: url.searchParams.get("area") || "", post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams) });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
   const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });

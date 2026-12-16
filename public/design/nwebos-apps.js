@@ -346,7 +346,7 @@
      The server renders the selected tab; links keep every tab reachable without JS. Here the tabs become one
      keyboard tablist (arrows, Home, End) and every change goes through nwebos:query, so the address, reload,
      back/forward, language links and the saved window all agree. */
-  var CHIRP_TABS = ["home", "changelog", "guestbook", "rss"], LOG = ["website", "server"];
+  var CHIRP_TABS = ["home", "changelog", "guestbook", "rss", "search", "saved"], LOG = ["website", "server"];
   function chirpQuery(root) {
     var win = root.closest(".win"), here = /\/chirp$/.test(location.pathname) && win && win.classList.contains("focus");
     return new URLSearchParams(here ? location.search : ($("#app-chirp") && $("#app-chirp").dataset.q) || "");
@@ -357,13 +357,16 @@
     return LOG.indexOf(q.get("area")) >= 0 ? "changelog" : "home";
   }
   function chirpShow(root, tab, focus) {
+    if (root.dataset.tab !== tab && $(".ch-gone", root)) $(".ch-gone", root).remove();   // the note about a missing entry has been read
     root.dataset.tab = tab;
     $$(".ch-tabs [data-ch-tab]", root).forEach(function (t) {
       var on = t.dataset.chTab === tab;
       t.setAttribute("aria-selected", String(on));
       t.tabIndex = on ? 0 : -1;
       if (on && focus) t.focus({ preventScroll: true });
+      if (on) { var strip = t.parentElement; strip.scrollLeft = Math.max(0, t.offsetLeft - strip.offsetLeft - (strip.clientWidth - t.offsetWidth) / 2); }
     });
+    if (tab === "saved") chirpSavedList(root);
     $$("[data-ch-pane]", root).forEach(function (p) { p.hidden = p.dataset.chPane !== tab; });
     // Day anchors (#2026-12-16) live in the visible tab only, never in a hidden one or the source section.
     $$("#app-chirp h3[id], .chirp h3[id]").forEach(function (h) { h.removeAttribute("id"); });
@@ -386,8 +389,105 @@
     if (none) none.textContent = count || !$(".ch-tl", feed) ? "" : none.dataset.message;
     return want;
   }
+  /* ---------- permalinks (?post=), saved entries (this browser only) and search ---------- */
+  var SAVED = "nwebos.chirp.saved", SAVED_MAX = 200;
+  function savedItems() {
+    try {
+      var list = JSON.parse(localStorage.getItem(SAVED) || "[]");
+      return Array.isArray(list) ? list.filter(function (x) { return x && typeof x.id === "string" && typeof x.title === "string"; }) : [];
+    } catch (e) { return []; }
+  }
+  function entryRow(root, id) { return $$("[data-ch-feed] .ch-row[data-entry]", root).find(function (r) { return r.dataset.entry === id; }); }
+  function rowDay(row) { var day = row.closest(".ch-tl > li"), time = day && $("h3 time", day); return time ? time.cloneNode(true) : null; }
+  // A row for the Search and Saved lists: the timeline's own row plus its date.
+  function listRow(row) {
+    var copy = row.cloneNode(true), time = rowDay(row);
+    copy.hidden = false; copy.classList.remove("is-post"); copy.removeAttribute("aria-current");
+    if (time) { var small = document.createElement("small"); small.className = "ch-day"; small.appendChild(time); $("div", copy).appendChild(small); }
+    return copy;
+  }
+  function chirpSaves(root) {
+    var ids = savedItems().map(function (x) { return x.id; });
+    $$("[data-ch-save]", root).forEach(function (b) {
+      var on = ids.indexOf(b.dataset.chSave) >= 0;
+      b.setAttribute("aria-pressed", String(on));
+      b.textContent = on ? (EN ? "Saved" : "Gemerkt") : (EN ? "Save" : "Merken");
+    });
+  }
+  function chirpSavedList(root) {
+    var ul = $("[data-ch-saved]", root); if (!ul) return;
+    var items = savedItems();
+    ul.replaceChildren.apply(ul, items.map(function (x) {
+      var live = entryRow(root, x.id);
+      if (live) return listRow(live);
+      // Older than the timeline: what was stored when it was saved. Only addresses this site or the game could have given.
+      var li = document.createElement("li"), div = document.createElement("div"), b = document.createElement("b"), act = document.createElement("span"), rm = document.createElement("button");
+      li.className = "ch-row"; li.dataset.entry = x.id;
+      var tag = document.createElement("span"); tag.className = "ctag" + (/^[a-z]+$/.test(x.t) ? " t-" + x.t : ""); tag.textContent = String(x.tag || "");
+      if (/^(\/(?!\/)|https:\/\/cardbound\.nwebnotfound\.dev\/)/.test(x.href || "")) {
+        var a = document.createElement("a"); a.href = x.href; a.textContent = x.title;
+        if (x.href[0] !== "/") { a.target = "_blank"; a.rel = "noopener"; }
+        b.appendChild(a);
+      } else b.textContent = x.title;
+      div.appendChild(b);
+      if (x.day) { var small = document.createElement("small"); small.className = "ch-day"; small.textContent = String(x.day); div.appendChild(small); }
+      act.className = "ch-act"; rm.type = "button"; rm.dataset.chSave = x.id; rm.setAttribute("aria-label", (EN ? "Save" : "Merken") + ": " + x.title); act.appendChild(rm);
+      li.append(tag, div, act);
+      return li;
+    }));
+    $("[data-ch-saved-empty]", root).hidden = items.length > 0;
+    chirpSaves(ul);
+  }
+  function chirpSave(button) {
+    var root = button.closest(".chirp"), id = button.dataset.chSave, list = savedItems(), at = list.findIndex(function (x) { return x.id === id; });
+    if (at >= 0) list.splice(at, 1);
+    else {
+      var row = button.closest(".ch-row"), link = $("b > a:not(.release-link)", row), time = $(".ch-day time", row) || rowDay(row), tag = $(".ctag", row);
+      list.unshift({ id: id, t: row.dataset.t || "", tag: tag ? tag.textContent : "", title: link ? link.textContent : $("b", row).firstChild.textContent, href: link ? link.getAttribute("href") : "", day: time ? time.textContent : "" });
+    }
+    try { localStorage.setItem(SAVED, JSON.stringify(list.slice(0, SAVED_MAX))); } catch (e) { return; }
+    var inList = button.closest("[data-ch-saved]"), rows = inList && $$("[data-ch-save]", inList), pos = rows ? rows.indexOf(button) : -1;
+    chirpSaves(root);
+    if (inList) {
+      chirpSavedList(root);
+      // The row is gone: keep the keyboard in the list, or on the tab when the list is empty.
+      var left = $$("[data-ch-save]", inList);
+      (left[Math.min(pos, left.length - 1)] || $('[data-ch-tab="saved"]', root)).focus({ preventScroll: true });
+    }
+  }
+  function chirpFind(root, text) {
+    var out = $("[data-ch-results]", root), status = $("[data-ch-hits]", root); if (!out) return;
+    var q = text.replace(/\s+/g, " ").trim(), words = q.toLowerCase().split(" ").filter(Boolean);
+    var hits = !words.length ? [] : $$("[data-ch-feed] .ch-row", root).filter(function (r) {
+      var hay = ($(".ctag", r).textContent + " " + $("div", r).textContent).toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+    // Both tabs in one list, newest day first (the sort keeps the order within a day).
+    var dayOf = function (r) { var t = rowDay(r); return t ? t.getAttribute("datetime") : ""; };
+    hits = hits.map(function (r) { return { r: r, d: dayOf(r) }; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+    out.replaceChildren.apply(out, hits.slice(0, 60).map(function (h) { return listRow(h.r); }));
+    chirpSaves(out);
+    status.textContent = !words.length ? (EN ? "Searches everything on Home and in the Changelog." : "Durchsucht alles auf Home und im Changelog.")
+      : !hits.length ? (EN ? "Nothing found. Try a shorter word." : "Nichts gefunden. Versuch es mit einem kürzeren Wort.")
+      : EN ? hits.length + (hits.length === 1 ? " result" : " results") : hits.length + " Treffer";
+  }
+  function chirpMark(root, id) {
+    $$(".ch-row.is-post", root).forEach(function (r) { r.classList.remove("is-post"); r.removeAttribute("aria-current"); });
+    var row = id && entryRow(root, id); if (!row) return null;
+    row.classList.add("is-post"); row.setAttribute("aria-current", "true");
+    var group = row.closest(".ch-grp"); if (group) chirpGroup($(".ch-gb", group), true);
+    return row;
+  }
   function chirpSync(root, search) {
     var q = new URLSearchParams(search == null ? chirpQuery(root).toString() : search), tab = chirpTabOf(q);
+    var post = chirpMark(root, q.get("post"));
+    if (post) tab = post.closest("[data-ch-pane]").dataset.chPane;
+    if (tab === "search") {
+      var field = $("[data-ch-search] [name=q]", root);
+      if (field && document.activeElement !== field) field.value = (q.get("q") || "").slice(0, 80);
+      chirpFind(root, q.get("q") || "");
+    }
+    chirpSaves(root);
     // Feed links point at a day (#2026-12-16). Without an explicit tab, open the tab that has that day.
     var hashDay = /\/chirp$/.test(location.pathname) && /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : "";
     if (hashDay && !q.get("tab") && !$('[data-ch-pane="' + tab + '"] h3[data-day="' + hashDay + '"]', root)) {
@@ -401,6 +501,7 @@
       if (area && used !== area) document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: tab === "home" ? {} : { tab: tab }, replace: true } }));
     }
     chirpShow(root, tab, false);
+    if (post) post.scrollIntoView({ block: "center" });
     var day = /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) && /\/chirp$/.test(location.pathname) ? document.getElementById(location.hash.slice(1)) : null;
     if (day && root.contains(day) && !day.closest("[hidden]")) day.scrollIntoView({ block: "start" });
   }
@@ -436,6 +537,17 @@
       tab.focus({ preventScroll: true });
       tab.click();
     });
+    var form = $("[data-ch-search]", root), timer;
+    if (form) {
+      var find = function (replace) {
+        var value = form.elements.q.value.trim(), params = { tab: "search" };
+        if (value) params.q = value;
+        chirpFind(root, value);
+        document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: params, replace: replace } }));
+      };
+      form.addEventListener("submit", function (event) { event.preventDefault(); clearTimeout(timer); find(true); });
+      form.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { if (root.dataset.tab === "search") find(true); }, 150); });
+    }
     chirpSync(root);
   }
   // A group row ("Card Bound · 16 updates") opens in place; the rows inside are ordinary links.
@@ -454,6 +566,7 @@
       // The last entry of the chosen source was withdrawn: show All, and say so in the address (no new history entry).
       if (chirpFilter(feed, state.area) !== state.area && root && feed.closest(".ch-pane") && !feed.closest(".ch-pane").hidden)
         document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: chirpParams(root, root.dataset.tab, ""), replace: true } }));
+      if (root) { chirpSaves(root); chirpMark(root, chirpQuery(root).get("post")); }
       state.open.forEach(function (g) { var row = $('.ch-grp[data-g="' + g + '"] > .ch-gb', feed); if (row) chirpGroup(row, true); });
       if (!feed.closest("[hidden]")) $$("h3[data-day]", feed).forEach(function (h) { h.id = h.dataset.day; });
     }
@@ -568,6 +681,14 @@
       return;
     }
     if ((b = t.closest(".chirp .ch-gb"))) { chirpGroup(b); return; }
+    if ((b = t.closest(".chirp [data-ch-save]"))) { chirpSave(b); return; }
+    if ((b = t.closest(".chirp [data-ch-link]"))) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, like any link
+      e.preventDefault();
+      copyText(b.href).then(function () { b.textContent = EN ? "Copied" : "Kopiert"; }, function () { location.href = b.href; })
+        .then(function () { clearTimeout(b.chirpTimer); b.chirpTimer = setTimeout(function () { b.textContent = "Link"; }, 2400); });
+      return;
+    }
     if ((b = t.closest(".chirp [data-copy-feed]"))) {
       var label = b.dataset.label || (b.dataset.label = b.textContent), url = b.dataset.copyFeed;
       copyText(url).then(function () {

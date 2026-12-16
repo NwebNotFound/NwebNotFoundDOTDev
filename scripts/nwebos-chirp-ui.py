@@ -77,8 +77,8 @@ def tabs_and_history(br):
     expect(win).to_have_attribute("aria-label", "Chirp")
     selected(pg, "home")
     tablist = win.get_by_role("tablist", name="Chirp")
-    expect(tablist.get_by_role("tab")).to_have_count(4)
-    assert tablist.get_by_role("tab").all_inner_texts() == ["Home", "Changelog", "Guestbook", "RSS"], tablist.get_by_role("tab").all_inner_texts()
+    expect(tablist.get_by_role("tab")).to_have_count(6)
+    assert tablist.get_by_role("tab").all_inner_texts() == ["Home", "Changelog", "Guestbook", "RSS", "Search", "Saved"], tablist.get_by_role("tab").all_inner_texts()
     home = win.locator('[data-ch-tab="home"]')
     home.focus()
     pg.keyboard.press("ArrowRight")
@@ -89,9 +89,9 @@ def tabs_and_history(br):
     assert pg.url.endswith("/en/chirp?tab=changelog"), pg.url
     # Roving tabindex: only the selected tab is in the Tab order.
     assert win.locator('[data-ch-tab][tabindex="0"]').count() == 1
-    pg.keyboard.press("End"); selected(pg, "rss"); expect(win.locator('[data-ch-tab="rss"]')).to_be_focused()
+    pg.keyboard.press("End"); selected(pg, "saved"); expect(win.locator('[data-ch-tab="saved"]')).to_be_focused()
     pg.keyboard.press("ArrowRight"); selected(pg, "home")   # wraps around
-    pg.keyboard.press("ArrowLeft"); selected(pg, "rss")
+    pg.keyboard.press("ArrowLeft"); selected(pg, "saved")
     pg.keyboard.press("Home"); selected(pg, "home")
     assert pg.url.endswith("/en/chirp"), pg.url
     win.locator('[data-ch-tab="guestbook"]').click()
@@ -100,7 +100,7 @@ def tabs_and_history(br):
     assert pg.url.endswith("/en/chirp?tab=guestbook")
     # Each tab change is one history entry: Back and Forward walk them, refresh keeps the tab.
     pg.go_back(); selected(pg, "home")
-    pg.go_back(); selected(pg, "rss")
+    pg.go_back(); selected(pg, "saved")
     pg.go_forward(); selected(pg, "home")
     pg.go_forward(); selected(pg, "guestbook")
     pg.reload(wait_until="load"); selected(pg, "guestbook")
@@ -198,6 +198,61 @@ def grouped_rows(br):
     print("PASS Chirp grouped rows: one row per source and day, expands in place with aria-expanded (keyboard), reduced motion without transition")
 
 
+def links_saved_search(br):
+    for width, height in ((1280, 800), (390, 844)):
+        c = ctx_for(br, width, height, motion="reduce"); pg = c.new_page()
+        c.grant_permissions(["clipboard-read", "clipboard-write"], origin=f"https://{H}")
+        pg.goto(f"https://{H}/en/chirp", wait_until="load")
+        win = chirp(pg)
+        group = win.locator(f'.ch-grp[data-g="{GROUP_DAY}/blog"]')
+        group.locator(".ch-gb").click()
+        row = group.locator(".ch-row").first
+        post = row.get_attribute("data-entry")
+        row.hover()
+        link = row.locator("[data-ch-link]")
+        assert link.get_attribute("href").startswith("/en/chirp?post="), link.get_attribute("href")
+        link.click()
+        expect(link).to_have_text("Copied")
+        copied = pg.evaluate("navigator.clipboard.readText()")
+        assert copied == f"https://{H}{link.get_attribute('href')}", copied
+        save = row.locator("[data-ch-save]")
+        save.click()
+        expect(save).to_have_attribute("aria-pressed", "true")
+        expect(save).to_have_text("Saved")
+        win.locator('[data-ch-tab="saved"]').click(); selected(pg, "saved")
+        saved = win.locator("[data-ch-saved] .ch-row")
+        expect(saved).to_have_count(1)
+        expect(saved.locator(".ch-day")).to_have_text("3 Nov 2026")
+        expect(win.locator("[data-ch-saved-empty]")).to_be_hidden()
+        shot(pg, f"chirp-saved-{width}-en.png")
+        pg.reload(wait_until="load"); selected(pg, "saved"); expect(saved).to_have_count(1)
+        # Removing the last one leaves the keyboard on the tab, not nowhere.
+        saved.hover(); saved.locator("[data-ch-save]").click()
+        expect(saved).to_have_count(0); expect(win.locator("[data-ch-saved-empty]")).to_be_visible()
+        expect(win.locator('[data-ch-tab="saved"]')).to_be_focused()
+        # The copied address opens the group and marks the entry.
+        pg.goto(copied, wait_until="load"); selected(pg, "home")
+        mark = win.locator(".ch-row.is-post")
+        expect(mark).to_have_count(1); expect(mark).to_have_attribute("data-entry", post); expect(mark).to_be_in_viewport()
+        shot(pg, f"chirp-permalink-{width}-en.png")
+        pg.goto(f"https://{H}/en/chirp?post=release-999999", wait_until="load")
+        expect(win.locator(".ch-gone")).to_be_visible()
+        win.locator('[data-ch-tab="search"]').click(); selected(pg, "search")
+        expect(win.locator(".ch-gone")).to_have_count(0)
+        field = win.get_by_role("searchbox")
+        field.fill("chirp-gruppe 2")
+        hits = win.locator("[data-ch-results] .ch-row")
+        expect(hits).to_have_count(1); expect(win.locator("[data-ch-hits]")).to_have_text("1 result")
+        pg.wait_for_url(re.compile(r"tab=search&q=chirp-gruppe\+2$"))
+        expect(field).to_be_focused()
+        shot(pg, f"chirp-search-{width}-en.png")
+        pg.reload(wait_until="load"); selected(pg, "search"); expect(hits).to_have_count(1); expect(field).to_have_value("chirp-gruppe 2")
+        field.fill("zzzz"); expect(win.locator("[data-ch-hits]")).to_contain_text("Nothing found")
+        assert win.locator(".chirp").evaluate("e => e.scrollWidth <= e.clientWidth"), "no sideways scrolling"
+        close_static_context(c)
+    print("PASS Chirp permalinks (copy, open, marked, missing), Saved (this browser, reload, remove) and Search (typing, address, reload) at 1280 and 390")
+
+
 def guestbook_limit(br):
     for en in (False, True):
         hits = []
@@ -288,6 +343,7 @@ if __name__ == "__main__":
             old_addresses(br)
             saved_windows(br)
             grouped_rows(br)
+            links_saved_search(br)
             guestbook_limit(br)
             tray_account(br)
             start_menu_short(br)

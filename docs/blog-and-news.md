@@ -26,12 +26,16 @@ A confirmed public edit refreshes open Blog, reader and search windows in the sa
 
 ## Chirp
 
-[Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It has four tabs, and each has its own address:
+[Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It has six tabs, and each has its own address:
 
 - **Home** (`/chirp`) lists publications: Card Bound articles, blog posts, music, writing and the pixel wall. When one source publishes three or more items on the same day, Home shows one row such as “Card Bound · 16 updates”. Select it to expand the items in place. Home shows no pull request numbers.
 - **Changelog** (`/chirp?tab=changelog`) lists website and Minecraft server releases with their labels and pull request links.
 - **Guestbook** (`/chirp?tab=guestbook`) shows the latest entries. Visitors sign in with Discord to write one. Turnstile and moderation in [Admin](https://nwebnotfound.dev/en/admin/guestbook) are unchanged. Each Discord account can post at most three entries in ten minutes. A fourth gets a friendly wait message, and the draft stays in the field.
 - **RSS** (`/chirp?tab=rss`) lists every existing feed with a copy button. The guestbook has no feed.
+- **Search** (`/chirp?tab=search&q=words`) searches the titles and texts listed on Home and Changelog. Guestbook entries are never searched. It works without JavaScript.
+- **Saved** (`/chirp?tab=saved`) lists entries a visitor marked with **Save**. The list stays in that browser (`nwebos.chirp.saved`) and is never sent to the server.
+
+Every entry with a feed ID has its own address, `/chirp?post=<id>`. **Link** under the source tag copies it. Opening it selects the right tab, opens the group and marks the entry. An entry that has been withdrawn or has left the list gets a short note instead.
 
 Old addresses still work. `/changelog` and `/guestbook`, with or without `/de` or `/en`, redirect permanently to the matching Chirp tab and keep `?area=`. Links to a day, such as `/changelog#2026-12-16`, open the tab that has that day. Windows saved in a browser before Chirp reopen as Chirp. The feeds, `/api/changelog`, `/api/guestbook`, Admin and [mc.nwebnotfound.dev/changelog](https://mc.nwebnotfound.dev/changelog) keep their addresses.
 
