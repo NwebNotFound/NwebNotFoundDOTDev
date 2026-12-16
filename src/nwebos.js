@@ -45,7 +45,7 @@ const icon = (k, size) => k === "cardbound" ? gameIcon(size) : k === "minecraft"
  */
 export const APPS = [
   { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 480, win: true, inline: true },
-  { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 570, win: true, inline: true },
+  { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 660, win: true, inline: true },
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 620, x: 190, y: 60, win: true, inline: true, menu: "no", module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
@@ -210,21 +210,25 @@ function portfolio(lang, site, pixelwand) {
   const game = playableGame(site);
   const live = list.filter((p) => p[2] === "live").length;
   const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"}, ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"}, ${live} live`;
+  // The playable game leads the folder, the rest keeps the order from the Verwaltung.
+  const lead = game ? list.filter(p => p[6] === game.id) : [];
+  const rows = [...lead, ...list.filter(p => !lead.includes(p))];
   return `<div class="explorer projects">
-<aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 16)}Chirp</a><a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
-<div class="project-preview" aria-hidden="true">${ic("portfolio", 48)}<b>${de ? "Meine Projekte" : "My projects"}</b><small>${de ? "Webseiten, Musik und Geschichten." : "Websites, music and stories."}</small></div></aside>
-<div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
-<ul class="files">${list.map(([k, t, s, n, d, target, id]) => {
+<div class="project-bar"><div class="project-columns" role="group" aria-label="${de ? "Sortieren" : "Sort"}"><i aria-hidden="true">${de ? "Sortieren" : "Sort by"}</i><span>Name</span><span>Status</span></div>
+<nav class="tasks" aria-label="${de ? "Verknüpfungen" : "Shortcuts"}"><a href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 16)}Chirp</a><a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></nav></div>
+<div class="project-catalog">
+<ul class="files">${rows.map(([k, t, s, n, d, target, id]) => {
     const start = Number.isSafeInteger(id) ? `<li data-project-id="${id}">` : "<li>";
-    if (game && game.id === id) {
-      return `${start}<a class="game-launch" href="${CARD_BOUND.href}" target="_blank" rel="noopener noreferrer">
-${gameIcon(20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state"><em class="st live">Playtest</em><span>${de ? "Spielen" : "Play"} ↗</span></span></a>
-<div class="game-links"><span>v0.6.0</span><a href="${href(lang, "/chirp")}?area=cardbound" data-open="chirp">${de ? "Neuigkeiten" : "What’s new"}</a>
-<a href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a></div>
-<p class="game-detail">${de ? "Melde dich mit Discord an, um zu spielen. Die Neuigkeiten kannst du ohne Konto lesen." : "Sign in with Discord to play. You can read the updates without an account."}</p></li>`;
+    if (lead.length && game.id === id) {
+      return `${start}<div class="game-lead">${gameIcon(80)}<div><h2><b>${esc(t)}</b></h2>
+<p class="game-state"><em class="st live">Playtest</em><span>v0.6.0</span></p><p>${esc(d)}</p></div>
+<div class="game-links"><a class="xpbtn go game-launch" href="${CARD_BOUND.href}" target="_blank" rel="noopener noreferrer" title="${de ? "Öffnet in einem neuen Tab" : "Opens in a new tab"}">${ic("c-play", 16)}${de ? "Spielen" : "Play"}</a>
+<a class="xpbtn" href="${href(lang, "/chirp")}?area=cardbound" data-open="chirp">${de ? "Neuigkeiten" : "What’s new"}</a><a class="xpbtn" href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a>
+<span class="game-detail">${de ? "Zum Spielen mit Discord anmelden." : "Sign in with Discord to play."}</span></div></div></li>`;
     }
     const state = `<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
-    const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state">${state}</span>`;
+    // The pixel wall has its own desktop icon. A plain folder would hide which project this is.
+    const body = `${icon(target === "/pixelwand" && k === "portfolio" ? "soon" : k, 48)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state">${state}</span>`;
     if (!isProjectHref(target)) return `${start}<div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
     return `${start}<a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;

@@ -453,7 +453,7 @@
         const top = catalog.scrollTop, bodyTop = $(".wc", el).scrollTop;
         const active = $(".project-columns [data-direction]", el);
         const focus = document.activeElement;
-        const inCatalog = catalog.contains(focus);
+        const inFolder = $(".projects", el).contains(focus);
         const id = focus?.closest("[data-project-id]")?.dataset.projectId;
         const href = focus?.closest("a")?.getAttribute("href");
         const sort = focus?.dataset.sort;
@@ -467,9 +467,10 @@
         }
         $(".project-catalog", el).scrollTop = top;
         $(".wc", el).scrollTop = bodyTop;
-        if (inCatalog || shortcut) {
+        if (inFolder) {
           const target = sort ? header(sort) : shortcut ? $$(".tasks [data-open]", el).find(a => a.dataset.open === shortcut)
-            : $$(".files a", el).find(a => id ? a.closest("li").dataset.projectId === id : a.getAttribute("href") === href);
+            : $$(".files a", el).find(a => a.getAttribute("href") === href && a.closest("li").dataset.projectId === id) ||
+                $$(".files a", el).find(a => id && a.closest("li").dataset.projectId === id);
           (target || el).focus({preventScroll:true});
         }
       } catch { /* Leave a working folder in place while offline. */ }
