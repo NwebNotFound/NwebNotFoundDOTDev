@@ -883,7 +883,8 @@
     if (PHONE() || el.classList.contains("max") || el.classList.contains("min")) return;
     var full = parseFloat(el.style.height);
     el.style.height = "auto";
-    var natural = Math.ceil(el.getBoundingClientRect().height);
+    // offsetHeight ignores the opening animation's scale(); getBoundingClientRect() made every window 10% too short.
+    var natural = el.offsetHeight && el.offsetHeight + 1;
     // A direct link opens its window before the desktop is shown, where nothing can be measured: the start-up fits it.
     if (!natural) { el.style.height = full + "px"; fitLater = function () { fitWindow(el, pos); save(); }; return; }
     var next = natural && full - natural >= 32 ? Math.max(220, natural) : full;

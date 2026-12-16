@@ -2,6 +2,7 @@
 """Projects sizing and shell taps. WebKit mode emulates touch on the host OS, not native iOS gestures."""
 import json
 import os
+import re
 import sys
 from urllib.parse import urlsplit
 
@@ -321,9 +322,37 @@ def crowded_taskbar(browser):
     print(f"PASS {ENGINE}: crowded taskbar icon labels, keyboard navigation, activation and phone rotation")
 
 
+
+def fitted_windows(browser):
+    """A window fitted to its content shows all of it, also while the opening animation scales it."""
+    shrunk = 0
+    for motion in ("no-preference", "reduce"):
+        for app in ("trash", "writing", "blog", "about"):
+            for direct in (True, False):
+                ctx, pg = new_page(browser, 1280, 800, motion=motion)
+                pg.goto(f"https://{HOST}/{app if direct else ''}", wait_until="load")
+                if not direct:
+                    pg.locator(f'.dicon[data-open="{app}"]').dblclick()
+                win = pg.locator(".win.focus")
+                expect(win).to_be_visible()
+                expect(win).not_to_have_class(re.compile(r"\bopening\b"))
+                size = win.evaluate("""w => {
+                    const c = w.querySelector('.wc');
+                    return { height: w.offsetHeight, hidden: c.scrollHeight - c.clientHeight };
+                }""")
+                default = pg.evaluate("k => +document.getElementById('app-' + k).dataset.h", app)
+                if size["height"] < default:
+                    shrunk += 1
+                    assert size["hidden"] <= 0, (motion, app, direct, size)
+                close_static_context(ctx)
+    assert shrunk, "at least one short window shrinks"
+    print(f"PASS {ENGINE}: {shrunk} fitted windows show all their content, with and without the opening animation")
+
+
 with sync_playwright() as pw:
     browser = getattr(pw, ENGINE).launch(executable_path=os.environ.get("WEBKIT_EXECUTABLE_PATH") if ENGINE == "webkit" else None)
     crowded_taskbar(browser)
+    fitted_windows(browser)
     for language in ("de", "en"):
         compact_desktop(browser, language)
     for stored in (None, SAVED_NARROW, [{**SAVED_NARROW[0], "w": 408}]):
