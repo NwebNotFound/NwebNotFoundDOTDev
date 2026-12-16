@@ -167,7 +167,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
   function update(p) {
     if (signal.aborted) return;
     state = p;
-    if (p) dock(p.item, p.stems);
+    if (p) dock(idOf(p.item.id) || p.item, p.stems);
     if (p?.hardwareVolume && !deviceVolume) { deviceVolume = true; levels(); }
     const mode = !p ? "idle" : p.error ? "error" : p.waiting ? "wait" : p.running ? "play" : "paused";
     const signature = (docked?.id || "") + mode + p?.stems + !!p?.interrupted;
@@ -267,7 +267,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
   }
   const fields = () => $$(".ml-find [name],.ml-facets [name]");
   function filter(save) {
-    if (!$(".ml-browse")) return;
+    if (!$(".ml-browse")) { if ($("[data-result-count]")) $("[data-result-count]").textContent = ""; return; }
     const qs = params(), values = Object.fromEntries(fields().map(f => [f.name, f.value.trim()]));
     let using = false;
     for (const [k,v] of Object.entries(values)) {
@@ -281,7 +281,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       r.hidden = ![i.title, i.key, i.instrument, ...i.tags].join(" ").toLowerCase().includes(search) ||
         (!!values.instrument && values.instrument !== i.instrument) ||
         (!!values.key && values.key !== (i.key || "-")) ||
-        (!!values.min && +values.min > i.bpm) || (!!values.max && +values.max < i.bpm);
+        ((!!values.min || !!values.max) && !i.bpm) || (!!values.min && +values.min > i.bpm) || (!!values.max && +values.max < i.bpm);
       if (!r.hidden) { count++; length += i.files[0].duration; }
     }
     const loops = $(".ml-browse").dataset.kind === "loop";
@@ -433,7 +433,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       el.className = "beatmaker";
       ($(".ml-content") || root).append(el);
       import("/design/studio-beat.js"+stamp).then(module=>{
-        if (!session.signal.aborted) module.mountBeat(el,{lang,store,signal:session.signal,root,pcmWave});
+        if (!session.signal.aborted) module.mountBeat(el,{lang,store,signal:session.signal,root:el,pcmWave});
       }).catch(()=>{el.textContent=T("Beat-Maker nicht verfügbar.", "Beat maker unavailable.");});
     }
     if (current?.archive) checkArchive(current, viewLife);
@@ -465,6 +465,8 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       }
     } catch {
       if (signal.aborted || revision !== requested) return;
+      // A short network fault must not take away a library that is on screen, or the track that is playing.
+      if (items.length) return;
       offline = true;
       items = [];
     }

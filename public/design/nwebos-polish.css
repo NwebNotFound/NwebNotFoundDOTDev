@@ -185,7 +185,7 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 }
 .nwebos:not(.edb) .wc :is(.about p,.props){font:14px/1.45 var(--f)}
 .nwebos:not(.edb) .wc .props dt{font-weight:bold}
-.nwebos:not(.edb) .wc :is(.about h1,.project-intro h1){font:bold 19px/1.3 var(--f)}
+.nwebos:not(.edb) .wc .about h1{font:bold 19px/1.3 var(--f)}
 .nwebos:not(.edb) .wm-panel button:is(:hover,:focus-visible){background:var(--xp-selection);color:white}
 @media(min-width:701px) and (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)){
  .nwebos:not(.edb) .wt{height:32px;gap:1px;padding-inline:6px 3px;font:bold 14px Tahoma,sans-serif}

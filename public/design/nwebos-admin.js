@@ -348,10 +348,11 @@
         var vis = cards ? [] : items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "") + " " + (r.text_en || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
           if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), itemTitle(r), projectStates[r.status], langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
-          return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + (newsAreas[r.area] || r.area) + (r.change_type && newsTypes[r.change_type] ? " · " + newsTypes[r.change_type] : ""), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft") + (r.status === "live" && r.area === "website" ? pinButton("website", "release-" + r.id, itemTitle(r)) : ""), ' data-open-item="changelog/' + r.id + '"');
+          return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + (newsAreas[r.area] || r.area) + (r.change_type && newsTypes[r.change_type] ? " · " + newsTypes[r.change_type] : ""), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft") + (pins?.data.website === "release-" + r.id || r.status === "live" && r.area === "website" && r.day <= today() ? pinButton("website", "release-" + r.id, itemTitle(r)) : ""), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
-        // Card Bound posts come from the game. They can be pinned here, not edited.
-        if (cards) rows = (game || []).filter(function (g) { return !q || g.title.toLowerCase().indexOf(q) >= 0; }).map(function (g) {
+        // Card Bound posts come from the game. They can be pinned here, not edited. A pinned post that has left the feed can still be taken down.
+        var gone = cards && game && pins?.data.cardbound && !game.some(function (g) { return g.id === pins.data.cardbound; }) ? [{ id: pins.data.cardbound, title: T("Nicht mehr im Feed", "No longer in the feed"), day: pins.data.cardbound }] : [];
+        if (cards) rows = gone.concat(game || []).filter(function (g) { return !q || g.title.toLowerCase().indexOf(q) >= 0; }).map(function (g) {
           return '<li class="admin-row"><span class="ico">' + ic("chirp", 28) + '</span><span class="admin-rowname"><b lang="en">' + esc(g.title) + "</b><small>" + esc(g.day) + '</small></span><span class="end">' + pinButton("cardbound", g.id, g.title) + "</span></li>";
         }).join("");
         var chips = k === "changelog" ? '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"], ["cardbound", "Card Bound"]].map(function (c) { var n = c[0] === "cardbound" ? (game ? game.length : "") : c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
@@ -381,6 +382,7 @@
         var jobs = a.map(function (r, n) { return r.sort === n + 1 ? null : function () { return call("PATCH", "/projects/" + r.id, { sort: n + 1, version: r.version }).then(function (x) { if (x.s === 200) { r.sort = n + 1; r.version = x.j.item.version; } else throw x; }); }; }).filter(Boolean);
         jobs.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { stale(); projectsChanged(); items = a; draw(); toast("ok", T("Reihenfolge gespeichert", "Order saved")); }, function () { toast("err", T("Nicht gespeichert – lade die Liste neu.", "Not saved – reload the list.")); load(); });
       };
+      var today = function () { return new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }); };   // a future entry has nothing to show yet
       // One pinned entry per Chirp profile: pinning another one replaces it, pressing the pinned one takes it down.
       var pinButton = function (area, id, title) {
         var on = pins && pins.data[area] === id, text = on ? T("Angeheftet", "Pinned") : T("Anheften", "Pin");

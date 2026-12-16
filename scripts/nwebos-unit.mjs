@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS, ownerStatus } from "../src/nwebos.js";
+import { SHARE } from "../src/share.js";
 import { cleanBlock } from "../src/admin.js";
 import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text } from "../src/nwebos-apps.js";
 import { chirp, chirpNews, chirpPost, chirpQuery, chirpTab, dayLabel, CHIRP_TABS } from "../src/chirp.js";
@@ -99,7 +100,15 @@ assert.match(articleHead(), /og:image:width" content="800"/);
 assert.doesNotMatch(articleHead({cover:null}), /og:image|preview\.png/);
 assert.doesNotMatch(articleHead({status:"draft"}), /og:image|photo-123|small|og:type"/);
 assert.doesNotMatch(articleHead({status:"withdrawn"}), /photo-123|og:image|preview\.png/);
-assert.match(nwebosPage({lang:"en"}), /og:image" content="https:\/\/nwebnotfound\.dev\/design\/desktop\/preview\.png/);
+// Every shared window has its own picture and text. The pictures are drawn ahead by scripts/share-cards.py.
+for (const lang of ["de", "en"]) for (const [app, card] of Object.entries(SHARE)) {
+  const head = nwebosPage({ lang, app: app === "home" ? "" : app }).split("</head>")[0];
+  assert.ok(head.includes(`og:image" content="https://nwebnotfound.dev/design/share/${app}-${lang}.jpg?v=`), app);
+  assert.ok(head.includes('name="twitter:card" content="summary_large_image"') && head.includes(`og:description" content="${card[lang].desc}"`), app);
+  const jpg = fs.readFileSync(new URL(`../public/design/share/${app}-${lang}.jpg`, import.meta.url));
+  assert.ok(jpg[0] === 0xff && jpg[1] === 0xd8 && jpg.length < 300000, app);
+}
+assert.match(nwebosPage({ lang: "en", app: "notfound", status: 404 }), /design\/share\/home-en\.jpg/);
 
 for (const lang of ["de", "en"]) assert.doesNotMatch(nwebosPage({ lang }), /Sommer Edition|Summer Edition/);
 const evil = { name: '"><img src=x onerror=alert(1)>', message: "<script>alert(2)</script>", created_at: "2026-11-07 10:00:00", avatar: 'https://cdn.discordapp.com/x.png"onload="alert(3)' };

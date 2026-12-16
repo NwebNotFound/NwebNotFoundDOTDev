@@ -249,7 +249,9 @@ button.about-picture:hover .av {bottom:5px}
 :is(#desk,.no-js) .projects .project-bar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;padding:5px 10px;background:var(--xp-pane);border-bottom:1px solid var(--xp-well)}
 :is(#desk,.no-js) .projects .project-columns {display:flex;align-items:center;gap:6px;padding:0;border:0;background:none;font:13px var(--f);color:var(--txt)}
 .project-columns i {font-style:normal;margin-right:2px}
-.no-js .project-columns,.project-columns:not(:has(button)) {visibility:hidden}
+.project-columns:not(:has(button)) {visibility:hidden}
+.no-js .project-columns {display:none!important}
+.no-js #app-portfolio {container-type:inline-size}
 :is(#desk,.no-js) .project-columns button {display:inline-flex;align-items:center;gap:7px;min-height:var(--hit);padding:3px 10px;font:13px var(--f);touch-action:manipulation}
 :is(#desk,.no-js) .project-columns [data-direction]::after {content:"";border-inline:4px solid transparent;border-bottom:5px solid currentColor}
 :is(#desk,.no-js) .project-columns [data-direction=desc]::after {transform:rotate(180deg)}
@@ -301,12 +303,12 @@ button.about-picture:hover .av {bottom:5px}
 .shx.project-share .acts.two {grid-template-columns:repeat(2,minmax(0,1fr))}
 .shx.project-share .acts .xpbtn {min-width:0;padding-inline:5px;white-space:normal}
 @media (max-width:700px),(any-pointer:coarse) {
-  #desk .wc .projects {--hit:44px}
+  :is(#desk .wc,.no-js) .projects {--hit:44px}
   :is(#desk,.no-js) .projects .tasks a {min-width:44px}
   :is(#desk,.no-js) .projects .game-links .xpbtn {min-height:44px;min-width:44px}
 }
 @container (max-width:520px) {
-  #desk .wc .projects {--hit:44px}
+  :is(#desk .wc,.no-js) .projects {--hit:44px}
   :is(#desk,.no-js) .projects .project-bar {gap:2px 4px;padding:4px 8px}
   :is(#desk,.no-js) .project-columns button {padding-inline:8px}
   :is(#desk,.no-js) .projects .tasks a {gap:4px;padding-inline:4px}

@@ -590,7 +590,7 @@
           return;
         }
         // A focused row link or group toggle would lose its place: wait until the reader moves on.
-        if (active && active.closest && active.closest(".ch-tl") && o.el.contains(active)) {
+        if (active && active.closest && active.closest(".ch-tl,.ch-prof") && o.el.contains(active)) {
           active.addEventListener("blur", function () { queueMicrotask(apply); }, { once: true, signal: signal });
           return;
         }

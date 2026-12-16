@@ -192,7 +192,8 @@ button.ml-go { cursor:pointer }
 
 @media (max-width:700px),(any-pointer:coarse) {
   .ml { --hit:44px; --row:44px }
-  .ml-top nav button,.ml-head>button { min-height:44px }
+  .ml-top nav button,.ml-top nav button[aria-pressed=true],.ml-head>button { min-height:44px }
+  .ml-wave { height:44px }
   .ml .ml-q input { height:44px }
   .ml-content { scroll-padding-top:48px }
   .ml :is(.ml-keys,.ml-side) .xpbtn { width:44px; min-height:44px }
@@ -255,7 +256,7 @@ button.ml-go { cursor:pointer }
 /* A phone on its side: one slim player row. */
 @media (max-height:480px) {
   .ml-dock { padding-block:3px }
-  .ml-wave { height:24px }
+  .ml-lcd { padding-block:1px 2px }
   .ml .xpbtn.ml-big { min-height:44px }
 }
 

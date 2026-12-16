@@ -440,6 +440,12 @@ def check_dock(browser):
         expect(now).to_have_text("Alpha")
         root.locator("[data-ml=prev]").click()
         expect(now).to_have_text("Gamma")
+        # A short network fault leaves the list and the playing track alone.
+        pg.route("**/api/studio", lambda r: r.fulfill(status=503), times=1)
+        with pg.expect_response(lambda r: r.url.endswith("/api/studio")):
+            pg.evaluate("document.dispatchEvent(new Event('nwebos:catalog'))")
+        expect(titles).to_have_count(3)
+        expect(toggle).to_have_attribute("aria-label", "Pause · Gamma")
         for tab in ("loop", "beat", "track"):
             root.locator(f"[data-tab={tab}]").click()
             expect(toggle).to_have_attribute("aria-label", "Pause · Gamma")
@@ -451,8 +457,17 @@ def check_dock(browser):
         root.locator("[data-ml=back]").click()
         expect(root.locator("[data-row=dock-1] [data-show]")).to_be_focused()
         assert root.evaluate("e=>[e,...e.querySelectorAll('.ml-content,.ml-dock')].every(x=>x.scrollWidth<=x.clientWidth+1)")
+        # The beat maker and the player never sound at the same time.
+        root.locator("[data-tab=beat]").click()
+        root.locator("[data-beat=play]").click()
+        expect(root.locator(".beat-lcd.playing")).to_be_visible()
+        expect(toggle).to_have_attribute("aria-label", re.compile("^Play"))
+        root.locator("[data-ml=toggle]").click()
+        expect(root.locator(".beat-lcd.playing")).to_have_count(0)
+        root.locator("[data-tab=loop]").click()
+        root.locator("[name=max]").fill("80")
+        expect(root.locator("[data-result-count]")).to_have_text("No matches")
         toggle.click()
-        expect(toggle).to_have_attribute("aria-label", "Play · Gamma")
         assert not errors, errors
         close(ctx)
     print("PASS Studio: sorting, one docked player, previous and next, playback while browsing, focus return", flush=True)
