@@ -875,6 +875,18 @@
       style.setProperty("--y", Math.max(0, Math.min(y, bounds.height - parseFloat(style.height))) + "px");
     });
   }).observe(wins);
+  // Reading windows with little in them (one blog post, an empty bin) open as tall as their content, so they
+  // do not end in a blank white panel. They never grow past their default height and never shrink below 220px.
+  var FIT = { blog: 1, writing: 1, trash: 1, about: 1 };
+  function fitWindow(el, pos) {
+    if (PHONE() || el.classList.contains("max") || el.classList.contains("min")) return;
+    var full = parseFloat(el.style.height);
+    el.style.height = "auto";
+    var natural = Math.ceil(el.getBoundingClientRect().height);
+    var next = natural && full - natural >= 32 ? Math.max(220, natural) : full;
+    el.style.height = next + "px";
+    if (next !== full) { var q = clampPos(pos[0], pos[1], parseFloat(el.style.width), next); el.style.setProperty("--y", q[1] + "px"); }
+  }
   function realApp(k) { return APPS[k] && k !== "notfound" && k !== "admin" && k !== "blog-edit"; }
   function windowControl(k) {
     if (NwebOS.unlock && realApp(k) && Array.from(open.keys()).filter(realApp).length > 1) NwebOS.unlock("manager");
@@ -883,6 +895,8 @@
     opt = opt || {};
     restoringWindows.delete(k);
     if (!opt.restore) closeStart();
+    // A phone on its side (or any very short screen) has no room for a floating window: fill the workspace.
+    if (!opt.restore && !open.has(k) && !PHONE() && workspaceHeight() < 440) opt.max = true;
     if (open.has(k)) {
       var existing = open.get(k);
       if (opt.restore) return existing;
@@ -987,6 +1001,7 @@
     if (!opt.quiet && !opt.min) el.focus({ preventScroll: true });
     if (k === "chirp") guestbook(el);
     mount(k, el, opt.keyboardLaunch);
+    if (!opt.restore && !opt.h && FIT[k]) fitWindow(el, p);
     if (!opt.restore && realApp(k)) NwebOS.unlock?.("boot", { quiet: !!opt.noPush });
     save();
     return rec;

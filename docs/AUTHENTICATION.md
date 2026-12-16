@@ -2,7 +2,7 @@
 
 One Discord account, one sign-in on nwebnotfound.dev, recognised by connected apps. Card Bound is the first connected app. This file is the single description of the architecture. Card Bound's [hosting notes](https://github.com/NwebNotFound/CardBound/blob/main/docs/HOSTING.md) link here.
 
-Status (16 December 2026): **implemented and tested locally, not deployed.** Production needs the one-time key setup below.
+Status: **live since 16 December 2026.** The one-time key setup below is done; the steps stay here for a key rotation.
 
 ## Who owns what
 

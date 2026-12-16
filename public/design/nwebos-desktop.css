@@ -423,28 +423,25 @@ button.about-picture:hover .av {bottom:5px}
 .nwebos:not(.edb) #desk .task .tbb:is(.on,:active){background:var(--xp-task-on);box-shadow:inset 1px 1px 2px #000000b0,inset -1px -1px #ffffff1c}
 .nwebos:not(.edb) #desk .task .tbb svg{width:16px;height:16px}
 
-/* ---------- tray: language band on the bar + lighter notification area ---------- */
+/* ---------- tray: lighter notification area; the language links sit in the Start menu footer ---------- */
 .nwebos:not(.edb) #desk .task .tray{gap:0;padding:0;border:0;background:none;box-shadow:none;align-items:stretch}
-.nwebos:not(.edb) #desk .lbar{position:relative;display:flex;align-items:center;padding:0 3px 0 9px}
-.nwebos:not(.edb) #desk .lbar::before{content:"";position:absolute;left:3px;top:9px;bottom:9px;width:2px;
- background:repeating-linear-gradient(#ffffffb0 0 1px,#0a2a6e 1px 2px,transparent 2px 4px)}
-/* merged (personal): DE | EN stamp, one click, real links. Current = the raised XP language chip, other = plain text. */
-.nwebos:not(.edb) #desk .tray .lang{
- position:relative;display:flex;align-items:center;width:auto;height:auto;margin:0;padding:0;
+/* Language lives in the Start menu footer, left of Sign out: DE | EN, one click, real links. Current = the raised XP language chip, other = plain text. */
+.nwebos:not(.edb) #desk .smbot .lang{
+ position:relative;display:flex;align-items:center;width:auto;height:auto;margin:0 auto 0 0;padding:0;
  border:0;border-radius:0;background:none;box-shadow:none;font:700 11px/1 Tahoma,"Segoe UI",sans-serif
 }
-.nwebos:not(.edb) #desk .tray .lang::before{content:none}
-.nwebos:not(.edb) #desk .tray .lang a{
+.nwebos:not(.edb) #desk .smbot .lang::before{content:none}
+.nwebos:not(.edb) #desk .smbot .lang a{
  position:relative;isolation:isolate;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border-radius:2px;
  color:#e8f2fd;font:inherit;letter-spacing:.3px;text-decoration:none;text-shadow:0 1px #0006
 }
 /* the chip is a pseudo-element under the text (z-index:-1 inside the link's own stacking context), so the hit area can be 44px while the chip stays 26x20 */
-.nwebos:not(.edb) #desk .tray .lang a::before{content:"";position:absolute;z-index:-1;left:calc(50% - 13px);top:calc(50% - 10px);width:26px;height:20px;box-sizing:border-box;border:1px solid transparent;border-radius:2px}
-.nwebos:not(.edb) #desk .tray .lang a[aria-current]{color:#fff}
-.nwebos:not(.edb) #desk .tray .lang a[aria-current]::before{border-color:var(--xp-chip-line);background:var(--xp-chip)}
-.nwebos:not(.edb) #desk .tray .lang a:not([aria-current]):hover{color:#fff}
-.nwebos:not(.edb) #desk .tray .lang a:not([aria-current]):hover::before{background:#ffffff1a;border-color:#ffffff59 #0a3a8a73 #0a3a8a73 #ffffff59}
-.nwebos:not(.edb) #desk .tray .lang a:focus-visible{outline:2px solid #ffd23f;outline-offset:-2px}
+.nwebos:not(.edb) #desk .smbot .lang a::before{content:"";position:absolute;z-index:-1;left:calc(50% - 13px);top:calc(50% - 10px);width:26px;height:20px;box-sizing:border-box;border:1px solid transparent;border-radius:2px}
+.nwebos:not(.edb) #desk .smbot .lang a[aria-current]{color:#fff}
+.nwebos:not(.edb) #desk .smbot .lang a[aria-current]::before{border-color:var(--xp-chip-line);background:var(--xp-chip)}
+.nwebos:not(.edb) #desk .smbot .lang a:not([aria-current]):hover{color:#fff}
+.nwebos:not(.edb) #desk .smbot .lang a:not([aria-current]):hover::before{background:#ffffff1a;border-color:#ffffff59 #0a3a8a73 #0a3a8a73 #ffffff59}
+.nwebos:not(.edb) #desk .smbot .lang a:focus-visible{outline:2px solid #ffd23f;outline-offset:-2px}
 
 /* notification area */
 .nwebos:not(.edb) #desk .nfy{
@@ -513,7 +510,7 @@ button.about-picture:hover .av {bottom:5px}
  .nwebos:not(.edb){--shell-bar:36px}
  .nwebos:not(.edb) #desk #tbtns{padding-block:4px}
  .nwebos:not(.edb) #desk .task .tbb{min-width:40px}
- .nwebos:not(.edb) #desk .tray .lang a{width:30px;height:26px}      /* merged: replaces faithful's #lngb size */
+ .nwebos:not(.edb) #desk .smbot .lang a{width:30px;height:26px}      /* merged: replaces faithful's #lngb size */
  .nwebos:not(.edb) #desk .tray :is(#tst,#thm,#snd,.tacct){width:24px;height:24px}
  .nwebos:not(.edb) #desk .nfy{gap:0;padding:0 5px 0 6px}
  .nwebos:not(.edb) #desk .balloon .bx{width:26px;height:26px}

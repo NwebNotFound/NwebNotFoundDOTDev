@@ -472,12 +472,12 @@ with sync_playwright() as pw:
             tap_once(pg, pg.locator("[data-quick]"))
             expect(pg.locator(".qs")).to_be_visible()
         else:
-            lang = pg.locator(".tray .lang [hreflang=en]").bounding_box()
-            assert min(lang["width"], lang["height"]) >= 44
             # Test swiping last. Compositor scrolling can continue after touchEnd, so later
             # Search taps must not share a menu that is still moving or being reset.
             pg.locator("#startb").click()
             expect(menu).to_be_visible()
+            lang = pg.locator("#startm .lang [hreflang=en]").evaluate("e => [e.offsetWidth, e.offsetHeight]")
+            assert min(lang) >= 44, lang
             if ENGINE == "chromium":
                 cdp = ctx.new_cdp_session(pg)
                 cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 130, "y": 260}]})
@@ -493,7 +493,7 @@ with sync_playwright() as pw:
         meta = pg.locator('meta[name="viewport"]').get_attribute("content").lower()
         assert "user-scalable" not in meta and "maximum-scale" not in meta
         assert "viewport-fit=cover" not in "".join(meta.split()), "keep the automatic safe area"
-        assert pg.evaluate("""() => [...document.querySelectorAll('.task button, .tray .lang a')]
+        assert pg.evaluate("""() => [...document.querySelectorAll('.task button')]
             .filter(b => b.offsetWidth && !b.closest('#tbtns')).every(b => {
                 const r = b.getBoundingClientRect();
                 return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;

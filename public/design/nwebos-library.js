@@ -72,9 +72,18 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
       aria-label="${playLabel} · ${esc(stems ? "Stems" : item.title)}">${icon("c-play",18)}</button>`;
   const wave = (file, id, duration, mix=false) => {
     const bins = file.peaks, count = Math.min(140,bins.length);
-    const bars = Array.from({length:count}, (_,i) => {
-      const n = Math.max(...bins.slice(Math.floor(bins.length*i/count), Math.floor(bins.length*(i+1)/count)));
-      return `<i style="height:${Math.max(n,4)}%"></i>`;
+    // Each bar takes the average of its bins. The stored values are per-bin maxima, and on a loud master nearly
+    // every bin touches the ceiling, so a second maximum drew one solid block. A loud track is then stretched
+    // between its own quiet and loud parts, so its shape stays readable. Quiet tracks are drawn as stored.
+    const levels = Array.from({length:count}, (_,i) => {
+      const part = bins.slice(Math.floor(bins.length*i/count), Math.max(Math.floor(bins.length*i/count)+1, Math.floor(bins.length*(i+1)/count)));
+      return part.reduce((a,b) => a+b, 0) / part.length;
+    });
+    const sorted = [...levels].sort((a,b) => a-b), median = sorted[sorted.length>>1] || 0;
+    const floor = median > 70 ? sorted[Math.floor(sorted.length*.05)] * .8 : 0, top = sorted[sorted.length-1] || 1;
+    const bars = levels.map(n => {
+      const h = floor ? 14 + 86 * Math.pow(Math.max(0, n-floor) / Math.max(1, top-floor), 1.6) : n;
+      return `<i style="height:${Math.round(Math.max(h,4))}%"></i>`;
     }).join("");
     return `<div class="ml-wave" data-wave="${id}" ${mix ? "data-mix" : ""}>
       <div class="ml-bars" aria-hidden="true">${bars}</div><span class="ml-fill" aria-hidden="true">${bars}</span>

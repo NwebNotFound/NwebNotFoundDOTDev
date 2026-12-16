@@ -115,8 +115,8 @@ def desktop(br):
         tst.click(); expect(tstb).to_be_visible()
         pg.locator("#startb").click(); expect(pg.locator("#startm")).to_be_visible(); expect(tstb).to_be_hidden()
         pg.keyboard.press("Escape"); expect(pg.locator("#startm")).to_be_hidden()
-        # keyboard: Tab from EN reaches the status icon and opens it; Tab enters the balloon; Escape closes it and returns focus
-        pg.locator(".lang a[hreflang=en]").focus()
+        # keyboard: Tab from Start (no windows open) reaches the status icon and opens it; Tab enters the balloon; Escape closes it and returns focus
+        pg.locator("#startb").focus()
         pg.keyboard.press("Tab"); expect(tst).to_be_focused(); expect(tstb).to_be_visible()
         pg.keyboard.press("Tab"); expect(tstb.locator("a")).to_be_focused(); expect(tstb).to_be_visible()
         pg.keyboard.press("Escape"); expect(tstb).to_be_hidden(); expect(tst).to_be_focused()
@@ -128,11 +128,15 @@ def desktop(br):
         expect(pg.locator("#thm")).to_have_attribute("title", re.compile("click for night|click for day" if en else "klicken für Nacht|klicken für Tag"))
         expect(pg.locator("#snd")).to_have_attribute("title", "Sound off" if en else "Ton aus")
         expect(pg.locator("[data-tacct]")).to_have_attribute("title", "Sign in with Discord" if en else "Anmelden mit Discord")
-        # fine pointer: XP-compact bar, 30x26 language links, 24px tray targets
+        # fine pointer: XP-compact bar, 24px tray targets; the language links sit in the Start menu footer (30x26)
         bar = pg.locator(".task").bounding_box()
         assert round(bar["height"]) == 36, bar
-        for a in pg.locator(".tray .lang a").all():
+        expect(pg.locator(".tray .lang")).to_have_count(0)
+        pg.locator("#startb").click()
+        for a in pg.locator("#startm .smbot .lang a").all():
             box = a.bounding_box(); assert round(box["width"]) == 30 and round(box["height"]) == 26, box
+        expect(pg.locator("#startm .smbot .lang a[aria-current]")).to_have_text("EN" if en else "DE")
+        pg.keyboard.press("Escape"); expect(pg.locator("#startm")).to_be_hidden()
         for sel in ("#tst", "#thm", "#snd", "[data-tacct]"):
             box = pg.locator(sel).bounding_box(); assert box["width"] >= 24 and box["height"] >= 24, (sel, box)
         close_static_context(c)
@@ -175,8 +179,13 @@ def coarse(br):
     c = ctx_for(br, 844, 390, touch=True, seen="x"); pg = c.new_page()
     pg.goto(f"https://{H}/en", wait_until="load")
     assert round(pg.locator(".task").bounding_box()["height"]) == 48
-    for sel in (".tray .lang a[hreflang=de]", ".tray .lang a[hreflang=en]", "#tst", "#thm", "#snd", "[data-tacct]"):
+    for sel in ("#tst", "#thm", "#snd", "[data-tacct]"):
         box = pg.locator(sel).bounding_box(); assert box["width"] >= 44 and box["height"] >= 44, (sel, box)
+    pg.locator("#startb").tap(); expect(pg.locator("#startm")).to_be_visible()
+    for sel in ("#startm .lang a[hreflang=de]", "#startm .lang a[hreflang=en]"):
+        pg.locator(sel).scroll_into_view_if_needed()
+        box = pg.locator(sel).bounding_box(); assert box["width"] >= 44 and box["height"] >= 44, (sel, box)
+    pg.keyboard.press("Escape"); expect(pg.locator("#startm")).to_be_hidden()
     pg.locator("#tst").tap(); expect(pg.locator("#tstb")).to_be_visible()
     pg.locator("#tstb .bx").tap(); expect(pg.locator("#tstb")).to_be_hidden()
     close_static_context(c)
