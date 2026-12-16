@@ -129,7 +129,7 @@ def check_desktop_icons(pg):
         return { width: art.width, height: art.height, labelOffset: label.top - link.getBoundingClientRect().top };
     })""")
     assert all(icon == icons[0] for icon in icons), ("desktop icon sizes and label alignment", icons)
-    logo = pg.locator("[data-tacct] .dsc")
+    logo = pg.locator("[data-tacct] .tguest")
     if logo.is_visible():
         logo.evaluate("""tile => {
             const box = tile.getBoundingClientRect();
@@ -139,7 +139,7 @@ def check_desktop_icons(pg):
                 mark.top < box.top + inset || mark.bottom > box.bottom - inset ||
                 Math.abs(mark.left + mark.right - box.left - box.right) > 1 ||
                 Math.abs(mark.top + mark.bottom - box.top - box.bottom) > 1) {
-                throw new Error("Discord logo must be centered inside the tray account button");
+                throw new Error("guest icon must be centered inside the tray account button");
             }
         }""")
 
@@ -321,7 +321,7 @@ with sync_playwright() as p:
         # The Sign in tile left the desktop; the tray account button opens the same profile window.
         shortcut = pg.locator("[data-tacct]")
         assert pg.locator("[data-p3i]").count() == 0
-        logo = shortcut.locator(".dsc")
+        logo = shortcut.locator(".tguest")
         avatar = shortcut.locator("img")
         pg.goto(f"https://{H}/de/about")
         pg.evaluate("localStorage.setItem('nwebos.user', 'gast')")

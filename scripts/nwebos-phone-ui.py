@@ -90,10 +90,10 @@ with sync_playwright() as p:
     # blog: zero category counts hidden
     pg.goto(f"https://{H}/blog", wait_until="load"); pg.locator(".win.focus .cats").wait_for()
     assert all(not e.is_visible() for e in pg.locator(".win.focus .cats em.zero").all())
-    # home search: no browser look (iOS drew a grey pill), white field in the family (Nils 07.11.)
+    # home search: no browser look (iOS drew a grey pill), white field in the family (Nils 07.11.), a 1px XP textbox edge
     pg.goto(f"https://{H}/", wait_until="load")
     look = pg.evaluate("(() => { const cs = getComputedStyle(document.querySelector('#hq')); return [cs.appearance || cs.webkitAppearance, cs.backgroundColor, cs.borderTopWidth]; })()")
-    assert look[0] == "none" and look[1] == "rgb(255, 255, 255)" and look[2] == "2px", look
+    assert look[0] == "none" and look[1] == "rgb(255, 255, 255)" and look[2] == "1px", look
     pg.goto(f"https://{H}/blog", wait_until="load")
     # bottom bar: search goes home and focuses the search field
     pg.locator("[data-msearch]").click(); pg.wait_for_timeout(200)

@@ -4,7 +4,8 @@
 // Runs alone (`node scripts/nwebos-unit.mjs`) and is imported by scripts/e2e.mjs.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS } from "../src/nwebos.js";
+import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS, ownerStatus } from "../src/nwebos.js";
+import { cleanBlock } from "../src/admin.js";
 import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text } from "../src/nwebos-apps.js";
 import { chirp, chirpNews, chirpTab, dayLabel, CHIRP_TABS } from "../src/chirp.js";
 import { studioCatalog } from "../src/studio.js";
@@ -120,6 +121,11 @@ for (const a of APPS.filter((x) => x.win)) assert.ok(home.includes(`data-open="$
   assert.ok(icons.includes("/chirp") && !icons.includes("/guestbook") && !home.includes("data-p3i"), "desktop: Chirp icon, no Sign in tile");
   assert.match(home, /<a class="tacct" href="\/profile" data-open="profile" data-tacct aria-label="Anmelden"/);
   assert.match(nwebosPage({ lang: "en" }), /<a class="tacct" href="\/en\/profile" data-open="profile" data-tacct aria-label="Sign in"/);
+  // XP taskbar: language band on the bar, a lighter notification area, a guest icon instead of the Discord tile
+  assert.ok(home.includes('class="lbar"') && home.includes('class="nfy"') && home.includes('title="Anmelden mit Discord"'), "tray: language band, notification area, sign-in provider tooltip");
+  assert.ok(nwebosPage({ lang: "en" }).includes('title="Sign in with Discord"') && home.includes('<span class="tguest">') && !/class="dsc"/.test(home), "guest icon, no Discord tile in the tray");
+  assert.match(home, /<nav class="lang" data-lang="de" aria-label="Sprache"><a href="\/de" hreflang="de" lang="de" aria-current="true">DE<\/a><a href="\/en" hreflang="en" lang="en">EN<\/a><\/nav>/, "language links unchanged");
+  assert.ok(home.includes('aria-label="NwebOS – Startbildschirm"') && nwebosPage({ lang: "en" }).includes('aria-label="NwebOS – Home screen"'), "phone home button names its visible label");
   assert.match(home, /<div class="smbot"><button type="button" data-egg="logout">Abmelden<\/button><button type="button" data-egg="shutdown" class="sd">Herunterfahren<\/button>/);
   assert.match(nwebosPage({ lang: "en" }), /data-egg="logout">Sign out<\/button><button type="button" data-egg="shutdown" class="sd">Shut down</);
   assert.match(home, /<ul class="side">.*<a href="\/chirp" data-open="chirp">.*<span>Chirp<\/span>/s, "the start menu's What's New entry is Chirp");
@@ -128,6 +134,40 @@ for (const a of APPS.filter((x) => x.win)) assert.ok(home.includes(`data-open="$
   const enIdx = JSON.parse(/<script type="application\/json" id="os-l">(.*?)<\/script>/.exec(nwebosPage({ lang: "en" }))[1]).idx;
   assert.ok(enIdx.some((r) => r.t === "Minecraft server") && !enIdx.some((r) => r.t === "Minecraft-Server"), "English search says Minecraft server");
   assert.ok(enIdx.some((r) => r.t === "Guestbook" && r.p === "/en/chirp?tab=guestbook"), "Guestbook is searchable and opens Chirp");
+}
+// Nils' tray status (site_blocks "home.status"): no row, no markup; only in the language it was written in; escaped.
+{
+  const home = nwebosPage({});
+  assert.ok(!home.includes('id="tst"') && !home.includes('class="balloon"') && !home.includes('class="mst"'), "no status: no tray icon, no balloon");
+  const status = (de) => ({ blocks: { "home.status": { de } } });
+  const music = { text: "hört gerade Project_261", icon: "music", href: "/music", link: "Musik öffnen ›" };
+  const de = nwebosPage({ site: status(music) });
+  for (const part of ['id="tst"', 'id="tstb"', "#i-tray-phones", 'aria-label="Nils: hört gerade Project_261"', 'href="/music"', ">Musik öffnen ›</a>", 'class="mst"'])
+    assert.ok(de.includes(part), "status markup: " + part);
+  assert.ok(/<div class="balloon" id="tstb" data-status="[a-z0-9]+" hidden>/.test(de), "the balloon starts hidden");
+  assert.ok(nwebosPage({ lang: "en", site: status(music) }).includes('id="tst"') === false, "a German-only status is not shown in English");
+  assert.ok(nwebosPage({ lang: "en", site: { blocks: { "home.status": { en: { ...music, text: "listening" } } } } }).includes('href="/en/music"'), "a local link follows the page language");
+  assert.ok(!nwebosPage({ site: status({ ...music, until: "2000-01-01T00:00:00Z" }) }).includes('id="tst"'), "an expired status disappears");
+  assert.ok(nwebosPage({ site: status({ ...music, until: "2999-01-01T00:00:00Z" }) }).includes('id="tst"'), "a status before its end shows");
+  const evil = nwebosPage({ site: status({ text: "<b>fett</b>", icon: "note" }) });
+  assert.ok(evil.includes("&lt;b&gt;fett&lt;/b&gt;") && !evil.includes("<b>fett</b>") && evil.includes("#i-tray-say") && evil.includes(">Ansehen ›</a>") === false, "status text is escaped; no link without href");
+  assert.ok(nwebosPage({ site: status({ ...music, href: "https://example.org/x", link: "" }) }).includes('<a href="https://example.org/x" target="_blank" rel="noopener">Ansehen ›</a>'), "outside links open in a new tab with the default text");
+  assert.ok(nwebosPage({ site: status({ ...music, since: "2026-12-16T12:40:00Z" }) }).includes('<time datetime="2026-12-16T12:40:00Z" data-since></time>'), "the since time is formatted on the client");
+  assert.equal(typeof ownerStatus, "function");
+  assert.equal(ownerStatus({}, "de"), null);
+  assert.equal(ownerStatus(status({ text: "", icon: "note" }), "de"), null);
+  const a1 = ownerStatus(status(music), "de"), a2 = ownerStatus(status({ ...music, text: "arbeitet an Card Bound" }), "de");
+  assert.ok(a1.key && a1.key !== a2.key && a1.ic === "tray-phones", "a new status gets a new key (first sight again)");
+  assert.equal(ownerStatus(status({ ...music, icon: "work" }), "de").ic, "terminal");
+  assert.equal(ownerStatus(status({ ...music, icon: "???" }), "de").ic, "tray-say");
+  assert.deepEqual(cleanBlock("home.status", "de", { ...music, since: "2026-12-16T12:40:00Z", until: "2026-12-16T18:00:00Z" }),
+    { ...music, since: "2026-12-16T12:40:00Z", until: "2026-12-16T18:00:00Z" });
+  assert.deepEqual(cleanBlock("home.status", "en", { text: " working on Card Bound ", icon: "nope" }), { text: "working on Card Bound", icon: "note", href: "", link: "", since: "", until: "" });
+  assert.equal(cleanBlock("home.status", "de", { ...music, href: "javascript:alert(1)" }), null, "no script links");
+  assert.equal(cleanBlock("home.status", "de", { ...music, text: "x".repeat(81) }), null, "text at most 80 characters");
+  assert.equal(cleanBlock("home.status", "de", { ...music, text: "" }), null, "text required");
+  assert.equal(cleanBlock("home.status", "de", { ...music, until: "bald" }), null, "invalid end time");
+  assert.equal(cleanBlock("home.status", "*", music), null, "German and English only");
 }
 // Rule 10: no Minecraft head on the main site; Discord only. No Microsoft names or assets.
 for (const page of [gb, en, home]) {

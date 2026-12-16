@@ -236,7 +236,7 @@ def tray_account(br):
             name = pg.evaluate("__me.user && __me.user.name") if signed else ("Sign in" if en else "Anmelden")
             expect(tray).to_have_attribute("aria-label", name)
             expect(tray.locator("img")).to_have_count(1 if signed else 0)
-            expect(tray.locator(".dsc")).to_be_visible() if not signed else expect(tray.locator(".dsc")).to_be_hidden()
+            expect(tray.locator(".tguest")).to_be_visible() if not signed else expect(tray.locator(".tguest")).to_be_hidden()
             box = tray.bounding_box(); clock = pg.locator("#clock").bounding_box()
             assert box["x"] + box["width"] <= clock["x"] + 1 and box["height"] >= 24, (box, clock)
             tray.focus(); pg.keyboard.press("Enter")
@@ -248,7 +248,7 @@ def tray_account(br):
     pg.locator("#startb").click()
     expect(pg.locator("[data-p3sub]")).to_contain_text("Anmelden")
     close_static_context(c)
-    print("PASS tray account button: Discord glyph and Anmelden/Sign in signed out, avatar and name signed in, opens Mein Profil; no desktop tile")
+    print("PASS tray account button: guest icon and Anmelden/Sign in signed out, avatar and name signed in, opens Mein Profil; no desktop tile")
 
 
 def start_menu_short(br):

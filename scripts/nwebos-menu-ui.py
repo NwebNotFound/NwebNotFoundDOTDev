@@ -131,7 +131,7 @@ def desktop(browser, night):
     expect(command(win, "Minimise")).to_be_focused()
     page.keyboard.press("Space")
     expect(page.locator(".win.min")).to_have_count(1)
-    task = page.get_by_role("tab", name="Blog", exact=True)
+    task = page.get_by_role("tab", name="Blog (minimised)", exact=True)   # a minimised window's task button says so
     expect(task).to_be_focused()
     task.click()
     expect(win).to_be_visible()
