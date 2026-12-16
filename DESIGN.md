@@ -352,6 +352,8 @@ Markup in `src/nwebos.js`, behaviour in `public/design/nwebos.js`, styles at the
   (only when set), sun or moon, speaker or muted speaker, guest silhouette or the framed avatar
   with a small green "online" pip, then the clock (date as tooltip, visitor's local time).
   No brand tiles in the tray; the Discord provider is named in the account tooltip.
+  Every tray glyph keeps a light shape inside its dark outline (headband, moon, speaker), so it
+  still reads at 3:1 or more on the night tray.
 - **Nils' status** (`site_blocks` key `home.status`, per language, optional `until`): a tray icon
   plus a cream XP balloon. It opens once per new status, then on hover, keyboard focus or click;
   Escape, an outside click, its close box or Start close it. No status means no markup.
