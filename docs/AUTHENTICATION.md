@@ -39,7 +39,7 @@ Return addresses come from a fixed list in `src/handoff.js`, never from the requ
 
 ## Production setup (one time, owner only)
 
-Nothing here is deployed. These steps change live settings, so they wait for Nils' go-ahead.
+**Live since 16 Dec 2026** (website version 6dc14ecb, game 95e969d0). The private key exists only as the website secret; the matching public key is in the game's `edge/wrangler.jsonc`. Repeat these steps only to rotate (see Rollback for the order).
 
 1. Generate a key pair on a trusted machine, never in CI logs:
    ```powershell
