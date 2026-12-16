@@ -230,7 +230,7 @@ export async function mountLibrary(root, { lang, stamp, signal, store }) {
     // A filter only appears once a loop has something to filter by.
     const facets = tab !== "loop" ? "" : (entries.some(i => i.instrument) ? facet("instrument", "Instrument", entries.map(i => i.instrument)) : "") +
       (entries.some(i => i.bpm) ? `<label>${T("BPM von","BPM from")}<input type="number" name="min" min="0" max="999"></label>
-        <label>${T("bis","to")}<input type="number" name="max" min="0" max="999"></label>` : "") +
+        <label>${T("bis","to")}<input type="number" name="max" min="0" max="999" aria-label="${T("BPM bis","BPM to")}"></label>` : "") +
       (entries.some(i => i.key) ? facet("key", T("Tonart","Key"), entries.map(i => i.key || "-")) : "");
     const column = (key, text, cls) => `<button type="button" data-sort="${key}" class="${cls}" title="${T("Sortieren nach","Sort by")} ${text}">${text}</button>`;
     return `<div class="ml-browse" data-kind="${tab}">

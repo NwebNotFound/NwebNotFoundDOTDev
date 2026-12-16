@@ -51,7 +51,7 @@
   height:100%; min-height:0; overflow:auto; background:var(--pn); container:library / inline-size; accent-color:var(--xp-selection)
 }
 [data-theme=summer-night] .ml { --ml-link:#c6dbff; --ml-level:#7089bd; --ml-rule:#6c80b0 }
-.ml:has(>.ml-top) { display:grid; grid-template:auto minmax(0,1fr) auto / minmax(0,1fr); overflow:hidden; font-size:13px }
+.ml:has(>.ml-top) { display:grid; grid-template:auto minmax(120px,1fr) auto / minmax(0,1fr); overflow:auto; font-size:13px }
 .ml [hidden] { display:none!important }
 .ml :is(a,button,select,input) { touch-action:manipulation }
 .ml :is(.xpbtn,input,select) { min-height:var(--hit) }
@@ -139,13 +139,13 @@ button.ml-go { cursor:pointer }
 .ml-active .ml-strip { color:#9dbcee }
 .ml-active .ml-done { color:#fff }
 
-.ml-dock { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; min-width:0; padding:7px 8px; background:var(--xp-pane); border-top:1px solid var(--xp-well); box-shadow:inset 0 1px var(--xp-light) }
+.ml-dock { position:sticky; bottom:0; z-index:2; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; min-width:0; padding:7px 8px; background:var(--xp-pane); border-top:1px solid var(--xp-well); box-shadow:inset 0 1px var(--xp-light) }
 :is(.ml-keys,.ml-side) { display:flex; align-items:center; gap:4px }
 .ml :is(.ml-keys,.ml-side) .xpbtn { width:34px; min-width:0; min-height:34px; padding:0 }
 .ml .xpbtn.ml-big { flex:none; width:46px; min-width:0; min-height:46px; padding:0; font:bold 18px/1 var(--f) }
 .ml-lcd { min-width:0; padding:4px 8px 6px; background:var(--lcd); color:var(--lcd-txt); border:1px solid var(--xp-well); box-shadow:inset 1px 1px 2px #000a }
 .ml-lcd p { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; margin-bottom:2px }
-.nwebos .wc .ml .ml-now { flex:0 1 auto; min-width:0; max-width:70%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--lcd-txt); font:700 13px/18px var(--f); text-decoration:none }
+.nwebos .wc .ml .ml-now { flex:0 1 auto; min-width:24px; min-height:24px; max-width:70%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--lcd-txt); font:700 13px/24px var(--f); text-decoration:none }
 .nwebos .wc .ml .ml-now:hover { text-decoration:underline }
 .ml .ml-lcd :is(p small,.ml-strip small) { color:var(--lcd-dim) }
 .ml-lcd p small.long { order:1; flex-basis:100% }
