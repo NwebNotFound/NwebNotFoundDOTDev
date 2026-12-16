@@ -8,6 +8,7 @@
 // The guestbook is rendered from its own entries and never enters the timeline or any feed.
 import { esc, ic, RSSI, TN, TYPES, changelogDays, FEED_URL, NEWS_TOPICS } from "./nwebos-apps.js";
 import { CARD_BOUND_FEED } from "./cardbound-news.js";
+import { AV } from "./asset-version.js";
 
 export const CHIRP_TABS = ["home", "changelog", "guestbook", "rss", "search", "saved"];
 /** Public publications (Home) and technical website/server notes (Changelog). Every timeline area is in one. */
@@ -32,6 +33,24 @@ export function chirpPost(params) {
 /** The search words (?tab=search&q=), trimmed to a sane length. */
 export const chirpQuery = params => (params.get("q") || "").replace(/\s+/g, " ").trim().slice(0, 80);
 const SEARCH_MAX = 60;
+
+/**
+ * Official profiles: the head above the rows when one source is chosen (?area=cardbound, ?area=website).
+ * Following is a note in the visitor's browser (nwebos-apps.js): no account, no counter, nothing sent.
+ */
+const PROFILES = {
+  cardbound: { name: "Card Bound", bio: ["Nils’ Kartenspiel im Browser. Neue Karten, Geschichten und Patch Notes, im englischen Original.", "Nils’ card game in the browser. New cards, stories and patch notes."],
+    link: CARD_BOUND, open: ["Spielen", "Play"], feed: () => CARD_BOUND_FEED },
+  website: { name: "NwebOS", bio: ["Der Desktop, auf dem du gerade bist. Hier steht, was sich daran ändert.", "The desktop you are on right now. This is what changes on it."],
+    link: "https://github.com/NwebNotFound/NwebNotFoundDOTDev", open: ["GitHub", "GitHub"], feed: lang => FEED_URL.topic(lang, "nwebos") },
+};
+function profileHead(area, lang) {
+  const p = PROFILES[area], L = lang === "en" ? 1 : 0;
+  const avatar = area === "cardbound" ? `<img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async">` : ic("cat", 48);
+  return `<section class="ch-prof p-${area}" data-ch-prof="${area}" aria-label="${L ? "Profile" : "Profil"}: ${p.name}" hidden><span class="ch-ban" aria-hidden="true"></span><span class="ch-av">${avatar}</span>
+<div class="ch-who"><b>${p.name}</b> <small>${L ? "official" : "offiziell"}</small><p>${p.bio[L]}</p></div>
+<div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(p.link)}" target="_blank" rel="noopener">${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a></div></section>`;
+}
 
 /** "16.12.2026" in German, "16 Dec 2026" in English (the old window showed German dates in both). */
 export function dayLabel(iso, lang) {
@@ -110,7 +129,7 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
     const foot = home
       ? !counts.cardbound ? "" : `<p class="hint">${de ? "Alle Artikel zu Card Bound findest du im" : "Every Card Bound article is on the"} <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Card-Bound-Archiv" : "Card Bound updates page"}</a>.</p>`
       : `<p class="hint">${de ? "Mehr vom Minecraft-Server auf" : "More from the Minecraft server on"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p>`;
-    return `<div class="ch-feed" data-ch-feed="${kind}" data-total="${counts[""]}">${chips}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Keine Einträge aus dieser Quelle." : "No entries from this source."}"></p>${foot}</div>`;
+    return `<div class="ch-feed" data-ch-feed="${kind}" data-total="${counts[""]}">${chips}${chips ? present.filter(t => Object.hasOwn(PROFILES, t)).map(t => profileHead(t, lang)).join("") : ""}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Keine Einträge aus dieser Quelle." : "No entries from this source."}"></p>${foot}</div>`;
   }
   // Search covers both timeline tabs. Every word has to appear in the title, the text or the source name.
   const search = q => {

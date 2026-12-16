@@ -35,6 +35,8 @@ A confirmed public edit refreshes open Blog, reader and search windows in the sa
 - **Search** (`/chirp?tab=search&q=words`) searches the titles and texts listed on Home and Changelog. Guestbook entries are never searched. It works without JavaScript.
 - **Saved** (`/chirp?tab=saved`) lists entries a visitor marked with **Save**. The list stays in that browser (`nwebos.chirp.saved`) and is never sent to the server.
 
+Choosing **Card Bound** on Home or **Website** on Changelog shows that source's official profile: banner, picture, a short text, its links and its feed. **Follow** is a note in the visitor's browser (`nwebos.chirp.follow`). When a followed source has something newer, its button gets a dot until the visitor opens it. There is no account, no follower count and no request.
+
 Every entry with a feed ID has its own address, `/chirp?post=<id>`. **Link** under the source tag copies it. Opening it selects the right tab, opens the group and marks the entry. An entry that has been withdrawn or has left the list gets a short note instead.
 
 Old addresses still work. `/changelog` and `/guestbook`, with or without `/de` or `/en`, redirect permanently to the matching Chirp tab and keep `?area=`. Links to a day, such as `/changelog#2026-12-16`, open the tab that has that day. Windows saved in a browser before Chirp reopen as Chirp. The feeds, `/api/changelog`, `/api/guestbook`, Admin and [mc.nwebnotfound.dev/changelog](https://mc.nwebnotfound.dev/changelog) keep their addresses.

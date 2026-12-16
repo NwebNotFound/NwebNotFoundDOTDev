@@ -376,6 +376,26 @@
     // that would drop a draft.
     if (tab === "guestbook" && window.NwebOS && NwebOS.guestbook && !$("[data-gb-compose] form", root)) NwebOS.guestbook(root.closest(".win") || root);
   }
+  /* Following: { area: newest entry seen }, kept in this browser. A followed source with something newer gets a dot on
+     its chip; opening the source clears it. */
+  var FOLLOW = "nwebos.chirp.follow";
+  function follows() { try { var f = JSON.parse(localStorage.getItem(FOLLOW) || "{}"); return f && typeof f === "object" && !Array.isArray(f) ? f : {}; } catch (e) { return {}; } }
+  function keepFollows(f) { try { localStorage.setItem(FOLLOW, JSON.stringify(f)); } catch (e) {} }
+  function newestOf(feed, area) { var row = $('.ch-row[data-t="' + area + '"][data-entry]', feed); return row ? row.dataset.entry : ""; }
+  function chirpFollows(feed, shown) {
+    var f = follows(), newest = shown && newestOf(feed, shown), pane = feed.closest("[data-ch-pane]");
+    // Only a source the visitor can really see counts as read, not one in the hidden source section.
+    if (newest && typeof f[shown] === "string" && f[shown] !== newest && feed.closest(".win") && pane && !pane.hidden) { f[shown] = newest; keepFollows(f); }
+    $$("[data-ch-follow]", feed).forEach(function (b) {
+      var on = typeof f[b.dataset.chFollow] === "string";
+      b.setAttribute("aria-pressed", String(on)); b.textContent = on ? (EN ? "Following" : "Gefolgt") : (EN ? "Follow" : "Folgen");
+    });
+    $$("[data-chf]", feed).forEach(function (chip) {
+      var area = chip.dataset.chf, fresh = !!area && typeof f[area] === "string" && !!newestOf(feed, area) && f[area] !== newestOf(feed, area);
+      chip.classList.toggle("fresh", fresh);
+      if (fresh) chip.setAttribute("aria-label", chip.textContent + (EN ? ", something new" : ", etwas Neues")); else chip.removeAttribute("aria-label");
+    });
+  }
   function chirpFilter(feed, area) {
     var chips = $$("[data-chf]", feed), chip = chips.find(function (b) { return b.dataset.chf === area; }) || chips[0];
     chips.forEach(function (b) { b.setAttribute("aria-pressed", String(b === chip)); });
@@ -385,6 +405,8 @@
       $$(":scope > ul > li", day).forEach(function (row) { var ok = !want || row.dataset.t === want; row.hidden = !ok; any = any || ok; if (ok) count++; });
       day.hidden = !any;
     });
+    $$("[data-ch-prof]", feed).forEach(function (p) { p.hidden = p.dataset.chProf !== want; });
+    chirpFollows(feed, want);
     var none = $(".ch-none", feed);
     if (none) none.textContent = count || !$(".ch-tl", feed) ? "" : none.dataset.message;
     return want;
@@ -681,6 +703,11 @@
       return;
     }
     if ((b = t.closest(".chirp .ch-gb"))) { chirpGroup(b); return; }
+    if ((b = t.closest(".chirp [data-ch-follow]"))) {
+      var followed = follows(), source = b.dataset.chFollow, home = b.closest("[data-ch-feed]");
+      if (typeof followed[source] === "string") delete followed[source]; else followed[source] = newestOf(home, source);
+      keepFollows(followed); chirpFollows(home, source); return;
+    }
     if ((b = t.closest(".chirp [data-ch-save]"))) { chirpSave(b); return; }
     if ((b = t.closest(".chirp [data-ch-link]"))) {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // a new tab, like any link

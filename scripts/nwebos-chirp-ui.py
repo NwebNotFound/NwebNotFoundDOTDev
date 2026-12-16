@@ -253,6 +253,31 @@ def links_saved_search(br):
     print("PASS Chirp permalinks (copy, open, marked, missing), Saved (this browser, reload, remove) and Search (typing, address, reload) at 1280 and 390")
 
 
+def profiles(br):
+    for width, en in ((1280, False), (390, True)):
+        c = ctx_for(br, width, 800, motion="reduce"); pg = c.new_page()
+        url = f"https://{H}{'/en' if en else ''}/chirp"
+        pg.goto(url + "?tab=changelog", wait_until="load")
+        feed = chirp(pg).locator('[data-ch-feed="changelog"]'); head = feed.locator('[data-ch-prof="website"]'); chip = feed.locator('[data-chf="website"]')
+        expect(head).to_be_hidden()
+        chip.click(); expect(head).to_be_visible(); expect(head).to_contain_text("NwebOS")
+        follow = head.locator("[data-ch-follow]")
+        expect(follow).to_have_text("Follow" if en else "Folgen")
+        follow.click(); expect(follow).to_have_attribute("aria-pressed", "true"); expect(follow).to_have_text("Following" if en else "Gefolgt")
+        shot(pg, f"chirp-profile-{width}-{'en' if en else 'de'}.png")
+        assert head.evaluate("e => e.scrollWidth <= e.clientWidth"), "the profile fits"
+        # Something newer than the last visit: a dot (and words for screen readers) until the source is opened.
+        pg.evaluate("localStorage.setItem('nwebos.chirp.follow', JSON.stringify({ website: 'release-old' }))")
+        pg.goto(url + "?tab=changelog", wait_until="load")
+        expect(chip).to_have_class(re.compile("fresh")); expect(chip).to_have_attribute("aria-label", re.compile("something new" if en else "etwas Neues"))
+        chip.click(); expect(chip).not_to_have_class(re.compile("fresh"))
+        pg.reload(wait_until="load"); expect(head).to_be_visible(); expect(follow).to_have_attribute("aria-pressed", "true")
+        follow.click(); expect(follow).to_have_attribute("aria-pressed", "false")
+        assert pg.evaluate("localStorage.getItem('nwebos.chirp.follow')") == "{}"
+        close_static_context(c)
+    print("PASS Chirp profiles: shown with their source, follow and unfollow in this browser, a dot for news until opened (1280 DE, 390 EN)")
+
+
 def guestbook_limit(br):
     for en in (False, True):
         hits = []
@@ -344,6 +369,7 @@ if __name__ == "__main__":
             saved_windows(br)
             grouped_rows(br)
             links_saved_search(br)
+            profiles(br)
             guestbook_limit(br)
             tray_account(br)
             start_menu_short(br)
