@@ -1,6 +1,6 @@
 // NwebOS: the new nwebnotfound.dev (mockups/nwebos, approved by Nils 07.11.). Server side of the shell.
 //
-// Every OS path (/, /about, /portfolio, /guestbook; /en/… for English) is one full HTML page: the shell
+// Every OS path (/, /about, /portfolio, /chirp; /en/… for English) is one full HTML page: the shell
 // (boot, login, desktop, taskbar, start menu) plus the content of every app as plain, server-rendered
 // sections in <main id="apps">. Without JS that main is the page (readable, indexable); with JS,
 // public/design/nwebos.js turns the sections into windows and opens the one for the current path.
@@ -49,8 +49,10 @@ export const APPS = [
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 620, x: 190, y: 60, win: true, inline: true, menu: "no", module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
-  { k: "guestbook", path: "/guestbook", de: "Gästebuch", en: "Guestbook", w: 490, h: 490, win: true, inline: true },
-  { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", href: `https://${MC_HOST}/` },
+  // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
+  // redirect to it (worker.js), so old links, feeds and bookmarks land on the matching tab.
+  { k: "chirp", path: "/chirp", de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
+  { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", short: "Minecraft", href: `https://${MC_HOST}/` },
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 340, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
   { k: "five", path: "", de: "Fünf", en: "Five", w: 340, h: 642, x: 880, y: 30, win: true, inline: true, module: "/design/nwebos-games.js" },
@@ -66,7 +68,6 @@ export const EXTRA = [
   { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 640, x: 150, y: 24, menu: "no", module: "/design/nwebos-admin.js" },
   { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 560, x: 240, y: 30, menu: "no" },
   { k: "profile", icon: "profile", path: "/profile", de: "Mein Profil", en: "My profile", w: 820, h: 620, x: 260, y: 30, menu: "no" },
-  { k: "changelog", icon: "changelog", path: "/changelog", de: "Neuigkeiten", en: "What's new", w: 560, h: 520, x: 420, y: 40 },
   { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 580, x: 340, y: 20, menu: "no" },
   { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 580, x: 340, y: 20, menu: "no" },   // /writing/<slug> (not a chapter): routed by the worker
   { k: "soon", icon: "soon", path: "/pixelwand", de: "Pixelwand", en: "Pixel wall", keywords: "pixelwand pixel wall canvas malen zeichnen draw paint", w: 460, h: 250, x: 460, y: 200, menu: "no", inline: true },
@@ -91,11 +92,11 @@ const T = {
   },
   en: {
     skip: "Skip to content", boot: "Click or press a key to skip",
-    loginHint: "Click your name to begin.", loginHintT: "Tap your name to start.", offSubT: "(or tap, and it starts again)", viaDiscord: "signed in with Discord", signIn: "Sign in with Discord", signInSub: "name and avatar in the guestbook",
+    loginHint: "Click your name to begin.", loginHintT: "Tap your name to start.", offSubT: "(or tap, and it starts again)", viaDiscord: "signed in with Discord", signIn: "Sign in with Discord", signInSub: "Name and avatar in the guestbook",
     guest: "Guest", guestSub: "look around without signing in", loginFoot: "Once you're in, drag, close and stack windows.",
     search: "Search", searchPh: "Search: apps, blog, wiki …", noHit: "Nothing found for", newTab: "new tab",
     desktop: "Desktop", openWins: "Open windows", start: "Start menu", lang: "Language", theme: "Day or night", sound: "Sound on or off",
-    logout: "Log off", shutdown: "Shut down", aboutOs: "About NwebOS", trashSoon: "Recycle bin", home: "Home screen",
+    logout: "Sign out", shutdown: "Shut down", aboutOs: "About NwebOS", trashSoon: "Recycle bin", home: "Home screen",
     offText: "It's now safe to close this page.", offSub: "(or click, and it starts again)",
     nojs: "NwebOS needs JavaScript for its windows. All content is above as a normal page.",
     minimize: "Minimise", maximize: "Maximise", restoreWin: "Restore", close: "Close", back: "Back", menu: ["File", "Edit", "View", "Help"],
@@ -118,7 +119,7 @@ const PROJ = {
     ["portfolio", "Pixel wall", "idee", 1, "A shared canvas where everyone sets a few pixels.", "/pixelwand"]],
 };
 /* Edit opens the Verwaltung at the window's content (admins only). */
-const EDIT_AT = { about: "/admin/home", portfolio: "/admin/projects", changelog: "/admin/changelog", guestbook: "/admin/guestbook", blog: "/blog/admin" };
+const EDIT_AT = { about: "/admin/home", portfolio: "/admin/projects", chirp: "/admin/changelog", blog: "/blog/admin" };
 const STATE_CLASS = { live: "live", neu: "neu", bald: "bald", idee: "Idee", paused: "paused", open: "open" };
 
 /* The Über-mich texts, Steckbrief and XP: D1 site_blocks (Verwaltung) when a row exists, else these (today's texts). */
@@ -155,7 +156,7 @@ function about(lang, site) {
 </div></div>
 <dl class="props">${rows}<dt>${ic("profile",20)}${de ? "Im Netz" : "Find me"}</dt><dd class="about-links"><a href="${GITHUB}" target="_blank" rel="noopener">GitHub${external}</a><a href="${X}" target="_blank" rel="noopener">X${external}</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}
 <div class="about-open"><a class="xpbtn about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 20)}${de ? "Meine Projekte" : "View my projects"}</a>
-<a class="xpbtn" href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div></div>`;
+<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div></div>`;
 }
 
 /* The public rows come from D1. PROJ is used on a fresh, unseeded database. */
@@ -198,7 +199,7 @@ function portfolio(lang, site, pixelwand) {
   const live = list.filter((p) => p[2] === "live").length;
   const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"}, ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"}, ${live} live`;
   return `<div class="explorer projects">
-<aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten" : "What's new"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
+<aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 16)}Chirp</a><a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
 <div class="project-preview" aria-hidden="true">${ic("portfolio", 48)}<b>${de ? "Meine Projekte" : "My projects"}</b><small>${de ? "Webseiten, Musik und Geschichten." : "Websites, music and stories."}</small></div></aside>
 <div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
 <ul class="files">${list.map(([k, t, s, n, d, target, id]) => {
@@ -206,7 +207,7 @@ function portfolio(lang, site, pixelwand) {
     if (game && game.id === id) {
       return `${start}<a class="game-launch" href="${CARD_BOUND.href}" target="_blank" rel="noopener noreferrer">
 ${gameIcon(20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state"><em class="st live">Playtest</em><span>${de ? "Spielen" : "Play"} ↗</span></span></a>
-<div class="game-links"><span>v0.6.0</span><a href="${href(lang, "/changelog")}?area=cardbound">${de ? "Neuigkeiten" : "What’s new"}</a>
+<div class="game-links"><span>v0.6.0</span><a href="${href(lang, "/chirp")}?area=cardbound" data-open="chirp">${de ? "Neuigkeiten" : "What’s new"}</a>
 <a href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a></div>
 <p class="game-detail">${de ? "Melde dich mit Discord an, um zu spielen. Die Neuigkeiten kannst du ohne Konto lesen." : "Sign in with Discord to play. You can read the updates without an account."}</p></li>`;
     }
@@ -221,29 +222,12 @@ ${gameIcon(20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class=
 <p class="project-summary">${ic("portfolio",16)}<span>${count}</span><span role="status" data-sorted></span></p></div>`;
 }
 
-const fmtDate = (t, lang) => { try { return new Date(String(t).replace(" ", "T") + "Z").toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }); } catch { return String(t); } };
-const initial = (n) => esc((String(n || "?")[0] || "?").toUpperCase());
-
-/** Guestbook as a messenger window. Entries are rendered on the server (no JS needed to read them). */
-function guestbook(lang, entries = []) {
-  const de = lang !== "en";
-  const n = entries.length;
-  const msgs = n
-    ? entries.map((x) => `<article class="msg">${x.avatar ? `<img src="${esc(x.avatar)}" width="28" height="28" alt="" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${initial(x.name)}</span>`}<div><b>${esc(x.name)}</b> <time datetime="${esc(String(x.created_at).replace(" ", "T"))}Z">${esc(fmtDate(x.created_at, lang))}</time><p>${esc(x.message)}</p></div></article>`).join("")
-    : `<p class="sys"><strong>${de ? "Die erste Seite ist noch frei." : "The first page is yours."}</strong>${de ? "Wie bist du auf meinem Desktop gelandet?" : "How did you end up on my desktop?"}</p>`;
-  const count = n === 50 ? (de ? "Letzte 50 Einträge" : "Latest 50 entries")
-    : de ? `${n} ${n === 1 ? "Eintrag" : "Einträge"}` : `${n} ${n === 1 ? "entry" : "entries"}`;
-  return `<div class="chat"><div class="buddy">${ic("cat", 26)}<b>${de ? "Post für Nils" : "Notes for Nils"}</b><small data-gb-count>${count}</small></div>
-<div class="msgs" data-gb-list tabindex="0" role="region" aria-label="${de ? "Öffentliche Einträge" : "Public notes"}">${msgs}</div>
-<div class="gb-form" data-gb-compose><div class="say"><span>${de ? "Dein Gruß und dein Discord-Name sind öffentlich." : "Your note and Discord name will be public."}</span><a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(`https://${MAIN_HOST}${de ? "" : "/en"}/guestbook`)}">${de ? "Mit Discord anmelden" : "Sign in with Discord"}</a></div></div></div>`;
-}
-
 const href = (lang, path) => (lang === "en" ? (path === "/" ? "/en" : "/en" + path) : path);
 const langHref = (lang, path) => `/${lang === "en" ? "en" : "de"}${path === "/" ? "" : path}`;
 
 /**
- * The full OS page. `app` is the window for this address ("" = desktop only); `entries` the latest
- * guestbook entries; `sitekey` the Turnstile site key for the guestbook form.
+ * The full OS page. `app` is the window for this address ("" = desktop only); `content` the server-rendered
+ * window contents (Chirp's comes from worker.js with its timeline and guestbook); `sitekey` the Turnstile site key.
  */
 /** Search index without the blog (the shell loads /api/blog on the first search): windows, mc wiki, links. */
 function searchIndex(lang, admin = false, pixelwand = false, game = null) {
@@ -253,7 +237,10 @@ function searchIndex(lang, admin = false, pixelwand = false, game = null) {
     ...(game ? [{ t: "Card Bound", d: lang === "en" ? "Playtest in a new tab" : "Playtest im neuen Tab",
       url: CARD_BOUND.href, ic: CARD_BOUND.k, kw: "cardbound cards kartenspiel rox amic copper cup" }] : []),
     { t: lang === "en" ? "Achievements" : "Abzeichen", d: "App", p: href(lang, "/profile") + "?tab=badges", ic: "awards", kw: "achievements badges abzeichen erfolge" },
-    { t: "Minecraft-Server", d: `${MC_HOST} · ${t.newTab}`, url: `${mc}/`, ic: "minecraft", kw: "minecraft server mc" },
+    // Chirp's tabs keep the old names findable: the Guestbook and the feeds are one search away.
+    { t: lang === "en" ? "Guestbook" : "Gästebuch", d: "Chirp", p: href(lang, "/chirp") + "?tab=guestbook", ic: "guestbook", kw: "guestbook gästebuch gruss gruß eintrag entry" },
+    { t: lang === "en" ? "RSS feeds" : "RSS-Feeds", d: "Chirp", p: href(lang, "/chirp") + "?tab=rss", ic: "chirp", kw: "rss feed abonnieren subscribe atom" },
+    { t: lang === "en" ? "Minecraft server" : "Minecraft-Server", d: `${MC_HOST} · ${t.newTab}`, url: `${mc}/`, ic: "minecraft", kw: "minecraft server mc" },
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
@@ -270,7 +257,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const musicContent = app === "music" ? music(lang) :
     `<p class="pad" data-studio-load><a href="${langHref(lang, "/music")}">${lang === "en" ? "Open Music" : "Musik öffnen"}</a></p>`;
   const pixelContent = pixelwand ? game("Die Pixelwand braucht JavaScript.", "The pixel wall needs JavaScript.") : soon(lang);
-  const content = { about: about(lang, site), portfolio: portfolio(lang, site, pixelwand), guestbook: guestbook(lang, entries), music: musicContent, trash: trash(lang), soon: pixelContent,
+  const content = { about: about(lang, site), portfolio: portfolio(lang, site, pixelwand), music: musicContent, trash: trash(lang), soon: pixelContent,
     mines: game("Pixelminen: ein kleines Minensuch-Spiel. Es braucht JavaScript.", "Pixel Mines: a small minesweeper game. It needs JavaScript."),
     five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."),
     terminal: game("Terminal: eine Browser-Simulation mit erfundenen Dateien. Sie braucht JavaScript.", "Terminal: a browser simulation with fictional files. It needs JavaScript."), ...extra };
@@ -288,19 +275,20 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   // the Minecraft server is the Block Edition desktop: its icon plays the switch overlay (public/design/nwebos-mc.js)
   const opens = (a) => a === CARD_BOUND ? ` target="_blank" rel="noopener noreferrer" title="Card Bound (${t.newTab})"` :
     a.win ? ` data-open="${a.k}"` : a.k === "minecraft" ? ' data-os-switch="mc"' : "";
-  /* profile v3 (row 56): the first home icon is the profile — Discord tile "Anmelden" until the client knows the user */
-  const p3i = `<li><a class="dicon p3i" href="${esc(href(lang, "/profile"))}" data-open="profile" data-p3i><span class="dsc">${'<svg viewBox="0 0 71 55" width="30" height="30" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>'}</span><span>${lang === "en" ? "Sign in" : "Anmelden"}</span></a></li>`;
+  // A long name gets a short phone label ("Minecraft"): only one of the two is ever rendered, so the name stays single.
+  const label = (a) => a.short && a.short !== a[lang] ? `<span><span class="dl">${esc(a[lang])}</span><span class="ds">${esc(a.short)}</span></span>` : `<span>${esc(a[lang])}</span>`;
   const terminalButton = (a, size, attrs = "") => `<li><button type="button"${attrs}${opens(a)}>${icon(a.k, size)}<span>${esc(a[lang])}</span></button></li>`;
   const cardBound = playableGame(site);
   const desktop = [...APPS];
   if (cardBound) desktop.splice(desktop.findIndex(a => a.k === "minecraft"), 0, CARD_BOUND);
   if (pixelwand) desktop.push({ ...EXTRA.find((a) => a.k === "soon"), win: true });
   const dicons = desktop.map((a) => a.k === "terminal" ? terminalButton(a, 40, ' class="dicon" data-de="Terminal" data-en="Terminal"') :
-    `<li><a class="dicon" href="${esc(iconHref(a))}"${opens(a)} data-de="${esc(a.de)}" data-en="${esc(a.en)}">${icon(a.k, 40)}<span>${esc(a[lang])}</span></a></li>`).join("")
-    + p3i + (admin ? `<li><a class="dicon adm" href="${esc(href(lang, "/admin"))}" data-open="admin" data-de="Verwaltung" data-en="Admin">${icon("admin", 40)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : "");
+    `<li><a class="dicon" href="${esc(iconHref(a))}"${opens(a)} data-de="${esc(a.de)}" data-en="${esc(a.en)}">${icon(a.k, 40)}${label(a)}</a></li>`).join("")
+    + (admin ? `<li><a class="dicon adm" href="${esc(href(lang, "/admin"))}" data-open="admin" data-de="Verwaltung" data-en="Admin">${icon("admin", 40)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : "");
   // the phone quick sheet (built by the shell) takes this row first when it exists: admins only
   const admQ = admin ? `<template id="adm-q"><li class="adm-q"><a href="${esc(href(lang, "/admin"))}" data-qopen>${ic("admin", 16)}<b>${lang === "en" ? "Admin" : "Verwaltung"}</b><span class="ad-tag-adm">ADMIN</span><em>›</em></a></li></template>` : "";
-  const progs = desktop.map((a) => a.k === "terminal" ? terminalButton(a, 24) :
+  // Chirp sits in the right-hand column (where What's New was), so the program list does not repeat it.
+  const progs = desktop.filter((a) => a.k !== "chirp").map((a) => a.k === "terminal" ? terminalButton(a, 24) :
     `<li><a href="${esc(iconHref(a))}"${opens(a)}>${icon(a.k, 24)}<span>${esc(a[lang])}</span></a></li>`).join("");
   const tpl = [...APPS.map((a) => [a.k, a.k]), ...EXTRA.map((a) => [a.k, a.icon])].filter(([k]) => admin || !ADMIN_ONLY.has(k)).map(([k, i]) => `<template id="ic-${k}">${icon(i, 16)}</template>`).join("")
     + (cardBound ? `<template id="ic-cardbound">${gameIcon(16)}</template>` : "");
@@ -327,7 +315,7 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
-<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What's new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
+<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What’s new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
 <meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : story || title)}"><meta property="og:description" content="${esc(desc)}">
@@ -339,6 +327,7 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <link rel="stylesheet" href="/design/nwebos-play.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-secrets.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-guestbook.css?v=${AV}">
+<link rel="stylesheet" href="/design/nwebos-chirp.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-desktop.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-control-panel.css?v=${AV}">` : ""}
 <script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos-secrets.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
 <a class="skip" href="#apps">${t.skip}</a>
@@ -352,12 +341,12 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <div id="desk" hidden><form class="hsearch" role="search"><div class="fld"><input id="hq" type="search" placeholder="${t.search} …" aria-label="${t.search}" autocomplete="off" enterkeyhint="go" autocapitalize="off" spellcheck="false"><button type="button" class="clr" aria-label="${lang === "en" ? "Clear search" : "Suche leeren"}"><i></i></button></div><button type="button" class="cnl">${lang === "en" ? "Cancel" : "Abbrechen"}</button><ul class="results" id="hres" hidden></ul></form><div class="desktop-scene"><ul class="dicons" aria-label="${t.desktop}">${dicons}</ul><button type="button" data-hill-cat hidden aria-label="${lang === "en" ? "Pet the studio cat" : "Studiokatze streicheln"}"></button><span data-cat-talk role="status"></span></div><div id="wins"></div><p class="search-wink" role="status"></p>
 <div id="startm" hidden role="menu" aria-label="${t.start}"><a class="smtop" href="${href(lang, "/profile")}" data-open="profile" title="${lang === "en" ? "My profile" : "Mein Profil"}"><img id="smav" src="data:," width="44" height="44" alt=""><b id="smname">${t.guest}</b><span class="p3sub" data-p3sub>${lang === "en" ? "Sign in ›" : "Anmelden ›"}</span></a>
 <div class="smsearch"><input id="smq" type="search" placeholder="${t.searchPh}" aria-label="${t.search}" autocomplete="off"></div><ul class="results" id="smres" hidden></ul>
-<div class="smmid"><ul class="progs">${progs}</ul><ul class="side">${admin ? `<li class="adm-sm"><a href="${href(lang, "/admin")}" data-open="admin">${ic("admin", 20)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : ""}<li><a href="${href(lang, "/profile")}?tab=badges" data-awards>${trophy(20)}<span>${lang === "en" ? "Achievements" : "Abzeichen"}</span></a></li><li><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 20)}<span>${lang === "en" ? "What's new" : "Neuigkeiten"}</span></a></li><li><a href="${GITHUB}" target="_blank" rel="noopener">${ic("terminal", 20)}<span>GitHub</span></a></li><li><button type="button" data-egg="about-os">${ic("about", 20)}<span>${lang === "en" ? "Desktop settings" : "Desktop anpassen"}</span></button></li></ul></div>
+<div class="smmid"><ul class="progs">${progs}</ul><ul class="side">${admin ? `<li class="adm-sm"><a href="${href(lang, "/admin")}" data-open="admin">${ic("admin", 20)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : ""}<li><a href="${href(lang, "/profile")}?tab=badges" data-awards>${trophy(20)}<span>${lang === "en" ? "Achievements" : "Abzeichen"}</span></a></li><li><a href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 20)}<span>Chirp</span></a></li><li><a href="${GITHUB}" target="_blank" rel="noopener">${ic("terminal", 20)}<span>GitHub</span></a></li><li><button type="button" data-egg="about-os">${ic("about", 20)}<span>${lang === "en" ? "Desktop settings" : "Desktop anpassen"}</span></button></li></ul></div>
 <div class="smbot"><button type="button" data-egg="logout">${t.logout}</button><button type="button" data-egg="shutdown" class="sd">${t.shutdown}</button></div></div>
 <footer class="task"><button id="startb" type="button" aria-expanded="false" aria-controls="startm" aria-label="${t.start}">${ic("cat", 22)}<span>NwebOS</span></button><div id="tbtns" role="tablist" aria-label="${t.openWins}"></div>
 <div class="tray"><nav class="lang" data-lang="${lang}" aria-label="${t.lang}"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${lang === "de" ? ' aria-current="true"' : ""}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a></nav>
 
-<button id="thm" type="button" aria-label="${t.theme}" aria-pressed="false"><i></i></button><button id="snd" type="button" aria-pressed="true" aria-label="${t.sound}"><svg viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="4" width="3" height="4" fill="#fff"/><rect x="4" y="3" width="1" height="6" fill="#fff"/><rect x="5" y="2" width="1" height="8" fill="#fff"/><rect class="w1" x="8" y="4" width="1" height="4" fill="#fff"/><rect class="w2" x="10" y="3" width="1" height="6" fill="#fff"/><rect class="mx" x="7" y="3" width="5" height="1" fill="#ff8a6b" transform="rotate(45 9 6)"/></svg></button><time id="clock"></time></div>
+<button id="thm" type="button" aria-label="${t.theme}" aria-pressed="false"><i></i></button><button id="snd" type="button" aria-pressed="true" aria-label="${t.sound}"><svg viewBox="0 0 12 12" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="4" width="3" height="4" fill="#fff"/><rect x="4" y="3" width="1" height="6" fill="#fff"/><rect x="5" y="2" width="1" height="8" fill="#fff"/><rect class="w1" x="8" y="4" width="1" height="4" fill="#fff"/><rect class="w2" x="10" y="3" width="1" height="6" fill="#fff"/><rect class="mx" x="7" y="3" width="5" height="1" fill="#ff8a6b" transform="rotate(45 9 6)"/></svg></button><a class="tacct" href="${esc(href(lang, "/profile"))}" data-open="profile" data-tacct aria-label="${lang === "en" ? "Sign in" : "Anmelden"}" title="${lang === "en" ? "Sign in" : "Anmelden"}"><span class="dsc">${DISCORD}</span></a><time id="clock"></time></div>
 <nav class="mbar" aria-label="NwebOS"><button type="button" data-home aria-label="${t.home}">${ic("cat", 22)}</button><span id="mtitle">NwebOS</span><button type="button" class="msrch" data-msearch aria-label="${t.search}">${ic2("search")}</button><button type="button" class="mme" data-quick aria-haspopup="dialog" aria-label="${lang === "en" ? "Quick menu: account, day/night, language" : "Schnellmenü: Konto, Tag/Nacht, Sprache"}"><i class="mi" aria-hidden="true"></i><time data-qclock></time><img alt="" src="data:," width="30" height="30" data-qav></button><time id="mclock"></time></nav></footer></div>
 <main id="apps">${sections}</main>${tpl}<template id="ic-awards">${trophy()}</template>${admQ}
 <script type="application/json" id="os-l">${JSON.stringify(L).replace(/</g, "\\u003c")}</script>

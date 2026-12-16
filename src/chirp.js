@@ -1,0 +1,184 @@
+// Chirp: Nils' publication hub on the NwebOS desktop. It replaces the What's New window and the standalone
+// Guestbook window with one app and four tabs (Home, Changelog, Guestbook, RSS). Server-rendered and readable
+// without JS: the tabs are links to /chirp?tab=…, so a browser without JS gets each tab as its own page.
+// Behaviour (tab keys, grouped rows, copy buttons, live refresh): public/design/nwebos-apps.js and nwebos.js.
+//
+// Data: the same public timeline as the RSS feeds (changelogDays in nwebos-apps.js), split by area. RSS is not
+// built here: /changelog/feed.xml keeps its own renderer, so feed GUIDs, links and dates do not change.
+// The guestbook is rendered from its own entries and never enters the timeline or any feed.
+import { esc, ic, RSSI, TN, TYPES, changelogDays, FEED_URL } from "./nwebos-apps.js";
+import { CARD_BOUND_FEED } from "./cardbound-news.js";
+
+export const CHIRP_TABS = ["home", "changelog", "guestbook", "rss"];
+/** Public publications (Home) and technical website/server notes (Changelog). Every timeline area is in one. */
+export const HOME_AREAS = ["cardbound", "blog", "music", "stories", "pixelwall"];
+export const LOG_AREAS = ["website", "server"];
+const MAIN = "https://nwebnotfound.dev";
+const CARD_BOUND = "https://cardbound.nwebnotfound.dev";
+const href = (lang, p) => (lang === "en" ? "/en" + p : p);
+
+/** The tab for a query: an explicit ?tab=, else a Changelog area (?area=server) opens Changelog, else Home. */
+export function chirpTab(params) {
+  const tab = params.get("tab");
+  if (CHIRP_TABS.includes(tab)) return tab;
+  return LOG_AREAS.includes(params.get("area")) ? "changelog" : "home";
+}
+
+/** "16.12.2026" in German, "16 Dec 2026" in English (the old window showed German dates in both). */
+export function dayLabel(iso, lang) {
+  if (lang !== "en") return `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+// Wording of a grouped row. Music counts tracks and loops by their address.
+function groupLabel(t, items, de) {
+  const n = items.length;
+  if (t === "music") {
+    const kinds = new Set(items.map(x => /[?&]loop=/.test(x.href || "") ? "loop" : /[?&]track=/.test(x.href || "") ? "track" : ""));
+    if (kinds.size === 1 && kinds.has("track")) return de ? `${n} neue Tracks` : `${n} new tracks`;
+    if (kinds.size === 1 && kinds.has("loop")) return de ? `${n} neue Loops` : `${n} new loops`;
+    return de ? `${n} neue Stücke` : `${n} new releases`;
+  }
+  if (t === "blog") return de ? `${n} neue Beiträge` : `${n} new posts`;
+  if (t === "stories") return de ? `${n} neue Texte` : `${n} new texts`;
+  return de ? `${n} Updates` : `${n} updates`;
+}
+
+/**
+ * The two timeline tabs from one public read. Returns { home, changelog, stamp, latest } as HTML strings.
+ * Home groups a day's items from one source once there are three or more (flood control); RSS stays per item.
+ */
+export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
+  const de = lang !== "en", L = de ? 0 : 1;
+  const { groups } = changelogDays(lang, today, rows, extra);
+  const todayIso = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(today);
+  const days = [...groups.keys()].sort().reverse();
+  const tag = t => `<span class="ctag t-${t}">${TN[t][L]}</span>`;
+  const row = (x, home) => {
+    const title = x.href ? `<a href="${esc(x.href)}"${x.game ? ' target="_blank" rel="noopener"' : ""}>${esc(x.title)}</a>` : esc(x.title);
+    // Release labels and PR links belong to the technical changelog only.
+    const number = !home && /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
+    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
+    // Change types belong to written release notes (also a pixel wall fix on Home), not to publications with a link.
+    const type = (!home || !x.href) && Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][L]}</strong> ` : "";
+    const text = type || x.text ? `<p>${type}${esc(x.text || "")}</p>` : "";
+    return `<li class="ch-row" data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}>${tag(x.t)}<div><b>${title}${link}</b>${text}</div></li>`;
+  };
+  function feed(kind, areas) {
+    const home = kind === "home";
+    const counts = { "": 0 };
+    const list = days.map(iso => {
+      const items = groups.get(iso).filter(x => areas.includes(x.t));
+      if (!items.length) return "";
+      for (const x of items) { counts[""]++; counts[x.t] = (counts[x.t] || 0) + 1; }
+      const per = new Map();
+      for (const x of items) per.set(x.t, (per.get(x.t) || 0) + 1);
+      const done = new Set();
+      const out = [];
+      for (const x of items) {
+        if (!home || per.get(x.t) < 3) { out.push(row(x, home)); continue; }
+        if (done.has(x.t)) continue;
+        done.add(x.t);
+        const same = items.filter(y => y.t === x.t), id = `chg-${lang}-${iso}-${x.t}`;
+        const peek = same.slice(0, 3).map(y => y.title).join(" · ") + (same.length > 3 ? " …" : "");
+        out.push(`<li class="ch-grp" data-t="${x.t}" data-g="${iso}/${x.t}"><button type="button" class="ch-gb" aria-expanded="false" aria-controls="${id}">${tag(x.t)}<span><b>${TN[x.t][L]} · ${groupLabel(x.t, same, de)}</b><small${x.t === "cardbound" ? ' lang="en"' : ""}>${esc(peek)}</small></span><i class="ch-chev" aria-hidden="true"></i></button><ul class="ch-sub" id="${id}">${same.map(y => row(y, home)).join("")}</ul></li>`);
+      }
+      return `<li><h3 data-day="${esc(iso)}"><time datetime="${esc(iso)}">${dayLabel(iso, lang)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${out.join("")}</ul></li>`;
+    }).join("");
+    const chip = t => {
+      const label = t ? TN[t][L] : de ? "Alle" : "All";
+      return `<button type="button" aria-pressed="${!t}" data-chf="${t}" data-count="${counts[t] || 0}">${label}</button>`;
+    };
+    const present = areas.filter(t => counts[t]);
+    const chips = present.length > 1 ? `<div class="ch-chips" role="group" aria-label="${home ? (de ? "Quellen" : "Sources") : (de ? "Bereiche" : "Areas")}">${["", ...present].map(chip).join("")}</div>` : "";
+    const empty = home
+      ? (de ? "Hier ist noch nichts veröffentlicht. Bald zwitschert’s." : "Nothing published here yet. The bird is warming up.")
+      : (de ? "Noch keine Änderungen eingetragen." : "No changes logged yet.");
+    const foot = home
+      ? !counts.cardbound ? "" : `<p class="hint">${de ? "Alle Artikel zu Card Bound findest du im" : "Every Card Bound article is on the"} <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Card-Bound-Archiv" : "Card Bound updates page"}</a>.</p>`
+      : `<p class="hint">${de ? "Mehr vom Minecraft-Server auf" : "More from the Minecraft server on"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p>`;
+    return `<div class="ch-feed" data-ch-feed="${kind}" data-total="${counts[""]}">${chips}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Keine Einträge aus dieser Quelle." : "No entries from this source."}"></p>${foot}</div>`;
+  }
+  const latest = days[0] || "";
+  const stamp = `<small data-ch-stamp>${latest ? `${de ? "Stand" : "Last updated"} <time datetime="${latest}">${dayLabel(latest, lang)}</time>` : de ? "Noch keine Einträge" : "No entries yet"}</small>`;
+  return { home: feed("home", HOME_AREAS), changelog: feed("changelog", LOG_AREAS), stamp, latest };
+}
+
+/** The refresh fragment (/api/changelog?view=chirp): both timeline tabs and the stamp, nothing personal. */
+export function chirpFragment(lang, today, rows, extra) {
+  const n = chirpNews(lang, today, rows, extra);
+  return `<div class="ch-fresh">${n.stamp}${n.home}${n.changelog}</div>`;
+}
+
+const fmtDate = (t, lang) => { try { return new Date(String(t).replace(" ", "T") + "Z").toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }); } catch { return String(t); } };
+const initial = (n) => esc((String(n || "?")[0] || "?").toUpperCase());
+export const GB_HELLO = {
+  de: "Schön, dass du vorbeischaust – lass mir ein paar Zeilen da, ich lese wirklich jede, Tippfehler inklusive.",
+  en: "Glad you dropped by – leave me a few lines, I genuinely read every one, typos included.",
+};
+
+/** The guestbook tab: latest entries (server-rendered, no JS needed to read them) and the composer slot. */
+export function guestbook(lang, entries = []) {
+  const de = lang !== "en";
+  const n = entries.length;
+  const msgs = n
+    ? entries.map((x) => `<article class="msg">${x.avatar ? `<img src="${esc(x.avatar)}" width="28" height="28" alt="" loading="lazy" decoding="async">` : `<span class="ini" aria-hidden="true">${initial(x.name)}</span>`}<div><b>${esc(x.name)}</b> <time datetime="${esc(String(x.created_at).replace(" ", "T"))}Z">${esc(fmtDate(x.created_at, lang))}</time><p>${esc(x.message)}</p></div></article>`).join("")
+    : `<p class="sys"><strong>${de ? "Die erste Seite ist noch frei." : "The first page is yours."}</strong>${de ? "Wie bist du auf meinem Desktop gelandet? Schreib den ersten Eintrag." : "How did you end up on my desktop? Be the first to write it down."}</p>`;
+  const count = n === 50 ? (de ? "Letzte 50 Einträge" : "Latest 50 entries")
+    : de ? `${n} ${n === 1 ? "Eintrag" : "Einträge"}` : `${n} ${n === 1 ? "entry" : "entries"}`;
+  const next = `${MAIN}${de ? "" : "/en"}/chirp?tab=guestbook`;
+  return `<div class="chat"><div class="buddy">${ic("cat", 26)}<p class="gb-hi">${GB_HELLO[de ? "de" : "en"]}</p><small data-gb-count>${count}</small></div>
+<div class="msgs" data-gb-list tabindex="0" role="region" aria-label="${de ? "Gästebuch-Einträge" : "Guestbook entries"}">${msgs}</div>
+<div class="gb-form" data-gb-compose><div class="say"><span>${de ? "Dein Eintrag und dein Discord-Name sind öffentlich." : "Your entry and your Discord name will be public."}</span><a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(next)}">${de ? "Mit Discord anmelden" : "Sign in with Discord"}</a></div></div></div>`;
+}
+
+/** The subscription center: only feeds that exist (checked against the routes and the game's feeds.ts). */
+export function rssCenter(lang) {
+  const de = lang !== "en";
+  const row = (name, sub, url) => {
+    const shown = url.replace(/^https:\/\//, "");
+    return `<li><span class="ch-fi">${RSSI}</span><div><b>${name}</b><small>${sub}</small><a class="ch-url" href="${esc(url)}" target="_blank" rel="noopener">${esc(shown)}</a></div><button type="button" class="xpbtn ch-copy" data-copy-feed="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(name.replace(/<[^>]+>/g, ""))}">${de ? "Kopieren" : "Copy"}</button></li>`;
+  };
+  const site = [
+    [de ? "Neuigkeiten (Deutsch)" : "What’s new (German)", de ? "Home und Changelog in einem Feed" : "Home and Changelog in one feed", MAIN + FEED_URL.changelog("de")],
+    [de ? "Neuigkeiten (Englisch)" : "What’s new (English)", de ? "Dieselben Einträge auf Englisch" : "The same entries in English", MAIN + FEED_URL.changelog("en")],
+    [de ? "Blog (Deutsch)" : "Blog (German)", de ? "Neue Beiträge" : "New posts", MAIN + FEED_URL.blog("de")],
+    [de ? "Blog (Englisch)" : "Blog (English)", de ? "Englische Fassung, sonst das Original" : "English version, else the original", MAIN + FEED_URL.blog("en")],
+    [de ? "Texte" : "Writing", de ? "Neue Kapitel und Kurztexte" : "New chapters and short texts", MAIN + FEED_URL.writing()],
+  ];
+  const topics = [
+    ["news", "News", de ? "Ankündigungen" : "Announcements"],
+    ["patch-notes", "Patch notes", de ? "Regeln, Balance und Verbesserungen" : "Rules, balance and improvements"],
+    ["cards", "Cards", de ? "Neue Karten" : "New cards"],
+    ["expansions", "Expansions", de ? "Neue Sammlungen" : "New collections"],
+    ["lore", "Lore", de ? "Orte, Leute und Kartenlore" : "Places, people and card lore"],
+    ["stories", "Stories", de ? "Abenteuer und Kapitel ohne Spoiler" : "Adventures and chapters, spoiler-free"],
+  ];
+  const game = [["All updates", de ? "Alles von Card Bound (auf Englisch)" : "Everything from Card Bound", CARD_BOUND_FEED],
+    ...topics.map(([k, name, sub]) => [name, sub, `${CARD_BOUND}/feeds/${k}.xml`])];
+  return `<div class="ch-rss"><p class="ch-lede">${RSSI}<span>${de ? "Mit RSS landet Neues direkt in deiner Feed-App. Kein Konto, kein Newsletter, jederzeit abbestellbar." : "With RSS, new things land straight in your feed app. No account, no newsletter, unsubscribe any time."}</span></p>
+<h3>NwebOS</h3><ul class="ch-feeds">${site.map(r => row(...r)).join("")}</ul>
+<h3 lang="en">Card Bound</h3><ul class="ch-feeds" lang="en">${game.map(r => row(...r)).join("")}</ul>
+<p class="hint">${de ? "Das Gästebuch hat mit Absicht keinen Feed: Einträge bleiben hier im Fenster." : "The guestbook has no feed on purpose: entries stay here in the window."}</p></div>`;
+}
+
+/**
+ * The whole window. news = chirpNews(...) or null (a desktop that has not loaded the timeline yet), tab = the
+ * selected tab. Tabs are links so the no-JS page can switch them; the client turns them into a keyboard tablist.
+ */
+export function chirp(lang, { news = null, entries = [], tab = "home", area = "" } = {}) {
+  const de = lang !== "en";
+  if (!CHIRP_TABS.includes(tab)) tab = "home";
+  const names = { home: "Home", changelog: "Changelog", guestbook: de ? "Gästebuch" : "Guestbook", rss: "RSS" };
+  const n = news || chirpNews(lang);
+  const link = t => {
+    const q = t === "home" ? "" : "?tab=" + t;
+    return `<a role="tab" id="ch-t-${t}" href="${href(lang, "/chirp")}${q}" data-ch-tab="${t}" aria-controls="ch-p-${t}" aria-selected="${t === tab}"${t === tab ? "" : ' tabindex="-1"'}>${names[t]}</a>`;
+  };
+  // Day anchors (#2026-12-16, the feed's item links) only in the open tab: a day can be on Home and on Changelog.
+  const anchors = (t, html) => t === tab ? html.replace(/<h3 data-day="([\d-]+)">/g, '<h3 id="$1" data-day="$1">') : html;
+  const pane = (t, html) => `<section class="ch-pane" id="ch-p-${t}" role="tabpanel" aria-labelledby="ch-t-${t}" data-ch-pane="${t}"${t === tab ? "" : " hidden"}>${anchors(t, html)}</section>`;
+  return `<div class="chirp" data-chirp data-tab="${tab}"${area ? ` data-area="${esc(area)}"` : ""}><header class="ch-head">${ic("chirp", 32)}<div><b>Chirp</b>${n.stamp}</div><span class="ch-tag">${de ? "Neues von Nils" : "News from Nils"}</span></header>
+<nav class="ch-tabs" role="tablist" aria-label="Chirp">${["home", "changelog", "guestbook", "rss"].map(link).join("")}</nav>
+${pane("home", n.home)}${pane("changelog", n.changelog)}${pane("guestbook", guestbook(lang, entries))}${pane("rss", rssCenter(lang))}</div>`;
+}

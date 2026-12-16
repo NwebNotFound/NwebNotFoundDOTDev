@@ -38,6 +38,7 @@ import { cardBoundNews } from "./cardbound-news.js";
 import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
+import { chirp as osChirp, chirpNews, chirpFragment, chirpTab } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
 import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, safeEq, sign, unsign } from "./discord-session.js";
@@ -274,7 +275,7 @@ const legacyNav = (h, req) => h.replace(/\{\{UNAV:([a-z]*):([^}]*)\}\}/, (_, cur
   const lang = pickLang(null, cookies(req)[LANG_COOKIE]);
   return mainNav({ lang, items: mainItems(lang, cur, (x) => withLang(x, lang), navReady()), langHrefs: { de: withLang(bare || "/", "de"), en: withLang(bare || "/", "en") }, brandHref: withLang("/", lang) });
 });
-const pFoot = `${GRASSLINE}<span class="brand brand--sm">${BRAND_PX}<span class="bname">NwebNotFound</span></span><nav class="pnl" aria-label="Links"><a href="/">Start</a><a href="/portfolio">Projekte</a><a href="/guestbook">Gästebuch</a><a href="https://${MCD}/">Minecraft</a></nav><p class="hint">© {{Y}} Nils Weberruß · Made with Cloudflare Workers · kein Tracking.</p>`;
+const pFoot = `${GRASSLINE}<span class="brand brand--sm">${BRAND_PX}<span class="bname">NwebNotFound</span></span><nav class="pnl" aria-label="Links"><a href="/">Start</a><a href="/portfolio">Projekte</a><a href="/chirp?tab=guestbook">Gästebuch</a><a href="https://${MCD}/">Minecraft</a></nav><p class="hint">© {{Y}} Nils Weberruß · Made with Cloudflare Workers · kein Tracking.</p>`;
 const portfolio = (o) => shell({ css: PORT_CSS + PORT_V2_CSS, footer: pFoot, themeColor: "#f4faff", ...o, head: `${THEME_BOOT}${o.head || ""}` });
 
 // The old portfolio home (/portfolio) and guestbook page (/guestbook) are NwebOS windows now (fix/nwebos-no-optout).
@@ -425,7 +426,7 @@ h+=MCP.header({name:m.mc_name,eyebrow:'Minecraft · Verifiziert',sub:m.updated_a
 const pvpc=G.pvp?'<div class="g pad dcard card pvp-arena"><h3>PvP-Arena<small>'+NFm(G.pvp.matches)+' Kämpfe</small></h3><div class="mini dmini">'+[['Siege',G.pvp.wins],['Niederlagen',G.pvp.losses],['Quote',G.winrate||'0 %']].map(([k,v])=>'<div class="slotbox"><div class="k">'+k+'</div><div class="v tnum">'+(typeof v==='number'?NFm(v):E(v))+'</div></div>').join('')+'</div></div>':'';
 h+=MCP.tabs('ptabs',[['inventar','Inventar',inv,'chest'],['statistiken','Statistiken','<div id="pstat"></div>','book'],['markt','Markt',PBAL+PORD,'emerald'],['minispiele','Minispiele',pvpc+(G.parkourHtml||''),'golden_boots']]);}
 else if(m){h+='<div class="card" style="text-align:center"><p class="eyebrow">Minecraft</p><h3>Noch nicht verknüpft</h3><p>'+E(m.hint)+'</p></div>';}
-const g=d.guestbook||[];h+='<div class="card"><h3 style="margin-bottom:.6rem">Deine Gästebuch-Einträge</h3>'+(g.length?g.map(x=>'<div style="padding:.9rem 0;border-top:1px solid var(--line)"><span class="mut" style="font-size:.8rem">'+E(fd(x.created_at))+'</span><p style="margin:.25rem 0 0;white-space:pre-wrap;word-break:break-word;color:var(--fg)">'+E(x.message)+'</p></div>').join(''):'<p>Noch keine Einträge. <a href="https://${MAIN}/guestbook">Jetzt einen schreiben ›</a></p>')+'</div>';
+const g=d.guestbook||[];h+='<div class="card"><h3 style="margin-bottom:.6rem">Deine Gästebuch-Einträge</h3>'+(g.length?g.map(x=>'<div style="padding:.9rem 0;border-top:1px solid var(--line)"><span class="mut" style="font-size:.8rem">'+E(fd(x.created_at))+'</span><p style="margin:.25rem 0 0;white-space:pre-wrap;word-break:break-word;color:var(--fg)">'+E(x.message)+'</p></div>').join(''):'<p>Noch keine Einträge. <a href="https://${MAIN}/chirp?tab=guestbook">Jetzt einen schreiben ›</a></p>')+'</div>';
 B.innerHTML=h;MC3D.scan(B);MCP.bindTabs(B);document.dispatchEvent(new CustomEvent('mcprofile',{detail:d}));
 {const L=document.getElementById('pordl');if(L)fetch('/api/mc-bestellungen',{credentials:'include'}).then(r=>r.json()).then(o=>{const S={pending:['wird bestätigt','tw'],bought:['gekauft','ts'],ready:['abholbereit','ts'],collected:['erledigt','ts'],failed:['abgelehnt','tr']};const O=(o.orders||[]).slice(0,5),P=(o.pickup||[]).length;
 L.innerHTML=(P?'<p class="mut" style="margin:0 0 .5rem">'+P+' Stapel im Abholfach · im Spiel <code>/abholen</code></p>':'')+(O.length?'<ul class="pord">'+O.map(x=>{const g=S[x.stage]||S.pending;return '<li class="hl"><span class="ic"><img alt="" loading="lazy" src="/mc-icon/v2/'+encodeURIComponent(x.item)+'"></span><span><b>'+(+x.qty).toLocaleString('de-DE')+'× '+E((window.MC_DE&&MC_DE[x.item])||String(x.item).replace(/_/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase()))+'</b> <span class="mut" style="font-size:.8rem">'+(x.order_type==='bank_buy'?'Bank':'Shop')+'</span></span><span class="tag '+g[1]+'">'+g[0]+'</span></li>'}).join('')+'</ul>':'<p class="mut" style="margin:0">Noch keine Bestellungen.</p>')}).catch(()=>{L.innerHTML='<p class="mut">Konnte Bestellungen nicht laden.</p>'})}})();
@@ -535,7 +536,7 @@ const redirect = (loc, headers = {}) => new Response(null, { status: 302, header
 
 async function auth(p, req, env, url) {
   // Connected apps (Card Bound) ask here for a one-time ticket; see src/handoff.js.
-  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: `https://${MAIN}` });
+  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: env.HANDOFF_ISSUER || `https://${MAIN}` });
   const next = safeNext(url.searchParams.get("next") || `https://${MAIN}/`);
   const redirectUri = `https://${MAIN}/auth/discord/callback`;
   if (p === "/auth/discord/login") {
@@ -981,9 +982,11 @@ async function newsBody(req, env, lang, render = osChangelog) {
   extra.sort((a, b) => b.published_at - a.published_at);
   return render(lang, new Date(), site.changelog, extra);
 }
-async function newsResponse(req, env, lang, rss = false) {
+// view=chirp: Chirp's two timeline tabs for its live refresh. The default fragment stays the What's New markup
+// for tabs that were open before the upgrade.
+async function newsResponse(req, env, lang, rss = false, view = "") {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405, headers:{allow:"GET, HEAD"}});
-  const body = await newsBody(req, env, lang, rss ? osChangelogFeed : osChangelog);
+  const body = await newsBody(req, env, lang, rss ? osChangelogFeed : view === "chirp" ? chirpFragment : osChangelog);
   const bytes = new TextEncoder().encode(body);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const etag = '"' + Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") + '"';
@@ -1064,7 +1067,7 @@ function osLegacy(bare, all) {
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
-  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null;
+  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null;
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
   // Verwaltung: the window and every entry point (icon, start menu, quick sheet, ✎) exist only for admins. Only a
   // session cookie costs the check (no cookie: no D1 read).
@@ -1117,7 +1120,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       for (const b of late) { await P3().award(env, u.id, b); (v3.badges = v3.badges || []).push({ badge: b, earned_at: Date.now() }); }
       content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
     } else content.profile = osProfile(lang, null);
-  } else if (k === "changelog") content.changelog = await newsBody(req, env, lang);
+  } else if (k === "chirp") news = await newsBody(req, env, lang, chirpNews);
   else if (k === "writing") {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);
@@ -1132,11 +1135,13 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
   // The desktop contains the same Projects folder as its direct route. Check
   // availability for both. Other apps fetch a fresh folder on first open.
+  // Only Chirp shows the guestbook. Other windows fetch it when Chirp opens.
   const [entries, site, projects, publications] = await Promise.all([
-    guestEntries(env).catch(() => []), siteData(env), publicProjects(env),
+    k === "chirp" ? guestEntries(env).catch(() => []) : [], siteData(env), publicProjects(env),
     !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
+  if (k === "chirp") content.chirp = osChirp(lang, { news, entries, tab: chirpTab(url.searchParams), area: url.searchParams.get("area") || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
   const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
@@ -1285,7 +1290,7 @@ async function route(req, env, ctx) {
     if (p === "/api/guestbook") return guestbookApi(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
-    if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de");
+    if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
     if (p === "/api/blog" || p.startsWith("/api/blog/")) { const r = await BLOG().api(p, req, env, url); if (r) return r; }
     // ---- Feeds (Creative Hub, phase 3b) ----
@@ -1311,6 +1316,14 @@ async function route(req, env, ctx) {
     if (req.method === "GET" || req.method === "HEAD") {
       const os = nwebosChoice(url);
       if (os.setCookie) { const u = new URL(url); u.searchParams.delete("nwebos"); return new Response(null, { status: 302, headers: { location: u.pathname + u.search, "set-cookie": os.setCookie, "cache-control": "no-store" } }); }
+      // What's New and the Guestbook live in Chirp. A permanent redirect keeps ?area= (and the browser keeps a
+      // #YYYY-MM-DD fragment), so feed links, bookmarks, back/forward and reload all land on the matching tab.
+      if (pre.path === "/changelog" || pre.path === "/guestbook") {
+        const q = new URLSearchParams(url.search);
+        if (pre.path === "/guestbook") { q.delete("tab"); q.set("tab", "guestbook"); }
+        const qs = q.toString();
+        return new Response(null, { status: 301, headers: { location: (pre.lang ? "/" + pre.lang : "") + "/chirp" + (qs ? "?" + qs : ""), "cache-control": "public, max-age=3600" } });
+      }
       const old = /^\/writing\/(?:series\/)?[a-z0-9-]+$/.test(pre.path) ? osLegacy(pre.path, await writingAll(env, pre.lang || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]))) : null;
       if (old && old.location) return new Response(null, { status: 302, headers: { location: (pre.lang ? "/" + pre.lang : "") + old.location + url.search, "cache-control": "no-store" } });
       const route = old ? old.route : nwebosRoute(pre.path);   // the blog editor too (#119): every page is a window

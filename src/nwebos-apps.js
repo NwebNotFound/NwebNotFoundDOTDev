@@ -18,11 +18,11 @@ const topic = (p) => p.category && p.category !== "notizen" ? p.category : p.tag
 const rxc = (n) => `<span class="rxc">${ic("heart", 12)}${Number(n) || 0}</span>`;
 const MONTHS_LONG = { de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
 const berlin = (ms) => { const d = new Date(ms); const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(d); const g = (t) => p.find((x) => x.type === t).value; return { d: g("day"), m: +g("month"), y: g("year") }; };
-const dateLong = (ms) => { const b = berlin(ms); return `${b.d}.${String(b.m).padStart(2, "0")}.${b.y}`; };
+const dateLong = (ms, lang) => { if (lang === "en") return new Date(ms).toLocaleDateString("en-GB", { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric" }); const b = berlin(ms); return `${b.d}.${String(b.m).padStart(2, "0")}.${b.y}`; };
 const minutes = (chars) => Math.max(1, Math.round((Number(chars) || 0) / 6 / 200));
 
 // nwebos.js opens the subscribe sheet. Without JS the link goes straight to the feed.
-const RSSI = '<svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
+export const RSSI = '<svg viewBox="0 0 16 16" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><rect width="16" height="16" rx="3" fill="#f2a33a"/><rect x="3" y="11" width="2" height="2" fill="#fff"/><path d="M3 7h2v1h1v1h1v1h1v3H6v-2H5v-1H4V9H3zM3 3h4v1h2v1h1v1h1v1h1v2h1v4h-2V9h-1V8h-1V7H9V6H8V5H6V4H3z" fill="#fff"/></svg>';
 export const FEED_URL = {
   blog: lang => (lang === "en" ? "/en" : "") + "/blog/feed.xml",
   writing: () => "/writing/feed.xml",
@@ -49,7 +49,7 @@ export function blogList(lang, posts = []) {
       <header><h1>${de ? "Noch keine Beiträge" : "No posts yet"}</h1></header>
       ${subb("blog", lang)}
       <p>${de ? "Hier schreibe ich darüber, was ich baue, was schiefgeht und was ich dabei lerne." : "I’ll write here about what I build, what breaks and what I learn along the way."}</p>
-      <a class="xpbtn" href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten lesen" : "See what’s new"}</a>
+      <a class="xpbtn" href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 16)}${de ? "Neuigkeiten in Chirp" : "What’s new in Chirp"}</a>
     </div>
   </div>`;
   const single = posts.length === 1;
@@ -125,13 +125,13 @@ export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, 
   const kinds = [["heart", de ? "Mag ich" : "Like"], ["star", de ? "Gelernt" : "Learned"], ["sun", de ? "Gute Laune" : "Made my day"]];
   const mine = rx.mine || new Set();
   const react = `<footer class="react"><p>${de ? "Hat dir der Beitrag gefallen?" : "Did you like the post?"}</p><div class="rx" role="group" aria-label="${de ? "Reaktionen" : "Reactions"}" data-rx="${esc(post.slug)}">${kinds.map(([k, l]) => `<button type="button" data-react="${k}" aria-pressed="${mine.has(k)}">${ic(k, 18)}<span>${l}</span><em>${Number(rx[k]) || 0}</em></button>`).join("")}</div>
-<p class="rxn">${de ? "Reaktionen ohne Kommentare. Antworten gern im" : "Reactions, no comments. Replies welcome in the"} <a class="lnk" href="${href(lang, "/guestbook")}" data-open="guestbook">${de ? "Gästebuch" : "guestbook"}</a>.${signedIn ? "" : ` <small>${de ? "Zum Reagieren mit Discord anmelden." : "Sign in with Discord to react."}</small>`}</p></footer>`;
+<p class="rxn">${de ? "Reaktionen ohne Kommentare. Antworten gern im" : "Reactions, no comments. Replies welcome in the"} <a class="lnk" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${de ? "Gästebuch" : "guestbook"}</a>.${signedIn ? "" : ` <small>${de ? "Zum Reagieren mit Discord anmelden." : "Sign in with Discord to react."}</small>`}</p></footer>`;
   const pn = `<nav class="pn2">${older ? `<a href="${href(lang, "/blog/" + older.slug)}"><small>‹ ${de ? "Älter" : "Older"}</small>${esc(older.title)}</a>` : ""}${newer ? `<a href="${href(lang, "/blog/" + newer.slug)}"><small>${de ? "Neuer" : "Newer"} ›</small>${esc(newer.title)}</a>` : ""}</nav>`;
   return `<div class="rd" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" data-blog-back href="${href(lang, "/blog")}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
 <button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}${preview ? "" : copyLink(de, url)}</div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><div class="rgrid">${toc}
 <article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2">Blog${post.category && post.category !== "notizen" ? " › " + esc(catName(post.category, lang)) : ""}</p><h1>${esc(post.title)}</h1>
-<p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
+<p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at, lang) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
 ${blogCover(post, preview ? previewToken : "")}${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}<div class="pbody">${post.html}</div>
 ${preview ? "" : react}${preview || !(older || newer) ? "" : pn}</article></div></div></div>`;
 }
@@ -146,9 +146,9 @@ const SITE_LOG = [
   ["2026-11-06", "website", "Schnellere Website", "Faster website", "Styles, Skripte und Bilder werden besser zwischengespeichert.", "Styles, scripts and images are cached better."],
   ["2026-11-06", "website", "Eine Navigation für alles", "One navigation for everything", "Hauptseite und Server-Seite teilen sich dieselbe Leiste.", "The main site and the server site share the same bar."],
 ];
-const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"], pixelwall: ["Pixelwand", "Pixel Wall"], cardbound: ["Card Bound", "Card Bound"] };
-const TYPES = { new: ["Neu", "New"], improved: ["Verbessert", "Improved"], fixed: ["Behoben", "Fixed"] };
-function changelogDays(lang, today, rows = null, extra = []) {
+export const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"], pixelwall: ["Pixelwand", "Pixel Wall"], cardbound: ["Card Bound", "Card Bound"] };
+export const TYPES = { new: ["Neu", "New"], improved: ["Verbessert", "Improved"], fixed: ["Behoben", "Fixed"] };
+export function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
   const groups = new Map();
   // one row per change: the mc changelog repeats some website changes of the same day (Design QA #115)
@@ -399,7 +399,7 @@ ${TRASH.map(([k, n, d, gde, gen, noteDE, noteEN]) => `<tr><td><button type="butt
 export function notfound(lang, path) {
   const de = lang !== "en";
   return `<div class="nf">${ic("warn", 48)}<div><b>${de ? "Diese Seite gibt es nicht." : "This page doesn't exist."}</b><p><code>nwebnotfound.dev${esc(path)}</code> ${de ? "wurde nicht gefunden. Passt ja irgendwie zum Namen." : "was not found. Fitting, given the name."}</p>
-<p>${de ? "Vielleicht meintest du:" : "Maybe you meant:"}</p><ul class="sug"><li><a href="${href(lang, "/blog")}" data-open="blog">${ic("blog", 16)} Blog</a></li><li><a href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)} ${de ? "Projekte" : "Projects"}</a></li><li><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)} ${de ? "Gästebuch" : "Guestbook"}</a></li></ul>
+<p>${de ? "Vielleicht meintest du:" : "Maybe you meant:"}</p><ul class="sug"><li><a href="${href(lang, "/blog")}" data-open="blog">${ic("blog", 16)} Blog</a></li><li><a href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 16)} ${de ? "Projekte" : "Projects"}</a></li><li><a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 16)} ${de ? "Gästebuch" : "Guestbook"}</a></li></ul>
 <p class="btns"><a class="xpbtn go" href="${href(lang, "/")}" data-close>${de ? "Zum Desktop" : "To the desktop"}</a><button type="button" class="xpbtn" data-focus-search>${de ? "Suchen …" : "Search …"}</button></p><p class="hint">${de ? "Fehler 404" : "Error 404"}</p></div></div>`;
 }
 export function soon(lang) {
@@ -503,7 +503,7 @@ export function profile(lang, d) {
   <div class="p3-badges">${BADGE_SET.map((b) => sticker(b, false, streak)).join("")}</div>`;
   if (!d) {
     const login = `<div class="p3-out"><span class="big">${DISCORD_W}</span><h2>${T("Dein Profil", "Your profile")}</h2><p>${T("Mit Discord kannst du deinen Fortschritt auf anderen Geräten fortsetzen.", "Sign in with Discord to pick up where you left off on another device.")}</p>
-<ul><li>${ic("writing", 22)}${T("Lesefortschritt", "Reading progress")}</li><li>${ic("five", 22)}${T("Spielrekorde", "Game records")}</li><li>${trophy(22)}${T("Konto-Abzeichen aus Spielen und Gästebuch", "Game and Guestbook badges")}</li><li>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your Guestbook entry")}</li></ul>
+<ul><li>${ic("writing", 22)}${T("Lesefortschritt", "Reading progress")}</li><li>${ic("five", 22)}${T("Spielrekorde", "Game records")}</li><li>${trophy(22)}${T("Konto-Abzeichen aus Spielen und Gästebuch", "Game and guestbook badges")}</li><li>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}</li></ul>
 <a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(href(lang, "/profile"))}">${T("Mit Discord anmelden", "Sign in with Discord")}</a><p class="small">${T("Discord teilt deine ID, deinen Namen und dein Profilbild. Deine E-Mail bleibt privat.", "Discord shares your ID, name and profile picture. Your email stays private.")}</p></div>`;
     return `<div class="pf p3" data-p3 data-guest>${nav([["over", T("Profil", "Profile")], badgeTab])}${panel("over", login, 1)}${panel("badges", album())}</div>`;
   }
@@ -529,13 +529,13 @@ export function profile(lang, d) {
   const readCard = r0 ? `<a class="p3-row p3-read" href="${esc(r0.href)}">${ic("blog", 28)}<span><b>${esc(r0.title)}</b><small>${esc(r0.kind)} · ${r0.pct} % ${T("gelesen", "read")}</small><span class="bar" style="--p:${Math.max(0, Math.min(100, r0.pct))}%"></span></span><em>›</em></a>`
     : `<div class="p3-empty">${PX(ART.book, 40)}${T("Noch nichts angefangen.", "Nothing started yet.")}<a class="xpbtn" href="${href(lang, "/blog")}" data-open="blog">${T("Zum Blog", "Go to the blog")}</a></div>`;
   const e = (d.entries || [])[0];
-  const gbCard = e ? `<div class="p3-paper paper"><span class="stamp">${esc(String(e.created_at).slice(0, 10).split("-").reverse().join("."))}</span><p>${esc(e.message)}</p><small>– ${esc(d.user.name)}</small></div>`
-    : `<div class="p3-empty">${PX(ART.heart, 40)}${T("Du hast noch nicht ins Gästebuch geschrieben.", "You haven’t signed the guestbook yet.")}<a class="xpbtn" href="${href(lang, "/guestbook")}" data-open="guestbook">${T("Gästebuch öffnen", "Open the guestbook")}</a></div>`;
+  const gbCard = e ? `<div class="p3-paper paper"><span class="stamp">${esc(de ? String(e.created_at).slice(0, 10).split("-").reverse().join(".") : new Date(String(e.created_at).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }))}</span><p>${esc(e.message)}</p><small>– ${esc(d.user.name)}</small></div>`
+    : `<div class="p3-empty">${PX(ART.heart, 40)}${T("Du hast noch nicht ins Gästebuch geschrieben.", "You haven’t signed the guestbook yet.")}<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("Gästebuch öffnen", "Open the guestbook")}</a></div>`;
   const link = d.link && d.link.verified ? d.link : null;
   const mcCard = link ? `<div class="p3-row">${'<span class="p3-ok">✓</span>'}<span><b>${esc(link.mc_name)}</b><small>${T("verknüpft · Rang, Stats und VIP-Welten auf mc.nwebnotfound.dev", "linked · rank, stats and VIP worlds on mc.nwebnotfound.dev")}</small></span><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Öffnen ↗", "Open ↗")}</a></div>`
     : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗", "Link on mc ↗")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
-<section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/guestbook")}" data-open="guestbook">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
+<section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
 <section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-stat="streak">${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
 <section class="p3-card"><h3>${trophy(22)}${T("Abzeichen", "Achievements")} <span class="p3-cnt">${nGot} / ${BADGE_SET.length}</span><a href="#p3-badges" data-p3-tab="badges">${T("alle ansehen", "see all")}</a></h3><div class="p3-strip">${newest.length ? newest.map((b) => sticker(b, 1)).join("") : `<p class="p3-mut">${T("Noch keine – schau mal in den Abzeichen-Tab.", "None yet – have a look at the badges tab.")}</p>`}</div></section>
 <section class="p3-card wide"><h3>${PX(ART.mc, 22)}Minecraft</h3>${mcCard}</section></div>`;

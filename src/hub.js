@@ -290,7 +290,7 @@ ${grassline()}
 <li>${ext(GITHUB_URL, "GitHub", "sm-nav__link")}</li>
 <li>${ext(X_URL, "X (@NwebNotFound)", "sm-nav__link")}</li>
 <li><a class="sm-nav__link" href="https://${MC_HOST}/">${esc(t("nav.minecraft"))}</a></li>
-<li><a class="sm-nav__link" href="/guestbook">${esc(t("footer.guestbook"))}</a></li>
+<li><a class="sm-nav__link" href="/chirp?tab=guestbook">${esc(t("footer.guestbook"))}</a></li>
 <li><a class="sm-nav__link" href="/portfolio">${esc(t("footer.projects"))}</a></li>
 </ul>
 </div>

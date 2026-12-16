@@ -99,7 +99,7 @@ export function mainItems(lang, cur, href = (p) => p, ready = {}) {
     { k: "portfolio", href: "/portfolio", label: t("footer.projects"), sub: t("nav.sub_projects") },
     { k: "blog", href: href("/blog"), label: t("nav.blog"), sub: t("nav.sub_blog"), soon: !ready.blog },
     { k: "music", href: href("/music"), label: t("nav.music"), soon: !ready.music },
-    { k: "guestbook", href: "/guestbook", label: t("footer.guestbook"), sub: t("nav.sub_guestbook") },
+    { k: "guestbook", href: "/chirp?tab=guestbook", label: t("footer.guestbook"), sub: t("nav.sub_guestbook") },
     { k: "about", href: href("/about"), label: t("nav.about"), sub: t("nav.sub_about"), more: true },
     { k: "writing", href: href("/writing"), label: t("nav.writing"), soon: !ready.writing, more: true },
     { k: "pixelwand", href: href("/pixelwand"), label: t("nav.pixelwand"), soon: true, idea: true, more: true },
