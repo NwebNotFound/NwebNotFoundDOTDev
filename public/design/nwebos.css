@@ -138,30 +138,22 @@ button.dicon{font:inherit}
 .tp b{display:block;padding:5px 8px;background:linear-gradient(90deg,#fff,#c6d3f7);color:#215dc6}
 .tp a,.tp span{display:block;padding:4px 8px;font-size:11.5px;color:#215dc6}.tp span{color:var(--ink)}
 .projects{
- --project-line:#8d9189;--project-rule:#d2cfc0;--project-head:linear-gradient(#fff,#e3e7e5);
- --project-link:#174798;--project-link-bg:#e1e9fa;--project-hover:#dce7fb;
+ --project-line:#8d9189;--project-rule:#d2cfc0;
+ --project-link:#174798;--project-hover:#dce7fb;
  --project-live:#22642a;--project-wip:#953913;
  grid-template-columns:145px minmax(0,1fr);align-content:start;align-items:start;gap:8px;padding:12px;
  background:var(--pn);color:var(--txt)
 }
 [data-theme=summer-night] .projects{
- --project-line:#8793b9;--project-rule:#4b5679;--project-head:linear-gradient(#343f5c,#212a40);
- --project-link:#c6dbff;--project-link-bg:#293453;--project-hover:#293b65;
+ --project-line:#8793b9;--project-rule:#4b5679;
+ --project-link:#c6dbff;--project-hover:#293b65;
  --project-live:#a9e289;--project-wip:#ffc09d
 }
-.project-intro,.project-summary{grid-column:1/-1}
-.project-intro h1{margin:0;font:700 19px/1.2 var(--f)}
-.project-intro p,.project-summary{margin:3px 0 0;color:var(--mut2);font-size:12px}
+.project-summary{grid-column:1/-1}
+.project-summary{margin:3px 0 0;color:var(--mut2);font-size:12px}
 .projects .tasks{display:block;min-width:0;padding:0;background:none}
-.projects .tp{margin:0;border:1px solid var(--project-line);border-radius:4px 4px 0 0;background:var(--project-link-bg)}
-.projects .tp b,.project-columns{padding:4px 7px;background:var(--project-head);color:var(--txt);border-bottom:1px solid var(--project-line)}
-.projects .tp a{display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 7px;color:var(--project-link);font-size:12px;text-decoration:none;touch-action:manipulation}
-.projects .tp a:hover{text-decoration:underline;background:var(--project-hover)}
 .project-catalog{min-width:0;border:1px solid var(--project-line)}
-.project-columns{display:flex;justify-content:space-between;font-size:12px}
-.project-columns span:last-child{padding-inline-start:7px;border-inline-start:1px solid var(--project-rule)}
 .files{list-style:none;margin:0;padding:0}
-.files li+li{border-top:1px solid var(--project-rule)}
 .files :is(a,.project-note){
  display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:7px;align-items:center;
  min-height:44px;padding:3px 7px;color:var(--txt);text-decoration:none;touch-action:manipulation
@@ -171,7 +163,6 @@ button.dicon{font:inherit}
 .files svg,.files img{width:20px;height:20px;image-rendering:pixelated}
 .files b,.files small{display:block;overflow-wrap:anywhere}
 .files b{font-size:13px}.files small{font-size:12px;color:var(--mut2)}
-.files .project-state{display:grid;justify-items:center;gap:3px;min-width:0}
 .files .st{font:400 12px var(--f);text-align:center;white-space:nowrap;color:var(--mut2)}
 .files .st.live{color:var(--project-live);font-weight:700}.files .st.neu,.files .st.paused{color:var(--project-wip);font-weight:700}.files .st.open{color:var(--project-link);font-weight:700}
 .project-summary{border:1px solid var(--project-rule);background:var(--pn2);padding:2px 6px}
@@ -273,13 +264,6 @@ button.dicon{font:inherit}
  #login{grid-template-rows:48px 1fr 48px}.lgmid{grid-template-columns:1fr;align-content:center;gap:24px}.lgl{justify-self:center;text-align:center;padding:0;border:0}.lgl b{font-size:34px}
  .users{padding:0;justify-items:center}.users button{width:280px}.lgbot{padding:0 14px;font-size:10px}.lgbot span:last-child{display:none}
  .blogo{font-size:38px}
-}
-/* Projects follows the window width, including a narrow desktop window restored from storage. */
-@container projects (max-width:520px){
- .projects{grid-template-columns:minmax(0,1fr)}
- .projects .tp{display:flex;flex-wrap:wrap}
- .projects .tp b{display:flex;align-items:center;min-height:44px;border-bottom:0;border-inline-end:1px solid var(--project-line)}
- .projects .tp a{flex:1 1 auto}
 }
 /* Main-edition chrome. Keep the existing desktop and window controls underneath the beveled surfaces. */
 .nwebos:not(.edb){

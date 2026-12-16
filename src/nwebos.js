@@ -11,6 +11,7 @@ import { AV } from "./asset-version.js";
 import { renderMarkdown } from "./markdown.js";
 import { WIKI } from "./mc-hub.js";
 import { blogCoverPath } from "./blog-cover.js";
+import { SHARE } from "./share.js";
 import { badgeNames, FEED_URL, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
 import { isProjectHref } from "./admin.js";
 
@@ -45,7 +46,7 @@ const icon = (k, size) => k === "cardbound" ? gameIcon(size) : k === "minecraft"
  */
 export const APPS = [
   { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 480, win: true, inline: true },
-  { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 570, win: true, inline: true },
+  { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 680, win: true, inline: true },
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 620, x: 190, y: 60, win: true, inline: true, menu: "no", module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
@@ -88,7 +89,6 @@ const T = {
     offText: "Du kannst die Seite jetzt schließen.", offSub: "(oder einfach klicken, dann geht's weiter)",
     nojs: "NwebOS braucht JavaScript für die Fenster. Alle Inhalte stehen oben als normale Seite.",
     minimize: "Minimieren", maximize: "Maximieren", restoreWin: "Wiederherstellen", close: "Schließen", back: "Zurück", menu: ["Datei", "Bearbeiten", "Ansicht", "Hilfe"],
-    desc: "Auf meinem Desktop findest du meine Projekte und Geschichten. Bau einen Beat, zeichne auf der Pixelwand oder stöbere im Papierkorb.",
     signInDiscord: "Anmelden mit Discord", dayTip: "Tag · klicken für Nacht", nightTip: "Nacht · klicken für Tag", sndOn: "Ton an", sndOff: "Ton aus", minimised: "(minimiert)",
     stName: "Nils: ", stSince: "seit", stMore: "Ansehen ›", stClose: "Hinweis schließen", quick: "Schnellmenü: Konto, Tag/Nacht, Ton, Sprache",
   },
@@ -102,7 +102,6 @@ const T = {
     offText: "It's now safe to close this page.", offSub: "(or click, and it starts again)",
     nojs: "NwebOS needs JavaScript for its windows. All content is above as a normal page.",
     minimize: "Minimise", maximize: "Maximise", restoreWin: "Restore", close: "Close", back: "Back", menu: ["File", "Edit", "View", "Help"],
-    desc: "My desktop is home to my projects and stories. Make a beat, draw on the Pixel Wall or rummage through the Recycle Bin.",
     signInDiscord: "Sign in with Discord", dayTip: "Day · click for night", nightTip: "Night · click for day", sndOn: "Sound on", sndOff: "Sound off", minimised: "(minimised)",
     stName: "Nils: ", stSince: "since", stMore: "Take a look ›", stClose: "Close notice", quick: "Quick menu: account, day/night, sound, language",
   },
@@ -210,21 +209,25 @@ function portfolio(lang, site, pixelwand) {
   const game = playableGame(site);
   const live = list.filter((p) => p[2] === "live").length;
   const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"}, ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"}, ${live} live`;
+  // The playable game leads the folder, the rest keeps the order from the Verwaltung.
+  const lead = game ? list.filter(p => p[6] === game.id) : [];
+  const rows = [...lead, ...list.filter(p => !lead.includes(p))];
   return `<div class="explorer projects">
-<aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 16)}Chirp</a><a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
-<div class="project-preview" aria-hidden="true">${ic("portfolio", 48)}<b>${de ? "Meine Projekte" : "My projects"}</b><small>${de ? "Webseiten, Musik und Geschichten." : "Websites, music and stories."}</small></div></aside>
-<div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
-<ul class="files">${list.map(([k, t, s, n, d, target, id]) => {
+<div class="project-bar"><div class="project-columns" role="group" aria-label="${de ? "Sortieren" : "Sort"}"><i aria-hidden="true">${de ? "Sortieren" : "Sort by"}</i><span>Name</span><span>Status</span></div>
+<nav class="tasks" aria-label="${de ? "Verknüpfungen" : "Shortcuts"}"><a href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 16)}Chirp</a><a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></nav></div>
+<div class="project-catalog">
+<ul class="files">${rows.map(([k, t, s, n, d, target, id]) => {
     const start = Number.isSafeInteger(id) ? `<li data-project-id="${id}">` : "<li>";
-    if (game && game.id === id) {
-      return `${start}<a class="game-launch" href="${CARD_BOUND.href}" target="_blank" rel="noopener noreferrer">
-${gameIcon(20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state"><em class="st live">Playtest</em><span>${de ? "Spielen" : "Play"} ↗</span></span></a>
-<div class="game-links"><span>v0.6.0</span><a href="${href(lang, "/chirp")}?area=cardbound" data-open="chirp">${de ? "Neuigkeiten" : "What’s new"}</a>
-<a href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a></div>
-<p class="game-detail">${de ? "Melde dich mit Discord an, um zu spielen. Die Neuigkeiten kannst du ohne Konto lesen." : "Sign in with Discord to play. You can read the updates without an account."}</p></li>`;
+    if (lead.length && game.id === id) {
+      return `${start}<div class="game-lead">${gameIcon(80)}<div><h2><b>${esc(t)}</b></h2>
+<p class="game-state"><em class="st live">Playtest</em><span>v0.6.0</span></p><p>${esc(d)}</p></div>
+<div class="game-links"><a class="xpbtn go game-launch" href="${CARD_BOUND.href}" target="_blank" rel="noopener noreferrer" title="${de ? "Öffnet in einem neuen Tab" : "Opens in a new tab"}">${ic("c-play", 16)}${de ? "Spielen" : "Play"}</a>
+<a class="xpbtn" href="${href(lang, "/chirp")}?area=cardbound" data-open="chirp">${de ? "Neuigkeiten" : "What’s new"}</a><a class="xpbtn" href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a>
+<span class="game-detail">${de ? "Zum Spielen mit Discord anmelden." : "Sign in with Discord to play."}</span></div></div></li>`;
     }
     const state = `<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
-    const body = `${icon(k, 20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state">${state}</span>`;
+    // The pixel wall has its own desktop icon. A plain folder would hide which project this is.
+    const body = `${icon(target === "/pixelwand" && k === "portfolio" ? "soon" : k, 48)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state">${state}</span>`;
     if (!isProjectHref(target)) return `${start}<div class="project-note">${body}</div></li>`;
     const app = ALL.find((a) => a.path === target);
     return `${start}<a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
@@ -306,19 +309,24 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
   // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
   const post = app === "blog-post" && article?.status === "published" ? article : null;
+  const cardKey = status === 200 && Object.hasOwn(SHARE, app) ? app : "home", card = SHARE[cardKey][lang];
   const story = (app === "chapter" || app === "text") && status === 200 && winTitle;
-  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : t.desc;
+  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : card.desc;
   const share = story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
 <meta property="og:url" content="https://${MAIN_HOST}/${lang === "en" ? "en" : "de"}${esc(path)}">` :
-    app !== "blog-post" ? `<meta property="og:image" content="https://${MAIN_HOST}/design/desktop/preview.png?v=${AV}">
-<meta property="og:image:alt" content="${lang === "en" ? "The studio cat on the hillside" : "Die Studiokatze am Hang"}">` :
+    app !== "blog-post" ? `<meta property="og:type" content="website"><meta property="og:url" content="${alt(lang)}">
+<meta property="og:image" content="https://${MAIN_HOST}/design/share/${cardKey}-${lang}.jpg?v=${AV}">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(card.head)}. ${esc(card.line)}">
+<meta name="twitter:card" content="summary_large_image">` :
     !post ? "" : `<meta property="og:type" content="article"><meta name="author" content="Nils">
 ${post.published_at ? `<meta property="article:published_time" content="${new Date(post.published_at).toISOString()}">` : ""}
 <meta property="og:url" content="https://${MAIN_HOST}/${post.lang === "en" ? "en" : "de"}/blog/${encodeURIComponent(post.slug)}">
 ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${esc(blogCoverPath(post))}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="${Number(post.cover.width)}"><meta property="og:image:height" content="${Number(post.cover.height)}">
-<meta property="og:image:alt" content="${esc(post.cover.alt)}">` : ""}`;
+<meta property="og:image:alt" content="${esc(post.cover.alt)}">
+<meta name="twitter:card" content="summary_large_image">` : ""}`;
   const DISCORD = '<svg viewBox="0 0 71 55" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>';
   const st = ownerStatus(site, lang);   // null when no status is set or it has expired: then no markup at all
   const stLocal = st && st.href && st.href.startsWith("/");

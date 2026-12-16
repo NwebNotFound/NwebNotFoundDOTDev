@@ -147,7 +147,7 @@ with sync_playwright() as p:
                         sb_links = page.locator(".win.focus .journal-link h2, .win.focus .journal-link p, .win.focus .journal-date").evaluate_all(CONTRAST)
                         check(bool(sb_links) and all(x["ratio"] >= 4.5 for x in sb_links), name + " Blog heading, summary and byline contrast", sb_links)
                     if app == "portfolio":
-                        pt_links = page.locator(".win.focus .tasks .tp a").evaluate_all(CONTRAST)
+                        pt_links = page.locator(".win.focus .tasks a").evaluate_all(CONTRAST)
                         check(bool(pt_links) and all(x["ratio"] >= 4.5 for x in pt_links), name + " Projects link panel contrast", pt_links)
                         stages = page.locator(".win.focus .files .st").evaluate_all(CONTRAST)
                         check(bool(stages) and all(x["ratio"] >= 4.5 for x in stages), name + " Projects status contrast", stages)

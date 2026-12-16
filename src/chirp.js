@@ -44,12 +44,13 @@ const PROFILES = {
   website: { name: "NwebOS", bio: ["Der Desktop, auf dem du gerade bist. Hier steht, was sich daran ändert.", "The desktop you are on right now. This is what changes on it."],
     link: "https://github.com/NwebNotFound/NwebNotFoundDOTDev", open: ["GitHub", "GitHub"], feed: lang => FEED_URL.topic(lang, "nwebos") },
 };
-function profileHead(area, lang) {
+/** pin = the entry Nils pinned in the Verwaltung, or undefined. Not a .ch-row: the timeline below keeps the one real row. */
+function profileHead(area, lang, pin) {
   const p = PROFILES[area], L = lang === "en" ? 1 : 0;
   const avatar = area === "cardbound" ? `<img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async">` : ic("cat", 48);
   return `<section class="ch-prof p-${area}" data-ch-prof="${area}" aria-label="${L ? "Profile" : "Profil"}: ${p.name}" hidden><span class="ch-ban" aria-hidden="true"></span><span class="ch-av">${avatar}</span>
 <div class="ch-who"><b>${p.name}</b> <small>${L ? "official" : "offiziell"}</small><p>${p.bio[L]}</p></div>
-<div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(p.link)}" target="_blank" rel="noopener">${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a></div></section>`;
+<div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(p.link)}" target="_blank" rel="noopener">${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a></div>${pin ? `<div class="ch-pin"><small>${L ? "Pinned" : "Angeheftet"}</small><div${pin.game ? ' lang="en"' : ""}><b><a href="${esc(pin.game ? pin.href : `${href(lang, "/chirp")}?post=${encodeURIComponent(pin.id)}`)}"${pin.game ? ' target="_blank" rel="noopener"' : ""}>${esc(pin.title)}</a></b>${pin.text ? `<p>${esc(pin.text)}</p>` : ""}</div></div>` : ""}</section>`;
 }
 
 /** "16.12.2026" in German, "16 Dec 2026" in English (the old window showed German dates in both). */
@@ -76,11 +77,13 @@ function groupLabel(t, items, de) {
  * The two timeline tabs from one public read. Returns { home, changelog, stamp, latest } as HTML strings.
  * Home groups a day's items from one source once there are three or more (flood control); RSS stays per item.
  */
-export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
+export function chirpNews(lang, today = new Date(), rows = null, extra = [], pins = null) {
   const de = lang !== "en", L = de ? 0 : 1;
   const { groups } = changelogDays(lang, today, rows, extra);
   const todayIso = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(today);
   const days = [...groups.keys()].sort().reverse();
+  // A withdrawn or forgotten entry is not in the timeline, so its pin simply does not show.
+  const pinned = t => pins?.[t] && [...groups.values()].flat().find(x => x.t === t && x.id === pins[t]);
   const tag = t => `<span class="ctag t-${t}">${TN[t][L]}</span>`;
   // Every entry with an ID has its own address. Saving needs the browser, so that button only shows with JS.
   const acts = x => !x.id ? "" : `<span class="ch-act"><button type="button" data-ch-save="${esc(x.id)}" aria-pressed="false" aria-label="${de ? "Merken" : "Save"}: ${esc(x.title)}">${de ? "Merken" : "Save"}</button><a href="${href(lang, "/chirp")}?post=${esc(encodeURIComponent(x.id))}" data-ch-link aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(x.title)}">Link</a></span>`;
@@ -129,7 +132,7 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
     const foot = home
       ? !counts.cardbound ? "" : `<p class="hint">${de ? "Alle Artikel zu Card Bound findest du im" : "Every Card Bound article is on the"} <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Card-Bound-Archiv" : "Card Bound updates page"}</a>.</p>`
       : `<p class="hint">${de ? "Mehr vom Minecraft-Server auf" : "More from the Minecraft server on"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p>`;
-    return `<div class="ch-feed" data-ch-feed="${kind}" data-total="${counts[""]}">${chips}${chips ? present.filter(t => Object.hasOwn(PROFILES, t)).map(t => profileHead(t, lang)).join("") : ""}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Keine Einträge aus dieser Quelle." : "No entries from this source."}"></p>${foot}</div>`;
+    return `<div class="ch-feed" data-ch-feed="${kind}" data-total="${counts[""]}">${chips}${chips ? present.filter(t => Object.hasOwn(PROFILES, t)).map(t => profileHead(t, lang, pinned(t))).join("") : ""}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Keine Einträge aus dieser Quelle." : "No entries from this source."}"></p>${foot}</div>`;
   }
   // Search covers both timeline tabs. Every word has to appear in the title, the text or the source name.
   const search = q => {
@@ -146,8 +149,8 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = []) {
 }
 
 /** The refresh fragment (/api/changelog?view=chirp): both timeline tabs and the stamp, nothing personal. */
-export function chirpFragment(lang, today, rows, extra) {
-  const n = chirpNews(lang, today, rows, extra);
+export function chirpFragment(lang, today, rows, extra, pins) {
+  const n = chirpNews(lang, today, rows, extra, pins);
   return `<div class="ch-fresh">${n.stamp}${n.home}${n.changelog}</div>`;
 }
 

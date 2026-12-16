@@ -43,26 +43,25 @@ def new_page(browser, width, height, *, touch=False, stored=None, motion="reduce
     return ctx, ctx.new_page()
 
 
-def projects(page, width, sidebar):
+def projects(page, width):
     window = page.get_by_role("dialog", name="Projects", exact=True)
     expect(window).to_be_visible()
     assert abs(window.bounding_box()["width"] - width) < 1
     panel = window.locator(".wc")
     assert panel.evaluate("e => e.scrollWidth - e.clientWidth") <= 1, "Projects must not clip horizontally"
     expect(window.locator(".project-catalog")).to_be_visible()
-    assert window.evaluate("""(win, sidebar) => {
+    assert window.evaluate("""win => {
         const tasks = win.querySelector(".tasks").getBoundingClientRect();
         const catalog = win.querySelector(".project-catalog").getBoundingClientRect();
-        return tasks.width > 0 && (sidebar ? tasks.right <= catalog.left : tasks.bottom <= catalog.top);
-    }""", sidebar), "Project links sit beside the catalog when wide and above it when narrow"
+        return tasks.width > 0 && tasks.bottom <= catalog.top;
+    }"""), "Project links sit above the catalog at every width"
     assert window.evaluate("""win => [...win.querySelectorAll(".wt .wb, .wm-trigger, .projects a")]
         .filter(el => el.offsetWidth).every(el => {
-            const mouseChrome = el.matches(".wt .wb,.wm-trigger") &&
-                matchMedia("(min-width:701px) and (hover:hover) and (pointer:fine)").matches &&
+            const mouse = matchMedia("(min-width:701px) and (hover:hover) and (pointer:fine)").matches &&
                 !matchMedia("(any-pointer:coarse)").matches;
-            const size = mouseChrome ? 26 : 44;
+            const size = !mouse ? 44 : el.matches(".wt .wb,.wm-trigger") ? 26 : win.clientWidth > 520 ? 30 : 44;
             return el.offsetWidth >= size && el.offsetHeight >= size;
-        })"""), "Projects keeps 44px touch targets and compact mouse window controls"
+        })"""), "Projects keeps 44px touch targets and compact mouse controls"
     return window
 
 
@@ -358,12 +357,12 @@ with sync_playwright() as pw:
     for stored in (None, SAVED_NARROW, [{**SAVED_NARROW[0], "w": 408}]):
         ctx, pg = new_page(browser, 375, 812, stored=stored)
         pg.goto(f"https://{HOST}/en/portfolio")
-        projects(pg, 375, False)
+        projects(pg, 375)
         pg.set_viewport_size(WIDE)
         width = stored[0]["w"] if stored else 640
-        win = projects(pg, width, not stored)
+        win = projects(pg, width)
         pg.reload()
-        win = projects(pg, width, not stored)
+        win = projects(pg, width)
         if stored:
             # A user can still resize a restored window and recover the wider layout.
             grip = win.locator(".wr").bounding_box()
@@ -372,18 +371,18 @@ with sync_playwright() as pw:
             pg.mouse.down()
             pg.mouse.move(x + 640 - width, y, steps=6)
             pg.mouse.up()
-            projects(pg, 640, True)
+            projects(pg, 640)
             pg.reload()
-            projects(pg, 640, True)
+            projects(pg, 640)
         close_static_context(ctx)
     ctx, pg = new_page(browser, 1370, 800)
     pg.goto(f"https://{HOST}/en")
     pg.locator('.dicon[data-open="portfolio"]').press("Enter")
-    win = projects(pg, 640, True)
+    win = projects(pg, 640)
     win.locator(".wt .tt").dblclick()
     assert win.evaluate("el => el.classList.contains('max')"), "mouse double-click still maximises"
     win.locator(".wb.mx").click()
-    projects(pg, 640, True)
+    projects(pg, 640)
     pg.locator("#startb").press("Space")
     expect(pg.locator("#startm")).to_be_visible()
     assert pg.locator("#startm .smmid a").first.bounding_box()["height"] >= 44
@@ -413,7 +412,7 @@ with sync_playwright() as pw:
             })"""), "phone launcher icons stay centered in their tiles"
         shortcut = pg.locator('.dicon[data-open="portfolio"]')
         tap_once(pg, shortcut)
-        win = projects(pg, width, not portrait)  # a phone on its side fills the workspace
+        win = projects(pg, width)  # a phone on its side fills the workspace
         assert win.locator(".wt").evaluate("el => getComputedStyle(el).touchAction") == "auto"
         assert win.locator(".wt").evaluate("""bar =>
             bar.querySelector(".tt").getBoundingClientRect().left -
@@ -480,7 +479,7 @@ with sync_playwright() as pw:
             }""")
         field.fill("Projects")
         tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
-        win = projects(pg, width, not portrait)  # a phone on its side fills the workspace
+        win = projects(pg, width)  # a phone on its side fills the workspace
         header_close = win.locator(".wb.x")
         if not portrait:
             box = header_close.bounding_box()

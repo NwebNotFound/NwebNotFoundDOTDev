@@ -177,15 +177,15 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 .nwebos:not(.edb) .wc :is(.bsearch input,.studio-filters input,.gb-form textarea,.gb-form input,.say input,select){
  border:1px solid var(--xp-well);border-radius:1px;box-shadow:inset 1px 1px 2px #0002;
 }
-.nwebos:not(.edb) .wc :is(.chip,.pill,.tagc button,.props,.project-catalog,.bposts,.feat,.tl,.trw .tp,.studio-transport,.empty,.pl,.fv,.pm,.kb button,.fr>*,.mnbar){
+.nwebos:not(.edb) .wc :is(.chip,.pill,.tagc button,.props,.bposts,.feat,.tl,.trw .tp,.studio-transport,.empty,.pl,.fv,.pm,.kb button,.fr>*,.mnbar){
  border-radius:2px;box-shadow:none;
 }
-.nwebos:not(.edb) .wc :is(.project-columns,.bl-h,.studio-transport,.mnbar){
+.nwebos:not(.edb) .wc :is(.bl-h,.studio-transport,.mnbar){
  background:var(--xp-pane);color:var(--txt);box-shadow:inset 1px 1px var(--xp-light),inset -1px -1px #0002;
 }
-.nwebos:not(.edb) .wc :is(.about p,.props,.project-intro p,.project-summary,.projects .tp a){font:14px/1.45 var(--f)}
+.nwebos:not(.edb) .wc :is(.about p,.props){font:14px/1.45 var(--f)}
 .nwebos:not(.edb) .wc .props dt{font-weight:bold}
-.nwebos:not(.edb) .wc :is(.about h1,.project-intro h1){font:bold 19px/1.3 var(--f)}
+.nwebos:not(.edb) .wc .about h1{font:bold 19px/1.3 var(--f)}
 .nwebos:not(.edb) .wm-panel button:is(:hover,:focus-visible){background:var(--xp-selection);color:white}
 @media(min-width:701px) and (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)){
  .nwebos:not(.edb) .wt{height:32px;gap:1px;padding-inline:6px 3px;font:bold 14px Tahoma,sans-serif}

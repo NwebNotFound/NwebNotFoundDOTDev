@@ -245,7 +245,6 @@
 
   function initProjects(root) {
     const list = $(".files",root), original = [...list.children], headers=$(".project-columns",root);
-    const preview = $(".project-preview",root), folder=preview.cloneNode(true);
     const catalog = list.closest(".project-catalog"), pane = root.closest(".wc");
     let marked = null;
     // Use layout offsets so the opening animation cannot change the destination.
@@ -253,40 +252,18 @@
     function revealProject() {
       if (!marked || !pane.clientHeight) return;
       const whole = catalog.offsetTop + catalog.offsetHeight > pane.clientHeight;
-      const box = whole ? pane : catalog, bar = whole ? 0 : headers.offsetHeight;
-      const top = marked.offsetTop + (whole ? catalog.offsetTop : 0);
-      box.scrollTop = top - bar - Math.max(0, (box.clientHeight - bar - marked.offsetHeight) / 2);
+      const box = whole ? pane : catalog, top = marked.offsetTop + (whole ? catalog.offsetTop : 0);
+      box.scrollTop = top - Math.max(0, (box.clientHeight - marked.offsetHeight) / 2);
     }
     const observer = window.ResizeObserver && new ResizeObserver(() => {
       if (!root.isConnected) observer.disconnect();
       else revealProject();
     });
-    function show(item) {
-      if (!item) item = marked;
-      if (!item) {
-        preview.replaceChildren(...folder.cloneNode(true).children);
-        return;
-      }
-      const picture=$("img,svg",item).cloneNode(true);
-      const name=$("b",item).cloneNode(true);
-      const link=$("a",item);
-      const info=document.createElement("small");
-      info.textContent=$(".st",item).textContent;
-      if (link) {
-        const path=document.createElement("span");
-        const url=new URL(link.href);
-        path.textContent=link.classList.contains("game-launch") ? T("Öffnet einen neuen Tab", "Opens in a new tab") :
-          url.origin===location.origin ? url.pathname : url.hostname+" ↗";
-        info.append(path);
-      }
-      preview.replaceChildren(picture,name,info);
-    }
     function locate(search) {
       const id = new URLSearchParams(search).get("project");
       observer?.disconnect();
       marked?.removeAttribute("aria-current");
       marked = original.find(r => r.dataset.projectId === id);
-      show(marked);
       if (marked) {
         marked.setAttribute("aria-current", "true");
         observer?.observe(pane);
@@ -304,40 +281,38 @@
     root.addEventListener("nwebos:share-project", () => shareProject(root));
     root.addEventListener("nwebos:locate", e => locate(e.detail));
     const query = $("#app-portfolio")?.dataset.q;
-    for (const item of original) {
-      item.addEventListener("pointerenter", e=>{ if(e.pointerType==="mouse") show(item); });
-      item.addEventListener("focusin", ()=>show(item));
-    }
-    list.addEventListener("pointerleave",()=>show(list.contains(document.activeElement) ? document.activeElement.closest("li") : null));
-    list.addEventListener("focusout",e=>{ if(!list.contains(e.relatedTarget)) show(null); });
     if (original.length < 2) return locate(query);
     let active=null, direction=0;
     const collator = new Intl.Collator(EN?"en":"de", {sensitivity:"base", numeric:true});
-    const names = $$(".project-columns span",root).map(span=>span.textContent);
+    // A playable game stays on top. Only the tiles below it are sorted.
+    const lead = original.filter(row => $(".game-lead",row)), tiles = original.filter(row => !lead.includes(row));
+    const stages = ["live","open","neu","bald","Idee","paused"];
+    const stage = row => stages.findIndex(name => $(".st",row).classList.contains(name));
+    const name = row => $("b",row).textContent;
     const label=$("[data-sorted]",root);
-    headers.replaceChildren(...names.map((name,n)=>{
-      const b=document.createElement("button");
-      b.type="button"; b.textContent=name; b.dataset.sort=n?"status":"name";
-      b.title=T("Nach "+name+" sortieren", "Sort by "+name);
+    $$("span",headers).forEach((span,n)=>{
+      const title=span.textContent, b=document.createElement("button");
+      b.type="button"; b.className="xpbtn"; b.textContent=title; b.dataset.sort=n?"status":"name";
+      b.title=T("Nach "+title+" sortieren", "Sort by "+title);
+      b.setAttribute("aria-pressed","false");
       b.addEventListener("click",()=>{
-        if (active) delete active.dataset.direction;
+        if (active) { delete active.dataset.direction; active.setAttribute("aria-pressed","false"); }
         direction=active!==b ? 1 : direction===1 ? -1 : 0;
         active=direction ? b : null;
-        const rows=original.slice();
+        const rows=tiles.slice();
         if (direction) {
           b.dataset.direction=direction===1?"asc":"desc";
-          const by=n ? ".st" : "b";
-          rows.sort((a,c)=>direction*collator.compare($(by,a).textContent,$(by,c).textContent));
+          b.setAttribute("aria-pressed","true");
+          rows.sort((a,c)=>direction*(n ? stage(a)-stage(c) : 0) || (n ? 1 : direction)*collator.compare(name(a),name(c)));
         }
-        list.replaceChildren(...rows);
+        list.replaceChildren(...lead,...rows);
         const dir=direction===1?T("aufsteigend","ascending"):T("absteigend","descending");
-        label.textContent=direction ? name+", "+dir : T("Originalreihenfolge", "Original order");
-        show(null);
+        label.textContent=direction ? title+", "+dir : T("Originalreihenfolge", "Original order");
         if (marked) revealProject();
         else catalog.scrollTop = 0;
       });
-      return b;
-    }));
+      span.replaceWith(b);
+    });
     locate(query);
   }
   function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }

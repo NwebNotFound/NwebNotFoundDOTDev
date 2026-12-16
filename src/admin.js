@@ -45,6 +45,11 @@ export const BLOCKS = {
       href: d.href == null || d.href === "" ? "" : isProjectHref(d.href) ? d.href : undefined,
       link: str(d.link, 30), since: iso(d.since), until: iso(d.until) };
     return Object.values(o).includes(undefined) ? null : o; } },
+  // One pinned entry per official Chirp profile, by the entry's public id. Empty = nothing pinned.
+  "chirp.pins": { langs: ["*"], clean: (d) => {
+    const pin = (v, re) => (v == null || v === "" ? "" : typeof v === "string" && v.length <= 160 && re.test(v) ? v : undefined);
+    const o = { website: pin(d.website, /^release-\d{1,9}$/), cardbound: pin(d.cardbound, /^cardbound:[\w:./-]+$/) };
+    return Object.values(o).includes(undefined) ? null : o; } },
 };
 export function cleanBlock(key, lang, data) {
   const b = BLOCKS[key];
