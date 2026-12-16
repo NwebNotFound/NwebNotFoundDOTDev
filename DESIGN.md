@@ -338,6 +338,27 @@ capped at `40ch`–`72ch`.
 - The card is `role="group"` with an `aria-label`; answering replaces it with a one-line result
   instead of leaving dead buttons behind.
 
+### NwebOS taskbar and tray (main edition)
+
+Markup in `src/nwebos.js`, behaviour in `public/design/nwebos.js`, styles at the end of
+`public/design/nwebos-desktop.css`. The Block Edition keeps its own bar.
+
+- **Bar:** Luna blue, 36px on a fine pointer, 48px with 44px targets on any coarse pointer.
+  Green Start button, task buttons in three states: pressed (focused), raised (background) and
+  parked (minimised: flat, outlined, its name ends in "(minimiert)" / "(minimised)").
+- **Language band** on the bar, left of the tray: a dotted grip, then `DE` `EN` as real links;
+  the current language sits on the raised blue chip (30×26 fine, 44×44 coarse).
+- **Notification area** (lighter blue, inset left edge), 16px pixel glyphs only: Nils' status
+  (only when set), sun or moon, speaker or muted speaker, guest silhouette or the framed avatar
+  with a small green "online" pip, then the clock (date as tooltip, visitor's local time).
+  No brand tiles in the tray; the Discord provider is named in the account tooltip.
+- **Nils' status** (`site_blocks` key `home.status`, per language, optional `until`): a tray icon
+  plus a cream XP balloon. It opens once per new status, then on hover, keyboard focus or click;
+  Escape, an outside click, its close box or Start close it. No status means no markup.
+- **Phone (≤700px):** one 44px textbox search on the launcher; the bar shows the green Start
+  (cat only below 360px), a Quick Launch search only while an app covers the launcher, and a mini
+  tray that opens the quick sheet (which repeats Nils' status as a cream note).
+
 ---
 
 ## 9. Token names in CSS
