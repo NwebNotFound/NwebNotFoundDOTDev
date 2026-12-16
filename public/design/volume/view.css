@@ -1,0 +1,93 @@
+/* The window can be phone-sized even on a large desktop. */
+.volume {
+  container: volume / inline-size;
+  height:100%; min-height:0; display:flex; flex-direction:column;
+  background:var(--xp-pane); color:var(--txt); font:14px/1.4 var(--f);
+  --control:34px;
+}
+.volume :is(button,input,select) { font:inherit; color:inherit; min-width:0 }
+.volume :where(button,input,select) {
+  min-height:var(--control); border:1px solid var(--xp-well); border-radius:2px;
+  padding:4px 9px; background:var(--pn);
+}
+.volume button {
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  background:var(--xp-face); box-shadow:inset 1px 1px var(--xp-light),inset -1px -1px var(--xp-well);
+  cursor:pointer; touch-action:manipulation;
+}
+.volume button:disabled {opacity:.55;cursor:default}
+.volume button:enabled:hover {border-color:var(--xp-selection)}
+.volume :focus-visible {outline:2px solid var(--xp-selection);outline-offset:-3px}
+.volume button[aria-pressed=true] {background:var(--pn);box-shadow:inset 1px 1px var(--xp-well);font-weight:bold}
+.vol-icon {display:inline-flex;flex:none;width:18px;height:18px}
+.vol-icon svg {width:100%;height:100%}
+.vol-nav,.vol-tools,.vol-bar,.vol-status {
+  display:flex; align-items:center; gap:5px; flex:none;
+}
+.vol-nav,.vol-bar,.vol-status {padding:5px 7px;border-top:1px solid var(--xp-light)}
+.vol-nav,.vol-bar {border-bottom:1px solid var(--xp-well)}
+.vol-nav button {min-width:94px}
+.vol-tools {flex:1;min-width:0}
+.vol-tools button[aria-pressed] {font-weight:normal}
+.vol-tools button[aria-pressed=true] {background:var(--xp-selection);color:white;outline-color:currentColor}
+.vol-tools select {max-width:100%;appearance:none;padding-right:30px;background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 14px center / 5px 5px no-repeat, linear-gradient(-45deg,transparent 50%,currentColor 50%) right 9px center / 5px 5px no-repeat var(--pn)}
+.volume input {appearance:none}
+.volume input::placeholder {color:var(--mut2);opacity:1}
+.vol-address {background:var(--pn);padding:5px;border:1px solid var(--xp-well);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.volume .vol-search {width:31%;margin-left:auto}
+.vol-status {font-size:12px;padding-block:2px}
+.vol-status button {margin-left:auto;min-height:26px;font-size:12px;padding:3px 7px}
+.volume .vol-back {display:none}
+.vol-main {display:grid;min-height:0;flex:1;grid-template-columns: minmax(210px,35%) 1fr;gap:4px;margin:5px}
+.vol-list,.vol-detail {
+  overflow:auto;overscroll-behavior:contain;background:var(--pn);overflow-wrap:anywhere;min-width:0;
+  border:1px solid var(--xp-well);box-shadow:1px 1px var(--xp-light);user-select:text;
+}
+.vol-list .vol-row {
+  text-align:left;justify-content:flex-start;background:none;border:1px solid transparent;
+  border-radius:0;box-shadow:none;width:100%;padding:7px 9px;gap:10px;
+}
+.vol-list .vol-row + .vol-row {border-top-color:var(--line)}
+.vol-list .vol-row:hover {background:var(--pn2)}
+.vol-row > span:last-child {min-width:0}
+.vol-row.unread > span > span {font-weight:bold}
+.volume small {font-size:12px;color:var(--mut2);display:block;white-space:pre-line}
+.vol-list .vol-row[aria-current=true] {background:var(--xp-selection);color:white;outline-color:currentColor}
+.vol-list .vol-row[aria-current=true] small {color:inherit}
+.vol-detail {position:relative}
+.vol-detail:focus-visible {outline:1px dotted var(--xp-selection);outline-offset:-2px}
+.vol-head {display:grid;gap:5px;background:var(--pn2);padding:12px 15px;border-bottom:1px solid var(--line)}
+.vol-head strong {font-size:16px}
+.vol-summary {display:grid;justify-items:center;gap:6px;padding:52px 10px 12px;color:var(--mut2)}
+.vol-summary .vol-icon {width:48px;height:48px}
+.volume .vol-body,.vol-log {font:15px/1.5 var(--f);white-space:pre-wrap;margin:0;padding:16px}
+.volume pre.vol-body {font:14px/1.5 Consolas,"Liberation Mono",monospace}
+.vol-log p {margin:0 0 10px}
+.vol-log small {display:inline}
+.vol-log .mine b {color:var(--mut2)}
+.vol-detail audio {display:block;width:calc(100% - 32px);max-width:100%;margin:16px 16px 0}
+.vol-detail img {display:block;width:100%;image-rendering:pixelated}
+.vol-detail .vol-attachment {margin:0 16px 16px;max-width:calc(100% - 32px);overflow-wrap:anywhere}
+.vol-lock {padding:18px;display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.vol-lock label {flex:1;min-width:120px}
+.vol-lock input {width:100%;display:block}
+.vol-lock .vol-icon {align-self:center}
+.vol-lock [role=alert] {width:100%}
+@media (pointer:coarse),(max-width:700px) {
+  .volume {--control:44px}
+  .volume :is(input,select) {font-size:16px}
+  .vol-status button {min-height:44px}
+  .volume .vol-tools button {min-width:44px}
+}
+@container volume (max-width:560px) {
+  .vol-nav button {min-width:0;flex:1;padding-inline:4px}
+  .vol-main {display:flex}
+  .vol-list,.vol-detail {flex:1}
+  .volume:not(.reading) .vol-detail,.reading :is(.vol-list,.vol-tools,.vol-search) {display:none}
+  .reading .vol-back {display:flex}
+  .vol-bar {flex-wrap:wrap}
+  .vol-tools:has(.vol-address) {flex-basis:100%}
+  .vol-tools:not(:empty) + .vol-search {flex:1}
+  .vol-tools:empty {display:none}
+  .volume .vol-search {width:100%}
+}

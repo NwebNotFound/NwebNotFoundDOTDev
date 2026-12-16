@@ -58,6 +58,7 @@ export const APPS = [
 ];
 /** Windows without a desktop icon: opened from links, the start menu or their address. `re` matches the bare path. */
 export const EXTRA = [
+  { k: "volume", icon: "portfolio", de: "Sicherung (E:)", en: "Backup (E:)", w: 816, h: 572, x: 200, y: 80, inline: true, unlisted: true, module: "/design/nwebos-volume.js" },
   // Blog editor (admin only, the server checks; mockups/nwebos/apps "Editor"): a module window, its client is
   // public/design/nwebos-editor.js on the #106 admin API.
   { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}))?$/, de: "Blog-Editor", en: "Blog editor", w: 920, h: 580, x: 180, y: 20, menu: "no", module: "/design/nwebos-editor.js" },
@@ -248,7 +249,7 @@ const langHref = (lang, path) => `/${lang === "en" ? "en" : "de"}${path === "/" 
 /** Search index without the blog (the shell loads /api/blog on the first search): windows, mc wiki, links. */
 function searchIndex(lang, admin = false, pixelwand = false, game = null) {
   const t = T[lang], mc = `https://${MC_HOST}`;
-  const apps = ALL.filter((a) => (a.path || a.module) && (pixelwand || a.k !== "soon") && (admin || !ADMIN_ONLY.has(a.k)))   /* admin-only windows leave no trace for guests */.map((a) => ({ t: a[lang], d: "App", p: a.path ? href(lang, a.path) : "", ic: a.icon || a.k, kw: a.keywords || a.k, ...(a.path ? {} : { k: a.k }) }));
+  const apps = ALL.filter((a) => !a.unlisted && (a.path || a.module) && (pixelwand || a.k !== "soon") && (admin || !ADMIN_ONLY.has(a.k)))   /* admin-only windows leave no trace for guests */.map((a) => ({ t: a[lang], d: "App", p: a.path ? href(lang, a.path) : "", ic: a.icon || a.k, kw: a.keywords || a.k, ...(a.path ? {} : { k: a.k }) }));
   return [...apps,
     ...(game ? [{ t: "Card Bound", d: lang === "en" ? "Playtest in a new tab" : "Playtest im neuen Tab",
       url: CARD_BOUND.href, ic: CARD_BOUND.k, kw: "cardbound cards kartenspiel rox amic copper cup" }] : []),
@@ -273,6 +274,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const content = { about: about(lang, site), portfolio: portfolio(lang, site, pixelwand), guestbook: guestbook(lang, entries), music: musicContent, trash: trash(lang), soon: pixelContent,
     mines: game("Pixelminen: ein kleines Minensuch-Spiel. Es braucht JavaScript.", "Pixel Mines: a small minesweeper game. It needs JavaScript."),
     five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."),
+    volume: game("Die Sicherung braucht JavaScript.", "Backup requires JavaScript."),
     terminal: game("Terminal: eine Browser-Simulation mit erfundenen Dateien. Sie braucht JavaScript.", "Terminal: a browser simulation with fictional files. It needs JavaScript."), ...extra };
   const inl = ALL.filter((a) => a.inline && content[a.k] !== undefined);
   const ordered = cur ? [cur, ...inl.filter((a) => a !== cur)] : inl;

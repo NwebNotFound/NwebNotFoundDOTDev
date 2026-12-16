@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 300 170">
+ <rect width="300" height="170" fill="#c2b9ab"/>
+ <path stroke="#695746" stroke-width="3" d="M5 18H295"/>
+ <path stroke="#827665" d="M20 38L55 18L91 38M115 38L150 18L186 38M210 38L245 18L281 38" fill="none"/>
+ <g id="mat"><path fill="#8e8374" d="M16 40h84v108H16z"/><path fill="#fffdf3" d="M13 37h84v108H13z"/><path fill="#eee9dc" d="M20 45h70v82H20z"/></g>
+ <use href="#mat" x="95"/><use href="#mat" x="190"/>
+ <path fill="#accbda" d="M20 45h70v82H20z"/>
+ <path fill="#727779" d="M20 66h9v12h17v18h27V73h17v54H20z"/>
+ <path fill="#b9a499" d="M20 90h24v37H20zM56 99h34v28H56z"/>
+ <path fill="#534f52" d="M22 96h7v11h-7zM34 96h7v11h-7zM60 106h5v9h-5zM77 106h5v9h-5z"/>
+ <path d="M20 60Q55 74 90 61" stroke="#424448" fill="none"/>
+ <path fill="#faf6e9" d="M27 63l12 3 2 22-16-2zM47 67h15l4 4-2 7-4-1v11H47V76l-4 1-2-7z"/>
+ <path fill="#c45837" d="M70 66l12-2v17l-13 3z"/>
+ <text x="55" y="139" text-anchor="middle" font-family="monospace" font-size="7" fill="#433f42">Laundry</text>
+</svg>

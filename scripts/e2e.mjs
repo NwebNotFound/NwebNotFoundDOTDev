@@ -16,6 +16,7 @@ import "./worker-robust-unit.mjs";
 import "./dos-unit.mjs";
 import "./queue-unit.mjs";
 import "./nwebos-unit.mjs";
+import "./volume-unit.mjs";
 import "./blog-unit.mjs";
 import { checkBlogCovers } from "./blog-cover-test.mjs";
 import "./draft-file-test.mjs";
@@ -85,6 +86,7 @@ const BROWSER = process.env.E2E_BROWSER !== "0";
 // still runs in Chromium, including the stricter user-gesture audio checks.
 const phoneSuites = new Set([
   "scripts/nwebos-admin-mobile-ui.py", "scripts/nwebos-startup-ui.py", "scripts/nwebos-touch-ui.py",
+  "scripts/nwebos-volume-ui.py",
   "scripts/studio-ui.py", "scripts/fuenf-ui.py", "scripts/draft-import-ui.py",
 ]);
 const enginesFor = script => !BROWSER ? [] :
@@ -1753,6 +1755,7 @@ try {
     ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
   }
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
+  py("NwebOS: Backup fehlgeschlagen", "scripts/nwebos-volume-ui.py", BASE);
   py("NwebOS: Abzeichen im Browser fehlgeschlagen", "scripts/nwebos-achievements-ui.py", BASE, await cookieFor("swordimport"));
   py("NwebOS-Apps im Browser fehlgeschlagen", "scripts/nwebos-apps-ui.py", BASE, c1);
   py("NwebOS-Handy-Feinschliff im Browser fehlgeschlagen", "scripts/nwebos-phone-ui.py", BASE, c1);
