@@ -358,6 +358,8 @@ Markup in `src/nwebos.js`, behaviour in `public/design/nwebos.js`, styles at the
 - **Phone (≤700px):** one 44px textbox search on the launcher; the bar shows the green Start
   (cat only below 360px), a Quick Launch search only while an app covers the launcher, and a mini
   tray that opens the quick sheet (which repeats Nils' status as a cream note).
+  While an achievement notice borrows the bar (3.2 s), Start drops its label and the mini tray
+  keeps only the account and the clock.
 
 ---
 
