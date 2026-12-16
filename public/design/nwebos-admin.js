@@ -347,7 +347,7 @@
         var sc = $(".admin-scroll"), keep = sc ? sc.scrollTop : 0;
         var vis = items.filter(function (r) { return (!filter || r.status === filter) && (!q || (r.title_de + " " + (r.title_en || "") + " " + (r.text_de || "") + " " + (r.text_en || "")).toLowerCase().indexOf(q) >= 0); });
         var rows = vis.map(function (r, i) {
-          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), itemTitle(r), projectStates[r.status] + " · " + r.progress * 10 + "%", langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
+          if (k === "projects") return row(ic(document.getElementById("ic-" + r.icon) ? r.icon : "portfolio", 28), itemTitle(r), projectStates[r.status], langs(1, r.title_en) + projectVisibility(r.published) + (filter || q ? "" : '<span class="admin-up">' + ib("c-up", T("Nach oben", "Move up"), ' data-mv="-1" data-i="' + i + '"' + (i === 0 ? " disabled" : "")) + ib("c-down", T("Nach unten", "Move down"), ' data-mv="1" data-i="' + i + '"' + (i === vis.length - 1 ? " disabled" : "")) + "</span>"), ' data-open-item="projects/' + r.id + '"');
           return row(ic("changelog", 28), itemTitle(r), dmy(r.day) + " · " + (newsAreas[r.area] || r.area) + (r.change_type && newsTypes[r.change_type] ? " · " + newsTypes[r.change_type] : ""), langs(1, r.title_en) + pill(r.status === "live" ? "live" : "draft"), ' data-open-item="changelog/' + r.id + '"');
         }).join("");
         var chips = k === "changelog" ? '<div class="admin-chips" style="margin-bottom:10px">' + [["", T("Alle", "All")], ["draft", T("Entwurf", "Draft")], ["live", "Live"]].map(function (c) { var n = c[0] ? items.filter(function (r) { return r.status === c[0]; }).length : items.length; return '<button type="button" class="admin-chip" data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + " <em>" + n + "</em></button>"; }).join("") + "</div>" : "";
@@ -1001,7 +1001,7 @@
         '<div class="admin-2">' +
         group(T("Sichtbarkeit", "Visibility"), "published", [["0", T("Entwurf", "Draft")], ["1", T("Öffentlich", "Public")]]) +
         group("Status", "status", Object.entries(projectStates)) + "</div>" +
-        fl(T("Fortschritt", "Progress"), '<input class="admin-rng" type="range" min="0" max="10" name="progress">', "", " data-pgl") +
+        '<input type="hidden" name="progress">' +   /* the public bar is gone; the stored value is kept as it is */
         fl(T("Beschreibung", "Description"), '<textarea class="admin-in" name="text" rows="2" maxlength="300"></textarea>') +
         '<div class="admin-2">' +
         fl("Link", '<input class="admin-in" name="href" maxlength="200" placeholder="' + T("Pfad oder https-Adresse", "Path or https URL") + '">', "optional") +
@@ -1039,10 +1039,6 @@
       if (!news) $(".admin-bar").classList.add("admin-project-bar");
       const pg = $('[name="progress"]');
       function showProgress() {
-        const percent = pg.value * 10;
-        pg.style.setProperty("--v", percent);
-        pg.setAttribute("aria-valuetext", percent + "%");
-        $("[data-pgl] em").textContent = "· " + percent + "%";
       }
       var read = function () {   // form (language L) -> work
         var tt = $('[name="title"]').value, tx = $('[name="text"]').value;

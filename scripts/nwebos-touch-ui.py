@@ -384,7 +384,7 @@ with sync_playwright() as pw:
             })"""), "phone launcher icons stay centered in their tiles"
         shortcut = pg.locator('.dicon[data-open="portfolio"]')
         tap_once(pg, shortcut)
-        win = projects(pg, width if portrait else 640, not portrait)
+        win = projects(pg, width, not portrait)  # a phone on its side fills the workspace
         assert win.locator(".wt").evaluate("el => getComputedStyle(el).touchAction") == "auto"
         assert win.locator(".wt").evaluate("""bar =>
             bar.querySelector(".tt").getBoundingClientRect().left -
@@ -451,7 +451,7 @@ with sync_playwright() as pw:
             }""")
         field.fill("Projects")
         tap_once(pg, results.get_by_role("button", name="Projects", exact=False).first)
-        win = projects(pg, width if portrait else 640, not portrait)
+        win = projects(pg, width, not portrait)  # a phone on its side fills the workspace
         header_close = win.locator(".wb.x")
         if not portrait:
             box = header_close.bounding_box()
@@ -472,12 +472,12 @@ with sync_playwright() as pw:
             tap_once(pg, pg.locator("[data-quick]"))
             expect(pg.locator(".qs")).to_be_visible()
         else:
-            lang = pg.locator(".tray .lang [hreflang=en]").bounding_box()
-            assert min(lang["width"], lang["height"]) >= 44
             # Test swiping last. Compositor scrolling can continue after touchEnd, so later
             # Search taps must not share a menu that is still moving or being reset.
             pg.locator("#startb").click()
             expect(menu).to_be_visible()
+            lang = pg.locator("#startm .lang [hreflang=en]").evaluate("e => [e.offsetWidth, e.offsetHeight]")
+            assert min(lang) >= 44, lang
             if ENGINE == "chromium":
                 cdp = ctx.new_cdp_session(pg)
                 cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 130, "y": 260}]})
@@ -493,7 +493,7 @@ with sync_playwright() as pw:
         meta = pg.locator('meta[name="viewport"]').get_attribute("content").lower()
         assert "user-scalable" not in meta and "maximum-scale" not in meta
         assert "viewport-fit=cover" not in "".join(meta.split()), "keep the automatic safe area"
-        assert pg.evaluate("""() => [...document.querySelectorAll('.task button, .tray .lang a')]
+        assert pg.evaluate("""() => [...document.querySelectorAll('.task button')]
             .filter(b => b.offsetWidth && !b.closest('#tbtns')).every(b => {
                 const r = b.getBoundingClientRect();
                 return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;

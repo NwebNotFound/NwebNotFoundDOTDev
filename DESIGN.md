@@ -13,6 +13,57 @@ CSS custom properties (`--background`, `--foreground`, `--card`, `--primary`, `-
 We keep the same *semantics* and the same *shape* of the token set; we do not copy its component
 markup, and there is no Tailwind in this repo.
 
+> **Which sections apply where.** `nwebnotfound.dev` is **NwebOS**, an alternate-2005 Windows XP desktop. Its look is
+> defined in the next section, "NwebOS (Luna)", which **replaces §0–§8 for NwebOS**. §0–§8 describe the clean Apple-like
+> system that the AI panel and the older plain pages (`src/worker.js` portfolio styles) still use. §10 is the Minecraft
+> theme, §11 the Creative Hub theme.
+
+## NwebOS (Luna): the main site
+
+Markup: `src/nwebos.js`, `src/nwebos-apps.js`, `src/chirp.js`. Behaviour: `public/design/nwebos.js`. Styles: the
+`public/design/nwebos*.css` files. The tokens are in `nwebos.css`, `nwebos-polish.css` and `nwebos-desktop.css`.
+
+**What it should feel like.** A personal computer from 2005 that Nils built himself: Luna blue, cream panels, original
+pixel icons, a wallpaper you can see. Each app is its own small program with its own rhythm. It is not a dashboard.
+
+| Token | Value | Used for |
+| --- | --- | --- |
+| `--f` | `Tahoma, "Trebuchet MS", Verdana, "Segoe UI", sans-serif` | all interface text |
+| `--px` | `"Pix", monospace` | pixel labels and small numbers only |
+| `--win` / `--xp-pane` | `#ece9d8` | window and panel face (cream) |
+| `--frame` | `#1f5bd8` (night `#23337a`) | window frame, Start menu border |
+| `--xp-face` | white to `#e3dfd1` gradient | raised buttons (`.xpbtn`) |
+| `--xp-border` | `#375678` | button and field outline |
+| `--xp-well` | `#829cbd` | sunken wells and list borders |
+| `--xp-selection` | `#245db8` | selected row, pressed toggle |
+| `--xp-hot` | `#eda737` | hover and focus ring inside controls |
+| `--xp-bar`, `--xp-task*`, `--xp-tray*`, `--xp-start*` | gradients | taskbar, task buttons, notification area, Start |
+| `--xp-balloon` | `#ffffe1` | status balloon and notices |
+
+Rules:
+
+- **Type:** Tahoma at 11 to 14px for chrome, 14 to 16px for reading. Text never goes below 11px. One pixel font, for labels only.
+- **Surfaces:** cream for chrome and panels. White only for wells that hold a list or text to read. No glass, no blur,
+  no soft drop shadows, no rounded card piles, no gradient decoration outside the Luna chrome, no badge clutter.
+- **Controls:** the XP bevel (`.xpbtn`), 2 to 3px corners. Focus is always visible: a 2px ring (`--xp-hot` inside
+  controls, yellow `#ffd23f` on the blue bar).
+- **Icons:** original pixel art from `scripts/nwebos-icons.json`, drawn on a 16px grid and scaled by whole numbers.
+  One icon per meaning.
+- **Windows:** they open at their default size and never larger than the workspace. Reading windows with little in them
+  (`FIT` in `nwebos.js`: About, Blog, Writing, Recycle bin) open as tall as their content, so they do not end in a blank
+  panel. Leave the wallpaper visible; do not open windows over the whole desktop on a large screen.
+- **Screens:**
+  - Up to 700px wide is the phone layout: full-screen apps, one bar at the bottom, a quick sheet instead of the tray.
+  - A workspace under 440px high (a phone on its side) opens windows maximised.
+  - Coarse pointers get 44px targets and a 48px bar. Fine pointers get the compact 36px bar.
+- **Language:** every string exists in German and English. The first visit follows the browser language. The switch
+  is `DE | EN` in the Start menu footer (left of Sign out) and in the phone quick sheet. It keeps the open app.
+- **Without JavaScript** the apps render as one plain readable page. Motion collapses under `prefers-reduced-motion`
+  and the site's own reduced-motion setting.
+- **Contrast:** WCAG AA as in §2, including the night theme.
+
+The taskbar and tray are specified in "NwebOS taskbar and tray" under §8.
+
 Rules that apply everywhere:
 
 - A component never contains a raw colour, radius, shadow or spacing value. It reads a token.
@@ -21,7 +72,7 @@ Rules that apply everywhere:
   and by the panel (`--text-dim`, `--bg-elev`, `--accent-weak`, …) stay in place as aliases that
   point at the canonical `--ds-*` token. This is what keeps the migration free of visual diffs.
 
-## 0. Product requirements (non-negotiable)
+## 0. Product requirements (AI panel and plain pages; NwebOS: see "NwebOS (Luna)" above)
 
 These come from Nils and are checked on every UI change. A change that breaks one of them is not
 mergeable, however good it looks in isolation.
@@ -346,8 +397,8 @@ Markup in `src/nwebos.js`, behaviour in `public/design/nwebos.js`, styles at the
 - **Bar:** Luna blue, 36px on a fine pointer, 48px with 44px targets on any coarse pointer.
   Green Start button, task buttons in three states: pressed (focused), raised (background) and
   parked (minimised: flat, outlined, its name ends in "(minimiert)" / "(minimised)").
-- **Language band** on the bar, left of the tray: a dotted grip, then `DE` `EN` as real links;
-  the current language sits on the raised blue chip (30×26 fine, 44×44 coarse).
+- **Language** is not on the bar. `DE` `EN` sit in the Start menu footer, left of Sign out, as real
+  links; the current language sits on the raised blue chip (30×26 fine, 44×44 coarse).
 - **Notification area** (lighter blue, inset left edge), 16px pixel glyphs only: Nils' status
   (only when set), sun or moon, speaker or muted speaker, guest silhouette or the framed avatar
   with a small green "online" pip, then the clock (date as tooltip, visitor's local time).

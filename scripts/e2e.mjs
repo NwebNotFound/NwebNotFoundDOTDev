@@ -1477,7 +1477,7 @@ try {
     const notes = await projectPages();
     ok(noLink.s === 200 && hasCard(notes, ["CardBound", "CardBound"]) && notes.every(({ t }) => {
       const row = t.split(`<li data-project-id="${pr.j.item.id}">`)[1]?.split("</li>")[0];
-      return row?.startsWith('<div class="project-note">') && row.includes('aria-valuenow="20">20%') && !row.includes("<a ");
+      return row?.startsWith('<div class="project-note">') && !row.includes("progressbar") && !row.includes("<a ");
     }), "Verwaltung: öffentliches Projekt ohne Link bleibt in beiden Katalogen sichtbar (DE/EN)");
     const withdraw = await AP("PATCH", projectPath, { published: 0, version: 4 });
     const offline = await projectPages();

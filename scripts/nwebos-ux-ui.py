@@ -85,7 +85,8 @@ with sync_playwright() as p:
                     page.locator("[data-quick]").click()
                     link = page.locator(f".qs [hreflang={code}]")
                 else:
-                    link = page.locator(f".lang [hreflang={code}]")
+                    page.locator("#startb").click()
+                    link = page.locator(f"#startm .lang [hreflang={code}]")
                 link.click()
                 page.wait_for_load_state("load")
 
@@ -96,7 +97,7 @@ with sync_playwright() as p:
             if width == 1280:
                 de_href = page.locator(".lang [hreflang=de]").get_attribute("href") or ""
                 en_href = page.locator(".lang [hreflang=en]").get_attribute("href") or ""
-                check(de_href.endswith("/de/music") and en_href.endswith("/en/music"), tag + " tray follows current app", {"de": de_href, "en": en_href})
+                check(de_href.endswith("/de/music") and en_href.endswith("/en/music"), tag + " language links follow current app", {"de": de_href, "en": en_href})
                 page.locator(".win.focus .mx").click()
             before = page.evaluate("JSON.parse(localStorage.getItem('nwebos.wins') || '[]')")
             switch("de")

@@ -59,11 +59,9 @@ for (const lang of ["de", "en"]) {
   assert.match(note, /^<div class="project-note">.*<b>CardBound<\/b>/, "public projects do not need a playable destination");
   assert.doesNotMatch(note, /<a\b|data-open=/, "no empty link or accidental Pixel Mines launch");
   assert.ok(note.includes(lang === "de" ? "Geplant" : "Planned"));
-  assert.match(note, /role="progressbar"[^>]*aria-valuenow="20"[^>]*>20%<\//, "progress is visible without hover");
+  assert.doesNotMatch(note, /progressbar|project-progress|\d+%/, "the status says it all: no progress bar");
   assert.match(card({ href: "/blog" }), new RegExp('^<a href="' + (lang === "de" ? "" : "/en") + '/blog" data-open="blog">'));
-  for (const progress of [0, 10]) {
-    assert.ok(card({ progress }).includes(`aria-valuenow="${progress * 10}">${progress * 10}%</`));
-  }
+  for (const progress of [0, 10]) assert.doesNotMatch(card({ progress }), /progressbar|\d+%/);
   const project = nwebosPage({ lang, pixelwand: true, site: { projects: [
     { ...site.projects[0], title_de: "Minecraft", text_de: "Eigener Text", href: "https://mc.nwebnotfound.dev/", status: "live" },
     { ...site.projects[0], title_de: "Pixelwand", icon:"portfolio", progress:1, href: "/pixelwand", status: "idee" },
@@ -88,9 +86,9 @@ for (const lang of ["de", "en"]) {
     const custom = manual.split('data-project-id="' + id + '"')[1].split("</li>")[0];
     const expected = id === 103 ? ["Idee", "Idea"] : ["Geplant", "Planned"];
     assert.ok(custom.includes(`>${expected[lang === "de" ? 0 : 1]}</em>`), "keep the author's status even when linking to a known app");
-    assert.ok(custom.includes(`aria-valuenow="${id === 103 ? 10 : 30}"`), "keep the author's progress");
+    assert.doesNotMatch(custom, /aria-valuenow|progressbar/, "no progress bar on a custom row either");
   }
-  assert.match(manual, /Eigene Notiz<\/small><\/span>.*?<em class="st neu">(?:In Arbeit|WIP)<\/em>.*?aria-valuenow="50"/);
+  assert.match(manual, /Eigene Notiz<\/small><\/span>.*?<em class="st neu">(?:In Arbeit|WIP)<\/em>/);
 }
 assert.ok(!withoutLink.match(/<ul class="files">.*?<\/ul>/s)[0].includes('href="" data-open="mines"') && !d1.includes('href="javascript:x"'));
 assert.ok(!pageOf({ projects: [] }).includes("Diese Website"), "an empty published catalog is not the seed");

@@ -30,6 +30,7 @@ NwebOS is Nils' personal desktop from an alternate 2005: Windows XP Luna feel, o
 | Fast unit checks | `node scripts/nwebos-unit.mjs`, `node scripts/changelog-unit.mjs`, `node scripts/handoff-unit.mjs`, `node scripts/i18n-check.mjs` |
 | Full local suite (starts its own wrangler + D1, Chromium) | `node scripts/e2e.mjs` (set `E2E_PORT` if 8799 is taken; `E2E_BROWSER=0` skips browsers) |
 | Local site | `npx wrangler@4.156.2 dev` after loading `schema.sql` into a local D1 (see README) |
+| Database backup (production: only with a go-ahead) | `bash scripts/backup-d1.sh --remote`, restore steps in `docs/BACKUP.md` |
 | Icons | edit `scripts/nwebos-icons.json`, then `node scripts/build-nwebos-icons.mjs` |
 
 Tooling: Node 22, Python 3.12 with `playwright==1.64.1`, wrangler 4.156.2 via `npx` (not installed globally on Nils' PC).

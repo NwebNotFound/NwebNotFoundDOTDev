@@ -121,12 +121,12 @@ for (const a of APPS.filter((x) => x.win)) assert.ok(home.includes(`data-open="$
   assert.ok(icons.includes("/chirp") && !icons.includes("/guestbook") && !home.includes("data-p3i"), "desktop: Chirp icon, no Sign in tile");
   assert.match(home, /<a class="tacct" href="\/profile" data-open="profile" data-tacct aria-label="Anmelden"/);
   assert.match(nwebosPage({ lang: "en" }), /<a class="tacct" href="\/en\/profile" data-open="profile" data-tacct aria-label="Sign in"/);
-  // XP taskbar: language band on the bar, a lighter notification area, a guest icon instead of the Discord tile
-  assert.ok(home.includes('class="lbar"') && home.includes('class="nfy"') && home.includes('title="Anmelden mit Discord"'), "tray: language band, notification area, sign-in provider tooltip");
+  // XP taskbar: a lighter notification area, a guest icon instead of the Discord tile. The language links live in the Start menu footer.
+  assert.ok(!home.includes('class="lbar"') && !/<div class="tray">.*class="lang"/s.test(home.split("<footer")[1]) && home.includes('class="nfy"') && home.includes('title="Anmelden mit Discord"'), "tray: no language band, notification area, sign-in provider tooltip");
   assert.ok(nwebosPage({ lang: "en" }).includes('title="Sign in with Discord"') && home.includes('<span class="tguest">') && !/class="dsc"/.test(home), "guest icon, no Discord tile in the tray");
   assert.match(home, /<nav class="lang" data-lang="de" aria-label="Sprache"><a href="\/de" hreflang="de" lang="de" aria-current="true">DE<\/a><a href="\/en" hreflang="en" lang="en">EN<\/a><\/nav>/, "language links unchanged");
   assert.ok(home.includes('aria-label="NwebOS – Startbildschirm"') && nwebosPage({ lang: "en" }).includes('aria-label="NwebOS – Home screen"'), "phone home button names its visible label");
-  assert.match(home, /<div class="smbot"><button type="button" data-egg="logout">Abmelden<\/button><button type="button" data-egg="shutdown" class="sd">Herunterfahren<\/button>/);
+  assert.match(home, /<div class="smbot"><nav class="lang" data-lang="de"[^>]*>.*?<\/nav><button type="button" data-egg="logout">Abmelden<\/button><button type="button" data-egg="shutdown" class="sd">Herunterfahren<\/button>/, "Start menu footer: language, sign out, shut down");
   assert.match(nwebosPage({ lang: "en" }), /data-egg="logout">Sign out<\/button><button type="button" data-egg="shutdown" class="sd">Shut down</);
   assert.match(home, /<ul class="side">.*<a href="\/chirp" data-open="chirp">.*<span>Chirp<\/span>/s, "the start menu's What's New entry is Chirp");
   assert.equal((home.match(/href="\/chirp" data-open="chirp"/g) || []).length >= 2, true, "desktop icon and start menu");
