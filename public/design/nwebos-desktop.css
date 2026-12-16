@@ -372,9 +372,9 @@ button.about-picture:hover .av {bottom:5px}
  --xp-start-hot:linear-gradient(#6cc664 0,#4cb146 9%,#3a8a37 24%,#367f34 50%,#307530 80%,#287628 100%);
  --xp-start-on:linear-gradient(#24701f,#2a7c26 20%,#2c8028 80%,#2d8129);
  --xp-task:linear-gradient(#5b9bff 0,#3c81f3 9%,#3471d8 28%,#3271dc 72%,#2d6bd9 100%);
- --xp-task-hot:linear-gradient(#8cbcff 0,#5fa0ff 10%,#3f7ad6 28%,#3471d8 100%);
+ --xp-task-hot:linear-gradient(#8cbcff 0,#5fa0ff 10%,#3a74d0 24%,#306bd4 100%);
  --xp-task-on:linear-gradient(#173f99 0,#1e4fb3 12%,#1f53b8 88%,#2259c2 100%);
- --xp-chip:linear-gradient(#3f82f2,#1d4fc0);--xp-chip-hot:linear-gradient(#5d98ff,#2a60d4);
+ --xp-chip:linear-gradient(#3577e6,#1d4fc0);--xp-chip-hot:linear-gradient(#5d98ff,#2a60d4);
  --xp-chip-line:#8fc0ff #0b2f80 #0b2f80 #8fc0ff;
  --xp-balloon:#ffffe1;--xp-balloon-line:#1b1b1b;--xp-balloon-mut:#5b6170;
 }
@@ -418,7 +418,7 @@ button.about-picture:hover .av {bottom:5px}
 .nwebos:not(.edb) #desk .task .tbb:hover{background:var(--xp-task-hot)}
 /* merged (personal): parked look for minimised windows; white text on it >= 5:1 */
 .nwebos:not(.edb) #desk .task .tbb.min{background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff4d}
-.nwebos:not(.edb) #desk .task .tbb.min:not(:active):hover{background:#ffffff26}
+.nwebos:not(.edb) #desk .task .tbb.min:not(:active):hover{background:#ffffff1a}
 .nwebos:not(.edb) #desk .task .tbb.min svg{opacity:.75}
 .nwebos:not(.edb) #desk .task .tbb:is(.on,:active){background:var(--xp-task-on);box-shadow:inset 1px 1px 2px #000000b0,inset -1px -1px #ffffff1c}
 .nwebos:not(.edb) #desk .task .tbb svg{width:16px;height:16px}
@@ -443,7 +443,7 @@ button.about-picture:hover .av {bottom:5px}
 .nwebos:not(.edb) #desk .tray .lang a[aria-current]{color:#fff}
 .nwebos:not(.edb) #desk .tray .lang a[aria-current]::before{border-color:var(--xp-chip-line);background:var(--xp-chip)}
 .nwebos:not(.edb) #desk .tray .lang a:not([aria-current]):hover{color:#fff}
-.nwebos:not(.edb) #desk .tray .lang a:not([aria-current]):hover::before{background:#ffffff26;border-color:#ffffff59 #0a3a8a73 #0a3a8a73 #ffffff59}
+.nwebos:not(.edb) #desk .tray .lang a:not([aria-current]):hover::before{background:#ffffff1a;border-color:#ffffff59 #0a3a8a73 #0a3a8a73 #ffffff59}
 .nwebos:not(.edb) #desk .tray .lang a:focus-visible{outline:2px solid #ffd23f;outline-offset:-2px}
 
 /* notification area */
