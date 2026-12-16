@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """NwebOS shell in a real browser (src/nwebos.js + public/design/nwebos.js), the default on the main site.
 Boot only on the first desktop visit, login, desktop, windows on real paths with Back/Forward, windows
-restored from localStorage, Esc, phone home screen, no-JS reading, guestbook with Discord session and a
-mocked Turnstile widget. Args: BASE COOKIE(name=value, a signed-in session) [SHOTS_DIR]."""
+restored from localStorage, Esc, phone home screen, no-JS reading, the guestbook tab of Chirp with Discord session
+and a mocked Turnstile widget, the tray account button. Args: BASE COOKIE(name=value, a signed-in session) [SHOTS_DIR]."""
 import json
 import os
 import sys
@@ -129,7 +129,7 @@ def check_desktop_icons(pg):
         return { width: art.width, height: art.height, labelOffset: label.top - link.getBoundingClientRect().top };
     })""")
     assert all(icon == icons[0] for icon in icons), ("desktop icon sizes and label alignment", icons)
-    logo = pg.locator("[data-p3i] .dsc")
+    logo = pg.locator("[data-tacct] .tguest")
     if logo.is_visible():
         logo.evaluate("""tile => {
             const box = tile.getBoundingClientRect();
@@ -139,7 +139,7 @@ def check_desktop_icons(pg):
                 mark.top < box.top + inset || mark.bottom > box.bottom - inset ||
                 Math.abs(mark.left + mark.right - box.left - box.right) > 1 ||
                 Math.abs(mark.top + mark.bottom - box.top - box.bottom) > 1) {
-                throw new Error("Discord logo must be centered inside its tile border");
+                throw new Error("guest icon must be centered inside the tray account button");
             }
         }""")
 
@@ -283,9 +283,12 @@ with sync_playwright() as p:
     # and the visit counts as seen; signed in with Discord -> own avatar; guestbook form with Turnstile.
     c = ctx_for(br, 1280, cookie=True)
     pg = c.new_page()
+    # The old address redirects to Chirp's guestbook tab.
     pg.goto(f"https://{H}/guestbook", wait_until="load")
-    win = pg.locator('.win[aria-label="Gästebuch"]')
+    pg.wait_for_url(f"https://{H}/chirp?tab=guestbook")
+    win = pg.locator('.win[aria-label="Chirp"]')
     win.locator("textarea").wait_for()
+    expect(win.locator('[data-ch-tab="guestbook"]')).to_have_attribute("aria-selected", "true")
     assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden() and pg.locator("#desk").is_visible(), "a deep link skips boot and login"
     assert pg.evaluate("localStorage.getItem('nwebos.booted')") == "1", "deep link counts as seen"
     pg.wait_for_function("() => (document.querySelector('#smav').getAttribute('src') || '').startsWith('https://cdn.discordapp.com/')")
@@ -315,8 +318,10 @@ with sync_playwright() as p:
         print("PASS Wordsmith: delayed session and stale guest preference, one account notice, guest wins remain local")
         c = ctx_for(br, 1280)
         pg = c.new_page()
-        shortcut = pg.locator("[data-p3i]")
-        logo = shortcut.locator(".dsc")
+        # The Sign in tile left the desktop; the tray account button opens the same profile window.
+        shortcut = pg.locator("[data-tacct]")
+        assert pg.locator("[data-p3i]").count() == 0
+        logo = shortcut.locator(".tguest")
         avatar = shortcut.locator("img")
         pg.goto(f"https://{H}/de/about")
         pg.evaluate("localStorage.setItem('nwebos.user', 'gast')")
@@ -325,10 +330,10 @@ with sync_playwright() as p:
         pg.locator(".win.focus .wb.x").click()
         expect(pg.locator(".win")).to_have_count(0)
         check_desktop_icons(pg)
-        shot(pg, "discord-icon-1280.png")
+        shot(pg, "tray-account-signed-out-1280.png")
         pg.set_viewport_size({"width": 375, "height": 812})
         check_desktop_icons(pg)
-        shot(pg, "discord-icon-375.png")
+        shot(pg, "phone-icons-signed-out-375.png")
         pg.set_viewport_size({"width": 1280, "height": 800})
 
         # Model the callback landing with its session cookie, in the same browser that used guest mode.
@@ -340,16 +345,16 @@ with sync_playwright() as p:
         pg.locator(".win.focus .wb.x").click()
         expect(pg.locator(".win")).to_have_count(0)
         check_desktop_icons(pg)
-        shot(pg, "profile-shortcut-1280.png")
+        shot(pg, "tray-account-signed-in-1280.png")
         pg.set_viewport_size({"width": 375, "height": 812})
         check_desktop_icons(pg)
-        shot(pg, "profile-shortcut-375.png")
+        shot(pg, "phone-icons-signed-in-375.png")
         pg.set_viewport_size({"width": 1280, "height": 800})
-        expect(shortcut).to_have_accessible_name("Mein Profil")
+        expect(shortcut).to_have_accessible_name("Logout")
         expect(logo).to_be_hidden()
         avatar_url = pg.evaluate("window.__me.user.avatar")
         expect(avatar).to_have_attribute("src", avatar_url)
-        pg.wait_for_function("() => document.querySelector('[data-p3i] img')?.naturalWidth > 0")
+        pg.wait_for_function("() => document.querySelector('[data-tacct] img')?.naturalWidth > 0")
         # Start account bar and phone quick menu must reuse the confirmed session even when saved mode is guest.
         pg.locator("#startb").click()
         expect(pg.locator("#startm")).to_be_visible()
@@ -373,7 +378,7 @@ with sync_playwright() as p:
         expect(pg.locator("#startm")).to_be_hidden()
         profile.locator(".wb.x").click()
         expect(pg.locator(".win")).to_have_count(0)
-        # Desktop shortcut (#149) still opens the profile window directly.
+        # The tray account button (it replaced the desktop shortcut from #149) opens the profile window directly.
         shortcut.click()
         profile = pg.get_by_role("dialog", name="Mein Profil", exact=True)
         expect(profile.locator("[data-p3]")).to_be_visible()
@@ -395,8 +400,8 @@ with sync_playwright() as p:
 
         pg.route(avatar_url, lambda route: route.abort())
         pg.reload()
-        expect(shortcut).to_have_accessible_name("Mein Profil")
-        pg.wait_for_function("() => { const img = document.querySelector('[data-p3i] img'); return img?.src.startsWith('data:image/svg+xml,') && img.naturalWidth > 0; }")
+        expect(shortcut).to_have_accessible_name("Logout")
+        pg.wait_for_function("() => { const img = document.querySelector('[data-tacct] img'); return img?.src.startsWith('data:image/svg+xml,') && img.naturalWidth > 0; }")
         pg.wait_for_function("() => { const img = document.querySelector('#smav'); return img?.src.startsWith('data:image/svg+xml,') && img.naturalWidth > 0; }")
         expect(pg.locator("#smname")).to_have_text("Logout")
         expect(pg.locator("[data-p3sub]")).to_have_text("Mein Profil ›")
@@ -404,7 +409,7 @@ with sync_playwright() as p:
         pg.unroute(avatar_url)
         pg.locator(".lang [hreflang=en]").click()
         expect(pg.locator("html")).to_have_attribute("lang", "en")
-        expect(shortcut).to_have_accessible_name("My profile")
+        expect(shortcut).to_have_accessible_name("Logout")
         expect(shortcut).to_have_attribute("href", "/en/profile")
         expect(avatar).to_have_attribute("src", avatar_url)
         pg.locator("#startb").click()
@@ -485,7 +490,7 @@ with sync_playwright() as p:
     shot(pg, "phone-projects-375.png")
     pg.locator("[data-home]").click(); pg.wait_for_timeout(300)
     assert pg.locator(".win.min").count() == 2 and path(pg) == "/"
-    pg.goto(f"https://{H}/guestbook", wait_until="load"); pg.wait_for_timeout(300)
+    pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load"); pg.wait_for_timeout(300)
     shot(pg, "phone-guestbook-375.png")
     # Keyboard: while the app covers the home screen, Tab never lands on a covered home icon; Home stays reachable and restores them.
     pg.wait_for_selector(".win.focus")
@@ -586,9 +591,9 @@ with sync_playwright() as p:
     # Without JS: all content is a readable page, the current app first.
     c = ctx_for(br, 1280, js=False)
     pg = c.new_page()
-    pg.goto(f"https://{H}/guestbook", wait_until="load")
+    pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load")
     hs = pg.locator("main#apps h2").all_inner_texts()
-    assert hs[0] == "Gästebuch" and "Über mich" in hs and "Hallo aus NwebOS" in pg.inner_text("main"), hs   # the entry posted above, server-rendered
+    assert hs[0] == "Chirp" and "Über mich" in hs and "Hallo aus NwebOS" in pg.inner_text("main"), hs   # the entry posted above, server-rendered
     pg.goto(f"https://{H}/en/about", wait_until="load")
     assert pg.locator("main#apps h2").first.inner_text() == "About me" and "Hi, I'm Nils." in pg.inner_text("main")
     shot(pg, "nojs-1280.png")

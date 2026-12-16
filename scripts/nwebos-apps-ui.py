@@ -40,7 +40,7 @@ def shot(pg, name):
         pg.wait_for_timeout(450); pg.screenshot(path=os.path.join(SHOTS, name))
 
 
-WINDOWS = [("/blog", "blog", ".bl"), ("/blog/eine-navigation-fuer-zwei-seiten", "post", ".rd .post"), ("/profile", "profile", ".pf"), ("/changelog", "changelog", ".cl2"),
+WINDOWS = [("/blog", "blog", ".bl"), ("/blog/eine-navigation-fuer-zwei-seiten", "post", ".rd .post"), ("/profile", "profile", ".pf"), ("/chirp", "chirp", ".chirp"),
            ("/music", "music", ".mp"), ("/writing", "writing", ".lib"), ("/trash", "trash", ".trw"), ("/pixelwand", "soon", ".soonw"), ("/sommerfest", "notfound", ".nf")]
 
 with sync_playwright() as p:
@@ -154,8 +154,9 @@ with sync_playwright() as p:
     pg.goto(f"https://{H}/", wait_until="load")
     pg.locator("#hq").fill("gäste")
     pg.locator("#hres button", has_text="Gästebuch").click()
-    pg.locator('.win.focus[aria-label="Gästebuch"]').wait_for()
-    assert urlsplit(pg.url).path == "/guestbook"
+    # The guestbook lives in Chirp: the search hit opens it on its tab.
+    pg.locator('.win.focus[aria-label="Chirp"] [data-ch-tab="guestbook"][aria-selected="true"]').wait_for()
+    assert urlsplit(pg.url).path == "/chirp" and urlsplit(pg.url).query == "tab=guestbook", pg.url
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS search: start menu (blog post opens, wiki new tab, no hit) and phone home")
 
@@ -201,7 +202,7 @@ with sync_playwright() as p:
     pg = c.new_page()
     pg.goto(f"https://{H}/profile", wait_until="load")
     assert "Mit Discord anmelden" in pg.locator(".win.focus").inner_text() and pg.locator(".win.focus .bmk").count() == 0
-    pg.goto(f"https://{H}/guestbook", wait_until="load")
+    pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load")
     assert pg.locator(".win.focus .say input").count() == 0 and pg.locator(".win.focus .say a.xpbtn").get_attribute("href").startswith("/auth/discord/login"), "guest guestbook footer: one Discord button (phone polish 8)"
     shot(pg, "x-guestbook-guest-1280.png")
     c.unroute_all(behavior="ignoreErrors"); c.close()

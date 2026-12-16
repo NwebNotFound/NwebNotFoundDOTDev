@@ -447,9 +447,9 @@ def publishing(api, page, series, row):
 
     library, news = page.context.new_page(), page.context.new_page()
     library.goto(ORIGIN + "/de/writing")
-    news.goto(ORIGIN + "/en/changelog")
+    news.goto(ORIGIN + "/en/chirp")
     listings = library.locator(".win.focus .lib")
-    entries = news.locator(".win.focus .tl")
+    entries = news.locator('.win.focus [data-ch-feed="home"]')
     expect(listings).not_to_contain_text(title)
     expect(entries).not_to_contain_text(title)
     button.click()

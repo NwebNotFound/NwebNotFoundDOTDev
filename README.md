@@ -3,7 +3,7 @@
 [NwebOS](https://nwebnotfound.dev) ist Nils’ persönlicher Desktop für Musik, Texte und Projekte. Die deutsche und die englische Oberfläche laufen im selben Cloudflare Worker wie die eigenständige [Block Edition](https://mc.nwebnotfound.dev).
 
 ## Schreiben und veröffentlichen
-- Im [Blog-Editor](https://nwebnotfound.dev/blog/admin) entstehen Beiträge mit optionalem Titelbild. [Blog und automatische Neuigkeiten](docs/blog-and-news.md) erklärt Vorschau, Veröffentlichung und Feeds.
+- Im [Blog-Editor](https://nwebnotfound.dev/blog/admin) entstehen Beiträge mit optionalem Titelbild. [Blog, Chirp und RSS](docs/blog-and-news.md) erklärt Vorschau, Veröffentlichung, Gästebuch und Feeds.
 - Unter [Texte & Kapitel](https://nwebnotfound.dev/admin/writing) lassen sich Kurztexte und Serien bearbeiten. Du kannst [in Obsidian schreiben, Markdown-Dateien hochladen und Änderungen vergleichen](docs/markdown-files.md).
 - Im [Studio](https://nwebnotfound.dev/admin/studio) bleiben Projekte und neue Audiodateien zunächst privat. Die [Studio-Anleitung](docs/studio.md) beschreibt Uploads, Hörproben, Stems und das optionale Archiv.
 
@@ -61,6 +61,6 @@ npx wrangler secret put TURNSTILE_SECRET
 Der Sitekey in `worker.js` ist öffentlich und darf im Code stehen.
 
 ## Phase 1 (Redesign, mc.nwebnotfound.dev, Discord-Login)
-- Hosts: `nwebnotfound.dev` (Portfolio, Gästebuch), `mc.nwebnotfound.dev` (Minecraft-Bereich, Worker Custom Domain; SRV `_minecraft._tcp.mc` bleibt unberührt). `/minecraft` → 301 auf mc.
+- Hosts: `nwebnotfound.dev` (Portfolio, Chirp mit Neuigkeiten, Gästebuch und RSS-Übersicht), `mc.nwebnotfound.dev` (Minecraft-Bereich, Worker Custom Domain; SRV `_minecraft._tcp.mc` bleibt unberührt). `/minecraft` → 301 auf mc.
 - Auth: `/auth/discord/login|callback|logout`, `/api/me`. Secrets: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET`. Redirect-URI: `https://nwebnotfound.dev/auth/discord/callback`.
 - MC-Daten: `POST /api/mc-ingest` (Header `x-ingest-token: <MC_INGEST_TOKEN>`), `GET /api/mc-data` (nur frisch < 5 Min).

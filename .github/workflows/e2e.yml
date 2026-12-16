@@ -49,8 +49,9 @@ jobs:
       (github.event_name == 'push' || github.event.pull_request.draft == false ||
       contains(github.event.pull_request.labels.*.name, 'run-browser'))
     runs-on: ubuntu-latest
-    # Includes cold browser installation, isolated D1 and the full desktop/mobile flows.
-    timeout-minutes: 25
+    # Includes cold browser installation, isolated D1 and the full desktop/mobile flows (Chromium + WebKit).
+    # About 25 minutes since Chirp and the taskbar added their own browser checks; 40 leaves headroom.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
       - name: Docs-only change?

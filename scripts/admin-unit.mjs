@@ -46,7 +46,7 @@ for (const lang of ["en", "de"]) {
   assert.ok(html.split('class="progs"')[1].includes(`href="${live.href}" target="_blank"`));
   assert.ok(html.includes('id="ic-cardbound"') && html.includes('"ic":"cardbound"'), "site search shows the shortcut");
   assert.ok(row.includes(`href="${live.href}" target="_blank"`) && row.includes("Playtest") && row.includes("v0.6.0"));
-  assert.ok(row.includes(`href="${lang === "en" ? "/en" : ""}/changelog?area=cardbound"`) && row.includes('data-sub="cardbound"'));
+  assert.ok(row.includes(`href="${lang === "en" ? "/en" : ""}/chirp?area=cardbound"`) && row.includes('data-sub="cardbound"'));
   assert.doesNotMatch(row, /project-progress|iframe/);
   for (const projects of [[], [game], [{ ...live, status:"bald" }], [{ ...live, href:live.href+"test" }]]) {
     assert.doesNotMatch(desktop(projects), /ic-cardbound|"ic":"cardbound"|class="game-launch"|card-bound\.png/);

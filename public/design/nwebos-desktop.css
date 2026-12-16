@@ -39,9 +39,6 @@
 @media(min-width:701px) {
   #desk .desktop-scene .dicon[data-en="Card Bound"] span:last-child {padding-inline:0;letter-spacing:-.15px}
 }
-#desk .dicon.p3i > :is(img,.dsc){ border-radius:5px;border-width:2px;box-shadow:0 0 0 1px #27467c,1px 2px 0 #152c5870 }
-#desk .dicon.p3i>.dsc { background:linear-gradient(#727bff,#4048bf) }
-#desk .dicon.p3i>img { image-rendering:auto }
 #desk .dicon:hover:not(:focus-visible){border-color:#b8d5ff;background:#2361ad40}
 #desk .smtop { background:linear-gradient(#538ce5,#235dbd 28%,#1652ac 85%,#2364c9);box-shadow:inset 0 1px #fff7 }
 #desk #startm {border-color:var(--frame);box-shadow:2px 4px 10px #001c4777}
@@ -64,22 +61,13 @@
 #desk .smbot button:is(:hover,:focus-visible){border-color:#fff;box-shadow:inset 0 0 0 2px var(--xp-hot)}
 #desk .smbot button::before {content:"↪";font:700 18px var(--f);color:#fff3bb;line-height:1}
 #desk .smbot .sd::before {content:"⏻";font:16px "Segoe UI Symbol",sans-serif;color:white}
-#desk .tray {gap:3px;padding:0 8px 0 5px;box-shadow:inset 1px 0 #fff6,inset 0 2px #fff3;background:linear-gradient(#2696d0,#096cb3 15%,#0861a3 85%,#054b98)}
-[data-theme=summer-night] #desk .tray{background:linear-gradient(#354f9a,#293c78 15%,#1d3265 85%,#182553)}
-#desk .task .tray .lang {border-radius:3px;box-shadow:inset 0 1px 3px #05386955;border:1px solid #fff9}
-#desk .task .tray .lang a{font:700 12px var(--f);border-radius:2px}
-#desk .task .tray :is(#thm,#snd) {display:grid;place-items:center;position:relative;background:transparent;border:1px solid transparent;border-radius:3px;box-shadow:none;padding:0;cursor:pointer}
-#desk .task .tray :is(#thm,#snd):is(:hover,:focus-visible){box-shadow:inset 1px 1px #ffffff70,inset -1px -1px #08204888;background:#ffffff20}
-#desk #thm i {position:static;transform:none;width:15px;height:15px;box-shadow:0 0 4px #ffe15a90}
-[data-theme=summer-night] #desk #thm i {transform:none;box-shadow:inset 5px -4px 0 1px #ffe9ab;background:transparent}
-#desk #snd svg {width:17px;height:17px}
-#desk .task #clock {padding:0 5px;font:13px var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
 #desk .task .tbb {border-radius:3px;font:13px var(--f);container:task-button / inline-size;justify-content:center}
 #desk .task .tbb svg {width:18px;height:18px}
 #desk .task .tbb > span {flex:1;text-align:left}
 /* Keep the accessible name when there is only room for an app icon. */
 @container task-button (max-width:54px) {
   #desk .task .tbb > span {position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+  #desk .task .tbb > :is(svg,img) {margin-inline:auto}   /* icon-only: centred in the XP task button */
 }
 #desk :is(#smres,#hres) {border:1px solid var(--xp-border);border-radius:2px;box-shadow:2px 3px 4px #00163233;background:var(--pn)}
 #desk :is(#smres,#hres) :is(a,button) {border-radius:1px}
@@ -90,16 +78,8 @@
 }
 @media(max-width:700px){
   #desk .desktop-scene .dicons {max-height:calc(100% - 56px - env(safe-area-inset-bottom));overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
-  #desk .hsearch {margin-inline:12px}
-  #desk .hsearch .fld {padding:3px;border:1px solid #153f8a;border-radius:4px;background:var(--xp-pane);box-shadow:inset 1px 1px var(--xp-light),1px 2px #001d4d40}
-  #desk .hsearch .fld input {font-size:16px;height:44px;min-height:44px;padding-inline-start:40px;border-width:2px;border-color:var(--xp-border) var(--xp-light) var(--xp-light) var(--xp-border)}
   #desk .hsearch .fld::before{z-index:1;pointer-events:none}
   #desk .hsearch .cnl {font:14px var(--f);color:white;text-shadow:0 1px 2px #011b4b}
-  #desk .mbar :is(.msrch,.mme,button[data-home]) {border-radius:4px;border:1px solid #0b428a;box-shadow:inset 1px 1px #ffffff75,inset -1px -1px #12285c50}
-  #desk .mbar .mme img{border-radius:3px}
-  #desk .mbar .mme time{font:700 13px var(--f);font-variant-numeric:tabular-nums}
-  #desk .mbar .msrch {background-color:#ffffff20}
-  #desk .mbar .mme {background-color:#09225644}
 }
 /* Small dialogs share a frame with desktop windows. */
 .nwebos:not(.edb) .shx {border:2px solid var(--frame);border-radius:7px 7px 2px 2px;background:var(--xp-pane);box-shadow:inset 1px 1px var(--xp-light),0 6px 12px #00123038}
@@ -173,7 +153,6 @@
 @media (max-width:700px) and (max-height:640px) {
   #desk .dicons {row-gap:5px;padding-top:12px}
   #desk .dicon {--desktop-icon-size:38px;gap:2px}
-  #desk .dicon.p3i>:is(img,.dsc){width:38px;height:38px}
 }
 @media (hover:hover) and (pointer:fine) {
   .nwebos:not(.edb) .shx :is(.rows,.rows2) :is(a,button):hover {background:var(--xp-selection);color:#fff}
@@ -350,13 +329,10 @@ button.about-picture:hover .av {bottom:5px}
 @media(max-width:700px) and (max-height:455px), (max-width:513px) and (max-height:520px) {
   #desk .desktop-scene .dicons {grid-template-columns:repeat(auto-fit,minmax(68px,1fr));grid-auto-rows:auto;gap:4px 2px;padding:8px 6px}
   #desk .desktop-scene .dicon {--desktop-icon-size:32px;gap:2px;padding:3px 0}
-  #desk .desktop-scene .dicon.p3i>:is(img,.dsc) {width:32px;height:32px}
   #desk .desktop-scene .dicon>span:last-child {font-size:11px;padding-inline:0}
 }
 @media(min-width:514px) and (max-width:700px) and (max-height:455px) {
   #desk .desktop-scene .dicons {grid-template-columns:repeat(7,minmax(0,1fr));padding-top:12px;row-gap:12px}
-  /* Use the spare column for the profile, leaving the cabin visible. */
-  #desk .desktop-scene .dicons > li:last-child:nth-child(13):has(.p3i) {grid-column:7}
 }
 /* The five-column layout has a free space between the apps and accounts.
    Slide the whole landscape left so the cat on the fence is tappable there. */
@@ -376,3 +352,236 @@ button.about-picture:hover .av {bottom:5px}
   #desk .desktop-scene .dicon {--desktop-icon-size:32px;gap:1px;padding-block:0}
 }
 .no-js button.about-picture {cursor:default;pointer-events:none}
+/* Start menu: header, search and the Sign out row always fit; the program list scrolls instead (from 560px high).
+   Shorter screens (phone landscape) keep scrolling the whole menu. */
+@media (min-width:701px) and (min-height:560px){
+  .nwebos #startm:not([hidden]){display:flex;flex-direction:column;overflow:hidden}
+  .nwebos #startm>:not(.smmid){flex:none}
+  .nwebos #startm .smmid{flex:1 1 auto;min-height:0;overflow:hidden}
+  .nwebos #startm .smmid>.progs,.nwebos #startm .smmid>.side{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+}
+/* ===== NwebOS taskbar (2026-12-16; DESIGN.md "Taskbar and tray"): XP Luna, main edition only ===== */
+/* Defaults = coarse pointer (48px bar, 44px targets); the fine-pointer query makes the bar XP-compact. */
+
+/* ---------- tokens ---------- */
+.nwebos:not(.edb){
+ --xp-bar:linear-gradient(#1f2f86 0,#3165c4 3%,#3682e5 6%,#4490e6 10%,#3883e5 12%,#2b71e0 15%,#2663da 18%,#235bd6 20%,#2258d5 23%,#2157d6 38%,#245ddb 54%,#2562df 86%,#245fdc 89%,#2158d4 92%,#1d4ec0 95%,#1941a5 98%);
+ --xp-tray:linear-gradient(#0c59b9 1%,#139ee9 6%,#18b5f2 10%,#139beb 14%,#0f86d6 21%,#0b78c7 34%,#0b78c7 70%,#0c84d2 84%,#1185d4 93%,#137ed7 97%,#095bc9 100%);
+ --xp-tray-edge:#092e51;--xp-tray-lit:#18bbff;
+ --xp-start:linear-gradient(#5db556 0,#41a33c 9%,#33893a 24%,#2f7f2f 50%,#2c782c 80%,#246b23 100%);
+ --xp-start-hot:linear-gradient(#6cc664 0,#4cb146 9%,#3a8a37 24%,#367f34 50%,#307530 80%,#287628 100%);
+ --xp-start-on:linear-gradient(#24701f,#2a7c26 20%,#2c8028 80%,#2d8129);
+ --xp-task:linear-gradient(#5b9bff 0,#3c81f3 9%,#3471d8 28%,#3271dc 72%,#2d6bd9 100%);
+ --xp-task-hot:linear-gradient(#8cbcff 0,#5fa0ff 10%,#3a74d0 24%,#306bd4 100%);
+ --xp-task-on:linear-gradient(#173f99 0,#1e4fb3 12%,#1f53b8 88%,#2259c2 100%);
+ --xp-chip:linear-gradient(#3577e6,#1d4fc0);--xp-chip-hot:linear-gradient(#5d98ff,#2a60d4);
+ --xp-chip-line:#8fc0ff #0b2f80 #0b2f80 #8fc0ff;
+ --xp-balloon:#ffffe1;--xp-balloon-line:#1b1b1b;--xp-balloon-mut:#5b6170;
+}
+/* merged: one night block keyed on [data-night] too (syncTheme sets it for "auto" + system dark), replacing faithful's duplicated media block */
+.nwebos:not(.edb):is([data-theme=summer-night],[data-night]){
+ --xp-bar:linear-gradient(#0b1233 0,#253a80 3%,#2d4692 6%,#33509f 10%,#2c468f 13%,#22387c 18%,#1f3373 25%,#1e3170 40%,#203476 60%,#1f3374 86%,#1b2d68 94%,#141f52 100%);
+ --xp-tray:linear-gradient(#152a66 1%,#33529f 6%,#3c5cad 10%,#34529f 15%,#304d98 20%,#2c4892 63%,#3150a0 81%,#2e4b98 91%,#27418a 96%,#192e6a 100%);
+ --xp-tray-edge:#070d28;--xp-tray-lit:#5276c8;
+ --xp-start:linear-gradient(#4b9547 0,#3a8237 12%,#2f6f2e 50%,#2a642a 85%,#215221 100%);
+ --xp-start-hot:linear-gradient(#57a553 0,#43913f 12%,#367a34 50%,#2f6e2f 85%,#255a25 100%);
+ --xp-start-on:linear-gradient(#1a4a1a,#225c22);
+ --xp-task:linear-gradient(#5770b8 0,#43599f 9%,#3d5398 50%,#374c8c 88%,#2c3f78 100%);
+ --xp-task-hot:linear-gradient(#6a83cc,#5168b0 12%,#4a61a8);
+ --xp-task-on:linear-gradient(#0f1940 0,#16234d 12%,#182651 100%);
+ --xp-chip:linear-gradient(#4d66b5,#2a3f86);--xp-chip-hot:linear-gradient(#627cc8,#33499a);
+ --xp-chip-line:#8ea4e0 #0a1238 #0a1238 #8ea4e0;
+ --xp-balloon:#fff8d0;--xp-balloon-line:#0c1435;
+}
+
+/* ---------- bar ---------- */
+.nwebos:not(.edb) #desk .task{background:var(--xp-bar);border-top:0;box-shadow:none}
+
+/* ---------- start button ---------- */
+.nwebos:not(.edb) #desk #startb{
+ align-self:stretch;min-height:0;margin:0;gap:5px;padding:0 20px 0 10px;border:0;border-radius:0 11px 11px 0;
+ background:var(--xp-start);color:#fff;font:italic 700 18px Tahoma,"Segoe UI",sans-serif;letter-spacing:-.2px;
+ text-shadow:1px 1px 1px #0b2a0bb3;filter:none;
+ box-shadow:inset 0 1px #ffffff60,inset -1px 0 #ffffff30,inset 0 -2px 2px #0b3d0b55,2px 0 3px #071d5a99
+}
+.nwebos:not(.edb) #desk #startb:hover{background:var(--xp-start-hot)}
+.nwebos:not(.edb) #desk #startb:is(:active,[aria-expanded=true]){background:var(--xp-start-on);box-shadow:inset 1px 2px 3px #041f04b3,2px 0 3px #071d5a99}
+.nwebos:not(.edb) #desk #startb svg{width:22px;height:22px}
+
+/* ---------- task buttons: raised = background, parked = minimised, pressed = focused ---------- */
+.nwebos:not(.edb) #desk #tbtns{gap:3px;padding:2px 8px 2px 10px;align-items:stretch}
+.nwebos:not(.edb) #desk .task .tbb{
+ min-height:0;min-width:44px;max-width:168px;flex:1 1 168px;gap:6px;padding:0 9px 0 8px;justify-content:flex-start;
+ border:0;border-radius:3px;background:var(--xp-task);color:#fff;font:400 12px Tahoma,"Segoe UI",sans-serif;
+ box-shadow:inset 1px 1px #ffffff55,inset -1px -1px #00000045
+}
+.nwebos:not(.edb) #desk .task .tbb:hover{background:var(--xp-task-hot)}
+/* merged (personal): parked look for minimised windows; white text on it >= 5:1 */
+.nwebos:not(.edb) #desk .task .tbb.min{background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff4d}
+.nwebos:not(.edb) #desk .task .tbb.min:not(:active):hover{background:#ffffff1a}
+.nwebos:not(.edb) #desk .task .tbb.min svg{opacity:.75}
+.nwebos:not(.edb) #desk .task .tbb:is(.on,:active){background:var(--xp-task-on);box-shadow:inset 1px 1px 2px #000000b0,inset -1px -1px #ffffff1c}
+.nwebos:not(.edb) #desk .task .tbb svg{width:16px;height:16px}
+
+/* ---------- tray: language band on the bar + lighter notification area ---------- */
+.nwebos:not(.edb) #desk .task .tray{gap:0;padding:0;border:0;background:none;box-shadow:none;align-items:stretch}
+.nwebos:not(.edb) #desk .lbar{position:relative;display:flex;align-items:center;padding:0 3px 0 9px}
+.nwebos:not(.edb) #desk .lbar::before{content:"";position:absolute;left:3px;top:9px;bottom:9px;width:2px;
+ background:repeating-linear-gradient(#ffffffb0 0 1px,#0a2a6e 1px 2px,transparent 2px 4px)}
+/* merged (personal): DE | EN stamp, one click, real links. Current = the raised XP language chip, other = plain text. */
+.nwebos:not(.edb) #desk .tray .lang{
+ position:relative;display:flex;align-items:center;width:auto;height:auto;margin:0;padding:0;
+ border:0;border-radius:0;background:none;box-shadow:none;font:700 11px/1 Tahoma,"Segoe UI",sans-serif
+}
+.nwebos:not(.edb) #desk .tray .lang::before{content:none}
+.nwebos:not(.edb) #desk .tray .lang a{
+ position:relative;isolation:isolate;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border-radius:2px;
+ color:#e8f2fd;font:inherit;letter-spacing:.3px;text-decoration:none;text-shadow:0 1px #0006
+}
+/* the chip is a pseudo-element under the text (z-index:-1 inside the link's own stacking context), so the hit area can be 44px while the chip stays 26x20 */
+.nwebos:not(.edb) #desk .tray .lang a::before{content:"";position:absolute;z-index:-1;left:calc(50% - 13px);top:calc(50% - 10px);width:26px;height:20px;box-sizing:border-box;border:1px solid transparent;border-radius:2px}
+.nwebos:not(.edb) #desk .tray .lang a[aria-current]{color:#fff}
+.nwebos:not(.edb) #desk .tray .lang a[aria-current]::before{border-color:var(--xp-chip-line);background:var(--xp-chip)}
+.nwebos:not(.edb) #desk .tray .lang a:not([aria-current]):hover{color:#fff}
+.nwebos:not(.edb) #desk .tray .lang a:not([aria-current]):hover::before{background:#ffffff1a;border-color:#ffffff59 #0a3a8a73 #0a3a8a73 #ffffff59}
+.nwebos:not(.edb) #desk .tray .lang a:focus-visible{outline:2px solid #ffd23f;outline-offset:-2px}
+
+/* notification area */
+.nwebos:not(.edb) #desk .nfy{
+ position:relative;display:flex;align-items:center;gap:0;margin-left:3px;padding:0 6px 0 5px;
+ background:var(--xp-tray);border-left:1px solid var(--xp-tray-edge);box-shadow:inset 1px 0 var(--xp-tray-lit);color:#fff
+}
+.nwebos:not(.edb) #desk .tray :is(#tst,#thm,#snd,.tacct){
+ display:grid;place-items:center;flex:none;position:relative;width:44px;height:44px;margin:0;padding:0;
+ border:1px solid transparent;border-radius:2px;background:none;box-shadow:none;color:#fff;cursor:pointer
+}
+.nwebos:not(.edb) #desk .tray :is(#tst,#thm,#snd,.tacct):hover{background:#ffffff26;border-color:#ffffff59 #0a3a8a73 #0a3a8a73 #ffffff59}
+.nwebos:not(.edb) #desk .tray :is(#tst,#thm,#snd,.tacct):is(:active,[aria-expanded=true]){background:#04245a2e;border-color:#0a3a8a80 #ffffff4d #ffffff4d #0a3a8a80}
+.nwebos:not(.edb) #desk .tray :is(#tst,#thm,#snd,.tacct):focus-visible{outline:2px solid #ffd23f;outline-offset:-2px}
+.nwebos:not(.edb) #desk .tray :is(#tst,#thm,#snd,.tacct) svg{width:16px;height:16px;filter:none;box-shadow:none}
+/* merged: the guest span centres its glyph (nwebos-ui.py:132 centring check) and really hides when signed in */
+.nwebos:not(.edb) #desk .tray .tacct .tguest{display:grid;place-items:center}
+.nwebos:not(.edb) #desk .tray .tacct .tguest[hidden]{display:none}
+.nwebos:not(.edb) #desk .tray .tacct img{width:18px;height:18px;border-radius:1px;box-shadow:0 0 0 1px #fff,1px 1px 0 1px #04245a80;object-fit:cover}
+/* signed in: a small green "online" pip on the framed avatar, so even Discord's default blurple avatar never reads as a sign-in button */
+.nwebos:not(.edb) #desk .tray .tacct.in::after{content:"";position:absolute;left:calc(50% + 4px);top:calc(50% + 4px);width:7px;height:7px;box-sizing:border-box;
+ border:1px solid #0b3d12;background:#47c93f;box-shadow:inset 1px 1px #b6f3a4;pointer-events:none}
+.nwebos:not(.edb) #thm .t-moon,.nwebos:not(.edb):is([data-theme=summer-night],[data-night]) #thm .t-sun{display:none}
+.nwebos:not(.edb):is([data-theme=summer-night],[data-night]) #thm .t-moon{display:block}
+.nwebos:not(.edb) #snd[aria-pressed=false] .s-on,.nwebos:not(.edb) #snd[aria-pressed=true] .s-off{display:none}
+.nwebos:not(.edb) .mme .t-moon,.nwebos:not(.edb):is([data-theme=summer-night],[data-night]) .mme .t-sun{display:none}
+.nwebos:not(.edb):is([data-theme=summer-night],[data-night]) .mme .t-moon{display:block}
+.nwebos:not(.edb):not([data-mute]) .mme .s-off,.nwebos:not(.edb)[data-mute] .mme .s-on{display:none}
+.nwebos:not(.edb) #desk .task #clock{padding:0 3px 0 6px;font:12px Tahoma,"Segoe UI",sans-serif;color:#fff;text-shadow:none;white-space:nowrap;cursor:default}
+
+/* ---------- owner status balloon (only rendered when a status is set) ---------- */
+.nwebos:not(.edb) #desk .balloon{
+ position:absolute;right:var(--b-right,8px);bottom:calc(100% + 13px);z-index:62;width:max-content;max-width:min(272px,calc(100vw - 16px));
+ padding:8px 30px 9px 11px;border:1px solid var(--xp-balloon-line);border-radius:8px;background:var(--xp-balloon);color:#000;
+ font:12px/1.45 Tahoma,"Segoe UI",sans-serif;text-align:left;box-shadow:2px 3px 5px #00000059;animation:xpballoon .22s ease-out both
+}
+@keyframes xpballoon{from{opacity:0;transform:translateY(6px)}}
+.nwebos:not(.edb) #desk .balloon::before,.nwebos:not(.edb) #desk .balloon::after{content:"";position:absolute;top:100%;right:var(--tail,18px);border-style:solid;border-color:var(--xp-balloon-line) transparent transparent transparent}
+.nwebos:not(.edb) #desk .balloon::before{border-width:13px 0 0 13px}
+.nwebos:not(.edb) #desk .balloon::after{right:calc(var(--tail,18px) + 1px);margin-top:-1px;border-width:11px 0 0 11px;border-top-color:var(--xp-balloon)}
+/* merged (personal): header row icon + Nils + "seit 13:40" */
+.nwebos:not(.edb) #desk .balloon .bh{display:flex;align-items:center;gap:6px;margin:0 0 2px}
+.nwebos:not(.edb) #desk .balloon .bh b{font-weight:700}
+.nwebos:not(.edb) #desk .balloon .bh time{margin-left:auto;padding-left:12px;padding-right:4px;color:var(--xp-balloon-mut);font-size:11px;white-space:nowrap}
+.nwebos:not(.edb) #desk .balloon .bh svg{width:16px;height:16px;flex:none}
+.nwebos:not(.edb) #desk .balloon .bt{margin:0;overflow-wrap:anywhere}
+.nwebos:not(.edb) #desk .balloon a{display:inline-flex;align-items:center;min-height:44px;margin:0 0 -12px;color:#0b4fd1;text-decoration:underline}
+/* the hit area is 44px (26px on a fine pointer); the visible box always sits in the top-right corner, clear of the since time */
+.nwebos:not(.edb) #desk .balloon .bx{position:absolute;top:0;right:0;display:grid;place-items:start end;width:44px;height:44px;box-sizing:border-box;padding:6px 6px 0 0;border:0;background:none;cursor:pointer}
+.nwebos:not(.edb) #desk .balloon .bx span{display:grid;place-items:center;width:15px;height:15px;border:1px solid #8c8a7c;border-radius:2px;background:linear-gradient(#fff,#e9e7dd);color:#555;font:700 11px/1 Tahoma,sans-serif}
+.nwebos:not(.edb) #desk .balloon .bx:is(:hover,:focus-visible) span{border-color:#a8381e;background:linear-gradient(#f39a7f,#d4532f);color:#fff}
+.nwebos:not(.edb) #desk .balloon .bx:focus-visible{outline:0}
+.nwebos:not(.edb) #desk .balloon .bx:focus-visible span{outline:2px solid #245db8;outline-offset:1px}
+/* an achievement notice that pops up while Nils' balloon is open stacks above it instead of covering it */
+.nwebos:not(.edb):has(#tstb:not([hidden])) body>.achievement-notice{bottom:calc(var(--shell-bar,36px) + 12px + var(--tstb-h,0px))}
+
+/* merged (personal): Nils' status in the phone quick sheet */
+.nwebos:not(.edb) .qs .qst{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:12px 0 0;padding:9px 12px;
+ border:1px solid var(--xp-balloon-line);border-radius:7px;background:var(--xp-balloon);color:#1b1f2a;font:14px/1.35 Tahoma,"Segoe UI",sans-serif}
+.nwebos:not(.edb) .qs .qst svg{width:20px;height:20px;flex:none}
+.nwebos:not(.edb) .qs .qst span{flex:1 1 0;min-width:0}
+.nwebos:not(.edb) .qs .qst time{color:var(--xp-balloon-mut);font-size:12px;white-space:nowrap}
+.nwebos:not(.edb) .qs .qst a{flex-basis:100%;display:flex;align-items:center;min-height:44px;margin:0 0 -9px;padding-left:28px;color:#0b4fd1}
+
+/* ---------- fine pointer: XP-compact (36px bar; 24px tray targets = WCAG 2.5.8 minimum; 30x26 language links) ---------- */
+@media (min-width:701px) and (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)){
+ .nwebos:not(.edb){--shell-bar:36px}
+ .nwebos:not(.edb) #desk #tbtns{padding-block:4px}
+ .nwebos:not(.edb) #desk .task .tbb{min-width:40px}
+ .nwebos:not(.edb) #desk .tray .lang a{width:30px;height:26px}      /* merged: replaces faithful's #lngb size */
+ .nwebos:not(.edb) #desk .tray :is(#tst,#thm,#snd,.tacct){width:24px;height:24px}
+ .nwebos:not(.edb) #desk .nfy{gap:0;padding:0 5px 0 6px}
+ .nwebos:not(.edb) #desk .balloon .bx{width:26px;height:26px}
+ .nwebos:not(.edb) #desk .balloon a{min-height:0;margin:2px 0 0}
+ .nwebos:not(.edb) #desk .balloon{bottom:calc(100% + 10px)}
+}
+
+/* ---------- phone (<=700px): compact launcher search + a taskbar that mirrors the desktop tray ---------- */
+@media (max-width:700px){
+ .nwebos:not(.edb) #desk{--home-search-top:8px;--home-search-height:44px}
+ .nwebos:not(.edb) #desk .hsearch{margin:var(--home-search-top) 10px 0}
+ .nwebos:not(.edb) #desk .hsearch .fld{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+ .nwebos:not(.edb) #desk .hsearch .fld input{
+  height:44px;min-height:44px;padding:0 44px 0 36px;border:1px solid #7f9db9;border-radius:2px;background:#fff;color:#000;
+  font:16px Tahoma,"Segoe UI",sans-serif;box-shadow:inset 1px 1px 2px #00000026,0 1px 3px #001d4d66
+ }
+ .nwebos:not(.edb) #desk .hsearch .fld::before{left:11px;top:13px;width:18px;height:18px;background:#4d5a72}
+ .nwebos:not(.edb) #desk .hsearch .clr{top:0;right:0;width:44px;height:44px}
+ .nwebos:not(.edb) #desk .hsearch .results{top:50px}
+ .nwebos:not(.edb):is([data-theme=summer-night],[data-night]) #desk .hsearch .fld input{background:var(--pn);color:var(--txt);border-color:var(--xp-well)}
+ .nwebos:not(.edb):is([data-theme=summer-night],[data-night]) #desk .hsearch .fld::before{background:var(--mut2)}
+
+ .nwebos:not(.edb) #desk .task{background:var(--xp-bar)}
+ .nwebos:not(.edb) #desk .mbar{gap:0;padding:0;align-items:stretch}
+ .nwebos:not(.edb) #desk .mbar [data-home]{
+  display:flex;align-items:center;gap:6px;width:auto;height:auto;min-width:56px;padding:0 20px 0 11px;border:0;border-radius:0 12px 12px 0;
+  background:var(--xp-start);color:#fff;font:italic 700 18px Tahoma,"Segoe UI",sans-serif;text-shadow:1px 1px 1px #0b2a0bb3;
+  box-shadow:inset 0 1px #ffffff60,inset -1px 0 #ffffff30,inset 0 -2px 2px #0b3d0b55,2px 0 3px #071d5a99
+ }
+ .nwebos:not(.edb) #desk .mbar [data-home]:active{background:var(--xp-start-on);box-shadow:inset 1px 2px 3px #041f04b3}
+ .nwebos:not(.edb) #desk .mbar [data-home] svg{width:22px;height:22px}
+ /* Quick Launch search: only while an app covers the launcher (the launcher has its own field) */
+ .nwebos:not(.edb) #desk .mbar .msrch{display:none}
+ .nwebos:not(.edb) #desk.app-open .mbar .msrch{
+  display:grid;place-items:center;width:46px;height:auto;margin:0 0 0 6px;padding:0;border:1px solid transparent;border-radius:2px;
+  background:none;box-shadow:none;color:#fff
+ }
+ .nwebos:not(.edb) #desk.app-open .mbar .msrch:active{background:#04245a40;border-color:#0a3a8a80 #ffffff4d #ffffff4d #0a3a8a80}
+ .nwebos:not(.edb) #desk .mbar .msrch .ic2{width:20px;height:20px;filter:drop-shadow(1px 1px 0 #0a2a6e)}
+ .nwebos:not(.edb) #desk .mbar .msrch:focus-visible{outline:3px solid #ffd23f;outline-offset:-3px}
+ .nwebos:not(.edb) #desk .mbar .mme{
+  display:flex;align-items:center;gap:7px;width:auto;height:auto;margin-left:auto;padding:0 10px 0 11px;
+  border:0;border-left:1px solid var(--xp-tray-edge);border-radius:0;background:var(--xp-tray);box-shadow:inset 1px 0 var(--xp-tray-lit);
+  color:#fff;font:12px Tahoma,"Segoe UI",sans-serif
+ }
+ .nwebos:not(.edb) #desk .mbar .mme:active{filter:brightness(.92)}
+ .nwebos:not(.edb) #desk .mbar .mme svg{width:16px;height:16px}
+ .nwebos:not(.edb) #desk .mbar .mme .mi{display:none}
+ .nwebos:not(.edb) #desk .mbar .mme .mlang{display:grid;place-items:center;min-width:21px;height:17px;padding:0 2px;border:1px solid;border-color:var(--xp-chip-line);border-radius:2px;background:var(--xp-chip);font:700 10px/1 Tahoma,sans-serif}
+ .nwebos:not(.edb) #desk .mbar .mme:not(.in) img,.nwebos:not(.edb) #desk .mbar .mme.in .tguest{display:none}
+ .nwebos:not(.edb) #desk .mbar .mme .tguest{display:grid}
+ .nwebos:not(.edb) #desk .mbar .mme img{width:20px;height:20px;border:0;border-radius:1px;background:#ffd23f;box-shadow:0 0 0 1px #fff}
+ /* the avatar's wrapper carries the same "online" pip as the desktop tray */
+ .nwebos:not(.edb) #desk .mbar .mme .mav{position:relative;display:grid}
+ .nwebos:not(.edb) #desk .mbar .mme:not(.in) .mav{display:none}
+ .nwebos:not(.edb) #desk .mbar .mme.in .mav::after{content:"";position:absolute;right:-3px;bottom:-3px;width:8px;height:8px;box-sizing:border-box;
+  border:1px solid #0b3d12;background:#47c93f;box-shadow:inset 1px 1px #b6f3a4}
+ .nwebos:not(.edb) #desk .mbar .mme time{display:block;font:12px Tahoma,"Segoe UI",sans-serif}
+ .nwebos:not(.edb) #desk .mbar .mme:focus-visible{outline:3px solid #ffd23f;outline-offset:-3px}
+ .nwebos:not(.edb) #desk .mbar [data-home]:focus-visible{outline:3px solid #ffd23f;outline-offset:-4px}
+ /* an achievement notice borrows the bar for 3.2 s: Start drops its label and the mini tray keeps only account and clock,
+    so the notice gets ~130px at 320 and ~200px at 390 instead of 40px (nwebos-achievements-ui.py mobile()) */
+ .nwebos:not(.edb) #desk .mbar:has(.achievement-notice) [data-home]{padding-inline:14px 18px}
+ .nwebos:not(.edb) #desk .mbar:has(.achievement-notice) [data-home] span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .nwebos:not(.edb) #desk .mbar:has(.achievement-notice) .mme :is(.mst,.t-sun,.t-moon,.s-on,.s-off,.mlang){display:none}
+ .nwebos:not(.edb) #desk .mbar:has(.achievement-notice) .achievement-notice{padding-left:8px}
+}
+@media (max-width:359px){
+ .nwebos:not(.edb) #desk .mbar [data-home] span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .nwebos:not(.edb) #desk .mbar [data-home]{padding-inline:14px 18px}
+}

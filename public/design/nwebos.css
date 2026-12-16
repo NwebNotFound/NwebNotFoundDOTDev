@@ -340,21 +340,6 @@ button.dicon{font:inherit}
 .nwebos:not(.edb) .wm-panel button+button{border-top:1px solid var(--line)}
 .nwebos:not(.edb) .wm button:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--menu-hover);color:var(--txt)}
 .nwebos:not(.edb) .wm button:active{box-shadow:inset 1px 1px var(--menu-line)}
-.nwebos:not(.edb) .task{
- background:var(--chrome-fill);border-top-color:var(--chrome-line);box-shadow:inset 0 -1px var(--chrome-edge)
-}
-.nwebos:not(.edb) #startb{
- align-self:center;min-height:44px;margin-inline:6px 0;padding-inline:10px 15px;
- border:1px solid var(--chrome-edge);border-radius:8px 19px 19px 8px;background:var(--start-fill);
- font:700 17px var(--px)
-}
-.nwebos:not(.edb) #startb:is(:active,[aria-expanded=true]){filter:none;box-shadow:inset 1px 2px 4px #071e15b0}
-.nwebos:not(.edb) #tbtns{padding-block:1px;align-items:center;overflow-x:auto;scrollbar-width:none}
-.nwebos:not(.edb) .tbb{
- min-width:44px;min-height:44px;background:var(--task-fill);border-color:var(--chrome-edge);
- box-shadow:inset 1px 1px #ffffff63;font-weight:700
-}
-.nwebos:not(.edb) .tbb:is(.on,:active){background:var(--task-selected);box-shadow:inset 1px 2px 4px #091735aa}
 .nwebos:not(.edb) :is(.task,#startm) :is(a,button,input):focus-visible{outline:2px solid #ffd23f;outline-offset:-3px}
 .nwebos:not(.edb) #startm{
  left:6px;border-color:var(--chrome-line);border-radius:7px 7px 0 0;background:var(--pn);
@@ -382,12 +367,6 @@ button.dicon{font:inherit}
  .nwebos:not(.edb) #startm{bottom:var(--shell-bar);max-height:calc(100% - var(--shell-bar));overflow:auto}
  .nwebos:not(.edb) #smq{min-height:44px}
  .nwebos:not(.edb) #smres button{min-height:44px}
- .nwebos:not(.edb) .tray{gap:4px;padding-inline:6px;background:var(--chrome-fill)}
- .nwebos:not(.edb) .tray :is(#thm,#snd){width:44px;height:44px}
- .nwebos:not(.edb) .tray #thm i{top:calc(50% - 8px)}
- .nwebos:not(.edb) .tray .lang{width:90px;height:44px}
- .nwebos:not(.edb) .tray .lang::before{width:43px;height:40px}
- .nwebos:not(.edb) .tray .lang[data-lang=en]::before{transform:translateX(44px)}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .player{min-height:100%}

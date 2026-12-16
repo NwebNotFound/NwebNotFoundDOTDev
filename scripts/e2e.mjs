@@ -16,6 +16,7 @@ import "./worker-robust-unit.mjs";
 import "./dos-unit.mjs";
 import "./queue-unit.mjs";
 import "./nwebos-unit.mjs";
+import "./handoff-unit.mjs";
 import "./blog-unit.mjs";
 import { checkBlogCovers } from "./blog-cover-test.mjs";
 import "./draft-file-test.mjs";
@@ -213,7 +214,8 @@ try {
   { const r = await req("/changelog"); ok(r.s === 200 && r.t.includes("Changelog.") && r.t.includes("Stack für Stack") && r.t.includes("/mc/changelog.css"), "GET /changelog → 200 mit Spieler-Einträgen", r.t.slice(0, 200));
     ok(!r.t.includes("creepy_ro") && !r.t.includes("PR #28") && !r.t.includes("Website PR #23") && !/<h[1-4][^>]*>\s*Admin\s*</.test(r.t), "Changelog zeigt keinen Admin-Teil (das Wort Admin im Spielertext ist erlaubt: Rang)");
     const body = r.t.slice(r.t.indexOf('id="changelog"')); ok(!/<script|<style| style=/.test(body.slice(0, body.indexOf("</section>"))), "Changelog-Inhalt ohne Inline-Script/-Style");
-    { const m = await req("/changelog", { testHost: "nwebnotfound.dev" }); ok(m.s === 200 && m.t.includes('data-app="changelog"') && !m.t.includes("/mc/changelog.css"), "Hauptdomain /changelog ist das Neuigkeiten-Fenster, nicht die MC-Seite", String(m.s)); } }
+    { const m = await req("/changelog", { testHost: "nwebnotfound.dev" }), c = await req("/chirp", { testHost: "nwebnotfound.dev" });
+      ok(m.s === 301 && m.h.get("location") === "/chirp" && c.s === 200 && c.t.includes('data-app="chirp"') && !c.t.includes("/mc/changelog.css"), "Hauptdomain /changelog → 301 Chirp, nicht die MC-Seite", `${m.s} ${m.h.get("location")} ${c.s}`); } }
   { const r = await req("/api/mc-parkour"); ok(r.s === 200 && r.j && Object.keys(r.j.courses).length === 0, "Parkour-API leer → courses {}", r.t); const pg = await req("/parkour"); ok(pg.s === 200 && pg.t.includes("/api/mc-parkour") && pg.t.includes("Noch keine Zeiten"), "GET /parkour leer → 200 mit Leerzustand"); }
   console.log("1) Ingest");
   ok((await req("/api/mc-ingest", { method: "POST", body: {} })).s === 401, "Ingest ohne Token → 401");
@@ -482,7 +484,7 @@ try {
     const viewA = await req("/api/profile?discord_id=" + DB_, { cookie: cA, testHost: "nwebnotfound.dev" });
     ok(viewA.j?.user?.id === DA && JSON.stringify(viewA.j).includes(TOK_A) && !JSON.stringify(viewA.j).includes(TOK_B) && !JSON.stringify(viewA.j).includes(DB_), "ansehen (/api/profile): nur die Daten des Sitzungsinhabers, ?discord_id wird ignoriert");
     const pageA = await req("/profile?discord_id=" + DB_, { cookie: cA, testHost: "nwebnotfound.dev" });
-    { const at = pageA.t.indexOf('id="app-profile"'), nx = pageA.t.indexOf('<section class="app"', at + 1), sec = pageA.t.slice(at, nx < 0 ? undefined : nx);   // up to the next window: the guestbook window on the same page is public
+    { const at = pageA.t.indexOf('id="app-profile"'), nx = pageA.t.indexOf('<section class="app"', at + 1), sec = pageA.t.slice(at, nx < 0 ? undefined : nx);   // up to the next window: Chirp (guestbook tab) on the same page is public
       ok(pageA.s === 200 && sec.includes(TOK_A) && !sec.includes(TOK_B), "Profil-Fenster: nur eigene Einträge"); }
     const delA = await req("/api/profile/delete?discord_id=" + DB_, { method: "POST", cookie: cA, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { confirm: "delete", discord_id: DB_, id: DB_, target: DB_, user: DB_ } });
     const gbAfter = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }); const viewB = await req("/api/profile", { cookie: cB, testHost: "nwebnotfound.dev" });
@@ -807,7 +809,7 @@ try {
     { const ext = extUrls(home.t).filter((u) => !/^https:\/\/cdn\.discordapp\.com\/(avatars|embed\/avatars)\//.test(u));   // Discord avatars of guestbook entries (rule 10)
       ok(ext.length === 0, "keine fremden Requests (kein CDN, kein Tracker, keine externen Schriften; nur Discord-Avatare)", ext.slice(0, 3).join(" ")); }
     const en = await hub("/", { headers: { "accept-language": "en-GB,en;q=0.9" } });
-    ok(/<html lang="en" class="no-js nwebos">/.test(en.t) && en.t.includes("What's new"), "Accept-Language en → englische Oberfläche");
+    ok(/<html lang="en" class="no-js nwebos">/.test(en.t) && en.t.includes("What’s new"), "Accept-Language en → englische Oberfläche");
     ok(en.t.includes('<a href="/de" hreflang="de" lang="de">DE</a>') && en.t.includes('<a href="/en" hreflang="en" lang="en" aria-current="true">EN</a>'), "Sprachumschalter verlinkt beide Sprachen und markiert die aktuelle");
     const bare = await hub("/");
     ok(/<html lang="de"/.test(bare.t), "ohne Accept-Language → Deutsch als Standard");
@@ -819,7 +821,7 @@ try {
     ok((deAbout.h.get("set-cookie") || "").includes("nnf_lang=de") && (enAbout.h.get("set-cookie") || "").includes("nnf_lang=en"), "Sprachpräfix setzt das Cookie nnf_lang", deAbout.h.get("set-cookie"));
     ok((await hub("/en")).s === 200 && /<html lang="en"/.test((await hub("/en")).t), "/en (ohne Schluss-Slash) → 200, englisch");
     // Windows answer under both prefixes (no more 302 to an old page); an unknown prefixed path goes to its bare 404.
-    for (const p of ["/de/guestbook", "/en/guestbook", "/en/portfolio"]) {
+    for (const p of ["/de/chirp", "/en/chirp", "/en/portfolio"]) {
       const r = await hub(p);
       ok(r.s === 200 && r.t.includes(`<html lang="${p.slice(1, 3)}" class="no-js nwebos">`) && (r.h.get("set-cookie") || "").includes(`nnf_lang=${p.slice(1, 3)}`), `${p} → 200 Fenster in der Sprache, merkt sie sich`, `${r.s} ${r.h.get("set-cookie")}`);
     }
@@ -848,7 +850,21 @@ try {
     ok(!/>[^<]*(undefined|\{[a-z_]+\})[^<]*</.test(deAbout.t) && !/>[^<]*(undefined|\{[a-z_]+\})[^<]*</.test(soon.t), "keine Rohkeys oder {Platzhalter} im sichtbaren Text");
     const port = await hub("/portfolio");
     ok(port.s === 200 && port.t.includes('data-app="portfolio"') && !port.t.includes('id="projekte"'), "/portfolio → 200, Projekte-Fenster (keine alte Seite)");
-    { const gb = await hub("/guestbook"); ok(gb.s === 200 && gb.t.includes('data-app="guestbook"') && !gb.t.includes("u-bar"), "/guestbook → 200, Gästebuch-Fenster (keine alte Seite)"); }
+    { const gb = await hub("/chirp?tab=guestbook"); ok(gb.s === 200 && gb.t.includes('data-app="chirp"') && /<section class="ch-pane" id="ch-p-guestbook"[^>]*data-ch-pane="guestbook">/.test(gb.t) && !gb.t.includes("u-bar"), "/chirp?tab=guestbook → 200, Chirp mit Gästebuch-Tab (keine alte Seite)"); }
+    // Chirp: every old address lands on the right tab with one permanent redirect; query and language stay.
+    for (const [from, to] of [["/changelog", "/chirp"], ["/de/changelog", "/de/chirp"], ["/en/changelog", "/en/chirp"], ["/changelog?area=cardbound", "/chirp?area=cardbound"],
+      ["/en/changelog?area=server", "/en/chirp?area=server"], ["/guestbook", "/chirp?tab=guestbook"], ["/de/guestbook", "/de/chirp?tab=guestbook"], ["/en/guestbook", "/en/chirp?tab=guestbook"],
+      ["/guestbook?login=failed", "/chirp?login=failed&tab=guestbook"]]) {
+      const r = await hub(from);
+      ok(r.s === 301 && r.h.get("location") === to, `Chirp: ${from} → 301 ${to}`, `${r.s} ${r.h.get("location")}`);
+    }
+    for (const [path, tab] of [["/chirp", "home"], ["/en/chirp?tab=changelog", "changelog"], ["/chirp?area=website", "changelog"], ["/chirp?area=cardbound", "home"], ["/de/chirp?tab=guestbook", "guestbook"], ["/en/chirp?tab=rss", "rss"]]) {
+      const r = await hub(path), sel = r.t.match(/<a role="tab" id="ch-t-(\w+)"[^>]*aria-selected="true"/);
+      ok(r.s === 200 && sel?.[1] === tab && new RegExp(`id="ch-p-${tab}"[^>]*data-ch-pane="${tab}">`).test(r.t), `Chirp: ${path} → Tab ${tab} ohne JavaScript`, `${r.s} ${sel?.[1]}`);
+    }
+    { const rss = await hub("/en/chirp?tab=rss"), urls = [...rss.t.matchAll(/data-copy-feed="([^"]+)"/g)].map((m) => m[1]);
+      ok(urls.length === 12 && urls.includes("https://nwebnotfound.dev/en/changelog/feed.xml") && urls.includes("https://cardbound.nwebnotfound.dev/feeds/patch-notes.xml") && !urls.some((u) => /guestbook/.test(u)), "Chirp RSS: 12 bestehende Feeds, keiner fürs Gästebuch", urls.join(" "));
+      for (const u of urls.filter((u) => u.startsWith("https://nwebnotfound.dev/"))) { const f = await hub(u.slice("https://nwebnotfound.dev".length)); ok(f.s === 200 && /application\/rss\+xml/.test(f.h.get("content-type") || ""), `Chirp RSS: ${u} existiert`, f.s); } }
     const mcHome = await req("/");
     ok(mcHome.s === 200 && mcHome.t.includes("Kein offizielles Minecraft-Produkt") && !mcHome.t.includes("sm-root") && mcHome.t.includes('data-app="status"'), "mc.nwebnotfound.dev / = Block Edition, Status-Fenster mit Rechtshinweis (kein Hub-Theme, Regression)");
   }
@@ -1013,7 +1029,7 @@ try {
     const kf = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
     const slow = kf.filter((m) => [...m[2].matchAll(/([a-z-]+)\s*:/g)].some((p) => !["transform", "opacity"].includes(p[1]))).map((m) => m[1]);
     ok(kf.length > 20 && slow.length === 0, "Keyframes animieren nur transform/opacity (kein box-shadow etc. pro Frame)", slow.join(","));
-    const osGb = await fetch(BASE + "/guestbook", { headers: { "x-nnf-test-host": "nwebnotfound.dev" } }).then((r) => r.text());
+    const osGb = await fetch(BASE + "/chirp?tab=guestbook", { headers: { "x-nnf-test-host": "nwebnotfound.dev" } }).then((r) => r.text());
     ok(osGb.includes('class="no-js nwebos"') && !/<script[^>]+turnstile\/v0\/api\.js/.test(osGb) && /render=explicit/.test(fs.readFileSync(ROOT + "public/design/nwebos.js", "utf8")), "NwebOS-Gästebuch: Turnstile erst beim Formular (nwebos.js, kein api.js im Kopf)");
     const mi = await fetch(BASE + "/markt/diamond", { headers: { host: HOST } }).then((r) => r.text());
     ok(!/<script[^>]+turnstile\/v0\/api\.js/.test(mi), "Markt-Item: kein Turnstile-Skript beim Laden");
@@ -1436,7 +1452,7 @@ try {
     const MH = "nwebnotfound.dev", MO = "https://" + MH, b = (path, o = {}) => req(path, { testHost: MH, ...o });
   // Verwaltung: no trace for guests and non-admins in the public HTML (app index, search index, icons, adm-q); admins get it
   { const traces = ["Verwaltung", '"k":"admin"', "nwebos-admin", "adm-q", "ic-admin"], seen = (t) => traces.filter((w) => t.includes(w));
-    for (const path of ["/", "/about", "/portfolio", "/guestbook"]) {
+    for (const path of ["/", "/about", "/portfolio", "/chirp?tab=guestbook"]) {
       const guest = await req(path, { testHost: "nwebnotfound.dev" }), plain = await req(path, { cookie: c2, testHost: "nwebnotfound.dev" }), adm = await req(path, { cookie: c1, testHost: "nwebnotfound.dev" });
       ok(guest.s === 200 && seen(guest.t).length === 0 && plain.s === 200 && seen(plain.t).length === 0, `Verwaltung: kein Hinweis im HTML von ${path} für Gast und Nicht-Admin`, `${seen(guest.t)} | ${seen(plain.t)}`);
       ok(adm.s === 200 && seen(adm.t).length === traces.length, `Verwaltung: im HTML von ${path} für Admins vorhanden`, seen(adm.t).join());
@@ -1472,9 +1488,9 @@ try {
     const stale = await AP("PATCH", projectPath, { text_de: "x", version: 0 }), noOrig = await AP("POST", "/api/admin/projects", { title_de: "x", status: "live", progress: 1 }, { origin: null });
     ok(stale.s === 409 && noOrig.s === 403, "Verwaltung: alte Version 409, ohne Origin 403", `${stale.s} ${noOrig.s}`);
     const nw = await AP("POST", "/api/admin/changelog", { day: "2026-11-08", area: "website", title_de: "E2E-Neuigkeit", text_de: "Ein Satz." });
-    const draftWin = await req("/changelog", { testHost: "nwebnotfound.dev", os: true });
+    const draftWin = await req("/chirp", { testHost: "nwebnotfound.dev", os: true });
     const pub = await AP("POST", `/api/admin/changelog/${nw.j?.item?.id}/publish`, { version: 1 });
-    const liveWin = await req("/changelog", { testHost: "nwebnotfound.dev", os: true }), feed = await req("/changelog/feed.xml", { testHost: "nwebnotfound.dev" });
+    const liveWin = await req("/chirp", { testHost: "nwebnotfound.dev", os: true }), feed = await req("/changelog/feed.xml", { testHost: "nwebnotfound.dev" });
     ok(nw.s === 201 && !draftWin.t.includes("E2E-Neuigkeit") && pub.s === 200 && liveWin.t.includes("E2E-Neuigkeit") && feed.t.includes("E2E-Neuigkeit"), "Verwaltung: Neuigkeit erst nach Veröffentlichen im Fenster und im RSS", `${nw.s} ${pub.s}`);
     const hb = await AP("PATCH", "/api/admin/home/home.hero", { lang: "de", version: 0, data: { name: "Nils", lead: "E2E-Lead aus D1" } });
     const ab = await req("/about", { testHost: "nwebnotfound.dev", os: true });
@@ -1486,13 +1502,34 @@ try {
     ok(hide.s === 200 && !JSON.stringify(gbPub.j).includes("e2e-ausblenden") && JSON.stringify(gbAdm.j).includes("e2e-ausblenden"), "Verwaltung: ausgeblendeter Gästebucheintrag nicht öffentlich, in der Moderation sichtbar", hide.s);
     const logged = sqlRows("SELECT section, action FROM admin_log ORDER BY id").map((r) => r.section + ":" + r.action).join(",");
     ok(logged === "changelog:publish,guestbook:hide", "Verwaltung: admin_log nur für Veröffentlichen/Ausblenden/Löschen, nicht für Anlegen/Speichern", logged);
+    // Publication safety: a live row dated after today (Europe/Berlin) stays off Chirp, the API fragment and both feeds
+    // until its day. The row of today is the control that the same read path is live.
+    { const berlin = (ms) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(ms);
+      const today = berlin(Date.now()), later = berlin(Date.now() + 2 * 86400000);
+      sql(`INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('${today}', 'website', 'E2E-Heute', 'x', 'live', 0, 1, 0), ('${later}', 'website', 'E2E-Zukunft', 'x', 'live', 0, 1, 0)`);
+      const seen = await Promise.all(["/chirp?tab=changelog", "/en/chirp?tab=changelog", "/api/changelog?lang=de&view=chirp", "/api/changelog?lang=de", "/changelog/feed.xml", "/en/changelog/feed.xml"].map((u) => req(u, { testHost: "nwebnotfound.dev", os: !u.startsWith("/api/") && !u.endsWith(".xml") })));
+      ok(seen.every((r) => r.s === 200 && r.t.includes("E2E-Heute") && !r.t.includes("E2E-Zukunft")), "Zukunftsschutz: Eintrag mit späterem Tag weder in Chirp, API noch RSS (heutiger schon)", seen.map((r) => `${r.s}:${r.t.includes("E2E-Heute")}/${r.t.includes("E2E-Zukunft")}`).join(" "));
+      sql("DELETE FROM changelog WHERE title_de IN ('E2E-Heute', 'E2E-Zukunft')"); }
+    // Guestbook flood guard: the fourth entry within ten minutes from one Discord account is a 429 with a wait time,
+    // answered before Turnstile (no siteverify call). Older entries do not count (then the missing token is a 403).
+    { const RID = "100000000000000077";
+      sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES ('srate','${RID}','rate','Rate',datetime('now','+1 day'))`);
+      const cr = await cookieFor("srate"), post = () => req("/api/guestbook", { method: "POST", cookie: cr, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { message: "Noch ein Eintrag" } });
+      sql(`INSERT INTO entries (name, message, discord_id, created_at) VALUES ('Rate','e2e-rate-alt','${RID}',datetime('now','-11 minutes')),('Rate','e2e-rate-alt','${RID}',datetime('now','-12 minutes')),('Rate','e2e-rate-alt','${RID}',datetime('now','-13 minutes'))`);
+      const calm = await post();
+      sql(`INSERT INTO entries (name, message, discord_id, created_at) VALUES ('Rate','e2e-rate','${RID}',datetime('now','-1 minutes')),('Rate','e2e-rate','${RID}',datetime('now','-2 minutes')),('Rate','e2e-rate','${RID}',datetime('now','-3 minutes'))`);
+      const busy = await post(), other = await req("/api/guestbook", { method: "POST", cookie: c2, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { message: "x" } });
+      ok(calm.s === 403 && busy.s === 429 && busy.j?.retry_after >= 30 && busy.j.retry_after <= 600 && busy.h.get("retry-after") === String(busy.j.retry_after) && other.s === 403,
+        "Gästebuch: höchstens 3 Einträge pro 10 Minuten und Konto (429 mit Wartezeit), ältere und andere Konten nicht betroffen", `${calm.s} ${busy.s} ${busy.j?.retry_after} ${other.s}`);
+      ok(sqlRows(`SELECT COUNT(*) AS n FROM entries WHERE discord_id = '${RID}'`)[0].n === 6, "Gästebuch: abgelehnte Einträge werden nicht gespeichert");
+      sql(`DELETE FROM entries WHERE discord_id = '${RID}'`); sql("DELETE FROM sessions WHERE id = 'srate'"); }
     // D1 budget: public GETs of every window (signed out) write nothing. Snapshot of every table's rows (the local
     // engine bumps its own _cf_METADATA counter on each query, so PRAGMA data_version can't tell reads from writes).
     if (sqliteDb) {
       const tabs = sqliteDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('_cf_METADATA', 'sqlite_sequence')").all().map((r) => r.name);
       const dv = () => tabs.map((t) => JSON.stringify(sqliteDb.prepare(`SELECT * FROM "${t}"`).all())).join("|");
       const writers = [];
-      for (const w of ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten", "/changelog", "/writing", "/guestbook", "/music", "/trash", "/profile", "/pixelwand", "/en/about", "/nope-404", "/api/guestbook", "/api/blog", "/changelog/feed.xml", "/blog/feed.xml"]) {
+      for (const w of ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten", "/chirp", "/chirp?tab=guestbook", "/chirp?tab=rss", "/changelog", "/writing", "/guestbook", "/music", "/trash", "/profile", "/pixelwand", "/en/about", "/nope-404", "/api/guestbook", "/api/blog", "/changelog/feed.xml", "/blog/feed.xml"]) {
         const v = dv(); await req(w, { testHost: "nwebnotfound.dev", os: !w.startsWith("/api/") && !w.endsWith(".xml") }); if (dv() !== v) writers.push(w);
       }
       ok(!writers.length, "D1-Budget: öffentliche Aufrufe aller Fenster schreiben 0 Zeilen", writers.join(" "));
@@ -1564,9 +1601,11 @@ try {
     const mc = await CI(ev(9002, "## Changelog\narea: mc\nde: E2E-Serverneuigkeit – automatisch", "NwebNotFound/mc-stack"));
     const bad = await CI(ev(9003, "## Changelog\narea: site\nde: x"), "Bearer falsch"), none = await CI(ev(9004, "## Changelog\nnone"));
     ok(site.s === 201 && mc.s === 201 && bad.s === 401 && none.s === 202, "Changelog-Automatik: PR-Ereignis → Eintrag; falscher Token 401; none übersprungen", `${site.s} ${mc.s} ${bad.s} ${none.s}`);
-    const win = await req("/changelog", { testHost: "nwebnotfound.dev", os: true }), winEn = await req("/en/changelog", { testHost: "nwebnotfound.dev", os: true }), mcPage = await req("/changelog");
+    const win = await req("/chirp?tab=changelog", { testHost: "nwebnotfound.dev", os: true }), winEn = await req("/en/chirp?tab=changelog", { testHost: "nwebnotfound.dev", os: true }), mcPage = await req("/changelog");
     ok(win.t.includes("E2E-Automatik") && win.t.includes("E2E-Serverneuigkeit") && winEn.t.includes("E2E automation") && mcPage.t.includes("E2E-Serverneuigkeit") && mcPage.t.includes("Automatisch aus den Änderungen") && !mcPage.t.includes("E2E-Automatik"),
-      "Changelog-Automatik: Neuigkeiten-Fenster (DE/EN) und mc-/changelog (nur Server-Einträge) zeigen sie", mcPage.s);
+      "Changelog-Automatik: Chirp (DE/EN) und mc-/changelog (nur Server-Einträge) zeigen sie", mcPage.s);
+    { const home = win.t.slice(win.t.indexOf('data-ch-feed="home"'), win.t.indexOf('data-ch-feed="changelog"')), log = win.t.slice(win.t.indexOf('data-ch-feed="changelog"'));
+      ok(!/\/pull\/\d+|#9001/.test(home) && log.includes('href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"'), "Chirp: PR-Links nur im Changelog-Tab, Home ohne PR-Nummern"); }
     const fragment = (lang, etag) => req("/api/changelog?lang=" + lang, { testHost:"nwebnotfound.dev",
       headers: etag ? { "if-none-match":etag } : {} });
     const newsEnglish = await fragment("en"), newsTag = newsEnglish.h.get("etag");
@@ -1575,6 +1614,9 @@ try {
       && !newsEnglish.t.includes("<script") && newsEnglish.t.includes('href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"')
       && newsTag && newsEnglish.h.get("x-news-revision") === newsTag && fresh.s === 304 && !fresh.t && german.s === 200 && german.t.includes("E2E-Automatik"),
       "What’s New shares public entries and release links with the app, with language-specific 304 refreshes", newsEnglish.s);
+    { const view = await req("/api/changelog?lang=en&view=chirp", { testHost: "nwebnotfound.dev" }), tag = view.h.get("etag"), again = await req("/api/changelog?lang=en&view=chirp", { testHost: "nwebnotfound.dev", headers: { "if-none-match": tag } });
+      ok(view.s === 200 && view.t.startsWith('<div class="ch-fresh">') && view.t.includes('data-ch-feed="home"') && view.t.includes('data-ch-feed="changelog"') && view.t.includes("E2E automation") && !view.t.includes("<script") && !view.t.includes('class="msgs"') && tag && again.s === 304,
+        "Chirp live refresh: /api/changelog?view=chirp liefert Home + Changelog (ohne Gästebuch) und 304 bei gleichem ETag", `${view.s} ${again.s}`); }
     const again = await CI(ev(9001, "## Changelog\narea: site\nde: E2E-Automatik – aus dem PR\nen: E2E automation – from the PR"));
     const rowId = sqlRows("SELECT id, version FROM changelog WHERE source = 'NwebNotFound/NwebNotFoundDOTDev#9001'")[0];
     const edit = await req(`/api/admin/changelog/${rowId.id}`, { method: "PATCH", cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { title_de: "Von Nils geändert", version: rowId.version } });
@@ -1648,7 +1690,7 @@ try {
   }
   py("NwebOS-Blog-Editor im Browser fehlgeschlagen", "scripts/nwebos-editor-ui.py", BASE, c1, c2);
   py("Blog reading, return and filters failed", "scripts/nwebos-journal-ui.py", BASE);
-  py("Blog and What’s New window refresh failed", "scripts/nwebos-blog-refresh-ui.py", BASE);
+  py("Blog and Chirp window refresh failed", "scripts/nwebos-blog-refresh-ui.py", BASE);
   py("Blog cover editor failed", "scripts/blog-cover-ui.py", BASE, c1);
   // Verwaltung (still admin here): the browser flows, then the tap guard on its views (signed-in only)
   const releaseTest = spawnSync(process.execPath, ["scripts/studio-archive-test.mjs"], { cwd: ROOT, stdio: "inherit" });
@@ -1685,24 +1727,26 @@ try {
   sql("DELETE FROM projects WHERE title_de = 'Guard-Projekt'"); sql("DELETE FROM changelog WHERE title_de = 'Guard-Neuigkeit'");
   py("NwebOS-UX-Regressionen (Sprache, Icons, Selektion, Musik, Edit-Stift) fehlgeschlagen", "scripts/nwebos-ux-ui.py", BASE, c1);
   py("NwebOS: Fenstermenüs fehlgeschlagen", "scripts/nwebos-menu-ui.py", BASE, c1, c2);
+  // Nils' tray status: the script writes home.status through the admin API (local D1, c1 is still admin here) and lets it expire again at the end.
+  py("NwebOS: XP-Taskleiste (Status-Sprechblase, geparkte Fenster, Uhr, Sprachlinks) fehlgeschlagen", "scripts/nwebos-status-ui.py", BASE, c1);
   sql("DELETE FROM mc_player_ranks WHERE name = 'Nils' AND rank = 'admin' AND weight = 100 AND updated_at = 0");
   // NwebOS (src/nwebos.js) is the default (Nils 07.11.); ?nwebos=0 opts out to the current pages, which stay for
   // paths without an NwebOS app yet.
   {
     const MH = "nwebnotfound.dev", n = (path, o = {}) => req(path, { testHost: MH, os: true, ...o });
-    const home = await n("/"), de = await n("/de"), en = await n("/en"), gb = await n("/guestbook");
-    ok([home, de, en, gb].every((r) => r.s === 200 && r.t.includes('class="no-js nwebos"')) && gb.t.includes('id="app-guestbook"') && en.t.includes('<html lang="en" class="no-js nwebos">'), "NwebOS: Standard auf /, /de, /en und /guestbook (ohne Cookie)", [home, de, en, gb].map((r) => r.s).join(" "));
+    const home = await n("/"), de = await n("/de"), en = await n("/en"), gb = await n("/chirp?tab=guestbook");
+    ok([home, de, en, gb].every((r) => r.s === 200 && r.t.includes('class="no-js nwebos"')) && gb.t.includes('id="app-chirp"') && en.t.includes('<html lang="en" class="no-js nwebos">'), "NwebOS: Standard auf /, /de, /en und /chirp?tab=guestbook (ohne Cookie)", [home, de, en, gb].map((r) => r.s).join(" "));
     // fix/nwebos-no-optout: no old pages any more. A left-over opt-out link goes to the clean URL and clears the old
     // cookie; the old cookie itself changes nothing.
     const out = await n("/about?nwebos=0"), back = await n("/about?nwebos=1");
     ok(out.s === 302 && out.h.get("location") === "/about" && /^nnf_os=; Path=\/; Max-Age=0/.test(out.h.get("set-cookie") || "") && back.s === 302 && /Max-Age=0/.test(back.h.get("set-cookie") || ""), "NwebOS: ?nwebos=0|1 → saubere URL, altes Opt-out-Cookie gelöscht", `${out.s} ${back.s} ${out.h.get("set-cookie")}`);
-    const old = await n("/guestbook", { cookie: "nnf_os=0" }), oldHome = await n("/", { cookie: "nnf_os=0" }), head = await n("/about", { method: "HEAD" });
+    const old = await n("/chirp?tab=guestbook", { cookie: "nnf_os=0" }), oldHome = await n("/", { cookie: "nnf_os=0" }), head = await n("/about", { method: "HEAD" });
     ok(old.s === 200 && old.t.includes('class="no-js nwebos"') && oldHome.t.includes('class="no-js nwebos"') && !old.t.includes("u-bar"), "NwebOS: altes Opt-out-Cookie zeigt trotzdem NwebOS (keine alten Seiten)", `${old.s} ${oldHome.s}`);
     ok(head.s === 200 && head.t === "", "NwebOS: HEAD antwortet wie GET, ohne Body", `${head.s} ${head.t.length}`);
     // #nwebos-apps: every main-site page is a window; HTTP status and caching stay honest.
     const osOn = (r) => r.t.includes('class="no-js nwebos"');
-    const blog = await n("/blog"), post = await n("/blog/eine-navigation-fuer-zwei-seiten"), miss = await n("/blog/gibt-es-nicht"), prof = await n("/profile"), profIn = await n("/profile", { cookie: c1 }), chl = await n("/changelog"), mc = await req("/");
-    ok([blog, post, prof, chl].every((r) => r.s === 200 && osOn(r)) && blog.t.includes('id="app-blog"') && post.t.includes('id="app-blog-post"') && miss.s === 404 && osOn(miss) && miss.t.includes('id="app-notfound"') && mc.t.includes('class="no-js nwebos edb mc"') && !mc.t.includes('id="app-blog"'), "NwebOS: Blog, Beitrag, Profil, Changelog als Fenster, unbekannter Beitrag = 404-Fenster, mc.* = Block Edition (eigene Apps)", `${blog.s} ${post.s} ${miss.s} ${prof.s} ${chl.s} ${mc.s}`);
+    const blog = await n("/blog"), post = await n("/blog/eine-navigation-fuer-zwei-seiten"), miss = await n("/blog/gibt-es-nicht"), prof = await n("/profile"), profIn = await n("/profile", { cookie: c1 }), chl = await n("/chirp"), mc = await req("/");
+    ok([blog, post, prof, chl].every((r) => r.s === 200 && osOn(r)) && blog.t.includes('id="app-blog"') && post.t.includes('id="app-blog-post"') && miss.s === 404 && osOn(miss) && miss.t.includes('id="app-notfound"') && mc.t.includes('class="no-js nwebos edb mc"') && !mc.t.includes('id="app-blog"'), "NwebOS: Blog, Beitrag, Profil, Chirp als Fenster, unbekannter Beitrag = 404-Fenster, mc.* = Block Edition (eigene Apps)", `${blog.s} ${post.s} ${miss.s} ${prof.s} ${chl.s} ${mc.s}`);
     ok(/private/.test(prof.h.get("cache-control") || "") && prof.h.get("x-robots-tag") === "noindex" && !prof.t.includes("Weiterlesen") && profIn.t.includes("Nils"), "NwebOS: Profil privat (private, noindex), Gast ohne Daten");
     const other = await Promise.all(["/music", "/writing", "/trash", "/pixelwand", "/en/blog", "/de/blog"].map((p) => n(p)));
     const unk = await n("/sommerfest"), ws = await n("/writing/series/x"), w1 = await n("/writing/gibt-es-nicht"), feed = await n("/blog/feed.xml"), css = await n("/design/nwebos-apps.css");
@@ -1744,6 +1788,10 @@ try {
   process.env.NWEBOS_LOGOUT_COOKIE = clo;   // py() hands process.env to the browser scripts
   py("NwebOS im Browser fehlgeschlagen", "scripts/nwebos-ui.py", BASE, c1);
   py("NwebOS discoveries failed", "scripts/nwebos-secrets-ui.py", BASE, c1);
+  // Chirp: three live blog rows on one day become one grouped row on Home (removed again after the suite).
+  sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-03', 'blog', 'Chirp-Gruppe 1', 'x', 'live', 0, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 2', 'x', 'live', 1, 1, 0), ('2026-11-03', 'blog', 'Chirp-Gruppe 3', 'x', 'live', 2, 1, 0)");
+  try { py("Chirp (Tabs, alte Adressen, gespeicherte Fenster, Gruppen, Gästebuch-Limit, Tray, Startmenü) im Browser fehlgeschlagen", "scripts/nwebos-chirp-ui.py", BASE, c1); }
+  finally { sql("DELETE FROM changelog WHERE title_de LIKE 'Chirp-Gruppe %'"); }
   py("NwebOS: Projects-Fenster und Touch-Bedienung fehlgeschlagen", "scripts/nwebos-touch-ui.py", BASE);
   py("NwebOS: isolierte Pixelwand-Vorschau fehlgeschlagen", "scripts/pixelwand-ui.py", BASE);
   if (BROWSER) {

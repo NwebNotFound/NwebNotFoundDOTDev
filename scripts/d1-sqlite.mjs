@@ -12,12 +12,20 @@ export function makeD1({ schema = true } = {}) {
   // D1 accepts ArrayBuffer blobs. node:sqlite expects a view of the same bytes.
   const norm = (v) => v instanceof ArrayBuffer ? new Uint8Array(v) :
     (v === undefined ? null : typeof v === "boolean" ? (v ? 1 : 0) : v);
+  // Some node:sqlite releases (22.19) reject numbered parameters (?1, ?2) even when every index is bound.
+  // D1 accepts them. Rewrite a numbered-only statement into anonymous ones with the values in text order.
+  const positional = (sql, params) => {
+    if (!/\?\d/.test(sql) || /\?(?!\d)/.test(sql)) return [sql, params];
+    const ordered = [];
+    return [sql.replace(/\?(\d+)/g, (_, n) => { ordered.push(params[n - 1]); return "?"; }), ordered];
+  };
+  const prep = (sql, params) => { const [text, values] = positional(sql, params); return [db.prepare(text), values]; };
   const stmt = (sql, params = []) => ({
     sql, params,
     bind: (...p) => stmt(sql, p.map(norm)),
-    first: async (col) => { const r = db.prepare(sql).get(...params); return r == null ? null : col ? r[col] : { ...r }; },
-    all: async () => ({ results: db.prepare(sql).all(...params).map((r) => ({ ...r })), meta: {} }),
-    run: async () => { const r = db.prepare(sql).run(...params); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
+    first: async (col) => { const [s, v] = prep(sql, params); const r = s.get(...v); return r == null ? null : col ? r[col] : { ...r }; },
+    all: async () => { const [s, v] = prep(sql, params); return { results: s.all(...v).map((r) => ({ ...r })), meta: {} }; },
+    run: async () => { const [s, v] = prep(sql, params); const r = s.run(...v); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
   });
   return {
     raw: db,

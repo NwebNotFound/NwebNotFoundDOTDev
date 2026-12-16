@@ -26,8 +26,8 @@ SWITCHES = r"""() => [...document.querySelectorAll(".win.focus .p3s")].map((s) =
   return [s.dataset.p3Pref, reach(-1, 0) + reach(1, 0) + 1, reach(0, -1) + reach(0, 1) + 1]; })"""
 H = "nwebnotfound.dev"
 GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000000000100010000020144003b")
-ROUTES = ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten", "/music", "/writing", "/guestbook",
-          "/trash", "/profile", "/changelog", "/pixelwand", "/sommerfest", "/blog/admin",
+ROUTES = ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten", "/music", "/writing", "/chirp?tab=guestbook",
+          "/trash", "/profile", "/chirp", "/chirp?tab=changelog", "/chirp?tab=rss", "/pixelwand", "/sommerfest", "/blog/admin",
           "/writing/series/test-fixture-serie", "/writing/test-fixture-serie/2", "/writing?tag=fiction"]
 if os.environ.get("GUARD_ROUTES"):
     ROUTES = os.environ["GUARD_ROUTES"].split(",")
@@ -124,7 +124,8 @@ READY = {
     "/about": ".bio", "/portfolio": ".project-catalog", "/blog": ".journal-link",
     "/blog/eine-navigation-fuer-zwei-seiten": ".rd", "/blog/admin": "[data-replace-post]",
     "/music": ".beatmaker [data-step]", "/writing": CHAPTER,
-    "/trash": "[data-trash-file]", "/profile": "#p3-over-tab", "/changelog": "[data-clf]",
+    "/trash": "[data-trash-file]", "/profile": "#p3-over-tab", "/chirp": "[data-ch-pane=home]:not([hidden])",
+    "/chirp?tab=changelog": "[data-ch-pane=changelog]:not([hidden])", "/chirp?tab=rss": "[data-copy-feed]",
     "/pixelwand": ".soonw", "/writing/series/test-fixture-serie": ".fchip ~ .book-entry " + CHAPTER,
     "/writing/test-fixture-serie/2": ".rbook h1", "/writing?tag=fiction": ".fchip ~ .book-entry " + CHAPTER,
     "/admin": ".admin-tiles", "/admin/home": "[name=name]", "/admin/studio": "[data-sa=track]",
@@ -163,7 +164,7 @@ def open_route(pg, path, who, night):
         return
     window = pg.locator(".win.focus")
     target = ".nf" if denied else READY.get(path, ":scope > *")
-    if urlsplit(path).path == "/guestbook":
+    if path.startswith("/chirp?tab=guestbook"):
         # A confirmed session replaces the guest prompt with the composer.
         target = ".chat [data-gb-compose] textarea[name=message]" if signed else ".chat .say"
     window.locator(".wc").locator(target).first.wait_for(timeout=10000)
@@ -203,12 +204,12 @@ with sync_playwright() as p:
                             if kind == "tap": found.append(("/profile (Einstellungen)", f"{who} {width} {'night' if night else 'day'}", kind, what, info))
                         for key, hw, hh in pg.evaluate(SWITCHES):
                             if hw < MIN or hh < MIN: found.append(("/profile (Einstellungen)", f"{who} {width} {'night' if night else 'day'}", "tap", f"switch {key}", f"{hw}x{hh}"))
-                    if path == "/guestbook":   # the error toast of a failed Discord sign-in (?login=failed)
-                        open_route(pg, "/guestbook?login=failed", who, night)
+                    if path == "/chirp?tab=guestbook":   # the error toast of a failed Discord sign-in (?login=failed)
+                        open_route(pg, "/chirp?tab=guestbook&login=failed", who, night)
                         pg.locator(".toast.err").wait_for(timeout=5000)
                         settled(pg, ".toast.err")
                         for kind, what, info in pg.evaluate(PROBE, MIN):
-                            if kind == "tap" and ("xpbtn" in what or "Nochmal" in info): found.append(("/guestbook?login=failed", f"{who} {width} {'night' if night else 'day'}", kind, what, info))
+                            if kind == "tap" and ("xpbtn" in what or "Nochmal" in info): found.append(("/chirp?tab=guestbook&login=failed", f"{who} {width} {'night' if night else 'day'}", kind, what, info))
                     if path == "/":   # states that only exist after a tap: the quick sheet, the search with text
                         where = f"{who} {width} {'night' if night else 'day'}"
                         pg.locator("[data-quick]").click()

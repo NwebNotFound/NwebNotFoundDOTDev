@@ -1,4 +1,4 @@
-# Blog and What’s New
+# Blog, Chirp and RSS
 
 The Blog editor and Writing both accept [Markdown files](markdown-files.md). Review the file, then choose **Create draft**. Publishing is a separate step.
 
@@ -24,23 +24,36 @@ Text autosaves while you write. Editing a published post updates the live text. 
 
 A confirmed public edit refreshes open Blog, reader and search windows in the same browser. Only a change notification crosses tabs. A visitor using a different browser gets current posts on a new visit.
 
+## Chirp
+
+[Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It has four tabs, and each has its own address:
+
+- **Home** (`/chirp`) lists publications: Card Bound articles, blog posts, music, writing and the pixel wall. When one source publishes three or more items on the same day, Home shows one row such as “Card Bound · 16 updates”. Select it to expand the items in place. Home shows no pull request numbers.
+- **Changelog** (`/chirp?tab=changelog`) lists website and Minecraft server releases with their labels and pull request links.
+- **Guestbook** (`/chirp?tab=guestbook`) shows the latest entries. Visitors sign in with Discord to write one. Turnstile and moderation in [Admin](https://nwebnotfound.dev/en/admin/guestbook) are unchanged. Each Discord account can post at most three entries in ten minutes. A fourth gets a friendly wait message, and the draft stays in the field.
+- **RSS** (`/chirp?tab=rss`) lists every existing feed with a copy button. The guestbook has no feed.
+
+Old addresses still work. `/changelog` and `/guestbook`, with or without `/de` or `/en`, redirect permanently to the matching Chirp tab and keep `?area=`. Links to a day, such as `/changelog#2026-12-16`, open the tab that has that day. Windows saved in a browser before Chirp reopen as Chirp. The feeds, `/api/changelog`, `/api/guestbook`, Admin and [mc.nwebnotfound.dev/changelog](https://mc.nwebnotfound.dev/changelog) keep their addresses.
+
 ## What appears automatically
 
-[What’s New](https://nwebnotfound.dev/en/changelog) and its [RSS feed](https://nwebnotfound.dev/en/changelog/feed.xml) use the same public timeline. Published posts, playable Studio releases and published writing link to the original item. Each source contributes up to 30 entries. The feed contains the newest 30 combined. The browser checks the active window on focus and every two minutes. It keeps the last readable version during connection failures.
+Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed.xml) use the same public timeline. Published posts, playable Studio releases and published writing link to the original item. Each source contributes up to 30 entries. The feed contains the newest 30 combined, one item per entry, including items that Home groups. The browser checks the open Chirp window on focus and every two minutes. It keeps the last readable version during connection failures.
+
+- A live release note dated after today (Europe/Berlin) stays off Chirp, the API and both feeds until that day.
 
 - Creating or editing a draft does not publish an announcement. Private FL Studio files, previews, hidden series, archived stories and withdrawn releases stay out of automatic entries.
 - Keep the existing German and English release notes in each website pull request under **Changelog**. Use **none** for internal work. GitHub validates the text.
 - A successful production run of `bash scripts/deploy.sh` publishes notes from merged pull requests included in the deployed revision. A dry run, a failed upload or a merge by itself makes no website announcement.
 - If the Worker deployment succeeds but publishing the notes fails, rerun `node scripts/publish-changelog.mjs --remote --deployed-head <full-deployed-commit>` from a checkout containing the deployed history. Verify the commit against the deployment log. The publisher preserves editor changes and withdrawn notes, and reuses the same source ID on retry.
 - Manual release notes remain available in Admin. Use them for updates that have no post or deployment of their own.
-- Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. The optional Music, Writing and Pixel Wall filters appear when they have entries. Readers can share a view such as `/en/changelog?area=music`.
+- Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. Home shows a filter for each source that has entries. Readers can share a view such as `/en/chirp?area=music`.
 - Editing a new release preserves its feed identity. The upgrade keeps the old feed identifiers for unchanged entries. Two distinct entries can share a day and title.
 
 ## Card Bound
 
-[What’s New for Card Bound](https://nwebnotfound.dev/en/changelog?area=cardbound) shows articles from the [public game feed](https://cardbound.nwebnotfound.dev/feed.xml) in their original English. The same articles enter the [German](https://nwebnotfound.dev/changelog/feed.xml) and [English](https://nwebnotfound.dev/en/changelog/feed.xml) What’s New feeds. Their links, dates and permanent IDs match the originals. The Blog and Writing feeds remain separate.
+[Chirp for Card Bound](https://nwebnotfound.dev/en/chirp?area=cardbound) shows articles from the [public game feed](https://cardbound.nwebnotfound.dev/feed.xml) in their original English. The same articles enter the [German](https://nwebnotfound.dev/changelog/feed.xml) and [English](https://nwebnotfound.dev/en/changelog/feed.xml) What’s New feeds. Their links, dates and permanent IDs match the originals. The Blog and Writing feeds remain separate.
 
-Choose **Card Bound RSS** in What’s New for just the game, or **File → Subscribe** for the combined feed. In the timeline, choose **Card Bound** under **More** when several optional filters are present. The [game’s updates page](https://cardbound.nwebnotfound.dev/updates) offers individual topics.
+The **RSS** tab in Chirp lists the game’s feed for all updates and its topic feeds (news, patch notes, cards, expansions, lore and stories). **File → Subscribe** opens the combined What’s New feed. On Home, choose **Card Bound** to see only the game. The [game’s updates page](https://cardbound.nwebnotfound.dev/updates) has every article.
 
 Publish or withdraw articles in the game. The main site checks its public RSS on demand, with a two-minute cache per Cloudflare location. No login, scheduled import, database copy or manual announcement is needed. If the game feed is unavailable, the site continues to serve its own news and checks the game again on a request after 20 seconds. Tests on localhost do not contact production.
 

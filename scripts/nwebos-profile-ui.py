@@ -60,7 +60,7 @@ with sync_playwright() as p:
         # An existing account setting may supersede local storage. Verify the
         # palette actually under test without persisting any theme change.
         pg.evaluate("night=>{document.documentElement.dataset.theme=night?'summer-night':'summer-day'}", night)
-        assert pg.locator(".win.focus #p3-over [data-open=guestbook]").count() == 1, (nm, "duplicate guestbook action")
+        assert pg.locator(".win.focus #p3-over [data-open=chirp][href*='tab=guestbook']").count() == 1, (nm, "duplicate guestbook action")
         assert pg.locator(".win.focus .p3-tag").evaluate("e=>getComputedStyle(e).transform==='none'"), (nm, "account heading")
         assert pg.evaluate("document.documentElement.scrollWidth") <= width, (nm, "horizontal scroll")
         assert pg.locator(".win.focus .p3-stat").count() == 4 and pg.locator(".win.focus .p3-tabs [role=tab]").count() == 4, nm
@@ -102,11 +102,13 @@ with sync_playwright() as p:
     ask.locator("[data-x]").click(); pg.wait_for_timeout(150)
     # put the account's settings back (the other browser tests use the same session)
     pg.evaluate("fetch('/api/profile/prefs', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: 'day', sound: true, boot: true, reduced_motion: false }) })"); pg.wait_for_timeout(300)
-    # entry points: the first home icon and the start-menu tile
+    # entry points: no Sign-in home icon any more; the tray account button carries the name and the avatar
     pg.locator("[data-home]").click(); pg.wait_for_timeout(300)
-    assert pg.locator("[data-p3i] span").last.inner_text() == "Mein Profil" and pg.locator("[data-p3i] img").count() == 1, "home icon: Mein Profil with the avatar"
+    assert pg.locator("[data-p3i]").count() == 0, "no account tile on the home grid"
+    tray = pg.locator("[data-tacct]")
+    assert tray.get_attribute("aria-label") == pg.evaluate("__me.user.name") and tray.locator("img").count() == 1, "tray account button: name and avatar"
     c.unroute_all(behavior="ignoreErrors"); c.close()
-    print("PASS 375 signed in: tab links, switches + theme saved to the account, switch hit area >= 44, RSS and delete sheets, home icon")
+    print("PASS 375 signed in: tab links, switches + theme saved to the account, switch hit area >= 44, RSS and delete sheets, tray account button")
 
     # taskbar day/night + sound toggles (1280) save to the account: after a reload with local storage cleared they stay
     c = ctx_for(br, 1280); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -205,8 +207,8 @@ with sync_playwright() as p:
             assert "Anmelden" in pg.locator("[data-p3sub]").inner_text()
         else:
             pg.locator("[data-home]").click(); pg.wait_for_timeout(300)
-            assert pg.locator("[data-p3i] span").last.inner_text() == "Anmelden"
+            assert pg.locator("[data-p3i]").count() == 0 and pg.locator("[data-tacct]").get_attribute("aria-label") == "Anmelden"
         c.unroute_all(behavior="ignoreErrors"); c.close()
-    print("PASS signed out: Discord tile, home icon and start-menu tile say Anmelden")
+    print("PASS signed out: Discord tile, tray account button and start-menu tile say Anmelden")
     assert not errs, errs
     br.close()

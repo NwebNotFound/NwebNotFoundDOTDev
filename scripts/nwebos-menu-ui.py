@@ -131,7 +131,7 @@ def desktop(browser, night):
     expect(command(win, "Minimise")).to_be_focused()
     page.keyboard.press("Space")
     expect(page.locator(".win.min")).to_have_count(1)
-    task = page.get_by_role("tab", name="Blog", exact=True)
+    task = page.get_by_role("tab", name="Blog (minimised)", exact=True)   # a minimised window's task button says so
     expect(task).to_be_focused()
     task.click()
     expect(win).to_be_visible()
@@ -250,12 +250,13 @@ def guestbook_edit(browser):
     for width, en in ((1280, True), (375, False)):
         prefix = "/en" if en else ""
         label = "Edit" if en else "Bearbeiten"
-        title = "Guestbook" if en else "Gästebuch"
+        title = "Chirp"
         destination = prefix + "/admin/guestbook"
         activate = "tap" if width == 375 else "click"
         for cookie in (None, VISITOR, ADMIN):
             ctx, page = new_page(browser, width, cookie=cookie)
-            win = go(page, prefix + "/guestbook")
+            # Chirp's Guestbook tab: the Edit menu opens guestbook moderation, the other tabs the release notes.
+            win = go(page, prefix + "/chirp?tab=guestbook")
             expect(win.locator("[data-gb-list]")).to_be_visible()
             expect(win.locator(".wb.ed")).to_have_count(0)
             menu = command(win, label)
@@ -267,7 +268,7 @@ def guestbook_edit(browser):
                 expect(win.locator('[data-gb-compose] textarea[name="message"]')).to_be_visible()
                 expect(win.locator('[data-gb-compose] button[type="submit"]')).to_be_enabled()
             else:
-                expect(page.locator("#app-guestbook")).to_have_attribute("data-edit", destination)
+                expect(page.locator("#app-chirp")).to_have_attribute("data-edit", re.compile(r"/admin/changelog$"))
                 action = command(win, label + "…")
                 if width == 375:
                     layout(menu, win, touch=True)

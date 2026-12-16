@@ -173,10 +173,15 @@
         frame(section, '<div class="admin-scroll">' + head(SEC[section].t, "") + recovery(failed.s) + '</div>');
       });
     }
+    var leaving = 0;
     function leave(fn) {   // live content keeps its local draft; a dirty news draft is saved now (its timer is stopped first)
-      var c = cur; cur = null;
-      if (c) { if (c.stop) c.stop(); if (c.flush) c.flush(); }
-      fn();
+      var c = cur, mine = ++leaving; cur = null;
+      if (c && c.stop) c.stop();
+      var saving = c && c.flush ? c.flush() : null;
+      if (!saving || typeof saving.then !== "function") return fn();
+      // Wait for that save (at most 3 s) so the next list already contains the draft; a later navigation wins.
+      Promise.race([saving.catch(function () {}), new Promise(function (r) { setTimeout(r, 3000); })])
+        .then(function () { if (mine === leaving && !closed) fn(); });
     }
     function open(p, editorLang) {
       if (closed) return;
@@ -254,7 +259,7 @@
         });
         const recent = counts.recent;
         if (recent.length) activity.innerHTML = '<p class="admin-sec">' + T("Zuletzt bearbeitet", "Recently edited") + '</p><ul class="admin-list">' + recent.map(function (r) {
-            var s = SEC[r.section] || SEC.home, t = r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me") }[r.title] || r.title) : itemTitle(r);
+            var s = SEC[r.section] || SEC.home, t = r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me"), "home.status": T("Status", "status") }[r.title] || r.title) : itemTitle(r);
             var target = r.section === "blog" ? ' data-url="' + esc((en ? "/en" : "") + "/blog/admin/" + r.id) + '"' : ' data-open-item="' + esc(r.section === "home" ? "home" : r.section + "/" + r.id) + '"';
             var visibility = r.section === "projects" ? projectVisibility(r.status === "live") : pill(r.status === "published" || r.status === "live" ? "live" : r.status === "withdrawn" ? "off" : r.status === "hidden" ? "hid" : "draft");
             return row(ic(s.icon, 28), t, s.t + " · " + when(r.updated_at), visibility, target);
@@ -962,7 +967,7 @@
         };
       };
       me = cur = { dirty: dirty, save: function () { return save(true); }, publish: publish, back: function () { open("writing"); }, localOnly: true,
-        stop: function () { clearTimeout(t); }, flush: function () { if (item && auto() && dirty() && !isNew) save(false); } };
+        stop: function () { clearTimeout(t); }, flush: function () { if (item && auto() && dirty() && !isNew) return save(false); } };
       var start = function (it) {
         item = it; work = Object.assign({}, it);
         if (!editorLang && en && it.title_en && (!wr || it.body_en)) L = "en";
@@ -1135,14 +1140,15 @@
       var wd = $("[data-withdraw]"); if (wd) wd.onclick = function () { if (busy) return; save(true, "draft").then(function (ok) { if (ok) toast("ok", T("Zurückgezogen", "Withdrawn"), T("Der Eintrag ist offline, als Entwurf.", "The entry is offline, as a draft.")); }); };
       $("[data-back]").onclick = function () { open(k); };
       var pvb = $("[data-pv]"); if (pvb) pvb.onclick = function () {
-        go((en ? "/en" : "") + (news ? "/changelog" : "/portfolio?project=" + item.id));
+        // a news entry previews in Chirp, filtered to its area (website/server open the Changelog tab)
+        go((en ? "/en" : "") + (news ? "/chirp?area=" + encodeURIComponent(item.area || "website") : "/portfolio?project=" + item.id));
       };
       const del = $("[data-del]");
       if (del) del.onclick = function () {
         if (!busy) removeItem(k, item, { editor: me, resume: onInput });
       };
       me = cur = { dirty: dirty, save: function () { return save(true); }, publish: publish, back: function () { open(k); }, localOnly: true,
-        stop: function () { clearTimeout(t); }, flush: function () { if (item && auto() && dirty() && (!isNew || work.title_de)) save(false); } };
+        stop: function () { clearTimeout(t); }, flush: function () { if (item && auto() && dirty() && (!isNew || work.title_de)) return save(false); } };
       var start = function (it) {
         item = it; work = Object.assign({}, it);
         var ld = store.get();

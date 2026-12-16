@@ -37,6 +37,14 @@ export const BLOCKS = {
   } },
   "home.xp": { langs: ["*"], clean: (d) => (typeof d.value === "number" && d.value >= 0 && d.value <= 1 ? { value: Math.round(d.value * 100) / 100 } : null) },
   "about.text": { langs: ["de", "en"], clean: (d) => { const md = str(d.md, 8000); return md === undefined ? null : { md }; } },
+  // Nils' optional tray status (public, escaped text, project links only). No row = no status. Set through this block write until a form exists.
+  "home.status": { langs: ["de", "en"], clean: (d) => {
+    const iso = (v) => (v == null || v === "" ? "" : typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : undefined);
+    const o = { text: str(d.text, 80, { req: true }),
+      icon: ["music", "work", "play", "away", "star", "note"].includes(d.icon) ? d.icon : "note",
+      href: d.href == null || d.href === "" ? "" : isProjectHref(d.href) ? d.href : undefined,
+      link: str(d.link, 30), since: iso(d.since), until: iso(d.until) };
+    return Object.values(o).includes(undefined) ? null : o; } },
 };
 export function cleanBlock(key, lang, data) {
   const b = BLOCKS[key];
@@ -118,12 +126,14 @@ export function cleanWriting(b) {
 // ---------------- public site data (60 s cache, purged by every admin write in this isolate) ----------------
 let SITE = null;
 export const SITE_TTL_MS = 60000;
+const BERLIN_DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 export function purgeSite(section) {
   SITE = null;
   if (section === "series" || section === "writing") purgeWriting(true);
 }
 /** { blocks: { key: { lang: data } }, changelog: live rows | null }. Missing data uses the code fallback. */
-export function siteData(env, now = Date.now(), refresh = false) {
+/** `now` drives the cache; `clock` is the real time that decides which days are public (tests pass both). */
+export function siteData(env, now = Date.now(), refresh = false, clock = Date.now()) {
   if (!refresh && SITE && now - SITE.at < SITE_TTL_MS) return SITE.p;
   const p = env.DB.batch([
     env.DB.prepare("SELECT key, lang, json FROM site_blocks"),
@@ -131,10 +141,14 @@ export function siteData(env, now = Date.now(), refresh = false) {
   ]).then(async ([b, cl]) => {
     const blocks = {};
     for (const r of b.results || []) { try { (blocks[r.key] ||= {})[r.lang] = JSON.parse(r.json); } catch { /* skip a broken row */ } }
-    const news = (cl.results || []).filter(r => r.status === "live");
+    const live = (cl.results || []).filter(r => r.status === "live");
+    // Publication guard: a live row dated after today (Europe/Berlin) stays off the site, the mc changelog and
+    // RSS until that day. It still counts as a managed table, so the bundled fallback list never reappears.
+    const today = BERLIN_DAY.format(clock);
+    const news = live.filter(r => String(r.day) <= today);
     // A genuinely new installation still has the bundled release list. Once
     // the owner empties it, do not bring those releases back as a fallback.
-    const managed = news.length || await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = 'changelog' AND action IN ('withdraw', 'delete') LIMIT 1").first();
+    const managed = live.length || await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = 'changelog' AND action IN ('withdraw', 'delete') LIMIT 1").first();
     return { blocks, changelog: managed ? news : null };
   }).catch(() => ({ blocks: {}, changelog: null }));
   SITE = { at: now, p };

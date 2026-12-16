@@ -205,13 +205,17 @@ def search_eggs(browser, width, reduced, lang):
     assert page.url == initial_url
     field.press("Escape")
     expect(wink).to_be_empty()
-    expect(trigger).to_be_focused()
+    # Phone: the bar's search button only shows while an app covers the launcher; the app went down for the search,
+    # so focus returns to Home and the launcher's own field starts the next search.
+    expect(page.locator("[data-home]") if phone else trigger).to_be_focused()
     if phone:
+        expect(trigger).to_be_hidden()
         desktop.tap()
     else:
         desktop.press("Enter")
     expect(terminal.locator(".term-entries pre").last).to_have_text("~/")
     expect(command).to_have_value("unfinished command")
+    expect(trigger).to_be_visible()   # the Terminal is open again: Quick Launch search is back in the bar
     (trigger.tap if phone else trigger.click)()
     field.fill("Projects" if lang == "en" else "Projekte")
     if phone:
@@ -258,7 +262,7 @@ def crowded_taskbar(browser):
     ctx, page = new_page(browser, 740, 360, touch=True)
     page.goto(f"https://{HOST}/en")
     buttons = page.locator("#tbtns [role=tab]")
-    for app in ("about", "terminal", "music", "five", "mines", "trash", "guestbook", "blog", "writing"):
+    for app in ("about", "terminal", "music", "five", "mines", "trash", "portfolio", "blog", "writing"):
         page.locator("#startb").tap()
         link = page.locator(f'#startm .progs [data-open="{app}"]')
         name = link.locator("span").last.inner_text()

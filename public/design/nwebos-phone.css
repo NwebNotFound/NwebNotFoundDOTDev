@@ -16,12 +16,6 @@ html:not(.mc) :is(.dicon,.task button,.task .lang a,#startm :is(a,button,input,[
  html:not(.mc) #startm :is(.smmid a,.smmid button,#smres button){min-height:44px}
  html:not(.mc) .wt{height:48px;flex-shrink:0}
  html:not(.mc) .wt .wb{width:44px;height:44px;flex:none}
- html:not(.mc) .tray :is(#thm,#snd){min-width:44px;min-height:44px}
- html:not(.mc) #thm i{top:calc(50% - 8px)}
- html:not(.mc) .tray .lang{width:90px;height:44px}
- html:not(.mc) .tray .lang a{margin-block:-1px}
- html:not(.mc) .tray .lang::before{width:43px;height:40px}
- html:not(.mc) .tray .lang[data-lang=en]::before{transform:translateX(44px)}
 }
 
 /* ---------- A1 home search: a themed field, never the native iOS pill ---------- */

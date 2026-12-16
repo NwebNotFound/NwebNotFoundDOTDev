@@ -126,7 +126,7 @@ with sync_playwright() as p:
         q.fill("")
         q.focus(); pg.wait_for_timeout(200)
         sugs = pg.locator("[data-sug]").evaluate_all("els => els.map(e => e.dataset.sug)")
-        assert not any(s in ("/blog", "/guestbook", "/music") for s in sugs), f"{tag}: no main-site chips on mc {sugs}"
+        assert not any(s in ("/blog", "/guestbook", "/music", "/chirp", "/chirp?tab=guestbook") for s in sugs), f"{tag}: no main-site chips on mc {sugs}"
         q.fill("Markt"); pg.wait_for_timeout(300); q.press("Enter")
         pg.wait_for_url(f"https://{H}/markt", timeout=8000); pg.locator(".win.live").wait_for(timeout=10000)
         assert len(ctx.pages) == 1 and pg.locator(".win").count() == 1, f"{tag}: search 'Markt' loads /markt in this tab, one window"

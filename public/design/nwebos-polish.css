@@ -196,7 +196,6 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
  .nwebos:not(.edb) .wm-trigger,.nwebos:not(.edb) .wm-panel button{min-height:26px}
  .nwebos:not(.edb) .wm-panel button+button{border-top:0}
  .nwebos:not(.edb) .wm-panel{padding:2px;border-radius:0}
- .nwebos:not(.edb) #startb{font:italic 700 18px Tahoma,sans-serif;border-radius:0 12px 12px 0;margin:0;padding-inline:14px 20px}
  .nwebos:not(.edb) .dicon span:last-child{font:13px/1.2 Tahoma,sans-serif;text-shadow:1px 1px 2px #000,0 1px 3px #000}
 }
 

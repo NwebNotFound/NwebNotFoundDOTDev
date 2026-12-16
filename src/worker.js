@@ -35,8 +35,10 @@ import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
 import { publicNews } from "./public-news.js";
 import { cardBoundNews } from "./cardbound-news.js";
+import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
+import { chirp as osChirp, chirpNews, chirpFragment, chirpTab } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
 import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, safeEq, sign, unsign } from "./discord-session.js";
@@ -44,6 +46,8 @@ import { verifyTurnstile } from "./turnstile.js";
 import { purge } from "./purge.js";
 // nwebnotfound.dev – Portfolio (nwebnotfound.dev) + Minecraft-Bereich (mc.nwebnotfound.dev) + Discord-Login
 const SITEKEY = "0x4AAAAAAFplEJyvitu_qwlx";
+// Local playtests may swap in Cloudflare's always-pass test key (1x00000000000000000000AA) with its test secret.
+const sitekeyFor = (env) => (env.TURNSTILE_SITEKEY && /^[0-9a-zA-Z_-]{10,64}$/.test(env.TURNSTILE_SITEKEY) ? env.TURNSTILE_SITEKEY : SITEKEY);
 const MAIN = "nwebnotfound.dev", MCD = "mc.nwebnotfound.dev", MC_HOST = "mc.nwebnotfound.dev";
 const SESSION_DAYS = 30;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -273,7 +277,7 @@ const legacyNav = (h, req) => h.replace(/\{\{UNAV:([a-z]*):([^}]*)\}\}/, (_, cur
   const lang = pickLang(null, cookies(req)[LANG_COOKIE]);
   return mainNav({ lang, items: mainItems(lang, cur, (x) => withLang(x, lang), navReady()), langHrefs: { de: withLang(bare || "/", "de"), en: withLang(bare || "/", "en") }, brandHref: withLang("/", lang) });
 });
-const pFoot = `${GRASSLINE}<span class="brand brand--sm">${BRAND_PX}<span class="bname">NwebNotFound</span></span><nav class="pnl" aria-label="Links"><a href="/">Start</a><a href="/portfolio">Projekte</a><a href="/guestbook">Gästebuch</a><a href="https://${MCD}/">Minecraft</a></nav><p class="hint">© {{Y}} Nils Weberruß · Made with Cloudflare Workers · kein Tracking.</p>`;
+const pFoot = `${GRASSLINE}<span class="brand brand--sm">${BRAND_PX}<span class="bname">NwebNotFound</span></span><nav class="pnl" aria-label="Links"><a href="/">Start</a><a href="/portfolio">Projekte</a><a href="/chirp?tab=guestbook">Gästebuch</a><a href="https://${MCD}/">Minecraft</a></nav><p class="hint">© {{Y}} Nils Weberruß · Made with Cloudflare Workers · kein Tracking.</p>`;
 const portfolio = (o) => shell({ css: PORT_CSS + PORT_V2_CSS, footer: pFoot, themeColor: "#f4faff", ...o, head: `${THEME_BOOT}${o.head || ""}` });
 
 // The old portfolio home (/portfolio) and guestbook page (/guestbook) are NwebOS windows now (fix/nwebos-no-optout).
@@ -424,7 +428,7 @@ h+=MCP.header({name:m.mc_name,eyebrow:'Minecraft · Verifiziert',sub:m.updated_a
 const pvpc=G.pvp?'<div class="g pad dcard card pvp-arena"><h3>PvP-Arena<small>'+NFm(G.pvp.matches)+' Kämpfe</small></h3><div class="mini dmini">'+[['Siege',G.pvp.wins],['Niederlagen',G.pvp.losses],['Quote',G.winrate||'0 %']].map(([k,v])=>'<div class="slotbox"><div class="k">'+k+'</div><div class="v tnum">'+(typeof v==='number'?NFm(v):E(v))+'</div></div>').join('')+'</div></div>':'';
 h+=MCP.tabs('ptabs',[['inventar','Inventar',inv,'chest'],['statistiken','Statistiken','<div id="pstat"></div>','book'],['markt','Markt',PBAL+PORD,'emerald'],['minispiele','Minispiele',pvpc+(G.parkourHtml||''),'golden_boots']]);}
 else if(m){h+='<div class="card" style="text-align:center"><p class="eyebrow">Minecraft</p><h3>Noch nicht verknüpft</h3><p>'+E(m.hint)+'</p></div>';}
-const g=d.guestbook||[];h+='<div class="card"><h3 style="margin-bottom:.6rem">Deine Gästebuch-Einträge</h3>'+(g.length?g.map(x=>'<div style="padding:.9rem 0;border-top:1px solid var(--line)"><span class="mut" style="font-size:.8rem">'+E(fd(x.created_at))+'</span><p style="margin:.25rem 0 0;white-space:pre-wrap;word-break:break-word;color:var(--fg)">'+E(x.message)+'</p></div>').join(''):'<p>Noch keine Einträge. <a href="https://${MAIN}/guestbook">Jetzt einen schreiben ›</a></p>')+'</div>';
+const g=d.guestbook||[];h+='<div class="card"><h3 style="margin-bottom:.6rem">Deine Gästebuch-Einträge</h3>'+(g.length?g.map(x=>'<div style="padding:.9rem 0;border-top:1px solid var(--line)"><span class="mut" style="font-size:.8rem">'+E(fd(x.created_at))+'</span><p style="margin:.25rem 0 0;white-space:pre-wrap;word-break:break-word;color:var(--fg)">'+E(x.message)+'</p></div>').join(''):'<p>Noch keine Einträge. <a href="https://${MAIN}/chirp?tab=guestbook">Jetzt einen schreiben ›</a></p>')+'</div>';
 B.innerHTML=h;MC3D.scan(B);MCP.bindTabs(B);document.dispatchEvent(new CustomEvent('mcprofile',{detail:d}));
 {const L=document.getElementById('pordl');if(L)fetch('/api/mc-bestellungen',{credentials:'include'}).then(r=>r.json()).then(o=>{const S={pending:['wird bestätigt','tw'],bought:['gekauft','ts'],ready:['abholbereit','ts'],collected:['erledigt','ts'],failed:['abgelehnt','tr']};const O=(o.orders||[]).slice(0,5),P=(o.pickup||[]).length;
 L.innerHTML=(P?'<p class="mut" style="margin:0 0 .5rem">'+P+' Stapel im Abholfach · im Spiel <code>/abholen</code></p>':'')+(O.length?'<ul class="pord">'+O.map(x=>{const g=S[x.stage]||S.pending;return '<li class="hl"><span class="ic"><img alt="" loading="lazy" src="/mc-icon/v2/'+encodeURIComponent(x.item)+'"></span><span><b>'+(+x.qty).toLocaleString('de-DE')+'× '+E((window.MC_DE&&MC_DE[x.item])||String(x.item).replace(/_/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase()))+'</b> <span class="mut" style="font-size:.8rem">'+(x.order_type==='bank_buy'?'Bank':'Shop')+'</span></span><span class="tag '+g[1]+'">'+g[0]+'</span></li>'}).join('')+'</ul>':'<p class="mut" style="margin:0">Noch keine Bestellungen.</p>')}).catch(()=>{L.innerHTML='<p class="mut">Konnte Bestellungen nicht laden.</p>'})}})();
@@ -533,6 +537,8 @@ const safeNext = (n) => {
 const redirect = (loc, headers = {}) => new Response(null, { status: 302, headers: { location: loc, "cache-control": "no-store", ...headers } });
 
 async function auth(p, req, env, url) {
+  // Connected apps (Card Bound) ask here for a one-time ticket; see src/handoff.js.
+  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: env.HANDOFF_ISSUER || `https://${MAIN}` });
   const next = safeNext(url.searchParams.get("next") || `https://${MAIN}/`);
   const redirectUri = `https://${MAIN}/auth/discord/callback`;
   if (p === "/auth/discord/login") {
@@ -547,14 +553,21 @@ async function auth(p, req, env, url) {
     const clear = "nnf_oauth=; Path=/auth/discord; Max-Age=0; HttpOnly; Secure; SameSite=Lax";
     const raw = await unsign(env, cookies(req).nnf_oauth);
     const code = url.searchParams.get("code"), state = url.searchParams.get("state");
-    if (!raw || !code || !state) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
-    const [s, nb] = raw.split("|"); if (!safeEq(s, state)) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
-    let back = `https://${MAIN}/`; try { back = safeNext(new TextDecoder().decode(Uint8Array.from(atob(nb.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))); } catch {}
+    const [s, nb] = (raw || "").split("|");
+    let back = `https://${MAIN}/`; try { if (nb) back = safeNext(new TextDecoder().decode(Uint8Array.from(atob(nb.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))); } catch {}
+    // A sign-in that started in a connected app (Card Bound) returns there when Discord is cancelled or fails:
+    // the handoff, asked silently, tells the app "no website account" and the app shows its own front door.
+    const failed = () => {
+      let to = `https://${MAIN}/?login=failed`;
+      try { const u = new URL(back); if (u.hostname === MAIN && u.pathname === "/auth/handoff") { u.searchParams.set("silent", "1"); to = u.href; } } catch {}
+      return redirect(to, { "set-cookie": clear });
+    };
+    if (!raw || !code || !state || !safeEq(s, state)) return failed();
     const tr = await fetch("https://discord.com/api/oauth2/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: "authorization_code", code, redirect_uri: redirectUri }) });
-    if (!tr.ok) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
+    if (!tr.ok) return failed();
     const tok = await tr.json();
     const ur = await fetch("https://discord.com/api/users/@me", { headers: { authorization: `Bearer ${tok.access_token}` } });
-    if (!ur.ok) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
+    if (!ur.ok) return failed();
     const u = await ur.json();
     const sid = rand(32);
     await env.DB.prepare("INSERT INTO sessions (id, discord_id, username, global_name, avatar, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', ?))").bind(sid, u.id, u.username, u.global_name || null, u.avatar || null, `+${SESSION_DAYS} days`).run();
@@ -968,19 +981,26 @@ const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { statu
 const FEED_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
 // Render the same public timeline for a direct visit, a desktop refresh and RSS.
 // Read publication state afresh for each request so withdrawals also disappear from feeds.
+const cardBoundLive = (req, env) => {
+  const host = new URL(req.url).hostname;
+  return host === MAIN || (env.CARDBOUND_NEWS_PREVIEW === "1" && ["127.0.0.1", "localhost", "[::1]"].includes(host));
+};
 async function newsBody(req, env, lang, render = osChangelog) {
   const [site, extra, game] = await Promise.all([
     siteData(env, Date.now(), true), publicNews(env, lang),
-    // Keep local tests and preview Workers independent of production data.
-    new URL(req.url).hostname === MAIN ? cardBoundNews() : [],
+    // Keep local tests and preview Workers independent of production data. A local playtest may opt in
+    // (CARDBOUND_NEWS_PREVIEW=1 on a loopback host) to read the public game feed read-only.
+    cardBoundLive(req, env) ? cardBoundNews() : [],
   ]);
   extra.push(...game);
   extra.sort((a, b) => b.published_at - a.published_at);
   return render(lang, new Date(), site.changelog, extra);
 }
-async function newsResponse(req, env, lang, rss = false) {
+// view=chirp: Chirp's two timeline tabs for its live refresh. The default fragment stays the What's New markup
+// for tabs that were open before the upgrade.
+async function newsResponse(req, env, lang, rss = false, view = "") {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405, headers:{allow:"GET, HEAD"}});
-  const body = await newsBody(req, env, lang, rss ? osChangelogFeed : osChangelog);
+  const body = await newsBody(req, env, lang, rss ? osChangelogFeed : view === "chirp" ? chirpFragment : osChangelog);
   const bytes = new TextEncoder().encode(body);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const etag = '"' + Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") + '"';
@@ -1061,7 +1081,7 @@ function osLegacy(bare, all) {
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
-  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null;
+  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null;
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
   // Verwaltung: the window and every entry point (icon, start menu, quick sheet, ✎) exist only for admins. Only a
   // session cookie costs the check (no cookie: no D1 read).
@@ -1114,7 +1134,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       for (const b of late) { await P3().award(env, u.id, b); (v3.badges = v3.badges || []).push({ badge: b, earned_at: Date.now() }); }
       content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
     } else content.profile = osProfile(lang, null);
-  } else if (k === "changelog") content.changelog = await newsBody(req, env, lang);
+  } else if (k === "chirp") news = await newsBody(req, env, lang, chirpNews);
   else if (k === "writing") {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);
@@ -1129,13 +1149,15 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
   // The desktop contains the same Projects folder as its direct route. Check
   // availability for both. Other apps fetch a fresh folder on first open.
+  // Only Chirp shows the guestbook. Other windows fetch it when Chirp opens.
   const [entries, site, projects, publications] = await Promise.all([
-    guestEntries(env).catch(() => []), siteData(env), publicProjects(env),
+    k === "chirp" ? guestEntries(env).catch(() => []) : [], siteData(env), publicProjects(env),
     !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
+  if (k === "chirp") content.chirp = osChirp(lang, { news, entries, tab: chirpTab(url.searchParams), area: url.searchParams.get("area") || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
+  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
@@ -1147,6 +1169,8 @@ async function guestEntries(env) {
   return results.map(r => ({ name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null }));
 }
 
+// At most GB_MAX entries per account in GB_WINDOW_MIN minutes. No schema change: entries already carry discord_id.
+const GB_MAX = 3, GB_WINDOW_MIN = 10;
 async function guestbookApi(req, env) {
   if (req.method === "GET") return json({ entries: await guestEntries(env) });
   if (req.method === "POST") {
@@ -1155,9 +1179,21 @@ async function guestbookApi(req, env) {
     let b; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
     const message = String(b.message || "").trim();
     if (!message || message.length > 500) return json({ error: "Nachricht 1–500 Zeichen" }, 400);
+    // Flood guard per Discord account (hidden entries count too), before Turnstile spends a verification.
+    const recent = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => null);
+    if (!recent) return json({ error: "Gästebuch gerade nicht erreichbar" }, 503);   // fail closed: no count, no post
+    const busy = (r) => {
+      const age = Date.now() - Date.parse(String(r.first).replace(" ", "T") + "Z");
+      const wait = Math.max(30, Math.min(GB_WINDOW_MIN * 60, Math.ceil((GB_WINDOW_MIN * 60000 - (Number.isFinite(age) ? age : 0)) / 1000)));
+      return json({ error: "Zu viele Einträge, bitte kurz warten", retry_after: wait }, 429, { "retry-after": String(wait) });
+    };
+    if (recent.n >= GB_MAX) return busy(recent);
     if (!(await verifyTurnstile(env, b?.token, { ip: req.headers.get("CF-Connecting-IP") || "", hosts: [MAIN, MCD] }))) return json({ error: "Captcha fehlgeschlagen" }, 403);
     const row = await env.DB.prepare("SELECT avatar FROM sessions WHERE id = ?").bind(user.sid).first();
-    await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar) VALUES (?, ?, ?, ?)").bind(user.name.slice(0, 50), message, user.id, row?.avatar || null).run();
+    // The insert re-checks the limit in the same statement, so parallel posts from two tabs cannot slip past it.
+    const ins = await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ?")
+      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX).run();
+    if (!ins.meta?.changes) return busy(await env.DB.prepare("SELECT MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => ({})) || {});
     const first = await P3().award(env, user.id, "gruss");
     return json({ ok: true, ...(first ? { unlocked: ["gruss"] } : {}) }, 201);
   }
@@ -1273,7 +1309,7 @@ async function route(req, env, ctx) {
     if (p === "/api/guestbook") return guestbookApi(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
-    if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de");
+    if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
     if (p === "/api/blog" || p.startsWith("/api/blog/")) { const r = await BLOG().api(p, req, env, url); if (r) return r; }
     // ---- Feeds (Creative Hub, phase 3b) ----
@@ -1299,6 +1335,14 @@ async function route(req, env, ctx) {
     if (req.method === "GET" || req.method === "HEAD") {
       const os = nwebosChoice(url);
       if (os.setCookie) { const u = new URL(url); u.searchParams.delete("nwebos"); return new Response(null, { status: 302, headers: { location: u.pathname + u.search, "set-cookie": os.setCookie, "cache-control": "no-store" } }); }
+      // What's New and the Guestbook live in Chirp. A permanent redirect keeps ?area= (and the browser keeps a
+      // #YYYY-MM-DD fragment), so feed links, bookmarks, back/forward and reload all land on the matching tab.
+      if (pre.path === "/changelog" || pre.path === "/guestbook") {
+        const q = new URLSearchParams(url.search);
+        if (pre.path === "/guestbook") { q.delete("tab"); q.set("tab", "guestbook"); }
+        const qs = q.toString();
+        return new Response(null, { status: 301, headers: { location: (pre.lang ? "/" + pre.lang : "") + "/chirp" + (qs ? "?" + qs : ""), "cache-control": "public, max-age=3600" } });
+      }
       const old = /^\/writing\/(?:series\/)?[a-z0-9-]+$/.test(pre.path) ? osLegacy(pre.path, await writingAll(env, pre.lang || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]))) : null;
       if (old && old.location) return new Response(null, { status: 302, headers: { location: (pre.lang ? "/" + pre.lang : "") + old.location + url.search, "cache-control": "no-store" } });
       const route = old ? old.route : nwebosRoute(pre.path);   // the blog editor too (#119): every page is a window

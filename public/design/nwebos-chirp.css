@@ -1,0 +1,166 @@
+/* NwebOS · Chirp, the publication hub (src/chirp.js). A 2005 desktop microblog client in XP clothes:
+   a compact header with the bird, XP tabs, dense rows with source tags. Same tokens as the reading windows,
+   square XP bevels, no cards. The guestbook tab reuses nwebos-guestbook.css. Behaviour: nwebos-apps.js. */
+.chirp{
+ --ch-rule:#cad7e7;--ch-soft:#eff5fc;--ch-over:#dfecff;--ch-link:#154ea5;--ch-mut:#4a576b;
+ --ch-head:linear-gradient(#fff,#e4edfa);--ch-edge:#8d9189;--ch-bevel:#fff;--ch-tab:linear-gradient(#fffdf5,#e5e0d1);
+ --ch-hit:30px;
+ container:chirp/inline-size;display:flex;flex-direction:column;height:100%;min-height:0;
+ background:var(--pn);color:var(--txt);font:13px/1.4 var(--f);overflow-wrap:anywhere
+}
+[data-theme=summer-night] .chirp{
+ --ch-rule:#42547b;--ch-soft:#222e50;--ch-over:#334976;--ch-link:#adceff;--ch-mut:#bbc5dc;
+ --ch-head:linear-gradient(#33446b,#24304f);--ch-edge:#8793b9;--ch-bevel:#657399;--ch-tab:linear-gradient(#384668,#252e49)
+}
+@media (any-pointer:coarse),(max-width:700px){.chirp{--ch-hit:44px}}
+.chirp :is(a,button):focus-visible{outline:2px solid var(--ch-link);outline-offset:-2px}
+
+/* header: the bird, the name, the last update */
+.ch-head{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px 7px;background:var(--ch-head)}
+.ch-head>svg{flex:none;width:32px;height:32px}
+.ch-head div{display:flex;flex-direction:column;min-width:0}
+.ch-head b{font:700 17px/1.15 var(--f);letter-spacing:.2px}
+.ch-head small{color:var(--ch-mut);font:12px/1.35 var(--f);font-variant-numeric:tabular-nums}
+.ch-tag{margin-left:auto;padding-left:8px;color:var(--ch-mut);font:400 9px/1.3 var(--px);text-align:right;text-transform:uppercase;letter-spacing:.06em}
+
+/* XP tab strip, same shape as the profile tabs */
+.ch-tabs{flex:none;display:flex;gap:2px;padding:0 10px;overflow-x:auto;scrollbar-width:none;background:var(--ch-head);box-shadow:inset 0 -1px var(--xp-well)}
+.ch-tabs::-webkit-scrollbar{display:none}
+.ch-tabs a{
+ flex:none;display:inline-flex;align-items:center;min-height:var(--ch-hit);padding:3px 13px 2px;
+ border:1px solid var(--xp-well);border-bottom:0;border-radius:3px 3px 0 0;background:var(--xp-face,#ece9d8);
+ box-shadow:inset 1px 1px var(--xp-light,#fff);color:var(--txt);font:13px var(--f);text-decoration:none;white-space:nowrap
+}
+.ch-tabs a:hover{color:var(--ch-link)}
+.ch-tabs a[aria-selected=true]{position:relative;z-index:1;font-weight:700;background:var(--pn);box-shadow:inset 0 3px var(--xp-hot,#e39729);margin-bottom:-1px;padding-bottom:3px}
+.ch-tabs a:focus-visible{outline:1px dotted currentColor;outline-offset:-5px}
+
+/* panes: one scrolls at a time */
+.ch-pane{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
+.ch-pane[hidden]{display:none}
+.ch-pane:has(>.chat){display:flex;flex-direction:column;overflow:hidden}
+.ch-pane>.chat{flex:1 1 0;min-height:0;height:auto}
+
+/* source chips */
+.ch-chips{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:3px;padding:6px 10px;border-bottom:1px solid var(--xp-well);background:var(--ch-soft)}
+.no-js .ch-chips{display:none}
+.ch-chips button{
+ min-width:44px;min-height:var(--ch-hit);padding:2px 10px;border:1px solid var(--ch-edge);border-radius:0;background:var(--ch-tab);
+ box-shadow:inset 1px 1px 0 var(--ch-bevel),inset -1px -1px 0 var(--ch-rule);color:var(--txt);font:12.5px var(--f);cursor:pointer;touch-action:manipulation
+}
+.ch-chips button:hover{border-color:var(--ch-link)}
+.ch-chips button[aria-pressed=true]{background:var(--ch-over);font-weight:700;box-shadow:inset 1px 1px 0 var(--ch-edge),inset -1px -1px 0 var(--ch-bevel)}
+
+/* timeline */
+.ch-tl,.ch-tl ul,.ch-sub,.ch-feeds{list-style:none;margin:0;padding:0}
+.ch-tl>li+li{border-top:1px solid var(--ch-rule)}
+.ch-tl h3{
+ display:flex;align-items:center;gap:8px;margin:0;padding:5px 12px;background:var(--ch-soft);border-bottom:1px solid var(--ch-rule);
+ color:var(--ch-link);font:700 12.5px/1.35 var(--f);font-variant-numeric:tabular-nums;scroll-margin-top:44px
+}
+.ch-tl h3:target{background:var(--ch-over);box-shadow:inset 4px 0 #e39729}
+.ch-tl .today{margin:0;padding:0 5px;background:#a83027;color:#fff;font:700 10px/16px var(--f);font-style:normal;text-transform:uppercase}
+.ch-tl ul>li+li,.ch-sub>li{border-top:1px solid var(--ch-rule)}
+.ch-row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:2px 10px;align-items:baseline;padding:7px 12px}
+.ch-row b{font:700 13.5px/1.4 var(--f)}
+.ch-row p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
+.ch-row a,.ch-rss a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
+.ch-row a:hover{color:var(--txt)}
+.chirp .ctag{
+ display:block;min-width:0;margin:0;padding:1px 0;border:0;border-radius:0;
+ background:#dfe7fb;color:#244586;font:700 11px/17px var(--f);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.chirp .t-server{background:#dff3d8;color:#226120}.chirp .t-blog{background:#fff3c2;color:#754700}
+.chirp .t-pixelwall{background:#fce4e5;color:#76263c}.chirp .t-cardbound{background:#ffe5cb;color:#783508}
+.chirp .t-music{background:#eee2ff;color:#5e2c86}.chirp .t-stories{background:#d8f4f3;color:#0c5259}
+.ch-row .cl-type{color:var(--ch-link);margin-inline-end:4px}
+.ch-row .release-link{display:inline-block;padding-inline:4px;font:400 12px/1.5 var(--f);text-decoration:none;white-space:nowrap}
+.ch-row .release-link:hover{text-decoration:underline}
+
+/* flood control: one row per source and day, opened in place */
+.ch-grp{padding:0}
+.ch-gb{
+ display:grid;grid-template-columns:78px minmax(0,1fr) 14px;gap:2px 10px;align-items:center;width:100%;margin:0;padding:7px 12px;
+ border:0;background:none;color:var(--txt);font:inherit;text-align:left;cursor:pointer
+}
+.ch-gb:hover{background:var(--ch-soft)}
+.ch-gb span{display:flex;flex-direction:column;min-width:0}
+.ch-gb b{font:700 13.5px/1.4 var(--f)}
+.ch-gb small{overflow:hidden;color:var(--ch-mut);font-size:12px;white-space:nowrap;text-overflow:ellipsis}
+.ch-chev{width:9px;height:9px;justify-self:center;border:solid var(--ch-link);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+.ch-gb[aria-expanded=true]{background:var(--ch-soft);box-shadow:inset 3px 0 var(--ch-link)}
+.ch-gb[aria-expanded=true] .ch-chev{transform:translateY(2px) rotate(-135deg)}
+.ch-gb[aria-expanded=true] small{display:none}
+.ch-sub{margin-left:12px;border-left:2px solid var(--ch-rule)}
+.ch-sub .ctag{visibility:hidden}
+.js .ch-grp:not(.open)>.ch-sub{display:none}
+.no-js .ch-chev{display:none}
+@media (prefers-reduced-motion:reduce){.ch-chev{transition:none}}
+
+.ch-empty,.ch-none:not(:empty),.chirp .hint{margin:0;padding:12px 14px;background:var(--ch-soft);color:var(--txt);font:13px/1.5 var(--f)}
+.ch-none:empty{display:none}
+.ch-empty{padding:28px 18px;text-align:center}
+.chirp .hint{border-top:1px solid var(--ch-rule)}
+.chirp .hint a{color:var(--ch-link)}
+
+/* RSS center */
+.ch-rss{padding:0 0 4px}
+.ch-lede{display:flex;align-items:flex-start;gap:10px;margin:0;padding:10px 14px;background:var(--ch-soft);border-bottom:1px solid var(--ch-rule)}
+.ch-lede svg{flex:none;margin-top:1px}
+.ch-rss h3{margin:0;padding:6px 14px 4px;color:var(--ch-link);font:700 12.5px var(--f);border-bottom:1px solid var(--ch-rule)}
+.ch-feeds>li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:6px 14px}
+.ch-feeds>li+li{border-top:1px solid var(--ch-rule)}
+.ch-fi{display:flex}
+.ch-feeds div{display:grid;min-width:0;line-height:1.35}
+.ch-feeds b{font-weight:700}
+.ch-feeds small{color:var(--ch-mut);font-size:12px}
+.ch-url{width:max-content;max-width:100%;font:11.5px/1.5 Consolas,"Lucida Console",monospace;overflow-wrap:anywhere}
+.ch-copy{min-width:80px;min-height:var(--ch-hit)!important;padding:2px 10px!important;font-size:12.5px!important;white-space:nowrap}
+.no-js .ch-copy{display:none}
+
+/* narrow windows and phones */
+@container chirp (max-width:440px){
+ .ch-tag{display:none}
+ .ch-tabs{padding:0 6px}
+ .ch-tabs a{padding-inline:9px}
+ .ch-row,.ch-gb{grid-template-columns:minmax(0,1fr);padding-inline:10px}
+ .ch-gb{grid-template-columns:minmax(0,1fr) 14px}
+ .ch-row .ctag,.ch-gb .ctag{justify-self:start;padding-inline:6px}
+ .ch-gb .ctag{grid-column:1}
+ .ch-gb span{grid-column:1}
+ .ch-gb .ch-chev{grid-column:2;grid-row:1/span 2}
+ .ch-sub .ctag{display:none}
+ /* Keep Copy beside the feed on a phone: a full row per button made the list three times as long. */
+ .ch-feeds>li{grid-template-columns:18px minmax(0,1fr) auto;gap:0 8px;padding-inline:10px}
+ .ch-copy{min-width:58px;padding-inline:8px!important}
+}
+
+/* guestbook tab: the welcome line replaces the old window title in the buddy bar */
+.nwebos .chirp .chat .buddy{background:var(--pn);box-shadow:none}
+.nwebos .chirp .chat .buddy .gb-hi{flex:1;min-width:0;margin:0;font:italic 13px/1.4 var(--f);color:var(--txt)}
+.nwebos .chirp .chat .buddy small{flex:none;white-space:nowrap}
+@container chirp (max-width:440px){.nwebos .chirp .chat .buddy small{display:none}}
+.no-js .chirp{height:auto}
+.no-js .ch-pane,.no-js .ch-pane>.chat{flex:none;overflow:visible}
+.no-js .ch-pane .msgs{max-height:none;overflow:visible}
+.ch-sub .ch-row{padding-block:5px}
+.ch-sub{border-left-color:var(--ch-over)}
+/* touch: every row link, PR link and feed address is a full 44px target */
+@media (any-pointer:coarse),(max-width:700px){
+ .ch-row b a,.ch-url{display:inline-flex;align-items:center;min-height:44px}
+ .ch-row .release-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+ .ch-row{padding-block:2px}
+ .ch-row p{padding-bottom:6px}
+ .ch-row b:has(a)+p{margin-top:-6px}   /* only a tall linked title gives back its extra height */
+}
+
+/* Phone: every tab is at least 44px wide (short labels such as RSS too). */
+@media (any-pointer:coarse),(max-width:700px){.ch-tabs a{min-width:44px;justify-content:center}}
+/* Phone landscape and other short windows: the title bar already says Chirp; give the rows the room. */
+@media (max-height:460px){
+ .js .ch-head{display:none}
+ /* The guestbook scrolls as one page here, so the composer and its button are always reachable. */
+ .nwebos .chirp .ch-pane:has(>.chat){display:block;overflow:auto}
+ .nwebos .chirp .ch-pane>.chat{display:block;height:auto}
+ .nwebos .chirp .chat .msgs{max-height:none;overflow:visible}
+}

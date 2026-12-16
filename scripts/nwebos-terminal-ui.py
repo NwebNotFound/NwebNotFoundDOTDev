@@ -229,7 +229,8 @@ def exercise(browser, width, height, lang, night, restored=False):
             desktop.tap()
         else:
             win.locator(".mn").press("Enter")
-            tab = page.get_by_role("tab", name="Terminal", exact=True)
+            # a minimised window's task button is parked and says so in its name
+            tab = page.get_by_role("tab", name="Terminal (minimised)" if lang == "en" else "Terminal (minimiert)", exact=True)
             expect(tab).to_be_focused()
             expect(win).to_be_hidden()
             tab.press("Enter")
@@ -254,8 +255,11 @@ def launchers(browser):
         ctx = context(browser, width, 812, False)
         page = ctx.new_page()
         open_home(page, "en")
-        trigger = page.locator("[data-msearch]" if phone else "#startb")
+        # Phone: the bare launcher has its own search field (the bar's search button only shows while an app is open);
+        # Escape and closing a window opened from the results return focus to Home.
         query = page.locator("#hq" if phone else "#smq")
+        trigger = query if phone else page.locator("#startb")
+        back = page.locator("[data-home]") if phone else trigger
         results = page.locator("#hres" if phone else "#smres")
         if not phone:
             trigger.click()
@@ -273,7 +277,7 @@ def launchers(browser):
         expect(results.locator(".none")).to_contain_text("Nothing found")
         query.press("Escape")
         expect(results).to_be_hidden()
-        expect(trigger).to_be_focused()
+        expect(back).to_be_focused()
         (trigger.tap if phone else trigger.click)()
         query.fill("konsole")
         hit = results.get_by_role("button", name="Terminal opens as a window App")
@@ -286,7 +290,7 @@ def launchers(browser):
         else:
             expect(win.locator("input")).to_be_focused()
         win.locator(".wb.x").press("Enter")
-        expect(trigger).to_be_focused()
+        expect(back).to_be_focused()
         close_routed_context(ctx)
     print("PASS Terminal launchers: Desktop, Start, Search alias, no hits and focus return")
 
