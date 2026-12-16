@@ -84,7 +84,7 @@
 .nwebos .chat .gb-acts > button.gb-act:first-child { margin-inline-start: -4px; }
 .nwebos .chat button.gb-act:is(:hover,:focus-visible,[data-ask]) { color: var(--mail-ink); }
 .nwebos .chat .gb-heart { color: var(--mail-muted); font: 13px/1.4 var(--f); text-decoration: none; font-variant-numeric: tabular-nums; }
-.nwebos .chat .gb-heart[aria-pressed=true] { color: var(--mail-error); }
+.nwebos .chat button.gb-act.gb-heart[aria-pressed=true] { color: var(--mail-error); }
 .nwebos .chat .gb-rep { margin-inline-start: auto; }
 .nwebos .chat .gb-to { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; border-inline-start: 3px solid var(--mail-ink); background: var(--mail-gutter); color: var(--mail-ink); font: 12px/1.4 var(--f); }
 .nwebos .chat .gb-to[hidden] { display: none; }
@@ -273,6 +273,9 @@
   .nwebos .chat .gb-form .row .gb-st { grid-column: 1; grid-row: 4; }
   .nwebos .chat .row .xpbtn[data-gb-retry]:not([hidden]) { grid-column: 1/-1; grid-row: 5; }
   .nwebos .chat .row:has([data-gb-retry]:not([hidden])) .gb-st.err { grid-column: 1/-1; }
+  /* The reply line adds a row above the pinned ones. */
+  .nwebos .chat .gb-form form:has(.gb-to:not([hidden])) .row :is(.xpbtn,.gb-st) { grid-row: 5; }
+  .nwebos .chat .gb-form form:has(.gb-to:not([hidden])) .row .xpbtn[data-gb-retry]:not([hidden]) { grid-row: 6; }
   .nwebos .chat .say { flex-direction: column; text-align: center; gap: 6px; }
   .nwebos .wc .chat .gb-form .say .xpbtn.discord { width: 100%; }
 }

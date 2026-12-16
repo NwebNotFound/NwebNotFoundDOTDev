@@ -332,12 +332,26 @@ def guestbook_replies(br):
         pg.reload(wait_until="load"); expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart).to_contain_text("2")
         with pg.expect_response("**/api/guestbook/heart"): heart.click()
         expect(heart).to_contain_text("1")
+        # A new window shows the count after the click, not the one from the page load.
+        with pg.expect_response("**/api/guestbook/heart"): heart.click()
+        expect(heart).to_contain_text("2")
+        win.locator('[data-ch-tab="guestbook"]').focus(); pg.keyboard.press("Escape"); expect(win).to_have_count(0)
+        pg.evaluate("u => NwebOS.open(u)", urlsplit(path).path + "?tab=guestbook"); selected(pg, "guestbook")
+        expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart).to_contain_text("2")
+        with pg.expect_response("**/api/guestbook/heart"): heart.click()
+        expect(heart).to_contain_text("1")
         expect(answer.locator("button.gb-act")).to_have_count(2)   # heart and report: one level of replies
         ta = win.locator("[data-gb-compose] textarea"); bar = win.locator(".gb-to"); go = win.locator("[data-gb-compose] [type=submit]")
         reply = thread.locator("button.gb-act", has_text="Reply" if en else "Antworten")
         reply.click(); expect(bar).to_be_visible(); expect(ta).to_be_focused(); expect(go).to_have_text("Reply" if en else "Antworten")
         pg.keyboard.press("Escape"); expect(bar).to_be_hidden(); expect(reply).to_be_focused(); expect(win).to_be_visible()
+        reply.click(); bar.locator("button").focus(); pg.keyboard.press("Escape"); expect(bar).to_be_hidden(); expect(win).to_be_visible()
         reply.click(); ta.fill("Hallo zurück")
+        # The mocked Turnstile has no height. Give it one: it belongs between the text and the buttons.
+        win.locator(".gb-form .cf-turnstile").evaluate("e => { e.style.height = '65px'; }")
+        y = win.locator(".gb-form").evaluate("f => ['textarea', '.cf-turnstile', '[type=submit]'].map(s => f.querySelector(s).getBoundingClientRect().top)")
+        assert y[0] < y[1] and y[1] <= y[2], y
+        win.locator(".gb-form .cf-turnstile").evaluate("e => { e.style.height = ''; }")
         shot(pg, f"chirp-reply-{width}-{'en' if en else 'de'}.png")
         assert win.locator(".chat").evaluate("e => e.scrollWidth <= e.clientWidth"), "no sideways scrolling"
         go.click(); expect(win.locator(".gb-st")).to_contain_text("Your reply is in" if en else "Deine Antwort ist drin")

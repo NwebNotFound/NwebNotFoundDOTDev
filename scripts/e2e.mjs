@@ -1517,8 +1517,8 @@ try {
       const heart = (o, on = true, id = sid) => req("/api/guestbook/heart", { ...base, body: { id, on }, ...o });
       const sent = await say(sid), rid = sent.j?.id, nested = await say(rid), none = await say(99999999), odd = await say("1 OR 1");
       const top = (await list()).find((e) => e.id === sid);
-      ok(sent.s === 201 && top?.replies?.length === 1 && top.replies[0].id === rid && !JSON.stringify(top).includes(RA) && !(await list()).some((e) => e.id === rid) && nested.s === 404 && none.s === 404 && odd.s === 400,
-        "Gästebuch: Antwort steht unter ihrem Eintrag, nur eine Ebene, ohne Discord-ID", `${sent.s} ${nested.s} ${none.s} ${odd.s}`);
+      ok(sent.s === 201 && top?.replies?.length === 1 && top.replies[0].id === rid && !("discord_id" in top.replies[0]) && !("parent_id" in top.replies[0]) && !(await list()).some((e) => e.id === rid) && nested.s === 404 && none.s === 404 && odd.s === 400,
+        "Gästebuch: Antwort steht unter ihrem Eintrag, nur eine Ebene, ohne Kontofelder", `${sent.s} ${nested.s} ${none.s} ${odd.s}`);
       const anon = await heart({ cookie: "" }), foreign = await heart({ origin: "https://evil.example" }), lost = await heart({}, true, 99999999), bad = await heart({}, "ja");
       const on = await heart(), twice = await heart(), onReply = await heart({}, true, rid), mine = await req("/api/guestbook/heart", { cookie: cr, testHost: "nwebnotfound.dev" }), shown = (await list()).find((e) => e.id === sid), off = await heart({}, false);
       ok(anon.s === 401 && foreign.s === 403 && lost.s === 404 && bad.s === 400 && on.j?.hearts === 1 && twice.j?.hearts === 1 && onReply.j?.hearts === 1 && mine.j?.mine?.join() === [rid, sid].join() && /private/.test(mine.h.get("cache-control") || "") && shown.hearts === 1 && shown.replies[0].hearts === 1 && off.j?.hearts === 0,

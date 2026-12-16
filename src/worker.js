@@ -1190,7 +1190,8 @@ async function guestbookApi(req, env) {
     if (parent !== null && (!Number.isSafeInteger(parent) || parent < 1)) return json({ error: "Ungültige Anfrage" }, 400);
     // One level: a reply belongs to a visible entry, never to another reply.
     const gone = () => json({ error: "Eintrag nicht gefunden", gone: true }, 404);
-    if (parent !== null && !(await env.DB.prepare("SELECT 1 FROM entries WHERE id = ? AND hidden = 0 AND parent_id IS NULL").bind(parent).first())) return gone();
+    const parentOpen = async () => parent === null || !!(await env.DB.prepare("SELECT 1 FROM entries WHERE id = ? AND hidden = 0 AND parent_id IS NULL").bind(parent).first());
+    if (!(await parentOpen())) return gone();
     // Flood guard per Discord account (hidden entries count too), before Turnstile spends a verification.
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => null);
     if (!recent) return json({ error: "Gästebuch gerade nicht erreichbar" }, 503);   // fail closed: no count, no post
@@ -1202,9 +1203,11 @@ async function guestbookApi(req, env) {
     if (recent.n >= GB_MAX) return busy(recent);
     if (!(await verifyTurnstile(env, b?.token, { ip: req.headers.get("CF-Connecting-IP") || "", hosts: [MAIN, MCD] }))) return json({ error: "Captcha fehlgeschlagen" }, 403);
     const row = await env.DB.prepare("SELECT avatar FROM sessions WHERE id = ?").bind(user.sid).first();
-    // The insert re-checks the limit in the same statement, so parallel posts from two tabs cannot slip past it.
-    const ins = await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar, parent_id) SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ?")
-      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, parent, user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX).run();
+    // The insert re-checks the limit and the parent in the same statement: parallel posts from two tabs cannot slip past
+    // the limit, and an entry hidden or deleted during the Turnstile check takes no reply.
+    const ins = await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar, parent_id) SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ? AND (? IS NULL OR EXISTS (SELECT 1 FROM entries WHERE id = ? AND hidden = 0 AND parent_id IS NULL))")
+      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, parent, user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX, parent, parent).run();
+    if (!ins.meta?.changes && !(await parentOpen())) return gone();
     if (!ins.meta?.changes) return busy(await env.DB.prepare("SELECT MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => ({})) || {});
     const first = await P3().award(env, user.id, "gruss");
     return json({ ok: true, id: ins.meta.last_row_id, ...(first ? { unlocked: ["gruss"] } : {}) }, 201);
@@ -1226,7 +1229,7 @@ async function guestbookHeart(req, env) {
   if (!Number.isSafeInteger(b?.id) || b.id < 1 || typeof b.on !== "boolean") return json({ error: "invalid" }, 400);
   const open = await env.DB.prepare("SELECT 1 FROM entries e LEFT JOIN entries p ON p.id = e.parent_id WHERE e.id = ? AND e.hidden = 0 AND COALESCE(p.hidden, 0) = 0").bind(b.id).first();
   if (!open) return json({ error: "not_found" }, 404);
-  await (b.on ? env.DB.prepare("INSERT OR IGNORE INTO entry_hearts (entry_id, discord_id, created_at) VALUES (?, ?, ?)").bind(b.id, uid, Date.now())
+  await (b.on ? env.DB.prepare("INSERT OR IGNORE INTO entry_hearts (entry_id, discord_id, created_at) SELECT id, ?, ? FROM entries WHERE id = ?").bind(uid, Date.now(), b.id)
     : env.DB.prepare("DELETE FROM entry_hearts WHERE entry_id = ? AND discord_id = ?").bind(b.id, uid)).run();
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM entry_hearts WHERE entry_id = ?").bind(b.id).first();
   return json({ ok: true, on: b.on, hearts: n.n }, 200, priv);

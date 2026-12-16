@@ -1747,7 +1747,7 @@
       .then(function (j) { hearts.forEach(function (h) { h(j.mine.includes(h.id)); }); }).catch(function () {});
   }
   function heartButton(acts, id, name, hearts) {
-    var en = lang === "en", b = document.createElement("button"), on = false, busy = false, touched = false, n = +acts.dataset.hearts || 0;
+    var en = lang === "en", b = document.createElement("button"), on = false, busy = false, touched = false, known = null, n = +acts.dataset.hearts || 0;
     var paint = function () {
       b.setAttribute("aria-pressed", String(on));
       b.textContent = (on ? "\u2665" : "\u2661") + "\uFE0E" + (n ? " " + n : "");
@@ -1760,11 +1760,15 @@
       busy = touched = true; on = !on; n = Math.max(0, n + (on ? 1 : -1)); paint();
       fetch("/api/guestbook/heart", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: id, on: on }) })
         .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
-        .then(function (j) { on = j.on; n = j.hearts; acts.dataset.hearts = n; })
-        .catch(function () { on = before[0]; n = before[1]; })
+        .then(function (j) {
+          on = known = j.on; n = j.hearts; acts.dataset.hearts = n;
+          // The next Chirp window is cloned from this copy.
+          var source = $('#app-chirp [data-gb-id="' + id + '"] .gb-acts'); if (source) source.dataset.hearts = n;
+        })
+        .catch(function () { on = known == null ? before[0] : known; n = before[1]; touched = false; })
         .then(function () { busy = false; paint(); });
     };
-    var mine = function (yes) { if (!touched) { on = yes; paint(); } };
+    var mine = function (yes) { if (known == null) known = yes; if (!touched) { on = yes; paint(); } };
     mine.id = id; hearts.push(mine);
     return b;
   }
@@ -1853,8 +1857,13 @@
         ta.setCustomValidity(ta.value && !ta.value.trim() ? (de ? "Bitte schreibe eine Nachricht." : "Enter a message.") : "");
         if (st.classList.contains("ok")) status("", "");
       });
+      // Anywhere in the composer Escape first leaves the reply; only the next one closes the window.
+      form.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Escape" || !to || ev.isComposing) return;
+        ev.preventDefault(); ev.stopPropagation();
+        if (!sending) replyTo(null)?.focus();
+      });
       ta.addEventListener("keydown", function (ev) {
-        if (ev.key === "Escape" && to && !sending && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); replyTo(null)?.focus(); return; }
         if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
           ev.preventDefault();
           if (!ev.repeat && !sending) form.requestSubmit();
