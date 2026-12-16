@@ -43,6 +43,7 @@ const call = (query, who = user, e = env, method = "GET") =>
   assert.equal(to.origin, "https://cardbound.nwebnotfound.dev");
   assert.equal(to.searchParams.get("handoff"), "none");
   assert.equal(to.searchParams.get("ticket"), null);
+  assert.equal(to.searchParams.get("silent"), "1", "the app learns it was a quiet check");
 }
 // 3. Deliberate sign-in while signed out
 {
@@ -51,10 +52,18 @@ const call = (query, who = user, e = env, method = "GET") =>
   assert.equal(new URLSearchParams(to.split("?")[1]).get("next"), `/auth/handoff?app=cardbound&state=${STATE}`);
 }
 // 4. Refusals
-for (const q of ["app=evil&state=" + STATE, "app=cardbound&state=short", "app=cardbound&state=" + "a".repeat(200), "app=cardbound&state=" + STATE.slice(0, 40) + "%2F..", "app=__proto__&state=" + STATE]) {
+for (const q of ["app=evil&state=" + STATE, "app=__proto__&state=" + STATE, "app=&state=" + STATE]) {
   const r = await call(q);
   assert.equal(r.status, 400, q);
   assert.equal(r.headers.get("location"), null, q);
+  assert.match(await r.text(), /Anmeldelink ungültig|Sign-in link not valid/, q);
+}
+// a known app with a damaged state goes back to that app's fixed callback, with no ticket
+for (const q of ["app=cardbound&state=short", "app=cardbound&state=" + "a".repeat(200), "app=cardbound&state=" + STATE.slice(0, 40) + "%2F.."]) {
+  const to = new URL((await call(q)).headers.get("location"));
+  assert.equal(to.origin + to.pathname, "https://cardbound.nwebnotfound.dev/auth/nweb/callback", q);
+  assert.equal(to.searchParams.get("handoff"), "none", q);
+  assert.equal(to.searchParams.get("ticket"), null, q);
 }
 assert.equal((await call(`app=cardbound&state=${STATE}`, user, env, "POST")).status, 405);
 {

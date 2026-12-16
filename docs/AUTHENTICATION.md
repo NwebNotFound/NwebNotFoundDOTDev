@@ -55,7 +55,8 @@ No new Cloudflare resources, bindings, tables or paid features are involved. Eac
 
 - Remove `NWEB_ORIGIN` or `NWEB_HANDOFF_KEY` from the game: it returns to its own Discord login immediately. Existing game sessions stay valid.
 - Delete `HANDOFF_SIGNING_KEY` from the website: the game falls back to direct Discord on a click and shows the front door on the quiet check.
-- Rotate the key by repeating setup steps 1-3. Old tickets expire within a minute.
+- Rotate the key in this order, so no sign-in fails in between: (1) generate a new pair; (2) set the game's `NWEB_HANDOFF_KEY` to `new,old` (comma-separated) and deploy the game; (3) put the new private key on the website; (4) later, drop the old key from the game. Old tickets expire within a minute. If the keys ever disagree anyway, a deliberate sign-in in the game falls back to Discord directly and a background check stays quiet: nobody is locked out.
+- A Discord sign-in that started in the game and is cancelled or fails on Discord returns to the game (through the handoff with `silent=1`), not to the NwebOS desktop.
 
 ## Security notes
 

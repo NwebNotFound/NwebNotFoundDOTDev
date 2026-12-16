@@ -46,6 +46,8 @@ import { verifyTurnstile } from "./turnstile.js";
 import { purge } from "./purge.js";
 // nwebnotfound.dev – Portfolio (nwebnotfound.dev) + Minecraft-Bereich (mc.nwebnotfound.dev) + Discord-Login
 const SITEKEY = "0x4AAAAAAFplEJyvitu_qwlx";
+// Local playtests may swap in Cloudflare's always-pass test key (1x00000000000000000000AA) with its test secret.
+const sitekeyFor = (env) => (env.TURNSTILE_SITEKEY && /^[0-9a-zA-Z_-]{10,64}$/.test(env.TURNSTILE_SITEKEY) ? env.TURNSTILE_SITEKEY : SITEKEY);
 const MAIN = "nwebnotfound.dev", MCD = "mc.nwebnotfound.dev", MC_HOST = "mc.nwebnotfound.dev";
 const SESSION_DAYS = 30;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -551,14 +553,21 @@ async function auth(p, req, env, url) {
     const clear = "nnf_oauth=; Path=/auth/discord; Max-Age=0; HttpOnly; Secure; SameSite=Lax";
     const raw = await unsign(env, cookies(req).nnf_oauth);
     const code = url.searchParams.get("code"), state = url.searchParams.get("state");
-    if (!raw || !code || !state) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
-    const [s, nb] = raw.split("|"); if (!safeEq(s, state)) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
-    let back = `https://${MAIN}/`; try { back = safeNext(new TextDecoder().decode(Uint8Array.from(atob(nb.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))); } catch {}
+    const [s, nb] = (raw || "").split("|");
+    let back = `https://${MAIN}/`; try { if (nb) back = safeNext(new TextDecoder().decode(Uint8Array.from(atob(nb.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)))); } catch {}
+    // A sign-in that started in a connected app (Card Bound) returns there when Discord is cancelled or fails:
+    // the handoff, asked silently, tells the app "no website account" and the app shows its own front door.
+    const failed = () => {
+      let to = `https://${MAIN}/?login=failed`;
+      try { const u = new URL(back); if (u.hostname === MAIN && u.pathname === "/auth/handoff") { u.searchParams.set("silent", "1"); to = u.href; } } catch {}
+      return redirect(to, { "set-cookie": clear });
+    };
+    if (!raw || !code || !state || !safeEq(s, state)) return failed();
     const tr = await fetch("https://discord.com/api/oauth2/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: "authorization_code", code, redirect_uri: redirectUri }) });
-    if (!tr.ok) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
+    if (!tr.ok) return failed();
     const tok = await tr.json();
     const ur = await fetch("https://discord.com/api/users/@me", { headers: { authorization: `Bearer ${tok.access_token}` } });
-    if (!ur.ok) return redirect(`https://${MAIN}/?login=failed`, { "set-cookie": clear });
+    if (!ur.ok) return failed();
     const u = await ur.json();
     const sid = rand(32);
     await env.DB.prepare("INSERT INTO sessions (id, discord_id, username, global_name, avatar, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', ?))").bind(sid, u.id, u.username, u.global_name || null, u.avatar || null, `+${SESSION_DAYS} days`).run();
@@ -1148,7 +1157,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const liveAreas = new Set(publications.map(p => p.area));
   if (k === "chirp") content.chirp = osChirp(lang, { news, entries, tab: chirpTab(url.searchParams), area: url.searchParams.get("area") || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: SITEKEY, content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
+  const page = nwebosPage({ lang, app: k, path: route.path, entries, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
@@ -1172,14 +1181,19 @@ async function guestbookApi(req, env) {
     if (!message || message.length > 500) return json({ error: "Nachricht 1–500 Zeichen" }, 400);
     // Flood guard per Discord account (hidden entries count too), before Turnstile spends a verification.
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => null);
-    if ((recent?.n || 0) >= GB_MAX) {
-      const age = Date.now() - Date.parse(String(recent.first).replace(" ", "T") + "Z");
+    if (!recent) return json({ error: "Gästebuch gerade nicht erreichbar" }, 503);   // fail closed: no count, no post
+    const busy = (r) => {
+      const age = Date.now() - Date.parse(String(r.first).replace(" ", "T") + "Z");
       const wait = Math.max(30, Math.min(GB_WINDOW_MIN * 60, Math.ceil((GB_WINDOW_MIN * 60000 - (Number.isFinite(age) ? age : 0)) / 1000)));
       return json({ error: "Zu viele Einträge, bitte kurz warten", retry_after: wait }, 429, { "retry-after": String(wait) });
-    }
+    };
+    if (recent.n >= GB_MAX) return busy(recent);
     if (!(await verifyTurnstile(env, b?.token, { ip: req.headers.get("CF-Connecting-IP") || "", hosts: [MAIN, MCD] }))) return json({ error: "Captcha fehlgeschlagen" }, 403);
     const row = await env.DB.prepare("SELECT avatar FROM sessions WHERE id = ?").bind(user.sid).first();
-    await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar) VALUES (?, ?, ?, ?)").bind(user.name.slice(0, 50), message, user.id, row?.avatar || null).run();
+    // The insert re-checks the limit in the same statement, so parallel posts from two tabs cannot slip past it.
+    const ins = await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ?")
+      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX).run();
+    if (!ins.meta?.changes) return busy(await env.DB.prepare("SELECT MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => ({})) || {});
     const first = await P3().award(env, user.id, "gruss");
     return json({ ok: true, ...(first ? { unlocked: ["gruss"] } : {}) }, 201);
   }

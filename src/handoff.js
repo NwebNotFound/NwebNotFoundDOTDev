@@ -62,6 +62,15 @@ const answer = (location) => new Response(null, {
   headers: { location, "cache-control": "no-store", "referrer-policy": "no-referrer" },
 });
 
+// An unknown app never gets a redirect (no open redirect): a short page in the visitor's language instead.
+const refused = (req) => {
+  const en = !/^de\b/i.test(req.headers.get("accept-language") || "de");
+  const body = en
+    ? `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sign-in link not valid</title><p>This sign-in link is not valid. <a href="/">Back to NwebOS</a></p>`
+    : `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Anmeldelink ungültig</title><p>Dieser Anmeldelink ist ungültig. <a href="/">Zurück zu NwebOS</a></p>`;
+  return new Response(body, { status: 400, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+};
+
 // GET /auth/handoff?app=cardbound&state=…[&silent=1]
 // - signed in on the website: back to the app with a ticket
 // - signed out, silent: back to the app with handoff=none (the app shows its own front door)
@@ -72,9 +81,12 @@ export async function handoff(req, env, url, { getUser, issuer }) {
   const state = url.searchParams.get("state") || "";
   const silent = url.searchParams.get("silent") === "1";
   const origin = appOrigin(env, app);
-  if (!origin || !STATE_RE.test(state)) return new Response("Unknown app or state.", { status: 400, headers: { "cache-control": "no-store" } });
+  if (!origin) return refused(req);
+  // a known app with a damaged sign-in link: back to the app, which shows its own front door
+  if (!STATE_RE.test(state)) { const home = new URL(CALLBACK, origin); home.searchParams.set("handoff", "none"); return answer(home.toString()); }
   const back = new URL(CALLBACK, origin);
   back.searchParams.set("state", state);
+  if (silent) back.searchParams.set("silent", "1");   // lets the app stay quiet even if this attempt was replaced
   if (!handoffReady(env)) { back.searchParams.set("handoff", "unavailable"); return answer(back.toString()); }
   const user = await getUser(req, env);
   if (!user) {
