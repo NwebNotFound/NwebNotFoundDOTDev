@@ -1135,7 +1135,8 @@
       var wd = $("[data-withdraw]"); if (wd) wd.onclick = function () { if (busy) return; save(true, "draft").then(function (ok) { if (ok) toast("ok", T("Zurückgezogen", "Withdrawn"), T("Der Eintrag ist offline, als Entwurf.", "The entry is offline, as a draft.")); }); };
       $("[data-back]").onclick = function () { open(k); };
       var pvb = $("[data-pv]"); if (pvb) pvb.onclick = function () {
-        go((en ? "/en" : "") + (news ? "/changelog" : "/portfolio?project=" + item.id));
+        // a news entry previews in Chirp, filtered to its area (website/server open the Changelog tab)
+        go((en ? "/en" : "") + (news ? "/chirp?area=" + encodeURIComponent(item.area || "website") : "/portfolio?project=" + item.id));
       };
       const del = $("[data-del]");
       if (del) del.onclick = function () {

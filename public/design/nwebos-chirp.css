@@ -150,7 +150,8 @@
  .ch-row b a,.ch-url{display:inline-flex;align-items:center;min-height:44px}
  .ch-row .release-link{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
  .ch-row{padding-block:2px}
- .ch-row p{margin-top:-6px;padding-bottom:6px}
+ .ch-row p{padding-bottom:6px}
+ .ch-row b:has(a)+p{margin-top:-6px}   /* only a tall linked title gives back its extra height */
 }
 
 /* Phone: every tab is at least 44px wide (short labels such as RSS too). */

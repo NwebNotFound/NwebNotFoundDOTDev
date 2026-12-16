@@ -135,9 +135,9 @@ export function guestbook(lang, entries = []) {
 /** The subscription center: only feeds that exist (checked against the routes and the game's feeds.ts). */
 export function rssCenter(lang) {
   const de = lang !== "en";
-  const row = (name, sub, url) => {
+  const row = (name, sub, url, nameLang = "") => {
     const shown = url.replace(/^https:\/\//, "");
-    return `<li><span class="ch-fi">${RSSI}</span><div><b>${name}</b><small>${sub}</small><a class="ch-url" href="${esc(url)}" target="_blank" rel="noopener">${esc(shown)}</a></div><button type="button" class="xpbtn ch-copy" data-copy-feed="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(name.replace(/<[^>]+>/g, ""))}">${de ? "Kopieren" : "Copy"}</button></li>`;
+    return `<li><span class="ch-fi">${RSSI}</span><div><b${nameLang ? ` lang="${nameLang}"` : ""}>${name}</b><small>${sub}</small><a class="ch-url" href="${esc(url)}" target="_blank" rel="noopener">${esc(shown)}</a></div><button type="button" class="xpbtn ch-copy" data-copy-feed="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(name.replace(/<[^>]+>/g, ""))}">${de ? "Kopieren" : "Copy"}</button></li>`;
   };
   const site = [
     [de ? "Neuigkeiten (Deutsch)" : "What’s new (German)", de ? "Home und Changelog in einem Feed" : "Home and Changelog in one feed", MAIN + FEED_URL.changelog("de")],
@@ -158,7 +158,7 @@ export function rssCenter(lang) {
     ...topics.map(([k, name, sub]) => [name, sub, `${CARD_BOUND}/feeds/${k}.xml`])];
   return `<div class="ch-rss"><p class="ch-lede">${RSSI}<span>${de ? "Mit RSS landet Neues direkt in deiner Feed-App. Kein Konto, kein Newsletter, jederzeit abbestellbar." : "With RSS, new things land straight in your feed app. No account, no newsletter, unsubscribe any time."}</span></p>
 <h3>NwebOS</h3><ul class="ch-feeds">${site.map(r => row(...r)).join("")}</ul>
-<h3 lang="en">Card Bound</h3><ul class="ch-feeds" lang="en">${game.map(r => row(...r)).join("")}</ul>
+<h3 lang="en">Card Bound</h3><ul class="ch-feeds">${game.map(r => row(...r, de ? "en" : "")).join("")}</ul>
 <p class="hint">${de ? "Das Gästebuch hat mit Absicht keinen Feed: Einträge bleiben hier im Fenster." : "The guestbook has no feed on purpose: entries stay here in the window."}</p></div>`;
 }
 

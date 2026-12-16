@@ -238,7 +238,9 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [])
     let id = e.id && !e.legacy ? e.id : slug;
     if (seen.has(id)) id = e.id || slug + "-" + seen.size;
     seen.add(id);
-    const url = e.game ? e.href : e.href ? SITE + e.href : page + "#" + encodeURIComponent(e.iso);
+    // Website and server notes live on Chirp's Changelog tab: link there directly, so the day opens on the right tab
+    // even without JavaScript (the fragment never reaches the server). GUIDs stay the same.
+    const url = e.game ? e.href : e.href ? SITE + e.href : (e.t === "website" || e.t === "server" ? SITE + (de ? "" : "/en") + "/chirp?tab=changelog" : page) + "#" + encodeURIComponent(e.iso);
     out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${x(url)}</link>`, `<guid isPermaLink="false">${x(e.game ? id : "changelog:" + id)}</guid>`,
       `<pubDate>${new Date(e.published_at || e.iso + "T12:00:00Z").toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
   }
