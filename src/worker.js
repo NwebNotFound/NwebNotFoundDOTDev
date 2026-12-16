@@ -1150,6 +1150,8 @@ async function guestEntries(env) {
   return results.map(r => ({ name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null }));
 }
 
+// At most GB_MAX entries per account in GB_WINDOW_MIN minutes. No schema change: entries already carry discord_id.
+const GB_MAX = 3, GB_WINDOW_MIN = 10;
 async function guestbookApi(req, env) {
   if (req.method === "GET") return json({ entries: await guestEntries(env) });
   if (req.method === "POST") {
@@ -1158,6 +1160,13 @@ async function guestbookApi(req, env) {
     let b; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
     const message = String(b.message || "").trim();
     if (!message || message.length > 500) return json({ error: "Nachricht 1–500 Zeichen" }, 400);
+    // Flood guard per Discord account (hidden entries count too), before Turnstile spends a verification.
+    const recent = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => null);
+    if ((recent?.n || 0) >= GB_MAX) {
+      const age = Date.now() - Date.parse(String(recent.first).replace(" ", "T") + "Z");
+      const wait = Math.max(30, Math.min(GB_WINDOW_MIN * 60, Math.ceil((GB_WINDOW_MIN * 60000 - (Number.isFinite(age) ? age : 0)) / 1000)));
+      return json({ error: "Zu viele Einträge, bitte kurz warten", retry_after: wait }, 429, { "retry-after": String(wait) });
+    }
     if (!(await verifyTurnstile(env, b?.token, { ip: req.headers.get("CF-Connecting-IP") || "", hosts: [MAIN, MCD] }))) return json({ error: "Captcha fehlgeschlagen" }, 403);
     const row = await env.DB.prepare("SELECT avatar FROM sessions WHERE id = ?").bind(user.sid).first();
     await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar) VALUES (?, ?, ?, ?)").bind(user.name.slice(0, 50), message, user.id, row?.avatar || null).run();
