@@ -536,7 +536,7 @@ const redirect = (loc, headers = {}) => new Response(null, { status: 302, header
 
 async function auth(p, req, env, url) {
   // Connected apps (Card Bound) ask here for a one-time ticket; see src/handoff.js.
-  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: env.HANDOFF_ISSUER || `https://${MAIN}` });
+  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: `https://${MAIN}` });
   const next = safeNext(url.searchParams.get("next") || `https://${MAIN}/`);
   const redirectUri = `https://${MAIN}/auth/discord/callback`;
   if (p === "/auth/discord/login") {
