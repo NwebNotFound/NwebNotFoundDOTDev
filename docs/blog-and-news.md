@@ -74,3 +74,9 @@ Apply `migrations/0029_changelog_type.sql` once before the release. The added co
 ## First deployment with covers
 
 Apply `migrations/0028_blog_covers.sql` once before the release. It adds a separate table to the existing D1 database. The regular schema check verifies its columns before deploying the Worker.
+
+## Guestbook replies and hearts
+
+A reply is an ordinary row in `entries` with `parent_id` set (one level). Reports, hiding, the limit of three posts per ten minutes, the data export and account deletion therefore apply to replies too. Hiding an entry hides its replies, deleting it deletes them. Hearts live in `entry_hearts`, one per account and entry. The count is public, who left a heart is not. Neither reaches RSS or Discord.
+
+Apply `migrations/0030_guestbook_replies.sql` once before the release. It is additive. An earlier version of the site can still read the table, but lists replies as ordinary entries.

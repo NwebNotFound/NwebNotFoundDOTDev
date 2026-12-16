@@ -447,7 +447,8 @@ async function profileDelete(req, env) {
   const pixelTable = await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pixelwand_members'").first();
   await env.DB.batch([
     ...(pixelTable ? forgetPixelMember(env.DB, u.id) : []),
-    env.DB.prepare("DELETE FROM entries WHERE discord_id = ?").bind(u.id),
+    env.DB.prepare("DELETE FROM entries WHERE discord_id = ?").bind(u.id),   // takes their replies and hearts along
+    env.DB.prepare("DELETE FROM entry_hearts WHERE discord_id = ?").bind(String(u.id)),
     env.DB.prepare("DELETE FROM sessions WHERE discord_id = ?").bind(u.id),
     // reading progress and reactions from the NwebOS blog/reader (Gatekeeper #115)
     env.DB.prepare("DELETE FROM blog_reads WHERE discord_id = ?").bind(String(u.id)),
@@ -1163,10 +1164,16 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
 
 // Latest guestbook entries (Discord avatar per rule 10), for the API and the server-rendered NwebOS window.
 async function guestEntries(env) {
-  // hidden = moderated in the Verwaltung (migration 0019); before that column exists, the old query
-  const { results } = await env.DB.prepare("SELECT id, name, message, created_at, discord_id, avatar FROM entries WHERE hidden = 0 ORDER BY id DESC LIMIT 50").all()
-    .catch((e) => /no such column/i.test(String(e?.message)) ? env.DB.prepare("SELECT id, name, message, created_at, discord_id, avatar FROM entries ORDER BY id DESC LIMIT 50").all() : Promise.reject(e));
-  return results.map(r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null }));
+  // hidden = moderated in the Verwaltung. A reply shows only under a visible entry of this list.
+  const cols = "e.id, e.parent_id, e.name, e.message, e.created_at, e.discord_id, e.avatar, (SELECT COUNT(*) FROM entry_hearts h WHERE h.entry_id = e.id) AS hearts";
+  const top = "SELECT id FROM entries WHERE hidden = 0 AND parent_id IS NULL ORDER BY id DESC LIMIT 50";
+  const [list, answers] = await env.DB.batch([
+    env.DB.prepare(`SELECT ${cols} FROM entries e WHERE e.id IN (${top}) ORDER BY e.id DESC`),
+    env.DB.prepare(`SELECT ${cols} FROM entries e WHERE e.hidden = 0 AND e.parent_id IN (${top}) ORDER BY e.id DESC LIMIT 300`),
+  ]);
+  const pub = r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null, hearts: r.hearts || 0 });
+  const replies = Map.groupBy(answers.results.reverse(), r => r.parent_id);
+  return list.results.map(r => ({ ...pub(r), replies: (replies.get(r.id) || []).map(pub) }));
 }
 
 // At most GB_MAX entries per account in GB_WINDOW_MIN minutes. No schema change: entries already carry discord_id.
@@ -1179,6 +1186,11 @@ async function guestbookApi(req, env) {
     let b; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
     const message = String(b.message || "").trim();
     if (!message || message.length > 500) return json({ error: "Nachricht 1–500 Zeichen" }, 400);
+    const parent = b.reply_to ?? null;
+    if (parent !== null && (!Number.isSafeInteger(parent) || parent < 1)) return json({ error: "Ungültige Anfrage" }, 400);
+    // One level: a reply belongs to a visible entry, never to another reply.
+    const gone = () => json({ error: "Eintrag nicht gefunden", gone: true }, 404);
+    if (parent !== null && !(await env.DB.prepare("SELECT 1 FROM entries WHERE id = ? AND hidden = 0 AND parent_id IS NULL").bind(parent).first())) return gone();
     // Flood guard per Discord account (hidden entries count too), before Turnstile spends a verification.
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => null);
     if (!recent) return json({ error: "Gästebuch gerade nicht erreichbar" }, 503);   // fail closed: no count, no post
@@ -1191,13 +1203,33 @@ async function guestbookApi(req, env) {
     if (!(await verifyTurnstile(env, b?.token, { ip: req.headers.get("CF-Connecting-IP") || "", hosts: [MAIN, MCD] }))) return json({ error: "Captcha fehlgeschlagen" }, 403);
     const row = await env.DB.prepare("SELECT avatar FROM sessions WHERE id = ?").bind(user.sid).first();
     // The insert re-checks the limit in the same statement, so parallel posts from two tabs cannot slip past it.
-    const ins = await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ?")
-      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX).run();
+    const ins = await env.DB.prepare("INSERT INTO entries (name, message, discord_id, avatar, parent_id) SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)) < ?")
+      .bind(user.name.slice(0, 50), message, user.id, row?.avatar || null, parent, user.id, `-${GB_WINDOW_MIN} minutes`, GB_MAX).run();
     if (!ins.meta?.changes) return busy(await env.DB.prepare("SELECT MIN(created_at) AS first FROM entries WHERE discord_id = ? AND created_at > datetime('now', ?)").bind(user.id, `-${GB_WINDOW_MIN} minutes`).first().catch(() => ({})) || {});
     const first = await P3().award(env, user.id, "gruss");
-    return json({ ok: true, ...(first ? { unlocked: ["gruss"] } : {}) }, 201);
+    return json({ ok: true, id: ins.meta.last_row_id, ...(first ? { unlocked: ["gruss"] } : {}) }, 201);
   }
   return json({ error: "Method not allowed" }, 405);
+}
+
+// Hearts, one per account and entry. GET: the entries this account gave a heart. POST { id, on }: set or take back.
+async function guestbookHeart(req, env) {
+  if (req.method !== "GET" && req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (req.method === "POST" && req.headers.get("origin") !== `https://${MAIN}`) return json({ error: "forbidden" }, 403);
+  const user = await getUser(req, env); if (!user) return json({ error: "unauthorized" }, 401);
+  const uid = String(user.id), priv = { "cache-control": "private, no-store" };
+  if (req.method === "GET") {
+    const { results } = await env.DB.prepare("SELECT entry_id FROM entry_hearts WHERE discord_id = ? ORDER BY entry_id DESC LIMIT 1000").bind(uid).all();
+    return json({ mine: results.map(r => r.entry_id) }, 200, priv);
+  }
+  const b = await req.json().catch(() => null);
+  if (!Number.isSafeInteger(b?.id) || b.id < 1 || typeof b.on !== "boolean") return json({ error: "invalid" }, 400);
+  const open = await env.DB.prepare("SELECT 1 FROM entries e LEFT JOIN entries p ON p.id = e.parent_id WHERE e.id = ? AND e.hidden = 0 AND COALESCE(p.hidden, 0) = 0").bind(b.id).first();
+  if (!open) return json({ error: "not_found" }, 404);
+  await (b.on ? env.DB.prepare("INSERT OR IGNORE INTO entry_hearts (entry_id, discord_id, created_at) VALUES (?, ?, ?)").bind(b.id, uid, Date.now())
+    : env.DB.prepare("DELETE FROM entry_hearts WHERE entry_id = ? AND discord_id = ?").bind(b.id, uid)).run();
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM entry_hearts WHERE entry_id = ?").bind(b.id).first();
+  return json({ ok: true, on: b.on, hearts: n.n }, 200, priv);
 }
 
 // A signed-in visitor flags an entry for Nils. It stays visible until he decides in the Verwaltung.
@@ -1320,6 +1352,7 @@ async function route(req, env, ctx) {
     }
     if (p === "/api/guestbook") return guestbookApi(req, env);
     if (siteHost === MAIN && p === "/api/guestbook/report") return guestbookReport(req, env);
+    if (siteHost === MAIN && p === "/api/guestbook/heart") return guestbookHeart(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");

@@ -207,7 +207,11 @@ if (sqlite) {
   gb = await call("GET", "/api/admin/guestbook?filter=hidden");
   assert.equal(gb.j.items[0].message, "spam");
   assert.equal((await call("POST", `/api/admin/guestbook/${spam}/unhide`)).s, 200);
+  db.exec(`INSERT INTO entries (name, message, discord_id, parent_id) VALUES ('C','antwort','9',${spam}); INSERT INTO entry_hearts SELECT id, '9', 0 FROM entries WHERE message IN ('spam', 'antwort')`);
+  gb = await call("GET", "/api/admin/guestbook?filter=all");
+  assert.equal(gb.j.items.find(x => x.message === "antwort").reply_to, "B", "a reply names its entry");
   assert.equal((await call("DELETE", `/api/admin/guestbook/${spam}`)).s, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entry_hearts").get().n, 0, "replies and hearts go with the entry");
   const gdel = JSON.parse(db.prepare("SELECT before_json FROM admin_log WHERE section = 'guestbook' AND action = 'delete'").get().before_json);
   assert.ok(!("message" in gdel) && !("discord_id" in gdel) && !("name" in gdel) && gdel.id === spam, "a deleted entry leaves no message or Discord id in admin_log");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM entries").get().n, 1);

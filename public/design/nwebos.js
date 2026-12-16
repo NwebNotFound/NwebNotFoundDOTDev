@@ -1709,43 +1709,85 @@
 
   /* ---------- Chirp's guestbook tab: Discord login, Turnstile on demand, live list ---------- */
   var tsLoad = function () { return window.__tsP || (window.__tsP = new Promise(function (res, rej) { if (window.turnstile) return res(); var s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true; s.onload = function () { res(); }; s.onerror = rej; document.head.appendChild(s); })); };
+  function heartWords(n) { return n + (lang === "en" ? n === 1 ? " heart" : " hearts" : n === 1 ? " Herz" : " Herzen"); }
   function renderEntries(box, entries) {
     var count = $("[data-gb-count]", box.parentElement), n = entries.length;
     if (count) count.textContent = n === 50 ? (lang === "en" ? "Latest 50 entries" : "Letzte 50 Einträge")
       : n + (lang === "en" ? n === 1 ? " entry" : " entries" : n === 1 ? " Eintrag" : " Einträge");
-    box.innerHTML = entries.length ? entries.map(function (x) {
-      var av = x.avatar && /^https:\/\//.test(x.avatar) ? '<img src="' + esc(x.avatar) + '" width="28" height="28" alt="" loading="lazy" decoding="async">' : '<span class="ini" aria-hidden="true">' + esc(String(x.name || "?")[0].toUpperCase()) + "</span>";
+    // Same markup as msg() in src/chirp.js: replies follow their entry.
+    var entryHTML = function (x, to) {
+      var en = lang === "en", av = x.avatar && /^https:\/\//.test(x.avatar) ? '<img src="' + esc(x.avatar) + '" width="28" height="28" alt="" loading="lazy" decoding="async">' : '<span class="ini" aria-hidden="true">' + esc(String(x.name || "?")[0].toUpperCase()) + "</span>";
       var d = new Date(String(x.created_at).replace(" ", "T") + "Z");
-      return '<article class="msg"' + (Number.isSafeInteger(x.id) ? ' data-gb-id="' + x.id + '"' : "") + ">" + av + "<div><b>" + esc(x.name) + '</b> <time>' + esc(isNaN(d) ? x.created_at : d.toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { dateStyle: "medium" })) + "</time><p>" + esc(x.message) + "</p></div></article>";
+      return '<article class="msg' + (to ? " re" : "") + '"' + (Number.isSafeInteger(x.id) ? ' data-gb-id="' + x.id + '"' : "") + (to ? ' aria-label="' + esc(en ? "Reply from " + x.name + " to " + to.name : "Antwort von " + x.name + " auf " + to.name) + '"' : "") + ">" + av + "<div><b>" + esc(x.name) + '</b> <time>' + esc(isNaN(d) ? x.created_at : d.toLocaleDateString(en ? "en-GB" : "de-DE", { dateStyle: "medium" })) + "</time><p>" + esc(x.message) + '</p><div class="gb-acts" data-hearts="' + (Number(x.hearts) || 0) + '">' + (x.hearts ? '<span class="gb-heart" role="img" aria-label="' + heartWords(+x.hearts) + '">\u2665\uFE0E ' + +x.hearts + "</span>" : "") + "</div></div></article>";
+    };
+    box.innerHTML = entries.length ? entries.map(function (x) {
+      return entryHTML(x) + (x.replies || []).map(function (r) { return entryHTML(r, x); }).join("");
     }).join("") : '<p class="sys">' + (lang === "en"
       ? "<strong>The first page is yours.</strong>How did you end up on my desktop? Be the first to write it down."
       : "<strong>Die erste Seite ist noch frei.</strong>Wie bist du auf meinem Desktop gelandet? Schreib den ersten Eintrag.") + "</p>";
   }
-  // Signed-in visitors can flag an entry for Nils. The first click asks, the second sends; nothing disappears by itself.
-  function reportButtons(list) {
-    var en = lang === "en";
+  // Signed in: a heart on every entry, a reply under every top-level entry, and a report for Nils. The first click on
+  // Report asks, the second sends; nothing disappears by itself.
+  function entryActions(list, reply) {
+    var en = lang === "en", hearts = [];
     $$("[data-gb-id]", list).forEach(function (msg) {
-      if ($(".gb-rep", msg)) return;
-      var name = $("b", msg).textContent, b = document.createElement("button");
-      var set = function (ask, text) {
-        b.toggleAttribute("data-ask", ask);
-        b.textContent = text || (ask ? (en ? "Really report?" : "Wirklich melden?") : (en ? "Report" : "Melden"));
-        b.setAttribute("aria-label", b.textContent + " · " + name);
-      };
-      b.type = "button"; b.className = "gb-rep"; set(false);
-      b.onblur = function () { if (!b.disabled) set(false); };
-      b.onclick = function () {
-        if (!b.hasAttribute("data-ask")) { set(true); return; }
-        b.disabled = true;
-        fetch("/api/guestbook/report", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: +msg.dataset.gbId }) })
-          .then(function (r) {
-            if (!r.ok) throw new Error();
-            var done = document.createElement("span"); done.className = "gb-rep done"; done.setAttribute("role", "status");
-            b.replaceWith(done); done.textContent = en ? "Reported. Nils will take a look." : "Gemeldet. Nils schaut es sich an.";
-          }).catch(function () { b.disabled = false; set(false, en ? "Didn’t work, try again" : "Hat nicht geklappt, nochmal"); });
-      };
-      $("p", msg).after(b);
+      var acts = $(".gb-acts", msg);
+      if (!acts || $(".gb-rep", acts)) return;
+      var name = $("b", msg).textContent, id = +msg.dataset.gbId;
+      acts.replaceChildren(heartButton(acts, id, name, hearts));
+      if (!msg.classList.contains("re")) {
+        var r = document.createElement("button");
+        r.type = "button"; r.className = "gb-act"; r.textContent = en ? "Reply" : "Antworten"; r.setAttribute("aria-label", r.textContent + " · " + name);
+        r.onclick = function () { reply({ id: id, name: name, from: r }); };
+        acts.append(r);
+      }
+      acts.append(reportButton(id, name));
     });
+    if (hearts.length) fetch("/api/guestbook/heart", { credentials: "include" }).then(function (r) { return r.ok ? r.json() : { mine: [] }; })
+      .then(function (j) { hearts.forEach(function (h) { h(j.mine.includes(h.id)); }); }).catch(function () {});
+  }
+  function heartButton(acts, id, name, hearts) {
+    var en = lang === "en", b = document.createElement("button"), on = false, busy = false, touched = false, n = +acts.dataset.hearts || 0;
+    var paint = function () {
+      b.setAttribute("aria-pressed", String(on));
+      b.textContent = (on ? "\u2665" : "\u2661") + "\uFE0E" + (n ? " " + n : "");
+      b.setAttribute("aria-label", (en ? "Heart" : "Herz") + " · " + name + (n ? " · " + heartWords(n) : ""));
+    };
+    b.type = "button"; b.className = "gb-act gb-heart"; paint();
+    b.onclick = function () {
+      if (busy) return;
+      var before = [on, n];
+      busy = touched = true; on = !on; n = Math.max(0, n + (on ? 1 : -1)); paint();
+      fetch("/api/guestbook/heart", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: id, on: on }) })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(function (j) { on = j.on; n = j.hearts; acts.dataset.hearts = n; })
+        .catch(function () { on = before[0]; n = before[1]; })
+        .then(function () { busy = false; paint(); });
+    };
+    var mine = function (yes) { if (!touched) { on = yes; paint(); } };
+    mine.id = id; hearts.push(mine);
+    return b;
+  }
+  function reportButton(id, name) {
+    var en = lang === "en", b = document.createElement("button");
+    var set = function (ask, text) {
+      b.toggleAttribute("data-ask", ask);
+      b.textContent = text || (ask ? (en ? "Really report?" : "Wirklich melden?") : (en ? "Report" : "Melden"));
+      b.setAttribute("aria-label", b.textContent + " · " + name);
+    };
+    b.type = "button"; b.className = "gb-act gb-rep"; set(false);
+    b.onblur = function () { if (!b.disabled) set(false); };
+    b.onclick = function () {
+      if (!b.hasAttribute("data-ask")) { set(true); return; }
+      b.disabled = true;
+      fetch("/api/guestbook/report", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: id }) })
+        .then(function (r) {
+          if (!r.ok) throw new Error();
+          var done = document.createElement("span"); done.className = "gb-act gb-rep done"; done.setAttribute("role", "status");
+          b.replaceWith(done); done.textContent = en ? "Reported. Nils will take a look." : "Gemeldet. Nils schaut es sich an.";
+        }).catch(function () { b.disabled = false; set(false, en ? "Didn’t work, try again" : "Hat nicht geklappt, nochmal"); });
+    };
+    return b;
   }
   // Runs when the Guestbook tab is shown (or the account changes while it is): a hidden tab renders no Turnstile.
   function guestbook(win) {
@@ -1756,18 +1798,32 @@
     meP.then(function (u) {
       delete box.dataset.gbPending;
       if (!u || !box || !box.isConnected) return;
-      reportButtons(list);
+      entryActions(list, function (to) { box.gbReply?.(to); });
       // Preserve any in-progress message and the existing verification widget.
       const author = $(".gb-caption b", box);
       if (author) { author.textContent = u.name; return; }
       var msgId = "gb-m-" + seq;
       box.innerHTML = '<form><div class="gb-caption"><label for="' + msgId + '">' + (de ? "Öffentlich als " : "Posting publicly as ") + '<b>' + esc(u.name) + '</b></label><span class="cnt" aria-hidden="true">0 / 500</span></div>' +
+        '<div class="gb-to" hidden><span></span><button type="button" class="gb-act">' + (de ? "Abbrechen" : "Cancel") + '</button></div>' +
         '<textarea id="' + msgId + '" name="message" maxlength="500" required placeholder="' + (de ? "Schreib was ins Gästebuch …" : "Write something in the guestbook…") + '"></textarea>' +
         '<div class="cf-turnstile"></div><div class="row"><span class="gb-st" role="status"></span>' +
         '<button type="button" class="xpbtn" data-gb-retry hidden>' + (de ? "Erneut versuchen" : "Retry") + '</button>' +
         '<button class="xpbtn go" type="submit" aria-keyshortcuts="Control+Enter Meta+Enter">' + (de ? "Eintragen" : "Post entry") + '</button></div></form>';
       var form = $("form", box), st = $(".gb-st", box), host = $(".cf-turnstile", box), ta = $("textarea", form), cnt = $(".cnt", form);
       var send = $("[type=submit]", form), retry = $("[data-gb-retry]", form), widget, sending = false;
+      // Replying uses the same composer: a line above the text names the entry, Cancel or Escape goes back to a new entry.
+      var to = null, toBar = $(".gb-to", form);
+      function replyTo(next) {
+        var from = to && to.from;
+        to = next;
+        toBar.hidden = !to;
+        $("span", toBar).textContent = to ? (de ? "Antwort auf " : "Replying to ") + to.name : "";
+        send.textContent = to ? (de ? "Antworten" : "Reply") : (de ? "Eintragen" : "Post entry");
+        if (to) { ta.setAttribute("aria-describedby", toBar.id = msgId + "-to"); ta.focus(); }
+        else { ta.removeAttribute("aria-describedby"); return from; }
+      }
+      box.gbReply = function (next) { if (!sending) replyTo(next); };
+      $("button", toBar).onclick = function () { if (!sending) replyTo(null)?.focus(); };
       function status(kind, text) { st.removeAttribute("data-pending"); st.className = "gb-st " + kind; st.textContent = text; }
       function challengeError() {
         status("err", de ? "Prüfung nicht geladen. Dein Text bleibt erhalten." : "Could not load verification. Your draft is still here.");
@@ -1798,6 +1854,7 @@
         if (st.classList.contains("ok")) status("", "");
       });
       ta.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape" && to && !sending && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); replyTo(null)?.focus(); return; }
         if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
           ev.preventDefault();
           if (!ev.repeat && !sending) form.requestSubmit();
@@ -1818,20 +1875,22 @@
         status("", de ? "Sende …" : "Sending…");
         try {
           var response = await fetch("/api/guestbook", { method: "POST", credentials: "include",
-            headers: { "content-type": "application/json" }, body: JSON.stringify({ message: ta.value, token: token }) });
+            headers: { "content-type": "application/json" }, body: JSON.stringify({ message: ta.value, token: token, reply_to: to ? to.id : undefined }) });
           if (!response.ok) {
-            var expired = response.status === 401, check = response.status === 403, busy = response.status === 429;
+            var expired = response.status === 401, check = response.status === 403, busy = response.status === 429, gone = response.status === 404;
             var wait = busy ? Math.max(1, Math.ceil((Number((await response.json().catch(function () { return {}; })).retry_after) || 600) / 60)) : 0;
             status("err", expired ? (de ? "Bitte melde dich erneut an." : "Please sign in again.")
               : check ? (de ? "Prüfung fehlgeschlagen. Versuche es erneut." : "Verification failed. Try again.")
               : busy ? (de ? "Langsam, kleiner Spatz: höchstens drei Einträge in zehn Minuten. Dein Text bleibt hier, probier’s in " + wait + (wait === 1 ? " Minute" : " Minuten") + " nochmal."
                 : "Easy there, little sparrow: three entries per ten minutes at most. Your text stays here, try again in " + wait + (wait === 1 ? " minute." : " minutes."))
+              : gone ? (de ? "Diesen Eintrag gibt es nicht mehr. Dein Text bleibt hier." : "That entry is gone. Your text is still here.")
               : (de ? "Der Eintrag konnte nicht gespeichert werden." : "Could not save your entry."));
             return;
           }
           form.reset();
           cnt.textContent = "0 / 500";
-          status("ok", de ? "✓ Danke! Dein Eintrag ist drin." : "✓ Thanks! Your entry is in.");
+          status("ok", to ? (de ? "✓ Danke! Deine Antwort ist drin." : "✓ Thanks! Your reply is in.") : de ? "✓ Danke! Dein Eintrag ist drin." : "✓ Thanks! Your entry is in.");
+          replyTo(null);
           var result = await response.json().catch(function () { return {}; });
           if (result.unlocked?.includes("gruss")) NwebOS.unlock?.("gruss", { account: true });
           sound.open();
@@ -1843,9 +1902,12 @@
             var source = $("#app-chirp [data-gb-list]");
             if (source && source !== list) renderEntries(source, data.entries);
             renderEntries(list, data.entries);
-            reportButtons(list);
-            list.scrollTop = 0;
-            $(".msg", list)?.classList.add("new");
+            entryActions(list, box.gbReply);
+            var posted = $('[data-gb-id="' + Number(result.id) + '"]', list) || $(".msg", list);
+            if (posted) {
+              posted.classList.add("new");
+              list.scrollTop += posted.getBoundingClientRect().top - list.getBoundingClientRect().top - (posted.classList.contains("re") ? 60 : 0);
+            }
           } catch {
             status("ok", de ? "✓ Danke! Gespeichert. Lade die Seite neu, um die Liste zu aktualisieren."
               : "✓ Posted. Reload this page to refresh the list.");
