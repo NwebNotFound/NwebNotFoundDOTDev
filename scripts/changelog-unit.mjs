@@ -12,6 +12,8 @@ import { parseChangelog, rowFromEvent, makeChangelogIngest, berlinDay } from "..
 import { collectRows, fetchClosedPrs, upsertSql } from "./publish-changelog.mjs";
 import { rowsToMd, latestEntries, playerSections, entryKey } from "../src/mc-changelog.js";
 import { changelog, changelogFeed } from "../src/nwebos-apps.js";
+import { siteData } from "../src/admin.js";
+import { chirpNews } from "../src/chirp.js";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // ---- the block ----
@@ -240,5 +242,23 @@ if (sqlite) {
   const pre = await post(ev(), "Bearer t0k", { DB: D1old2, CHANGELOG_TOKEN: "t0k" });
   assert.equal(pre.s, 503); assert.equal(pre.j.error, "migration_missing");
   await assert.rejects(post(ev(), "Bearer t0k", { DB: { prepare() { const o = { bind() { return o; }, run: async () => { throw new Error("D1 down"); } }; return o; } }, CHANGELOG_TOKEN: "t0k" }), /D1 down/, "other errors are not hidden");
+}
+// ---- publication guard: a live row dated after today (Europe/Berlin) waits for its day ----
+{
+  const rows = [
+    { id: 1, day: "2026-12-16", area: "website", title_de: "Heute", title_en: "Today", text_de: "", text_en: "", status: "live", pr_url: null, change_type: "new" },
+    { id: 2, day: "2026-12-17", area: "website", title_de: "Morgen", title_en: "Tomorrow", text_de: "", text_en: "", status: "live", pr_url: null, change_type: "new" },
+  ];
+  const db = { batch: async () => [{ results: [] }, { results: rows }], prepare: () => ({ first: async () => null }) };
+  // 23:30 UTC on 16 Dec is already 17 Dec in Berlin; 22:30 UTC is still the 16th.
+  const before = (await siteData({ DB: db }, Date.parse("2026-12-16T22:30:00Z"), true)).changelog;
+  assert.deepEqual(before.map((r) => r.id), [1], "the future row stays hidden until its Berlin day");
+  const after = (await siteData({ DB: db }, Date.parse("2026-12-16T23:30:00Z"), true)).changelog;
+  assert.deepEqual(after.map((r) => r.id), [1, 2], "on its day it appears");
+  const onlyFuture = (await siteData({ DB: { ...db, batch: async () => [{ results: [] }, { results: [rows[1]] }] } }, Date.parse("2026-12-16T12:00:00Z"), true)).changelog;
+  assert.deepEqual(onlyFuture, [], "a managed table with only future rows shows nothing, not the bundled fallback");
+  const feed = changelogFeed("de", new Date("2026-12-16T12:00:00Z"), before);
+  assert.ok(feed.includes("Heute") && !feed.includes("Morgen"), "RSS never carries the future row");
+  assert.ok(!chirpNews("de", new Date("2026-12-16T12:00:00Z"), before).changelog.includes("Morgen"), "nor does Chirp");
 }
 console.log("changelog-unit ok");

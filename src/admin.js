@@ -118,6 +118,7 @@ export function cleanWriting(b) {
 // ---------------- public site data (60 s cache, purged by every admin write in this isolate) ----------------
 let SITE = null;
 export const SITE_TTL_MS = 60000;
+const BERLIN_DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 export function purgeSite(section) {
   SITE = null;
   if (section === "series" || section === "writing") purgeWriting(true);
@@ -131,10 +132,14 @@ export function siteData(env, now = Date.now(), refresh = false) {
   ]).then(async ([b, cl]) => {
     const blocks = {};
     for (const r of b.results || []) { try { (blocks[r.key] ||= {})[r.lang] = JSON.parse(r.json); } catch { /* skip a broken row */ } }
-    const news = (cl.results || []).filter(r => r.status === "live");
+    const live = (cl.results || []).filter(r => r.status === "live");
+    // Publication guard: a live row dated after today (Europe/Berlin) stays off the site, the mc changelog and
+    // RSS until that day. It still counts as a managed table, so the bundled fallback list never reappears.
+    const today = BERLIN_DAY.format(now);
+    const news = live.filter(r => String(r.day) <= today);
     // A genuinely new installation still has the bundled release list. Once
     // the owner empties it, do not bring those releases back as a fallback.
-    const managed = news.length || await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = 'changelog' AND action IN ('withdraw', 'delete') LIMIT 1").first();
+    const managed = live.length || await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = 'changelog' AND action IN ('withdraw', 'delete') LIMIT 1").first();
     return { blocks, changelog: managed ? news : null };
   }).catch(() => ({ blocks: {}, changelog: null }));
   SITE = { at: now, p };
