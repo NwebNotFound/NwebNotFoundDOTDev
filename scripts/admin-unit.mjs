@@ -37,6 +37,21 @@ assert.ok(d1en.includes("Neu-Projekt") && d1en.includes('<em class="st Idee">Ide
 const withoutLink = pageOf({ projects: [{ ...site.projects[0], title_de: "Prototyp", href: "" }] });
 assert.match(withoutLink, /<li><div class="project-note">.*?<b>Prototyp<\/b>/);
 const game = { ...site.projects[0], id: 7, title_de: "CardBound", title_en: "CardBound", status: "bald", href: "" };
+for (const lang of ["en", "de"]) {
+  const live = { ...game, title_de: "Card Bound", title_en: "Card Bound", status: "live", href: "https://cardbound.nwebnotfound.dev/" };
+  const desktop = projects => nwebosPage({ lang, site: { projects } });
+  const html = desktop([live]);
+  const row = html.split('<li data-project-id="7">')[1].split("</li>")[0];
+  assert.ok(html.includes(`class="dicon" href="${live.href}" target="_blank" rel="noopener noreferrer"`));
+  assert.ok(html.split('class="progs"')[1].includes(`href="${live.href}" target="_blank"`));
+  assert.ok(html.includes('id="ic-cardbound"') && html.includes('"ic":"cardbound"'), "site search shows the shortcut");
+  assert.ok(row.includes(`href="${live.href}" target="_blank"`) && row.includes("Playtest") && row.includes("v0.6.0"));
+  assert.ok(row.includes(`href="${lang === "en" ? "/en" : ""}/changelog?area=cardbound"`) && row.includes('data-sub="cardbound"'));
+  assert.doesNotMatch(row, /project-progress|iframe/);
+  for (const projects of [[], [game], [{ ...live, status:"bald" }], [{ ...live, href:live.href+"test" }]]) {
+    assert.doesNotMatch(desktop(projects), /ic-cardbound|"ic":"cardbound"|class="game-launch"|card-bound\.png/);
+  }
+}
 for (const lang of ["de", "en"]) {
   const card = overrides => pageOf({ projects: [{ ...game, ...overrides }] }, lang)
     .split('<li data-project-id="7">')[1]?.split("</li>")[0];
@@ -57,7 +72,7 @@ for (const lang of ["de", "en"]) {
   assert.match(project, /Eigener Text<\/small><\/span>.*?<em class="st paused">/);
   assert.match(project, /Pixelwand<\/b>.*?<em class="st live">Live/);
   assert.match(project, /Musik<\/b>.*?<em class="st open">/);
-  assert.match(project, /3 (Projekte|projects) · 1 live/);
+  assert.match(project, /3 (Projekte|projects), 1 live/);
   assert.doesNotMatch(project, /class="project-progress"/, "automatic app availability never invents a progress percentage");
   const released = nwebosPage({ lang, app:"portfolio", site:{liveAreas:new Set(["blog","music","stories"])} });
   for (const app of ["blog","music","writing"]) {

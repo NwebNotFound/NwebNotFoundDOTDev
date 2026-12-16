@@ -274,7 +274,8 @@
       if (link) {
         const path=document.createElement("span");
         const url=new URL(link.href);
-        path.textContent=url.origin===location.origin ? url.pathname : url.hostname+" ↗";
+        path.textContent=link.classList.contains("game-launch") ? T("Öffnet einen neuen Tab", "Opens in a new tab") :
+          url.origin===location.origin ? url.pathname : url.hostname+" ↗";
         info.append(path);
       }
       preview.replaceChildren(picture,name,info);
@@ -329,7 +330,7 @@
         }
         list.replaceChildren(...rows);
         const dir=direction===1?T("aufsteigend","ascending"):T("absteigend","descending");
-        label.textContent=direction ? name+" · "+dir : T("Originalreihenfolge", "Original order");
+        label.textContent=direction ? name+", "+dir : T("Originalreihenfolge", "Original order");
         show(null);
         if (marked) revealProject();
         else catalog.scrollTop = 0;

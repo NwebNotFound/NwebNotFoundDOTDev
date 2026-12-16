@@ -23,7 +23,17 @@ const X = "https://x.com/NwebNotFound";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-${k}"/></svg>`;
 const mcIcon = (size) => `<img src="/design/server-block.svg?v=${AV}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`;
-const icon = (k, size) => (k === "minecraft" ? mcIcon(size) : ic(k, size));
+const CARD_BOUND = { k: "cardbound", href: "https://cardbound.nwebnotfound.dev/", de: "Card Bound", en: "Card Bound" };
+// publicProjects already filters unpublished rows. The game follows its actual
+// destination and status so a draft or an unrelated project cannot launch it.
+const playableGame = site => site?.projects?.find(p =>
+  p.status === "live" && p.href === CARD_BOUND.href && /^card ?bound$/i.test(p.title_de));
+const gameIcon = size => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+<g transform="rotate(-15 15 21)"><rect x="4" y="6" width="23" height="31" rx="2" fill="#5278ab" stroke="#18162d" stroke-width="2"/><rect x="6" y="8" width="19" height="27" fill="none" stroke="#ccedff"/></g>
+<rect x="11" y="1" width="27" height="37" rx="3" fill="#f3bd56" stroke="#18162d" stroke-width="2"/>
+<rect x="13" y="3" width="23" height="33" fill="#18162d" stroke="#ffe8a6"/>
+<image href="/design/desktop/card-bound.png?v=${AV}" x="14" y="4" width="21" height="31" preserveAspectRatio="xMidYMid slice"/></svg>`;
+const icon = (k, size) => k === "cardbound" ? gameIcon(size) : k === "minecraft" ? mcIcon(size) : ic(k, size);
 
 /**
  * App modules (docs/nwebos-modules.md): an app with `module: "/design/<file>.js"` gets an empty window whose
@@ -184,14 +194,22 @@ function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
 }
 function portfolio(lang, site, pixelwand) {
   const de = lang !== "en", list = projectRows(site?.projects, lang, pixelwand, site?.liveAreas);
+  const game = playableGame(site);
   const live = list.filter((p) => p[2] === "live").length;
-  const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"} · ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"} · ${live} live`;
+  const count = de ? `${list.length} ${list.length === 1 ? "Projekt" : "Projekte"}, ${live} live` : `${list.length} ${list.length === 1 ? "project" : "projects"}, ${live} live`;
   return `<div class="explorer projects">
 <aside class="tasks"><div class="tp"><b>${de ? "Verknüpfungen" : "Shortcuts"}</b><a href="${href(lang, "/changelog")}" data-open="changelog">${ic("changelog", 16)}${de ? "Neuigkeiten" : "What's new"}</a><a href="${href(lang, "/guestbook")}" data-open="guestbook">${ic("guestbook", 16)}${de ? "Gästebuch" : "Guestbook"}</a></div>
 <div class="project-preview" aria-hidden="true">${ic("portfolio", 48)}<b>${de ? "Meine Projekte" : "My projects"}</b><small>${de ? "Webseiten, Musik und Geschichten." : "Websites, music and stories."}</small></div></aside>
 <div class="project-catalog"><div class="project-columns"><span>Name</span><span>Status</span></div>
 <ul class="files">${list.map(([k, t, s, n, d, target, id]) => {
     const start = Number.isSafeInteger(id) ? `<li data-project-id="${id}">` : "<li>";
+    if (game && game.id === id) {
+      return `${start}<a class="game-launch" href="${CARD_BOUND.href}" target="_blank" rel="noopener noreferrer">
+${gameIcon(20)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state"><em class="st live">Playtest</em><span>${de ? "Spielen" : "Play"} ↗</span></span></a>
+<div class="game-links"><span>v0.6.0</span><a href="${href(lang, "/changelog")}?area=cardbound">${de ? "Neuigkeiten" : "What’s new"}</a>
+<a href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a></div>
+<p class="game-detail">${de ? "Melde dich mit Discord an, um zu spielen. Die Neuigkeiten kannst du ohne Konto lesen." : "Sign in with Discord to play. You can read the updates without an account."}</p></li>`;
+    }
     const state = `<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
     const progress = Number.isInteger(n) && n >= 0 && n <= 10
       ? `<span class="project-progress" style="--progress:${n * 10}%" role="progressbar" aria-label="${de ? "Fortschritt" : "Progress"} · ${esc(t)}" aria-valuenow="${n * 10}">${n * 10}%</span>` : "";
@@ -228,10 +246,12 @@ const langHref = (lang, path) => `/${lang === "en" ? "en" : "de"}${path === "/" 
  * guestbook entries; `sitekey` the Turnstile site key for the guestbook form.
  */
 /** Search index without the blog (the shell loads /api/blog on the first search): windows, mc wiki, links. */
-function searchIndex(lang, admin = false, pixelwand = false) {
+function searchIndex(lang, admin = false, pixelwand = false, game = null) {
   const t = T[lang], mc = `https://${MC_HOST}`;
   const apps = ALL.filter((a) => (a.path || a.module) && (pixelwand || a.k !== "soon") && (admin || !ADMIN_ONLY.has(a.k)))   /* admin-only windows leave no trace for guests */.map((a) => ({ t: a[lang], d: "App", p: a.path ? href(lang, a.path) : "", ic: a.icon || a.k, kw: a.keywords || a.k, ...(a.path ? {} : { k: a.k }) }));
   return [...apps,
+    ...(game ? [{ t: "Card Bound", d: lang === "en" ? "Playtest in a new tab" : "Playtest im neuen Tab",
+      url: CARD_BOUND.href, ic: CARD_BOUND.k, kw: "cardbound cards kartenspiel rox amic copper cup" }] : []),
     { t: lang === "en" ? "Achievements" : "Abzeichen", d: "App", p: href(lang, "/profile") + "?tab=badges", ic: "awards", kw: "achievements badges abzeichen erfolge" },
     { t: "Minecraft-Server", d: `${MC_HOST} · ${t.newTab}`, url: `${mc}/`, ic: "minecraft", kw: "minecraft server mc" },
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
@@ -266,11 +286,15 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const routes = ALL.filter((a) => a.path).map((a) => [a.k, a.path]);
   const iconHref = (a) => (a.win ? href(lang, a.path) : a.href.startsWith("/") ? href(lang, a.href) : a.href);
   // the Minecraft server is the Block Edition desktop: its icon plays the switch overlay (public/design/nwebos-mc.js)
-  const opens = (a) => (a.win ? ` data-open="${a.k}"` : a.k === "minecraft" ? ' data-os-switch="mc"' : "");
+  const opens = (a) => a === CARD_BOUND ? ` target="_blank" rel="noopener noreferrer" title="Card Bound (${t.newTab})"` :
+    a.win ? ` data-open="${a.k}"` : a.k === "minecraft" ? ' data-os-switch="mc"' : "";
   /* profile v3 (row 56): the first home icon is the profile — Discord tile "Anmelden" until the client knows the user */
   const p3i = `<li><a class="dicon p3i" href="${esc(href(lang, "/profile"))}" data-open="profile" data-p3i><span class="dsc">${'<svg viewBox="0 0 71 55" width="30" height="30" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>'}</span><span>${lang === "en" ? "Sign in" : "Anmelden"}</span></a></li>`;
   const terminalButton = (a, size, attrs = "") => `<li><button type="button"${attrs}${opens(a)}>${icon(a.k, size)}<span>${esc(a[lang])}</span></button></li>`;
-  const desktop = pixelwand ? [...APPS, { ...EXTRA.find((a) => a.k === "soon"), win: true }] : APPS;
+  const cardBound = playableGame(site);
+  const desktop = [...APPS];
+  if (cardBound) desktop.splice(desktop.findIndex(a => a.k === "minecraft"), 0, CARD_BOUND);
+  if (pixelwand) desktop.push({ ...EXTRA.find((a) => a.k === "soon"), win: true });
   const dicons = desktop.map((a) => a.k === "terminal" ? terminalButton(a, 40, ' class="dicon" data-de="Terminal" data-en="Terminal"') :
     `<li><a class="dicon" href="${esc(iconHref(a))}"${opens(a)} data-de="${esc(a.de)}" data-en="${esc(a.en)}">${icon(a.k, 40)}<span>${esc(a[lang])}</span></a></li>`).join("")
     + p3i + (admin ? `<li><a class="dicon adm" href="${esc(href(lang, "/admin"))}" data-open="admin" data-de="Verwaltung" data-en="Admin">${icon("admin", 40)}<span>${lang === "en" ? "Admin" : "Verwaltung"}</span></a></li>` : "");
@@ -278,7 +302,8 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries 
   const admQ = admin ? `<template id="adm-q"><li class="adm-q"><a href="${esc(href(lang, "/admin"))}" data-qopen>${ic("admin", 16)}<b>${lang === "en" ? "Admin" : "Verwaltung"}</b><span class="ad-tag-adm">ADMIN</span><em>›</em></a></li></template>` : "";
   const progs = desktop.map((a) => a.k === "terminal" ? terminalButton(a, 24) :
     `<li><a href="${esc(iconHref(a))}"${opens(a)}>${icon(a.k, 24)}<span>${esc(a[lang])}</span></a></li>`).join("");
-  const tpl = [...APPS.map((a) => [a.k, a.k]), ...EXTRA.map((a) => [a.k, a.icon])].filter(([k]) => admin || !ADMIN_ONLY.has(k)).map(([k, i]) => `<template id="ic-${k}">${icon(i, 16)}</template>`).join("");
+  const tpl = [...APPS.map((a) => [a.k, a.k]), ...EXTRA.map((a) => [a.k, a.icon])].filter(([k]) => admin || !ADMIN_ONLY.has(k)).map(([k, i]) => `<template id="ic-${k}">${icon(i, 16)}</template>`).join("")
+    + (cardBound ? `<template id="ic-cardbound">${gameIcon(16)}</template>` : "");
   const other = lang === "en" ? "de" : "en";
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
   // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
@@ -297,7 +322,7 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
 <meta property="og:image:width" content="${Number(post.cover.width)}"><meta property="og:image:height" content="${Number(post.cover.height)}">
 <meta property="og:image:alt" content="${esc(post.cover.alt)}">` : ""}`;
   const DISCORD = '<svg viewBox="0 0 71 55" fill="#fff" aria-hidden="true" focusable="false"><path d="M60.1 4.9A58.5 58.5 0 0045.4.4a40 40 0 00-1.9 3.8 54 54 0 00-16.2 0A40 40 0 0025.4.4 58.4 58.4 0 0010.7 4.9C1.4 18.7-1.1 32.2.1 45.5a59 59 0 0018 9.1 43 43 0 003.8-6.2 38 38 0 01-6-2.9l1.5-1.1a42 42 0 0036 0l1.5 1.1a38 38 0 01-6 2.9 43 43 0 003.8 6.2 58.7 58.7 0 0018-9.1c1.5-15.4-2.5-28.8-10.6-40.6zM23.7 37.3c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2z"/></svg>';
-  const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
+  const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand, cardBound), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
