@@ -93,7 +93,7 @@ def project_links(browser):
             p.goto(path)
             win = p.locator(".win.focus")
             menu = win.locator(".wm-trigger").first
-            rows = win.locator(".files [data-project-id]")
+            rows = win.locator(".files [data-project-id]:not(:has(.game-lead))")  # the game stays on top
             expect(rows.nth(1)).to_be_attached()
             first = rows.first.get_attribute("data-project-id")
             last = rows.last.get_attribute("data-project-id")

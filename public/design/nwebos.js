@@ -860,9 +860,9 @@
   }
   function topWindow() { var best = null; open.forEach(function (o, k) { if (!o.el.classList.contains("min") && (!best || +o.el.style.zIndex > +open.get(best).el.style.zIndex)) best = k; }); return best; }
   function workspaceHeight() { return innerHeight - (parseFloat(getComputedStyle(wins).bottom) || 0); }
-  function clampPos(x, y, w, h) {
-    var maxY = workspaceHeight() - h - 10;
-    return [Math.max(0, Math.min(x, innerWidth - Math.min(w, innerWidth) - 10)), Math.max(0, Math.min(y, maxY))];
+  function clampPos(x, y, w, h, gap = 10) {
+    var maxY = workspaceHeight() - h - gap;
+    return [Math.max(0, Math.min(x, innerWidth - Math.min(w, innerWidth) - gap)), Math.max(0, Math.min(y, maxY))];
   }
   // The workspace changes size when a phone rotates, browser zoom changes or the taskbar grows.
   // Keep the requested window size for a larger screen, but move its controls back into reach.
@@ -936,7 +936,7 @@
         if (editor && editor.el.classList.contains("focus")) editor.el.focus({ preventScroll: true });
       });
     } : null;
-    var p = clampPos(d[0], d[1], w, h);
+    var p = clampPos(d[0], d[1], w, h, opt.pos ? 0 : 10);   // a window left at the edge stays exactly there
     el.style.setProperty("--x", p[0] + "px"); el.style.setProperty("--y", p[1] + "px"); el.style.width = w + "px"; el.style.height = Math.min(h, workspaceHeight() - 10) + "px";   /* short laptop screens: the window fits above the taskbar, its content scrolls */
     var ico = opt.icon || icon16(k), tt = esc(opt.title || title(k));
     el.innerHTML = '<header class="wt">' + ico + '<span class="tt">' + tt + '</span>' +

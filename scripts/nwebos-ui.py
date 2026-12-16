@@ -228,7 +228,9 @@ with sync_playwright() as p:
     expect(pg.locator(".win")).to_have_count(2)
     expect(pg.locator(".win.focus .tt")).to_have_text("Projekte")
     projects = pg.locator(".win.focus .projects")
-    names = projects.locator(".files b")
+    names = projects.locator(".files li:not(:has(.game-lead)) b")
+    game = projects.locator(".files li:has(.game-lead)")
+    pinned = game.count()
     order = names.all_inner_texts()
     assert len(order) > 1
     header = projects.locator("[data-sort=name]")
@@ -236,6 +238,7 @@ with sync_playwright() as p:
     assert names.all_inner_texts() == sorted(order, key=str.casefold)
     header.click()
     assert names.all_inner_texts() == sorted(order, key=str.casefold, reverse=True)
+    assert projects.locator(".files li:first-child .game-lead").count() == pinned, "sorting keeps the game on top"
     header.click()
     assert names.all_inner_texts() == order
     shot(pg, "windows-1280.png")

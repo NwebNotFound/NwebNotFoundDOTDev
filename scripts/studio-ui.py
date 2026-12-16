@@ -280,6 +280,7 @@ def run(browser):
     expect(tools.locator("[data-result]")).to_have_text("Published.")
     assert status(g, "/api/studio/"+KEY+"-loop/0?download") == 200
     check_player(browser, a, g)
+    check_dock(browser)
     check_native(browser)
     if browser.browser_type.name == "chromium":
         check_mobile_audio(browser)
@@ -327,20 +328,24 @@ def check_player(browser, a, g):
     play = root.locator("[data-row]:visible [data-listen]")
     play.click()
     expect(play).to_have_class(re.compile("running"))
-    expect(root.locator("[data-row]:visible time")).to_contain_text("0:01")
+    expect(root.locator(".ml-dock time")).to_contain_text("0:01")
+    toggle = root.locator("[data-ml=toggle]")
     root.locator("[name=q]").fill("no-such-loop-"+KEY)
     expect(root.locator("[data-row]:visible")).to_have_count(0)
-    expect(root.locator(".running")).to_have_count(0)
+    expect(toggle).to_have_attribute("aria-label", re.compile("^Pause"))
     root.locator("[name=q]").fill(KEY)
+    expect(play).to_have_attribute("aria-label", re.compile("^Pause"))
+    toggle.click()
     expect(play).to_have_attribute("aria-label", re.compile("^Play"))
     play.click()
     expect(play).to_have_class(re.compile("running"))
-    play.click()
     shot(g,"studio-loops")
     root.locator("[data-row]:visible [data-show]").first.click()
     assert "loop="+KEY+"-loop" in g.url
     root.locator(".ml-related").click()
     assert "track="+KEY+"-track" in g.url
+    expect(toggle).to_have_attribute("aria-label", "Pause · "+KEY+"-loop")
+    toggle.click()
     expect(root.locator(".ml-terms")).to_contain_text("Automated local test only")
     terms = root.locator(".ml-terms summary")
     terms.press("Space")
@@ -353,9 +358,9 @@ def check_player(browser, a, g):
     assert not root.locator(".running").count()
     main.click()
     expect(main).to_have_class(re.compile("running"))
-    seek = root.locator("[data-wave]:not([data-mix]) input")
+    seek = root.locator(".ml-dock [data-wave]:not([data-mix]) input")
     seek.evaluate("e=>{e.value=2;e.dispatchEvent(new Event('input',{bubbles:true}))}")
-    expect(root.locator(".ml-player:not(.ml-mixer *) time").first).to_contain_text("0:02")
+    expect(root.locator(".ml-dock time")).to_contain_text("0:02")
     mix.click()
     expect(mix).to_have_class(re.compile("running"))
     expect(root.locator(".running")).to_have_count(1)
@@ -393,6 +398,64 @@ def check_player(browser, a, g):
     check_unsupported(pg)
     close(phone)
     print("PASS Studio: filter links, single playback, seek, stem mixer, keyboard, touch and usage dialog",flush=True)
+
+
+def check_dock(browser):
+    """One player under the list: it keeps going while you browse. Read-only catalog, nothing is uploaded."""
+    tone = audio("tone", duration=8)["buffer"]
+    item = lambda n, kind, title, seconds, **more: dict(kind=kind, id=f"dock-{n}", title=title, released=1765700000000+n*86400000, tags=[],
+        terms="", files=[dict(ext="wav", name=title, duration=seconds, peaks=[20, 80, 40, 60], rate=16000, channels=1, frame=2, offset=44, bytes=len(tone))], **more)
+    catalog = [item(1, "track", "Alpha", 8), item(2, "track", "Gamma", 6), item(3, "track", "Beta", 7), item(4, "loop", "Delta", 5, bpm=90, key="Am")]
+    for width in (1280, 390):
+        ctx = context(browser, width=width)
+        pg = ctx.new_page()
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.route("**/api/studio", lambda r: r.fulfill(json={"items": catalog}))
+
+        def serve(r):
+            a, z = re.match(r"bytes=(\d+)-(\d*)", r.request.headers.get("range", "bytes=0-")).groups()
+            a, z = int(a), int(z or len(tone)-1)
+            r.fulfill(status=206, body=tone[a:z+1], headers={"content-type": "audio/wav", "accept-ranges": "bytes", "content-range": f"bytes {a}-{z}/{len(tone)}"})
+        pg.route(re.compile("/api/studio/dock-"), serve)
+        pg.goto(ORIGIN+"/en/music")
+        expect(pg.locator(".win.focus .ml-top, .win.focus .beatmaker").first).to_be_visible()
+        pg.evaluate("document.dispatchEvent(new Event('nwebos:catalog'))")
+        root = pg.locator(".win.focus .ml")
+        titles, now, toggle = root.locator(".ml-row b"), root.locator(".ml-now"), root.locator("[data-ml=toggle]")
+        expect(titles).to_have_text(["Beta", "Gamma", "Alpha"])
+        if width > 700:
+            root.locator("[data-sort=name]").focus()
+            pg.keyboard.press("Enter")
+        else:
+            root.locator("[data-order]").select_option("name")
+        expect(titles).to_have_text(["Alpha", "Beta", "Gamma"])
+        root.locator("[data-row=dock-1] [data-listen]").click()
+        expect(now).to_have_text("Alpha")
+        expect(root.locator("[data-row=dock-1]")).to_have_attribute("aria-current", "true")
+        root.locator("[data-ml=next]").click()
+        expect(now).to_have_text("Beta")
+        expect(toggle).to_have_attribute("aria-label", "Pause · Beta")
+        root.locator("[data-ml=prev]").click()
+        expect(now).to_have_text("Alpha")
+        root.locator("[data-ml=prev]").click()
+        expect(now).to_have_text("Gamma")
+        for tab in ("loop", "beat", "track"):
+            root.locator(f"[data-tab={tab}]").click()
+            expect(toggle).to_have_attribute("aria-label", "Pause · Gamma")
+            expect(now).to_be_visible()
+        root.locator("[data-row=dock-1] [data-show]").click()
+        expect(root.locator("h2")).to_have_text("Alpha")
+        expect(root.locator("h2")).to_be_focused()
+        expect(toggle).to_have_attribute("aria-label", "Pause · Gamma")
+        root.locator("[data-ml=back]").click()
+        expect(root.locator("[data-row=dock-1] [data-show]")).to_be_focused()
+        assert root.evaluate("e=>[e,...e.querySelectorAll('.ml-content,.ml-dock')].every(x=>x.scrollWidth<=x.clientWidth+1)")
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-label", "Play · Gamma")
+        assert not errors, errors
+        close(ctx)
+    print("PASS Studio: sorting, one docked player, previous and next, playback while browsing, focus return", flush=True)
 
 
 def check_unsupported(page):
@@ -530,7 +593,7 @@ def check_mobile_audio(browser):
         expect(p.locator("[data-play-status][data-mix]")).to_contain_text("Paused")
         stems.tap()
         expect(stems).to_have_class(re.compile("running"))
-        p.wait_for_function("() => +document.querySelector('.ml-mixer [data-wave] input').value>.18")
+        p.wait_for_function("() => +document.querySelector('.ml-dock [data-mix] input').value>.18")
 
         # Interrupt decode deliberately and resolve it only after the app has timed out.
         p.goto(ORIGIN+"/en/music?loop="+KEY+"-loop")
