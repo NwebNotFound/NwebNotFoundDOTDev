@@ -35,6 +35,7 @@ import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
 import { publicNews } from "./public-news.js";
 import { cardBoundNews } from "./cardbound-news.js";
+import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
@@ -533,6 +534,8 @@ const safeNext = (n) => {
 const redirect = (loc, headers = {}) => new Response(null, { status: 302, headers: { location: loc, "cache-control": "no-store", ...headers } });
 
 async function auth(p, req, env, url) {
+  // Connected apps (Card Bound) ask here for a one-time ticket; see src/handoff.js.
+  if (p === "/auth/handoff") return handoff(req, env, url, { getUser, issuer: `https://${MAIN}` });
   const next = safeNext(url.searchParams.get("next") || `https://${MAIN}/`);
   const redirectUri = `https://${MAIN}/auth/discord/callback`;
   if (p === "/auth/discord/login") {

@@ -16,6 +16,7 @@ import "./worker-robust-unit.mjs";
 import "./dos-unit.mjs";
 import "./queue-unit.mjs";
 import "./nwebos-unit.mjs";
+import "./handoff-unit.mjs";
 import "./blog-unit.mjs";
 import { checkBlogCovers } from "./blog-cover-test.mjs";
 import "./draft-file-test.mjs";
