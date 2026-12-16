@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, NEWS_TOPICS, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -1000,7 +1000,7 @@ async function newsBody(req, env, lang, render = osChangelog) {
 // for tabs that were open before the upgrade.
 async function newsResponse(req, env, lang, rss = false, view = "") {
   if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status:405, headers:{allow:"GET, HEAD"}});
-  const body = await newsBody(req, env, lang, rss ? osChangelogFeed : view === "chirp" ? chirpFragment : osChangelog);
+  const body = await newsBody(req, env, lang, rss ? (l, day, rows, extra) => osChangelogFeed(l, day, rows, extra, view) : view === "chirp" ? chirpFragment : osChangelog);
   const bytes = new TextEncoder().encode(body);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const etag = '"' + Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") + '"';
@@ -1336,6 +1336,8 @@ async function route(req, env, ctx) {
     }
     // phone audit A14: the changelog window as RSS, per language (its rows exist in both)
     if (/^\/(?:de\/|en\/)?changelog\/feed\.xml$/.test(p)) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true);
+    // the same timeline, one source at a time (listed on Chirp's RSS tab)
+    { const m = /^\/(?:de\/|en\/)?changelog\/([a-z]+)\/feed\.xml$/.exec(p); if (siteHost === MAIN && m && Object.hasOwn(NEWS_TOPICS, m[1])) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true, m[1]); }
     // ---- Creative Hub (nwebnotfound.dev) ----
     // Sprachpfade `/de/…` und `/en/…` plus die sprachlosen Pfade. `/` selbst rendert die gewählte
     // Sprache (Cookie → Accept-Language → Deutsch), statt umzuleiten: so kann kein Redirect-Loop

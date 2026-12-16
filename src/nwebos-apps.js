@@ -28,6 +28,13 @@ export const FEED_URL = {
   writing: () => "/writing/feed.xml",
   changelog: lang => (lang === "en" ? "/en" : "") + "/changelog/feed.xml",
   cardbound: () => CARD_BOUND_FEED,
+  topic: (lang, topic) => `${lang === "en" ? "/en" : ""}/changelog/${topic}/feed.xml`,
+};
+// One source of the public timeline as its own feed. The key is part of the address, so it never changes.
+export const NEWS_TOPICS = {
+  music: { area: "music", title: ["Musik", "Music"], about: ["Neue Tracks und Loops von Nils.", "New tracks and loops by Nils."] },
+  pixelwall: { area: "pixelwall", title: ["Pixelwand", "Pixel Wall"], about: ["Neues von der Pixelwand.", "What’s new on the pixel wall."] },
+  nwebos: { area: "website", title: ["NwebOS", "NwebOS"], about: ["Änderungen an der Website.", "Changes to the website."] },
 };
 const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
 // ---------------- Blog list ----------------
@@ -222,22 +229,27 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
 }
 
 // A14: the changelog as RSS (/changelog/feed.xml, /en/changelog/feed.xml): the same rows as the window, newest 30
-export function changelogFeed(lang, today = new Date(), rows = null, extra = []) {
+export function changelogFeed(lang, today = new Date(), rows = null, extra = [], topic = "") {
+  const only = Object.hasOwn(NEWS_TOPICS, topic) ? NEWS_TOPICS[topic] : null;
   const de = lang !== "en", { groups } = changelogDays(lang, today, rows, extra), SITE = "https://nwebnotfound.dev", page = SITE + (de ? "" : "/en") + "/changelog";
   const x = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
   const items = [];
   for (const iso of [...groups.keys()].sort().reverse()) for (const e of groups.get(iso)) items.push({ iso, ...e });
   const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
-    `<title>${de ? "Neuigkeiten" : "What's new"} – NwebNotFound</title>`, `<link>${page}</link>`, `<description>${x(de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
-    `<atom:link href="${SITE}${FEED_URL.changelog(lang)}" rel="self" type="application/rss+xml"/>`];
+    `<title>${only ? x(only.title[de ? 0 : 1]) : de ? "Neuigkeiten" : "What's new"} – NwebNotFound</title>`, `<link>${only ? `${SITE}${de ? "" : "/en"}/chirp?area=${only.area}` : page}</link>`, `<description>${x(only ? only.about[de ? 0 : 1] : de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
+    `<atom:link href="${SITE}${only ? FEED_URL.topic(lang, topic) : FEED_URL.changelog(lang)}" rel="self" type="application/rss+xml"/>`];
   const seen = new Set();
-  for (const e of items.slice(0, 30)) {
+  let written = 0;
+  // A topic feed walks the whole timeline, so an entry has the same GUID here as in the combined feed.
+  for (const e of only ? items : items.slice(0, 30)) {
     // Keep pre-upgrade subscribers' identifiers. Resolve old title collisions
     // without re-announcing the entire feed, even when titles exceed 60 chars.
     const slug = e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
     let id = e.id && !e.legacy ? e.id : slug;
     if (seen.has(id)) id = e.id || slug + "-" + seen.size;
     seen.add(id);
+    if (only && e.t !== only.area) continue;
+    if (++written > 30) break;
     // Website and server notes live on Chirp's Changelog tab: link there directly, so the day opens on the right tab
     // even without JavaScript (the fragment never reaches the server). GUIDs stay the same.
     const url = e.game ? e.href : e.href ? SITE + e.href : (e.t === "website" || e.t === "server" ? SITE + (de ? "" : "/en") + "/chirp?tab=changelog" : page) + "#" + encodeURIComponent(e.iso);

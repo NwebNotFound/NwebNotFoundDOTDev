@@ -11,6 +11,7 @@ import "./vip-unit.mjs";
 import "./content-unit.mjs";
 import "./markdown-unit.mjs";
 import "./feed-unit.mjs";
+import "./topic-feed-unit.mjs";
 import "./epub-unit.mjs";
 import "./worker-robust-unit.mjs";
 import "./dos-unit.mjs";
@@ -863,8 +864,9 @@ try {
       ok(r.s === 200 && sel?.[1] === tab && new RegExp(`id="ch-p-${tab}"[^>]*data-ch-pane="${tab}">`).test(r.t), `Chirp: ${path} → Tab ${tab} ohne JavaScript`, `${r.s} ${sel?.[1]}`);
     }
     { const rss = await hub("/en/chirp?tab=rss"), urls = [...rss.t.matchAll(/data-copy-feed="([^"]+)"/g)].map((m) => m[1]);
-      ok(urls.length === 12 && urls.includes("https://nwebnotfound.dev/en/changelog/feed.xml") && urls.includes("https://cardbound.nwebnotfound.dev/feeds/patch-notes.xml") && !urls.some((u) => /guestbook/.test(u)), "Chirp RSS: 12 bestehende Feeds, keiner fürs Gästebuch", urls.join(" "));
-      for (const u of urls.filter((u) => u.startsWith("https://nwebnotfound.dev/"))) { const f = await hub(u.slice("https://nwebnotfound.dev".length)); ok(f.s === 200 && /application\/rss\+xml/.test(f.h.get("content-type") || ""), `Chirp RSS: ${u} existiert`, f.s); } }
+      ok(urls.length === 15 && urls.includes("https://nwebnotfound.dev/en/changelog/nwebos/feed.xml") && urls.includes("https://nwebnotfound.dev/en/changelog/feed.xml") && urls.includes("https://cardbound.nwebnotfound.dev/feeds/patch-notes.xml") && !urls.some((u) => /guestbook/.test(u)), "Chirp RSS: 15 bestehende Feeds, keiner fürs Gästebuch", urls.join(" "));
+      for (const u of urls.filter((u) => u.startsWith("https://nwebnotfound.dev/"))) { const f = await hub(u.slice("https://nwebnotfound.dev".length)); ok(f.s === 200 && /application\/rss\+xml/.test(f.h.get("content-type") || "") && checkWellFormed(f.t).ok && f.t.includes(`<atom:link href="${u}" rel="self"`), `Chirp RSS: ${u} existiert, ist wohlgeformt und nennt sich selbst`, f.s); }
+      ok((await hub("/changelog/guestbook/feed.xml")).s === 404 && (await hub("/changelog/constructor/feed.xml")).s === 404 && !(await req("/changelog/music/feed.xml")).t.includes("<rss"), "Themen-Feeds: nur bekannte Themen, nur auf der Hauptdomain"); }
     const mcHome = await req("/");
     ok(mcHome.s === 200 && mcHome.t.includes("Kein offizielles Minecraft-Produkt") && !mcHome.t.includes("sm-root") && mcHome.t.includes('data-app="status"'), "mc.nwebnotfound.dev / = Block Edition, Status-Fenster mit Rechtshinweis (kein Hub-Theme, Regression)");
   }
