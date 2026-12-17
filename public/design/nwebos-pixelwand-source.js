@@ -1,9 +1,13 @@
 const ROOT = "/api/pixelwand";
 const POLL_MS = 5_000;
+// A quiet wall backs off 5 -> 10 -> 20 -> 30 s. Any change, own action or focus goes back to 5 s.
+export const POLL_LADDER = [POLL_MS, 10_000, 20_000, 30_000];
+export const nextStep = (step, quiet) => quiet ? Math.min(step + 1, POLL_LADDER.length - 1) : 0;
 
 export function pixelwandSource() {
   let pending;
   let mode;
+  let nudge = null;
 
   async function request(path, signal, data) {
     const response = await fetch(ROOT + path, { signal, cache: "no-store", ...(data ? {
@@ -40,19 +44,29 @@ export function pixelwandSource() {
 
   function watch(snapshot, update, signal, paused = () => false) {
     let { generation, cursor } = snapshot;
-    let through = null, timer;
+    let through = null, timer, step = 0, sleeping = false;
     const schedule = (ms) => {
       if (!signal.aborted) timer = setTimeout(poll, ms);
     };
-    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+    signal.addEventListener("abort", () => { clearTimeout(timer); if (nudge === reset) nudge = null; }, { once: true });
+    // A hidden tab does not poll at all; coming back refetches at once and starts at 5 s again.
     const wake = () => {
-      if (!document.hidden && timer) { clearTimeout(timer); schedule(0); }
+      if (document.hidden) return;
+      if (timer || sleeping) { clearTimeout(timer); sleeping = false; step = 0; schedule(0); }
     };
     document.addEventListener("visibilitychange", wake, { signal });
+    // Focus and the visitor's own placement: next poll in 5 s at the latest.
+    const reset = () => {
+      step = 0;
+      if (timer && !document.hidden) { clearTimeout(timer); schedule(POLL_MS); }
+    };
+    nudge = reset;
+    if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("focus", wake, { signal });
     async function poll() {
       timer = null;
-      if (paused()) { schedule(POLL_MS); return; }
-      let delay = document.hidden ? 15_000 : POLL_MS;
+      if (document.hidden) { sleeping = true; return; }
+      if (paused()) { schedule(POLL_LADDER[step]); return; }
+      let delay = POLL_LADDER[step];
       try {
         const query = new URLSearchParams({ generation, after: cursor });
         if (through !== null) query.set("through", through);
@@ -68,6 +82,8 @@ export function pixelwandSource() {
           if (signal.aborted) return;
           ({ generation, cursor } = fresh);
           through = null;
+          step = 0;
+          delay = POLL_MS;
           update({ ...fresh, reset: true });
         } else if (response.ok) {
           const page = await response.json();
@@ -76,6 +92,8 @@ export function pixelwandSource() {
           update({ pixels: page.changes, mode, cursor: page.cursor, generation, paused: page.paused });
           cursor = page.cursor;
           through = page.hasMore ? page.through : null;
+          step = nextStep(step, !page.changes?.length && !page.hasMore);
+          delay = POLL_LADDER[step];
           if (page.hasMore) delay = 0;
         } else throw new Error("Diff unavailable");
       } catch {
@@ -96,6 +114,7 @@ export function pixelwandSource() {
       const result = await request("/place", signal, { ...pending, turnstile });
       if (!["placed", "replayed", "cooldown"].includes(result.status)) throw new Error("Invalid placement response");
       pending = null;
+      nudge?.();
       return { ...result, placed: result.status === "placed" || result.status === "replayed" };
     } catch (error) {
       if (error.retryable === false) pending = null;

@@ -73,3 +73,49 @@ try {
 } finally {
   mock.restoreAll();
 }
+
+// Polling back-off: 5 -> 10 -> 20 -> 30 s while nothing changes, 5 s again after a change, no polling while hidden.
+{
+  const { nextStep, POLL_LADDER } = await import("../public/design/nwebos-pixelwand-source.js");
+  assert.deepEqual(POLL_LADDER, [5000, 10000, 20000, 30000]);
+  assert.deepEqual([0, 1, 2, 3, 3].map(s => nextStep(s, true)), [1, 2, 3, 3, 3]);
+  assert.equal(nextStep(3, false), 0);
+  const listeners = {}, winListeners = {}, timers = [], delays = [];
+  const saved = { document: globalThis.document, window: globalThis.window, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  globalThis.document = { hidden: false, addEventListener: (type, fn) => { listeners[type] = fn; } };
+  globalThis.window = { addEventListener: (type, fn) => { winListeners[type] = fn; } };
+  globalThis.setTimeout = (fn, ms) => { delays.push(ms); timers.push(fn); return timers.length; };
+  globalThis.clearTimeout = id => { if (id) timers[id - 1] = null; };
+  let reply = { changes: [], cursor: 1, hasMore: false, mode: "public" }, fetches = 0;
+  const diff = mock.method(globalThis, "fetch", async () => { fetches++; return Response.json(reply); });
+  const run = async () => { const fn = timers.pop(); timers.length = 0; await fn(); };
+  try {
+    const ctl = new AbortController();
+    pixelwandSource().watch({ generation: 1, cursor: 0 }, () => {}, ctl.signal);
+    assert.deepEqual(delays, [5000]);
+    for (let i = 0; i < 5; i++) await run();
+    assert.deepEqual(delays, [5000, 10000, 20000, 30000, 30000, 30000], "quiet wall backs off to 30 s");
+    reply = { changes: [{ x: 1, y: 1, c: 1 }], cursor: 2, hasMore: false, mode: "public" };
+    await run();
+    assert.equal(delays.at(-1), 5000, "a change resets to 5 s");
+    reply = { changes: [], cursor: 2, hasMore: false, mode: "public" };
+    await run(); await run();
+    assert.equal(delays.at(-1), 20000);
+    winListeners.focus();   // focus: poll at once, ladder back to 5 s
+    assert.equal(delays.at(-1), 0);
+    await run();
+    assert.equal(delays.at(-1), 10000, "first quiet answer after the reset");
+    const before = fetches, count = delays.length;
+    globalThis.document.hidden = true;
+    await run();
+    assert.equal(fetches, before, "no request while the tab is hidden");
+    assert.equal(delays.length, count, "no timer while the tab is hidden");
+    globalThis.document.hidden = false;
+    listeners.visibilitychange();
+    assert.equal(delays.at(-1), 0, "coming back refetches at once");
+    ctl.abort();
+  } finally {
+    Object.assign(globalThis, saved); diff.mock.restore();
+  }
+  console.log("PASS Pixel Wall polling back-off, reset on change and focus, silent while hidden");
+}

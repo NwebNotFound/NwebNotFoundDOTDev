@@ -203,6 +203,47 @@ assert.equal(nwebosRoute("/terminal"), null, "Terminal has no HTTP route");
 const sprite = buildSprite(JSON.parse(fs.readFileSync(new URL("./nwebos-icons.json", import.meta.url), "utf8")));
 assert.equal(fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import.meta.url), "utf8").replace(/\r\n/g, "\n"), sprite,   // a Windows checkout may have CRLF
   "public/design/nwebos-icons.svg is out of date: node scripts/build-nwebos-icons.mjs");
+// Server rendered Minecraft icons point straight at the texture (no /mc-icon redirect = no Worker request per icon).
+{
+  const { iconSrc, TEX_BASE } = await import("../src/mc-icon.js");
+  const { nwebosMcPage } = await import("../src/nwebos-mc.js");
+  assert.match(iconSrc("iron_sword"), /^https:\/\/cdn\.jsdelivr\.net\/.+\/item\/iron_sword\.png$/);
+  assert.ok(iconSrc("iron_sword").startsWith(TEX_BASE));
+  assert.equal(iconSrc("minecraft:diamond"), iconSrc("diamond"));
+  assert.match(iconSrc("player_head"), /^https:\/\/mc-heads\.net\/head\//);
+  assert.equal(iconSrc("not valid!"), "/mc-icon/v2/not%20valid!", "invalid ids keep the route (it answers 404)");
+  assert.equal(iconSrc("air"), "/mc-icon/v2/air", "air keeps the route (SVG fallback)");
+  const page = nwebosMcPage({ title: "t", body: "<p>x</p>" });
+  assert.ok(!/<img class="tx[^>]*src="\/mc-icon\//.test(page), "shell icons no longer use /mc-icon");
+  assert.ok(/<img class="tx[^>]*src="https:\/\/cdn\.jsdelivr\.net\//.test(page), "shell icons use the texture URL");
+}
+// /api/me: one joined query, same shape; the old three-query path stays as a fallback.
+{
+  const { getUserWithPrefs, ME_SQL, sign } = await import("../src/discord-session.js");
+  assert.match(ME_SQL, /FROM sessions s LEFT JOIN mc_links l .* LEFT JOIN user_prefs p /);
+  const row = { discord_id: "123", username: "nils", global_name: "Nils", avatar: null, mc_name: "NilsMC", pref_id: "123", lang: "de", theme: "dark", sound: 1, boot: 0, reduced_motion: 0 };
+  const sqls = [];
+  const env = { DISCORD_CLIENT_ID: "a", DISCORD_CLIENT_SECRET: "b", SESSION_SECRET: "s", DB: { prepare: (q) => { sqls.push(q); return { bind: () => ({ first: async () => row }) }; } } };
+  const req = new Request("https://x/api/me", { headers: { cookie: "nnf_session=" + encodeURIComponent(await sign(env, "sid1")) } });
+  const got = await getUserWithPrefs(req, env);
+  assert.equal(sqls.length, 1, "one D1 query");
+  assert.deepEqual([got.user.id, got.user.name, got.mc_name, got.prefs], ["123", "Nils", "NilsMC", { lang: "de", theme: "dark", sound: 1, boot: 0, reduced_motion: 0 }]);
+  row.pref_id = null; row.mc_name = null;
+  assert.deepEqual([(await getUserWithPrefs(req, env)).mc_name, (await getUserWithPrefs(req, env)).prefs], [null, null], "no link, no prefs row");
+  // Join fails (a table is missing on an old local DB): the sequential path answers.
+  const calls = [];
+  const env2 = { ...env, DB: { prepare: (q) => ({ bind: () => ({ first: async () => { calls.push(q); if (q.includes("LEFT JOIN")) throw new Error("no such table: user_prefs"); if (q.includes("FROM sessions")) return row; if (q.includes("mc_links")) return { mc_name: "Old" }; throw new Error("no such table"); } }) }) } };
+  const fb = await getUserWithPrefs(req, env2);
+  assert.deepEqual([fb.user.id, fb.mc_name, fb.prefs], ["123", "Old", null], "fallback path");
+  assert.equal((await getUserWithPrefs(new Request("https://x/"), env)).user, null, "no cookie, no query");
+}
+// Chirp live refresh and the foreground session check use the throttled values.
+{
+  const js = fs.readFileSync(new URL("../public/design/nwebos.js", import.meta.url), "utf8");
+  assert.match(js, /function newsDelay\(\) \{ return Date\.now\(\) - lastInput > 600000 \? 300000 : 180000; \}/);
+  assert.ok(!/checkChangelog\(true\); \}, 120000/.test(js));
+  assert.ok(/visibilitychange", \(\) => queueSessionCheck\(true\)/.test(js) && /focus", \(\) => queueSessionCheck\(true\)/.test(js) && /e\.persisted\) queueSessionCheck\(true\)/.test(js), "foreground rechecks skip a check younger than 60 s");
+}
 console.log("nwebos-unit ok");
 // Neuigkeiten: one row per change, also when the mc changelog repeats a website change of that day (Design QA #115)
 { const titles = [...changelog("de").matchAll(/<li data-t="[^"]+">.*?<b>([^<]+)<\/b>/g)].map((m) => m[1]); assert.ok(titles.length > 0 && new Set(titles).size === titles.length, "changelog rows unique: " + titles.join(" | ")); }
