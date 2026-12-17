@@ -119,7 +119,7 @@ export function makeProfile({ json, getUser, MAIN }) {
       return json({ ok: true, prefs: await env.DB.prepare("SELECT lang, theme, sound, boot, reduced_motion FROM user_prefs WHERE discord_id = ?").bind(o.id).first() });
     },
 
-    /** The sync rows of one account for /api/me?sync=1: { ns: { rev, json } }. One query, at most three rows. */
+    /** The sync rows of one account for /api/me?sync=1: { ns: { rev, json } }. One query, at most four rows. */
     async syncRead(env, id) {
       // No table yet (the Worker shipped before migration 0032): `{ off: true }` tells the client to leave sync alone this session.
       const res = await env.DB.prepare("SELECT ns, rev, json FROM user_sync WHERE discord_id = ?").bind(String(id)).all().catch(() => null);

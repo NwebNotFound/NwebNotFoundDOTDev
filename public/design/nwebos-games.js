@@ -1,6 +1,8 @@
 /* NwebOS games: Pixelminen ("mines") and Fünf ("five"), mounted by the shell (docs/nwebos-modules.md).
    No canvas, no work while idle: the mines timer ticks only while a game runs and its window is not minimised;
-   Fünf is event driven only. Both are keyboard playable. Guest scores live in ctx.store. */
+   Fünf is event driven only. Both are keyboard playable. Guest scores live in ctx.store.
+   An unfinished round is kept in localStorage (RESUME) and reopens where it stopped; signed in, it follows the account
+   (public/design/nwebos-sync.js, namespace "games", docs/profile-sync.md). A finished or abandoned round is cleared. */
 (function () {
   "use strict";
   var me = document.currentScript, ver = (me && /[?&]v=([^&]+)/.exec(me.src) || [0, "0"])[1];
@@ -8,6 +10,7 @@
   var S = {
     de: {
       mines: "Pixelminen", grid: "Spielfeld 9 mal 9", cell: "Feld", row: "Reihe", col: "Spalte", hidden: "verdeckt", flag: "Flagge", mine: "Mine", near: "Minen nebenan", empty: "leer",
+      resume: "Weiter, wo du aufgehört hast.",
       newGame: "Neues Spiel", flagMode: "Flaggen-Modus", flags: "Fahnen", time: "Zeit (s)", safe: "Das erste Feld ist sicher.", cleared: "Felder frei", limit: "Keine Fahnen übrig.",
       help: "<kbd>↑↓←→</kbd> Bewegen · <kbd>Enter</kbd> Aufdecken<br><kbd>F</kbd> oder Rechtsklick setzt eine Fahne.", helpT: "Tippen deckt auf. Halten setzt eine Fahne.<br>Die Katze startet ein neues Spiel.", guess: "Versuch",
       won: "Gewonnen!", lost: "Boom! Nochmal?", stats: function (p, w, b) { return "Siege " + w + " von " + p + (b ? " · Bestzeit " + b + " s" : ""); },
@@ -18,6 +21,7 @@
     },
     en: {
       mines: "Pixel Mines", grid: "Board 9 by 9", cell: "Cell", row: "row", col: "column", hidden: "hidden", flag: "flag", mine: "mine", near: "mines nearby", empty: "empty",
+      resume: "Picking up where you left off.",
       newGame: "New game", flagMode: "Flag mode", flags: "Flags", time: "Time (s)", safe: "The first square is safe.", cleared: "squares clear", limit: "No flags left.",
       help: "<kbd>↑↓←→</kbd> Move · <kbd>Enter</kbd> Reveal<br><kbd>F</kbd> or right-click to place a flag.", helpT: "Tap to reveal. Hold to plant a flag.<br>Tap the cat to start over.", guess: "Guess",
       won: "You won!", lost: "Boom! Again?", stats: function (p, w, b) { return "Wins " + w + " of " + p + (b ? " · best " + b + " s" : ""); },
@@ -158,6 +162,39 @@
       fiveStats.error = "save";
     }).finally(() => { fiveStats.saving--; fiveStats.render(); });
   }
+  /* ---------------- resume ----------------
+     RESUME = { five: [state | null, at], mines: [...] }: `at` is the time of the last move, null = the round ended
+     (that empty cell travels too, so a round finished on one device is cleared on the others: the newest `at` wins).
+     The hidden parts (the Five word, the mine layout) are scrambled with the per-save number `n`: not secret (the code is
+     public), just not readable at a glance in storage or devtools. Nothing here is ever shown; it only rebuilds a board. */
+  var RESUME = "nwebos.games.resume";
+  function rAll() { try { var o = JSON.parse(localStorage.getItem(RESUME)); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+  function rGet(game) {
+    var c = rAll()[game], SC = window.NwebSync && NwebSync.core;
+    if (!Array.isArray(c) || c.length !== 2 || typeof c[1] !== "number") return null;
+    return c[0] === null || !SC || SC.okGame(game, c[0]) ? c : null;
+  }
+  /* save (state) or clear (null) one game's round; returns its stamp. Clearing a game with no round writes nothing. */
+  function rPut(game, state) {
+    var o = rAll(), prev = Array.isArray(o[game]) ? o[game] : null;
+    if (state === null && (!prev || prev[0] === null)) return prev ? prev[1] : 0;
+    var at = Math.max(Date.now(), prev && typeof prev[1] === "number" ? prev[1] + 1 : 0);
+    o[game] = [state, at];
+    try { localStorage.setItem(RESUME, JSON.stringify(o)); } catch (e) {}
+    if (window.NwebSync) NwebSync.touch("games");   // signed in: debounced upload (5 s); a guest: nothing is sent
+    return at;
+  }
+  function nonce() { return 1 + Math.floor(Math.random() * 2147483646); }
+  function mask(n, len) { var out = [], x = n >>> 0 || 1; for (var i = 0; i < len; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out.push(x & 255); } return out; }
+  function hideWord(w, n) { var k = mask(n, 5), out = ""; for (var i = 0; i < 5; i++) out += ("0" + ((w.charCodeAt(i) ^ k[i]) & 255).toString(16)).slice(-2); return out; }
+  function showWord(h, n) { var k = mask(n, 5), out = ""; for (var i = 0; i < 5; i++) out += String.fromCharCode(parseInt(h.substr(i * 2, 2), 16) ^ k[i]); return out; }
+  /* run fn when the tab is about to be hidden, before the sync client's own flush (capture on window comes first) */
+  function onHide(fn) {
+    var h = function () { if (document.visibilityState === "hidden") fn(); };
+    addEventListener("visibilitychange", h, true); addEventListener("pagehide", fn, true);
+    return function () { removeEventListener("visibilitychange", h, true); removeEventListener("pagehide", fn, true); };
+  }
+
   function load(ctx, name, fb) { try { return JSON.parse(ctx.store.get(name)) || fb; } catch (e) { return fb; } }
   function pad3(n) { return String(Math.max(0, Math.min(999, n))).padStart(3, "0"); }
   function lang(ctx) { return ctx.lang === "en" ? "en" : "de"; }
@@ -188,7 +225,7 @@
   function mines(el, ctx) {
     css();
     var t = S[lang(ctx)], win = ctx.window;
-    var cells, dead, won, first, left, secs, tm = 0, run, cur = 0, flagMode = false;
+    var cells, dead, won, first, left, secs, tm = 0, run, cur = 0, flagMode = false, savedAt = 0, saveT = 0;
     el.classList.add("g-mines");
     el.innerHTML = '<div class="pm"><div class="mnbar"><div class="mnread"><span class="lcd7" data-m role="img"></span>' + t.flags + '</div>' +
       '<button type="button" class="face" aria-label="' + t.newGame + '" title="' + t.newGame + '"></button>' +
@@ -240,6 +277,7 @@
     }
     function finish(good, j) {
       stop(); run = false; dead = !good; won = good;
+      clearTimeout(saveT); saveT = 0; savedAt = rPut("mines", null);   // at once: a finished round can never be reopened
       var s = load(ctx, "stats", {}); s.played = (s.played || 0) + 1;
       if (good) { s.won = (s.won || 0) + 1; if (!s.best || secs < s.best) s.best = secs; }
       ctx.store.set("stats", JSON.stringify(s));
@@ -265,12 +303,50 @@
         if (!c.n) for (var q = 0; q < nbs[j].length; q++) stack.push(nbs[j][q]);
       }
       ctx.sound.click();
-      status(); if (!left) finish(true);
+      status(); if (!left) finish(true); else later();
     }
     function flag(i) {
       if (dead || won || cells[i].open) return;
       if (!cells[i].flag && flags() === M) { st.textContent = t.limit; return; }
-      cells[i].flag = !cells[i].flag; paint(i); counters(); status(); ctx.sound.click();
+      cells[i].flag = !cells[i].flag; paint(i); counters(); status(); ctx.sound.click(); later();
+    }
+    /* ---- resume: the board after a move (debounced), restored when the window opens again ---- */
+    function playing() { return run && !first && !dead && !won; }
+    function save() {
+      clearTimeout(saveT); saveT = 0;
+      if (!playing()) return;
+      var n = nonce(), k = mask(n, N * N), b = "";
+      for (var q = 0; q < N * N; q++) { var c = cells[q]; b += (((c.mine ? 1 : 0) | (c.open ? 2 : 0) | (c.flag ? 4 : 0)) ^ (k[q] & 15)).toString(16); }
+      savedAt = rPut("mines", { b: b, n: n, s: secs, v: "9x9" });
+    }
+    function later() { clearTimeout(saveT); saveT = setTimeout(save, 400); }
+    /* rebuild a saved round; false (and nothing changed) when it does not add up. The mines are only placed, never shown. */
+    function restore(state) {
+      if (!state || typeof state.b !== "string" || state.b.length !== N * N) return false;
+      var k = mask(state.n, N * N), next = [], mn = 0, fl = 0, op = 0;
+      for (var q = 0; q < N * N; q++) {
+        var bits = parseInt(state.b[q], 16) ^ (k[q] & 15);
+        if (!(bits >= 0 && bits <= 7) || (bits & 3) === 3 || (bits & 6) === 6) return false;   // an open mine, or a flag on an open cell
+        next.push({ mine: !!(bits & 1), n: 0, open: !!(bits & 2), flag: !!(bits & 4), show: false, boom: false });
+        mn += bits & 1; op += (bits & 2) >> 1; fl += (bits & 4) >> 2;
+      }
+      if (mn !== M || fl > M || !op || op >= N * N - M) return false;
+      setup();
+      cells = next;
+      for (q = 0; q < N * N; q++) cells[q].n = nbs[q].filter(function (z) { return cells[z].mine; }).length;
+      first = false; run = true; left = N * N - M - op; secs = Math.max(0, Math.min(999, state.s | 0));
+      for (q = 0; q < N * N; q++) paint(q);
+      counters(); status(); st.textContent = t.resume;
+      go();
+      return true;
+    }
+    /* open the saved round of this device, or the one sync just brought in from another device (newest wins) */
+    function resume(fromSync) {
+      var c = rGet("mines");
+      if (!c || c[1] <= savedAt) return;
+      if (c[0] && restore(c[0])) savedAt = c[1];
+      else if (c[0]) savedAt = rPut("mines", null);                   // damaged: drop it
+      else if (fromSync) { savedAt = c[1]; if (playing()) setup(); }    // finished on another device: start over here too
     }
     function selectCell(k) { grid.children[cur].tabIndex = -1; cur = k; grid.children[k].tabIndex = 0; }
     function focusCell(k) { selectCell(k); grid.children[k].focus(); }
@@ -294,12 +370,16 @@
     ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
       grid.addEventListener(ev, function () { face.classList.remove("oh"); });
     });
-    face.onclick = function () { setup(); ctx.sound.click(); };
+    face.onclick = function () { clearTimeout(saveT); saveT = 0; savedAt = rPut("mines", null); setup(); ctx.sound.click(); };
     fm.onclick = function () { flagMode = !flagMode; fm.setAttribute("aria-pressed", String(flagMode)); status(); };
     var mo = new MutationObserver(function () { if (win.classList.contains("min")) stop(); else go(); });
     mo.observe(win, { attributes: true, attributeFilter: ["class"] });
-    minesOff.set(el, function () { mo.disconnect(); clearTimeout(lpT); stop(); });
+    var synced = function (e) { if (e.detail && e.detail.ns === "games") resume(true); };
+    document.addEventListener("nwebos:sync", synced);
+    var unHide = onHide(save);
+    minesOff.set(el, function () { save(); unHide(); document.removeEventListener("nwebos:sync", synced); mo.disconnect(); clearTimeout(lpT); stop(); });
     setup();
+    resume(false);
   }
 
   /* ---------------- Fünf ---------------- */
@@ -314,7 +394,7 @@
       '<div class="fvgrid" role="group"></div><div class="kb"></div>' +
       '<p class="fvhelp"><i class="lg t"></i><span data-h1></span><i class="lg o"></i><span data-h2></span><i class="lg s"></i><span data-h3></span></p><p class="mnstat" role="status"></p></div>';
     var G = el.querySelector(".fvgrid"), K = el.querySelector(".kb"), msg = el.querySelector(".fvmsg"), sl = el.querySelector(".mnstat");
-    var day = Math.floor(Date.now() / 864e5), words = null, gen = 0;   // words: null = loading, false = offline (no check), else { sol, ok }
+    var day = Math.floor(Date.now() / 864e5), words = null, gen = 0, savedAt = 0;   // words: null = loading, false = offline (no check), else { sol, ok }
     function say(s, bad) { msg.textContent = s; msg.classList.toggle("err", !!bad); }
     function markGuess() {
       var current = G.querySelector("[aria-current]");
@@ -387,6 +467,7 @@
     }
     function end(good) {
       done = true; markGuess();
+      savedAt = rPut("five", null);   // before the score is sent: a finished round is never resumed or counted again
       record(ctx, { game: "five", variant: L, won: good, guesses: good ? row + 1 : null }, function (g, result) {
         g.played = (g.played || 0) + 1;
         if (result.won) {
@@ -411,6 +492,7 @@
       if (res.every(function (x) { return x === "t"; })) return end(true);
       row++; col = 0;
       if (row === 6) return end(false);
+      saveRound();
       var right = res.filter(function (x) { return x === "t"; }).length;
       var misplaced = res.filter(function (x) { return x === "o"; }).length;
       el.querySelector(".fvscore").textContent = g.join("") + " · " + right + " " + t.right + " · " + misplaced + " " + t.other;
@@ -430,6 +512,23 @@
       }
       return res;
     }
+    /* ---- resume: the submitted guesses of an unfinished round (typed letters stay in this tab only) ---- */
+    function saveRound() {
+      var n = nonce();
+      savedAt = rPut("five", { g: grid.slice(0, row).map(function (r) { return r.join(""); }), n: n, v: L, w: hideWord(ans, n) });
+    }
+    /* a saved round as start()'s `paused` object, or null when it does not add up */
+    function fromSave(c) {
+      var s5 = c && c[0];
+      if (!s5) return null;
+      var word = showWord(s5.w, s5.n), ok = s5.v === "de" ? /^[A-ZÄÖÜ]{5}$/ : /^[A-Z]{5}$/;
+      if (!ok.test(word) || s5.g.indexOf(word) > -1) return null;   // a solved round is finished, never resumed
+      var rows = s5.g.map(function (w) { return w.split(""); });
+      while (rows.length < 6) rows.push(["", "", "", "", ""]);
+      return { day: day, lang: s5.v, answer: word, words: null, row: s5.g.length, col: 0, done: false, grid: rows, at: c[1] };
+    }
+    function resumeNote(p) { if (p && !p.done && p.row > 0) { p.message = S[p.lang].resume; p.bad = false; } return p; }
+
     function onkey(e) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea,.wm")) return;
       var k = e.key.toUpperCase(), onBtn = e.target.closest && e.target.closest("button");
@@ -440,21 +539,44 @@
     win.addEventListener("keydown", onkey);
     el.querySelector(".seg2").onclick = function (e) { var b = e.target.closest("button"); if (b && b.dataset.v !== L) { L = b.dataset.v; start(); } win.focus({ preventScroll: true }); };
     el.querySelector(".fvnew").onclick = function () { start(true); win.focus({ preventScroll: true }); };   // typing + Enter work right away
+    // New word or the other language abandons the saved round (capture: before those buttons' own handlers run).
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest(".fvnew, .seg2 [data-v]");
+      if (b && (b.classList.contains("fvnew") || b.dataset.v !== L)) savedAt = rPut("five", null);
+    }, true);
+    // Another device moved on (sync): a newer saved round replaces this one; a round finished there ends here too.
+    const synced = (e) => {
+      if (!e.detail || e.detail.ns !== "games") return;
+      const c = rGet("five");
+      if (!c || c[1] <= savedAt) return;
+      savedAt = c[1];
+      const p = fromSave(c);
+      if (p) start(false, resumeNote(p));
+      else if (!c[0] && !done && row > 0) start(false);
+    };
+    document.addEventListener("nwebos:sync", synced);
     const recovered = () => readFive(ctx);
     document.addEventListener("nwebos:session-recovered", recovered);
     fiveOff.set(el, function () {
       document.removeEventListener("nwebos:session-recovered", recovered);
+      document.removeEventListener("nwebos:sync", synced);
       gen++; // Ignore a word list arriving after close.
       pausedFive = {
         day, lang: L, answer: ans, words, row, col, done, grid: grid.map(letters => letters.slice()),
         message: words === null ? t.start : msg.textContent, bad: msg.classList.contains("err"),
-        score: el.querySelector(".fvscore").textContent
+        score: el.querySelector(".fvscore").textContent, at: Date.now()
       };
       win.removeEventListener("keydown", onkey);
       if (fiveStats.render === showStats) fiveStats.render = () => {};
     });
     fiveStats.render = showStats;
-    start(false, pausedFive?.day === day ? pausedFive : null);
+    // This tab's paused round (it keeps typed letters and a finished board) unless a newer save exists, e.g. from another device.
+    const saved = rGet("five"), here = pausedFive?.day === day ? pausedFive : null;
+    let resumeFrom = here;
+    if (saved && saved[0] && (!here || saved[1] > (here.at || 0))) resumeFrom = fromSave(saved) || here;
+    if (saved) savedAt = saved[1];
+    if (saved && saved[0] && resumeFrom === here && !fromSave(saved)) savedAt = rPut("five", null);   // damaged: drop it
+    start(false, resumeNote(resumeFrom));
     pausedFive = null;
     readFive(ctx);
   }
