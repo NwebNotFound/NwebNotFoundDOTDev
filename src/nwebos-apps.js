@@ -9,7 +9,7 @@ import { CARD_BOUND_FEED, isCardBoundPost } from "./cardbound-news.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-${k}"/></svg>`;
-const href = (lang, p) => (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p);
+export const href = (lang, p) => (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p);
 
 export const CATS = [["bauen", "Devlogs", "Devlogs"], ["server", "Server", "Server"], ["musik", "Musik", "Music"]];
 const catName = (k, lang) => { const c = CATS.find((x) => x[0] === k); return c ? c[lang === "en" ? 2 : 1] : k; };
@@ -18,7 +18,7 @@ const topic = (p) => p.category && p.category !== "notizen" ? p.category : p.tag
 const rxc = (n) => `<span class="rxc">${ic("heart", 12)}${Number(n) || 0}</span>`;
 const MONTHS_LONG = { de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
 const berlin = (ms) => { const d = new Date(ms); const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(d); const g = (t) => p.find((x) => x.type === t).value; return { d: g("day"), m: +g("month"), y: g("year") }; };
-const dateLong = (ms, lang) => { if (lang === "en") return new Date(ms).toLocaleDateString("en-GB", { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric" }); const b = berlin(ms); return `${b.d}.${String(b.m).padStart(2, "0")}.${b.y}`; };
+export const dateLong = (ms, lang) => { if (lang === "en") return new Date(ms).toLocaleDateString("en-GB", { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric" }); const b = berlin(ms); return `${b.d}.${String(b.m).padStart(2, "0")}.${b.y}`; };
 const minutes = (chars) => Math.max(1, Math.round((Number(chars) || 0) / 6 / 200));
 
 // nwebos.js opens the subscribe sheet. Without JS the link goes straight to the feed.
@@ -36,7 +36,7 @@ export const NEWS_TOPICS = {
   pixelwall: { area: "pixelwall", title: ["Pixelwand", "Pixel Wall"], about: ["Neues von der Pixelwand.", "What’s new on the pixel wall."] },
   nwebos: { area: "website", title: ["NwebOS", "NwebOS"], about: ["Änderungen an der Website.", "Changes to the website."] },
 };
-const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
+export const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
 // ---------------- Blog list ----------------
 // A cover is always chosen by the author. Reading it still checks the post's
 // current publication state. A private preview never becomes a public image URL.
@@ -118,7 +118,7 @@ export function blogList(lang, posts = []) {
   </div>`;
 }
 
-const copyLink = (de, url) => `<button type="button" class="tbtn" data-copy="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6l3-3a3.5 3.5 0 0 1 5 5l-3 3m-1 1-3 3a3.5 3.5 0 0 1-5-5l3-3m0 6 6-6"/></svg><span>${de ? "Link kopieren" : "Copy link"}</span></button>`;
+export const copyLink = (de, url) => `<button type="button" class="tbtn" data-copy="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 6l3-3a3.5 3.5 0 0 1 5 5l-3 3m-1 1-3 3a3.5 3.5 0 0 1-5-5l3-3m0 6 6-6"/></svg><span>${de ? "Link kopieren" : "Copy link"}</span></button>`;
 const writingLink = (de, path) => copyLink(de, "https://nwebnotfound.dev/" + (de ? "de" : "en") + "/writing/" + path);
 
 // ---------------- Blog post (reader) ----------------
@@ -341,12 +341,13 @@ export function writing(lang, allSeries = [], allShorts = [], f = {}) {
   const books = series.map(s => {
     const link = chapter => href(lang, `/writing/${s.slug}/${chapter.n}`);
     const first = s.chapters[0];
-    const start = f.tag ? (de ? `Kapitel ${first.n} lesen` : `Read chapter ${first.n}`) : (de ? "Von vorn lesen" : "Start reading");
+    const resume = f.series === s.slug && f.resume && s.chapters.find((c) => c.n === f.resume.n);
+    const start = resume ? (de ? `Weiterlesen (Kapitel ${resume.n})` : `Continue (chapter ${resume.n})`) : f.tag ? (de ? `Kapitel ${first.n} lesen` : `Read chapter ${first.n}`) : (de ? "Von vorn lesen" : "Start reading");
     const rows = s.chapters.map(c => `<li><a href="${link(c)}"><span class="n">${c.n}</span><b>${esc(c.title)}</b></a></li>`).join("");
     return `<section class="book-entry" aria-label="${esc(s.title)}">
       <header class="libh"><div class="bkc" aria-hidden="true"></div><div>
         <small>${de ? "Roman" : "Novel"}</small><h2>${esc(s.title)}</h2>
-        <p class="btns"><a class="xpbtn go" href="${link(first)}">${start}</a></p>
+        <p class="btns"><a class="xpbtn go" href="${link(resume || first)}">${start}</a></p>
       </div></header>
       <h3>${de ? "Kapitel" : "Chapters"}</h3><ol class="chs">${rows}</ol>
     </section>`;
@@ -383,7 +384,7 @@ export function chapter(lang, ser, item, html, prev, next, x = {}) {
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="${x.itemLang === "de" || x.itemLang === "en" ? x.itemLang : lang}"><p class="kap">${de ? "Kapitel" : "Chapter"} ${item.chapter}</p><h1>${esc(item.title)}</h1>${x.itemLang && x.itemLang !== lang ? `<p class="arch" role="note">${de ? (x.itemLang === "en" ? "Original auf Englisch." : "Original in einer anderen Sprache.") : x.itemLang === "de" ? "Original in German." : "Original in another language."}</p>` : ""}${x.archived ? `<p class="arch" role="note">${de ? "Dieses Kapitel wurde archiviert. Es bleibt über den direkten Link lesbar, wird aber nicht mehr in der Übersicht geführt." : "This chapter has been archived. It stays readable through the direct link but is no longer listed."}</p>` : ""}<div class="drop">${html}</div>
 ${x.epub && !x.archived ? `<p class="rexpb"><button type="button" class="xpbtn" data-rexp aria-haspopup="dialog">${de ? "Herunterladen & drucken" : "Download & print"}</button></p><aside class="rexp" aria-label="${de ? "Herunterladen und drucken" : "Download and print"}"><a class="xpbtn" href="${esc(x.epub)}" download>${de ? "EPUB herunterladen" : "Download EPUB"}</a>${x.seriesEpub ? `<a class="xpbtn" href="${esc(x.seriesEpub)}" download>${de ? "Ganze Serie als EPUB" : "Whole series as EPUB"}</a>` : ""}<button type="button" class="xpbtn" data-print>${de ? "Als PDF drucken" : "Print as PDF"}</button>
 <p class="hint">${de ? "Drucken öffnet den Druckdialog – dort „Als PDF speichern“ wählen." : "Print opens the print dialog – choose “Save as PDF” there."}</p><p class="rights">${de ? "© Nils, nur zum persönlichen Lesen." : "© Nils, personal reading only."}</p></aside>` : ""}
-<nav class="pn2">${prev ? `<a href="${link(prev)}"><small>‹ ${de ? "Kapitel" : "Chapter"} ${prev.n}</small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a href="${link(next)}"><small>${de ? "Kapitel" : "Chapter"} ${next.n} ›</small>${esc(next.title)}</a>` : `<span><small>${de ? "Nächstes Kapitel" : "Next chapter"} ›</small>${de ? "in Arbeit" : "in progress"}</span>`}</nav></article></div></div>`;
+<nav class="pn2">${prev ? `<a href="${link(prev)}" data-prev><small>‹ ${de ? "Kapitel" : "Chapter"} ${prev.n}</small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a href="${link(next)}" data-next><small>${de ? "Kapitel" : "Chapter"} ${next.n} ›</small>${esc(next.title)}</a>` : `<span><small>${de ? "Nächstes Kapitel" : "Next chapter"} ›</small>${de ? "in Arbeit" : "in progress"}</span>`}</nav></article></div></div>`;
 }
 
 // ---------------- Trash, 404, coming soon ----------------

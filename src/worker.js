@@ -37,6 +37,8 @@ import { publicNews } from "./public-news.js";
 import { cardBoundNews } from "./cardbound-news.js";
 import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
+import { shelfContent, libraryPage, libraryKeyExists } from "./library-routes.js";
+import { siteKey as libSiteKey } from "./library.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
 import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
@@ -836,7 +838,7 @@ let _trade; const TRADE = () => _trade || (_trade = makeTrade({ json, getUser, s
 let _p3; const P3 = () => _p3 || (_p3 = makeProfile({ json, getUser, MAIN }));   // "Mein Profil" v3 (src/profile-v3.js)
 let _clIngest; const CL_INGEST = (req, env) => (_clIngest || (_clIngest = makeChangelogIngest({ json, safeEq, onWrite: purgeSite, logWrites })))(req, env);
 let _admin; const ADMIN = () => _admin || (_admin = makeAdmin({ json, getUser, MAIN, defaults: { blocks: DEFAULT_BLOCKS }, logWrites }));
-let _blog; const BLOG = () => _blog || (_blog = makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, onReadEnd: (env, id) => P3().award(env, id, "leseratte"), chapterExists: async (env, s, n) => osSeries(await writingAll(env, "de")).some((se) => se.slug === s && se.chapters.some((c) => c.n === n)) }));
+let _blog; const BLOG = () => _blog || (_blog = makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, onReadEnd: (env, id) => P3().award(env, id, "leseratte"), libraryKeyExists, chapterExists: async (env, s, n) => osSeries(await writingAll(env, "de")).some((se) => se.slug === s && se.chapters.some((c) => c.n === n)) }));
 let _vipq; const VIPQ = () => _vipq || (_vipq = makeVip({ json, getUser, safeEq, MAIN, MCD }));
 async function mcData(env) {
   const row = await env.DB.prepare("SELECT data, updated_at FROM mc_snapshot WHERE id = 1").first().catch(() => null);
@@ -1077,10 +1079,26 @@ function osLegacy(bare, all) {
   if (se) return { route: chaptersOf(all, se[1]).length ? { k: "writing", path: bare, filter: { series: se[1] } } : { k: "notfound", path: bare } };
   const one = /^\/writing\/([a-z0-9-]+)$/.exec(bare);
   if (!one) return null;
+  if ((one[1] === "cardbound" || one[1] === "haru") && !findWriting(all, one[1])) return { location: "/writing" };   // Bibliothek sections: the shelf
   const it = findWriting(all, one[1]);   // archived stays reachable by its link, drafts never
   if (it && it.kind === "story" && it.series && it.chapter) return { location: `/writing/${it.series}/${it.chapter}` };
   if (it) return { route: { k: "text", path: bare, item: it } };
   return { route: { k: "notfound", path: bare } };
+}
+/** { "writing:s:1": 40, "haru:id": 100, ... } of the signed-in reader; {} for a guest. One D1 read. */
+async function readProgress(req, env) {
+  const u = await getUser(req, env).catch(() => null);
+  if (!u) return {};
+  const rows = await BLOG().os.reads(env, u.id, 500).catch(() => []);
+  return Object.fromEntries(rows.map((r) => [r.post_id, r.pct]));
+}
+/** The chapter a returning reader continues with: { n } or null. */
+function continueChapter(se, progress) {
+  const ns = se.chapters.map((c) => c.n), done = ns.filter((n) => (progress[libSiteKey(se.slug, n)] || 0) >= 100);
+  const part = ns.find((n) => { const p = progress[libSiteKey(se.slug, n)] || 0; return p > 0 && p < 100; });
+  if (part) return { n: part };
+  const last = done.length ? ns.indexOf(done[done.length - 1]) : -1;
+  return last >= 0 && last < ns.length - 1 ? { n: ns[last + 1] } : null;
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
@@ -1126,6 +1144,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       const ser = osSeries(await writingAll(env, lang));
       const reads = rows.map((r) => {
         if (r.post_id.startsWith("blog:")) { const t = titles[r.post_id.slice(5)]; return t && { kind: "Blog", title: de || !t.title_en ? t.title_de : t.title_en, pct: r.pct, href: (de ? "" : "/en") + "/blog/" + r.post_id.slice(5) }; }
+        if (/^(?:haru|cb):/.test(r.post_id)) return null;   // Bibliothek reads feed the shelf's Continue hints, not this list
         const [, s, n] = r.post_id.split(":"); const se = ser.find((x) => x.slug === s); const c = se && se.chapters.find((x) => String(x.n) === n);
         return c && { kind: de ? "Roman" : "Novel", title: `${se.title} · ${de ? "Kapitel" : "Chapter"} ${c.n}`, pct: r.pct, href: (de ? "" : "/en") + `/writing/${s}/${n}` };
       }).filter(Boolean);
@@ -1141,7 +1160,24 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   else if (k === "writing") {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);
-    content.writing = osWriting(lang, osSeries(all), publishedWriting(all).filter((w) => w.kind !== "story"), route.filter || (tag ? { tag } : {}));
+    const ser = osSeries(all), shorts = publishedWriting(all).filter((w) => w.kind !== "story");
+    const progress = /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await readProgress(req, env) : {};
+    if (route.filter || tag) {
+      const f = { ...(route.filter || { tag }) };
+      if (f.series) { const se = ser.find((x) => x.slug === f.series); const r = se && continueChapter(se, progress); if (r) f.resume = r; }
+      content.writing = osWriting(lang, ser, shorts, f);
+    } else {
+      // the Bibliothek: Nils' own books, Card Bound and Harutronic on one shelf (src/library.js, library-pages.js)
+      const site = { series: ser.map((s) => ({ slug: s.slug, title: s.title, chapters: s.chapters, minutes: s.chapters.reduce((m, c) => m + (Number(c.item?.readingMinutes) || 0), 0) || null })),
+        shorts: shorts.map((w) => ({ slug: w.slug, title: w.title, minutes: Number(w.readingMinutes) || null, lang: w.lang })) };
+      content.writing = await shelfContent(env, lang, site, progress);
+    }
+  }
+  else if (k === "lib-book" || k === "lib-read") {
+    const progress = /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await readProgress(req, env) : {};
+    const page = await libraryPage(env, lang, route, k === "lib-read", progress).catch(() => ({ nf: true }));
+    if (!page || page.nf) k = "notfound";
+    else { content[k] = page.html; title = page.title; status = page.status; if (status !== 200) priv = true; }
   }
   else if (k === "chapter") {
     const se = osSeries(await writingAll(env, lang)).find((x) => x.slug === route.m[1]); const i = se ? se.chapters.findIndex((c) => String(c.n) === route.m[2]) : -1;

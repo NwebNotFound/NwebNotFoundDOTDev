@@ -373,7 +373,7 @@
   function readerNotice(source, missing) {
     var sec = source.cloneNode(false), en = lang === "en";
     var post = source.dataset.app === "blog-post";
-    var writing = ["writing", "text", "chapter"].includes(source.dataset.app);
+    var writing = ["writing", "text", "chapter", "lib-book", "lib-read"].includes(source.dataset.app);
     sec.dataset.titleEn = writing ? "Writing" : post ? "Blog post" : "Blog";
     sec.dataset.titleDe = writing ? "Texte" : post ? "Blogbeitrag" : "Blog";
     var message = writing
@@ -389,7 +389,7 @@
     return sec;
   }
   function refreshReader(k) {
-    const writing = ["writing", "text", "chapter"].includes(k);
+    const writing = ["writing", "text", "chapter", "lib-book", "lib-read"].includes(k);
     if (!writing && k !== "blog" && k !== "blog-post") return;
     const generation = () => writing ? writingRevision : blogRevision;
     const source = APPS[k], revision = generation();
@@ -488,7 +488,7 @@
       }
     } else if (kind === "writing") {
       writingRevision++;
-      ["writing", "chapter", "text"].forEach(refreshReader);
+      ["writing", "chapter", "text", "lib-book", "lib-read"].forEach(refreshReader);
     } else if (kind === "music") {
       catalogRevision++;
       const section = APPS.music;

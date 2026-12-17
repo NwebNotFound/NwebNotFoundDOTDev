@@ -69,6 +69,9 @@ export const EXTRA = [
   { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 640, x: 150, y: 24, menu: "no", module: "/design/nwebos-admin.js" },
   { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 560, x: 240, y: 30, menu: "no" },
   { k: "profile", icon: "profile", path: "/profile", de: "Mein Profil", en: "My profile", w: 820, h: 620, x: 260, y: 30, menu: "no" },
+  // Bibliothek (T-83): Card Bound and Harutronic books. Before "chapter": /writing/cardbound/12 is a book, not chapter 12 of a series.
+  { k: "lib-book", icon: "book", re: /^\/writing\/(cardbound|haru)\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})$/, de: "Buch", en: "Book", w: 640, h: 580, x: 340, y: 20, menu: "no" },
+  { k: "lib-read", icon: "book", re: /^\/writing\/(cardbound|haru)\/([A-Za-z0-9][A-Za-z0-9._-]{0,119})\/(\d{1,3}|read)$/, de: "Lesen", en: "Reading", w: 640, h: 580, x: 340, y: 20, menu: "no" },
   { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 580, x: 340, y: 20, menu: "no" },
   { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 580, x: 340, y: 20, menu: "no" },   // /writing/<slug> (not a chapter): routed by the worker
   { k: "soon", icon: "soon", path: "/pixelwand", de: "Pixelwand", en: "Pixel wall", keywords: "pixelwand pixel wall canvas malen zeichnen draw paint", w: 460, h: 250, x: 460, y: 200, menu: "no", inline: true },
@@ -310,7 +313,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
   // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
   const post = app === "blog-post" && article?.status === "published" ? article : null;
   const cardKey = status === 200 && Object.hasOwn(SHARE, app) ? app : "home", card = SHARE[cardKey][lang];
-  const story = (app === "chapter" || app === "text") && status === 200 && winTitle;
+  const story = (app === "chapter" || app === "text" || app === "lib-read") && status === 200 && winTitle;
   const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : card.desc;
   const share = story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
 <meta property="og:url" content="https://${MAIN_HOST}/${lang === "en" ? "en" : "de"}${esc(path)}">` :
