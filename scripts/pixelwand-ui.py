@@ -204,6 +204,70 @@ def contrast(page):
         assert (high + .05)/(low + .05) >= 4.5, pair
 
 
+def overlap(page):
+    """Visible share of the board per axis, as a fraction of the stage."""
+    return page.evaluate("""() => {
+        const s = document.querySelector('.pw-stage').getBoundingClientRect();
+        const c = document.querySelector('.pw-stage canvas').getBoundingClientRect();
+        const w = Math.min(s.right, c.right) - Math.max(s.left, c.left);
+        const h = Math.min(s.bottom, c.bottom) - Math.max(s.top, c.top);
+        return { w: w / s.width, h: h / s.height, cw: c.width, ch: c.height, sw: s.width, sh: s.height };
+    }""")
+
+
+def navigation(page):
+    """Fixes 2 and 4: proportional wheel zoom and a pan that never empties the stage."""
+    stage = page.locator(".pw-stage")
+    canvas = stage.locator("canvas")
+    page.get_by_role("button", name="Fit", exact=True).click()
+    bounds = stage.bounding_box()
+    x, y = bounds["x"] + bounds["width"]/2, bounds["y"] + bounds["height"]/2
+    page.mouse.move(x, y)
+    start = canvas.bounding_box()["width"]
+    for _ in range(3):
+        page.mouse.wheel(0, -100)
+        page.wait_for_timeout(30)
+    ratio = canvas.bounding_box()["width"] / start
+    assert 1.9 < ratio < 2.2, f"three mouse ticks should double the zoom, got {ratio}"
+    # Trackpad sized deltas are gentle.
+    before = canvas.bounding_box()["width"]
+    page.mouse.wheel(0, -4)
+    page.wait_for_timeout(30)
+    gentle = canvas.bounding_box()["width"] / before
+    assert 1 < gentle < 1.05, gentle
+    # Drag far off in every direction at two zoom levels: the board never leaves the stage empty.
+    for zoom_in in (False, True):
+        page.get_by_role("button", name="Fit", exact=True).click()
+        if zoom_in:
+            page.get_by_role("slider").focus()
+            page.keyboard.press("End")
+        for dx, dy in ((4000, 0), (-4000, 0), (0, 4000), (0, -4000)):
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + dx, y + dy, steps=3)
+            page.mouse.up()
+            seen = overlap(page)
+            if seen["cw"] <= seen["sw"]:
+                assert seen["w"] * seen["sw"] >= seen["cw"] - 1, ("small board stays inside", dx, dy, seen)
+            else:
+                assert seen["w"] >= .49, ("half the stage stays covered", dx, dy, seen)
+            if seen["ch"] <= seen["sh"]:
+                assert seen["h"] * seen["sh"] >= seen["ch"] - 1, ("small board stays inside", dx, dy, seen)
+            else:
+                assert seen["h"] >= .49, ("half the stage stays covered", dx, dy, seen)
+    # Keyboard: Shift+arrows pan, 0 fits.
+    page.get_by_role("button", name="Fit", exact=True).click()
+    page.get_by_role("slider").focus()
+    page.keyboard.press("PageUp")
+    stage.focus()
+    shifted = canvas.bounding_box()["x"]
+    stage.press("Shift+ArrowRight")
+    assert canvas.bounding_box()["x"] != shifted, "Shift+arrow pans the view"
+    stage.press("0")
+    assert abs(overlap(page)["cw"] - start) < 1
+    page.get_by_role("button", name="Fit", exact=True).click()
+
+
 def desktop(browser):
     board = Board()
     ctx = context(browser, 1280, 800, board=board)
@@ -240,6 +304,7 @@ def desktop(browser):
     expect(stage.locator(".pw-coords")).to_contain_text("x 65 · y 64")
     page.get_by_role("button", name="Fit", exact=True).click()
     expect(scale).to_have_value(str(int(before)))
+    navigation(page)
     page.get_by_role("button", name="Grid", exact=True).click()
     expect(stage.locator(".pw-grid")).not_to_be_visible()
     scale.focus()
@@ -339,12 +404,40 @@ def touch(browser):
         session.send("Input.dispatchTouchEvent", dict(type="touchEnd", touchPoints=[]))
         assert float(slider.input_value()) > before
         expect(stage.locator(".pw-cursor")).not_to_be_visible()
+        # Fix 1: lifting one finger of a pinch leaves the other one panning, without a jump.
+        grown = canvas.bounding_box()
+        x, y = round(grown["x"] + grown["width"]/2), round(grown["y"] + grown["height"]/2)
+        y = max(130, min(y, 400))
+        send = lambda kind, *points: session.send("Input.dispatchTouchEvent", dict(type=kind, touchPoints=[
+            dict(x=px, y=py, id=pid) for pid, px, py in points]))
+        send("touchStart", (1, 150, y), (2, 230, y))
+        send("touchMove", (1, 110, y), (2, 270, y))
+        send("touchEnd", (1, 110, y))
+        page.wait_for_timeout(100)
+        rest = canvas.bounding_box()
+        send("touchMove", (2, 270, y + 40))
+        send("touchMove", (2, 250, y + 60))
+        page.wait_for_timeout(100)
+        moved = canvas.bounding_box()
+        send("touchEnd", (2, 250, y + 60))
+        assert abs(moved["width"] - rest["width"]) < .5, "one remaining finger pans, it does not zoom"
+        assert abs((moved["x"] - rest["x"]) + 20) < 3 and abs((moved["y"] - rest["y"]) - 60) < 3, (rest, moved)
         page.get_by_role("button", name="Ganz").tap()
 
     bounds = canvas.bounding_box()
     await_pixel = [9, 12]
+    fitted = slider.input_value()
     page.touchscreen.tap(bounds["x"] + bounds["width"]/128*9.5, bounds["y"] + bounds["height"]/128*12.5)
-    expect(slider).to_have_value("10")
+    expect(stage.locator(".pw-coords")).to_have_text("x 9 · y 12 · Gelb")
+    assert slider.input_value() == fitted, "a single tap selects and never zooms"
+    page.get_by_role("button", name="Vergrößern").tap()
+    page.get_by_role("button", name="Vergrößern").tap()
+    page.get_by_role("button", name="Vergrößern").tap()
+    page.get_by_role("button", name="Vergrößern").tap()
+    page.get_by_role("button", name="Vergrößern").tap()
+    page.get_by_role("button", name="Vergrößern").tap()
+    page.get_by_role("button", name="Vergrößern").tap()
+    assert float(slider.input_value()) >= 8
     expect(stage.locator(".pw-coords")).to_have_text("x 9 · y 12 · Gelb")
     page.get_by_role("button", name="Türkis", exact=True).tap()
     expect(stage.locator(".pw-coords")).to_contain_text("Türkis")

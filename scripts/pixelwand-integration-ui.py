@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Use the real local website and canvas with an isolated fixture Worker."""
+import re
 import os
 from pathlib import Path
 import runpy
@@ -344,6 +345,9 @@ def public_routes(browser):
     count = len(posts)
     phone.touchscreen.tap(round(rect["x"] + 65.5 * rect["width"] / 128), round(rect["y"] + 64.5 * rect["height"] / 128))
     expect(phone.locator(".pw-coords")).to_contain_text("x 65 · y 64")
+    assert float(phone.get_by_role("slider").input_value()) < 8, "a single tap selects and never zooms"
+    expect(phone.locator(".pw-hint")).to_contain_text(re.compile("Zoom"))
+    phone.get_by_role("slider").fill("10")
     expect(phone.get_by_role("slider")).to_have_value("10")
     check_phone_wall(phone, 812, 375, fitted=False)
     expect(phone.locator(".pw-coords")).to_contain_text("x 65 · y 64")
