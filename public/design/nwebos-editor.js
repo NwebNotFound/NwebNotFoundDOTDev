@@ -29,16 +29,29 @@
   // Preserve old labels until the author removes them. New topics are ordinary tags.
   var LEGACY = { bauen: "Devlogs", server: "Server", musik: T("Musik", "Music") };
   var ST = { draft: ["draft", T("Entwurf", "Draft")], published: ["pub", T("Veröffentlicht", "Published")], withdrawn: ["wd", T("Zurückgezogen", "Withdrawn")] };
+  // Shortcut labels follow the platform: Ctrl+Shift+8 on Windows and Linux, ⌘⇧8 on a Mac.
+  var MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+  // mods: c = Ctrl or Cmd, a = Alt or Option, s = Shift
+  var chord = function (mods, key) {
+    return MAC ? (mods.indexOf("s") >= 0 ? "⇧" : "") + (mods.indexOf("a") >= 0 ? "⌥" : "") + "⌘" + key
+      : T("Strg", "Ctrl") + (mods.indexOf("a") >= 0 ? "+Alt" : "") + (mods.indexOf("s") >= 0 ? "+" + T("Umschalt", "Shift") : "") + "+" + key;
+  };
+  // kind (what editor-text.js does), label, button face, shortcut label, aria-keyshortcuts
   var TOOLS = [
-    [T("**fett**", "**bold**"), T("Fett", "Bold") + " (" + T("Strg", "Ctrl") + "+B)", "<b>B</b>"],
-    [T("*kursiv*", "*italic*"), T("Kursiv", "Italic") + " (" + T("Strg", "Ctrl") + "+I)", "<i>I</i>"],
-    ["\n## " + T("Überschrift", "Heading") + "\n", T("Überschrift", "Heading"), "H2"],
-    ["\n### " + T("Zwischenüberschrift", "Subheading") + "\n", T("Zwischenüberschrift", "Subheading"), "H3"],
-    ["[Text](https://)", "Link (" + T("Strg", "Ctrl") + "+K)", "Link"],
-    [T("![Beschreibung](/content-assets/bild.png)", "![Description](/content-assets/image.png)"), T("Bild einfügen …", "Insert picture…"), T("Bild", "Image")],
-    ["`code`", "Code", "&lt;/&gt;"], ["\n> " + T("Zitat", "Quote") + "\n", T("Zitat", "Quote"), "❝"],
-    ["\n- " + T("Punkt", "Item") + "\n", T("Liste", "List"), T("• Liste", "• List")]
+    ["bold", T("Fett", "Bold"), "<b>B</b>", chord("c", "B"), "Control+B Meta+B"],
+    ["italic", T("Kursiv", "Italic"), "<i>I</i>", chord("c", "I"), "Control+I Meta+I"],
+    ["h2", T("Überschrift", "Heading"), "H2", chord("ca", "2"), "Control+Alt+2 Control+Shift+2 Meta+Alt+2"],
+    ["h3", T("Zwischenüberschrift", "Subheading"), "H3", chord("ca", "3"), "Control+Alt+3 Control+Shift+3 Meta+Alt+3"],
+    ["link", "Link", "Link", chord("c", "K"), "Control+K Meta+K"],
+    ["image", T("Bild einfügen …", "Insert picture…"), T("Bild", "Image"), "", ""],
+    ["code", "Code", "&lt;/&gt;", chord("c", "E"), "Control+E Meta+E"],
+    ["quote", T("Zitat", "Quote"), "❝", chord("cs", "9"), "Control+Shift+9 Meta+Shift+9"],
+    ["ul", T("Liste", "List"), `•<span class="edlw"> ${T("Liste", "List")}</span>`, chord("cs", "8"), "Control+Shift+8 Meta+Shift+8"],
+    ["ol", T("Nummerierte Liste", "Numbered list"), `1.<span class="edlw"> ${T("Liste", "List")}</span>`, chord("cs", "7"), "Control+Shift+7 Meta+Shift+7"]
   ];
+  var PLACEHOLDER = { bold: T("fett", "bold"), italic: T("kursiv", "italic"), code: "code", h2: T("Überschrift", "Heading"), h3: T("Zwischenüberschrift", "Subheading"),
+    quote: T("Zitat", "Quote"), ul: T("Punkt", "Item"), ol: T("Punkt", "Item"), link: T("Text", "Text") };
+  var toolTitle = function (t) { return t[1] + (t[3] ? " (" + t[3] + ")" : ""); };
   var MAX_TAGS = 8;
   function call(method, path, body, api) {
     return fetch((api || API) + path, { method: method, credentials: "same-origin", headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
@@ -56,7 +69,7 @@
     const title = T("Titel", "Title"), summary = T("Kurzbeschreibung", "Summary");
     const find = T("Suchen und ersetzen", "Find and replace"), matchCase = T("Groß- und Kleinschreibung beachten","Match case");
     const previous = T("Voriger Treffer", "Previous match"), next = T("Nächster Treffer", "Next match");
-    const outline = T("Gliederung", "Outline"), focus = T("Fokus-Modus", "Focus mode"), live = T("Vorschau neben dem Text", "Preview beside the text");
+    const keys = T("Tastenkürzel", "Keyboard shortcuts"), outline = T("Gliederung", "Outline"), focus = T("Fokus-Modus", "Focus mode"), live = T("Vorschau neben dem Text", "Preview beside the text");
     const icon = (d) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges" fill="currentColor">${d}</svg>`;
     const filters = [["", T("Alle", "All")], ["draft", T("Entwürfe", "Drafts")], ["published", ST.published[1]], ["withdrawn", ST.withdrawn[1]]];
     return `<div class="ed" data-pane-ed="l">
@@ -120,10 +133,11 @@
             </button>
             <button type="button" class="edaux" data-outline-btn aria-expanded="false" aria-label="${outline}" title="${outline}">${icon('<path d="M1 2h14v2H1zM4 7h11v2H4zM4 12h8v2H4z"/>')}</button>
             <button type="button" class="edaux" data-focus-btn aria-pressed="false" aria-label="${focus}" aria-keyshortcuts="Alt+Shift+F" title="${focus} (Alt+Shift+F)">${icon('<path d="M1 1h5v2H3v3H1zM10 1h5v5h-2V3h-3zM1 10h2v3h3v2H1zM13 10h2v5h-5v-2h3z"/>')}</button>
+            <button type="button" class="edaux" data-keys-btn aria-haspopup="dialog" aria-label="${keys}" aria-keyshortcuts="Control+/ F1" title="${keys} (${chord("c", "/")})">${icon('<path d="M1 3h14v10H1zm2 2v2h2V5zm3 0v2h2V5zm3 0v2h2V5zm3 0v2h1V5zM3 8v2h2V8zm3 0v2h4V8zm5 0v2h2V8z" fill-rule="evenodd"/>')}</button>
             <button type="button" class="edaux" data-pvtoggle aria-pressed="true" aria-label="${live}" title="${live}">${icon('<path d="M1 2h14v12H1zm2 2v8h4V4zm6 0v8h4V4z" fill-rule="evenodd"/>')}</button>
             <button type="button" data-format aria-expanded="false">Format</button>
             <div class="edtools" role="group" aria-label="${T("Formatieren","Format")}">
-              ${TOOLS.map((t, i) => `<button type="button" data-md-ins="${i}" aria-label="${esc(t[1])}" title="${esc(t[1])}">${t[2]}</button>`).join("")}
+              ${TOOLS.map((t, i) => `<button type="button" data-md-ins="${i}" aria-label="${esc(toolTitle(t))}" title="${esc(toolTitle(t))}"${t[4] ? ` aria-keyshortcuts="${t[4]}"` : ""}>${t[2]}</button>`).join("")}
             </div>
             <span class="edpvlabel" aria-hidden="true">${T("Vorschau","Preview")}</span>
             <button type="button" data-wide>${T("Große Vorschau","Full preview")}</button>
@@ -533,6 +547,72 @@
         if (source) select(source); else pick.focus();
       },
       get isOpen() { return dialog.open; },
+    };
+  }
+
+  // The shortcut sheet (Ctrl+/, F1 or the keyboard button): a modal XP-style dialog, read-only. Escape closes it and
+  // focus goes back to where it was. Every shortcut named here is handled in editorKey() further down.
+  function keysSheet($) {
+    var dialog = document.createElement("dialog");
+    dialog.setAttribute("data-keys-dialog", "");
+    dialog.setAttribute("aria-labelledby", "keys-title");
+    var k = function () { return [].slice.call(arguments).map(function (c) { return "<kbd>" + esc(c) + "</kbd>"; }).join(" " + T("oder", "or") + " "); };
+    var hd = function (d, e) { return "<h3>" + T(d, e) + "</h3>"; };
+    var row = function (label, keys) { return "<div class=\"krow\"><dt>" + label + "</dt><dd>" + keys + "</dd></div>"; };
+    var tab = "Tab";
+    dialog.innerHTML = `<div class="picture-title" id="keys-title" tabindex="-1">${T("Tastenkürzel", "Keyboard shortcuts")}</div>
+      <div class="picture-body keys-body">
+        <p class="kintro">${T("Formatierung gilt für die markierte Auswahl und lässt sich mit demselben Kürzel wieder aufheben. Ohne Auswahl wirkt sie auf das Wort am Cursor. Alles im Textfeld; Strg heißt auf dem Mac ⌘.", "Formatting applies to the selection and the same shortcut takes it off again. Without a selection it acts on the word at the caret. All of it works in the text field; Ctrl is ⌘ on a Mac.")}</p>
+        <div class="kgrid">
+          <dl>${hd("Formatieren", "Format")}
+            ${row(T("Fett", "Bold"), k(chord("c", "B")))}
+            ${row(T("Kursiv", "Italic"), k(chord("c", "I")))}
+            ${row("Code", k(chord("c", "E")))}
+            ${row("Link", k(chord("c", "K")))}
+          </dl>
+          <dl>${hd("Absätze", "Blocks")}
+            ${row(T("Überschrift 2", "Heading 2"), k(chord("ca", "2")))}
+            ${row(T("Überschrift 3", "Heading 3"), k(chord("ca", "3")))}
+            ${row(T("Normaler Absatz", "Plain paragraph"), k(chord("ca", "0")))}
+            ${row(T("Zitat", "Quote"), k(chord("cs", "9")))}
+            ${row(T("Liste", "List"), k(chord("cs", "8")))}
+            ${row(T("Nummerierte Liste", "Numbered list"), k(chord("cs", "7")))}
+            <p class="kalt">${T("Überschriften auch mit", "Headings also with")} ${k(chord("cs", "2"), chord("cs", "3"), chord("cs", "0"))}${T(" (AltGr tippt auf deutschen Tastaturen { } ² ³).", " (AltGr types { } ² ³ on German keyboards).")}</p>
+          </dl>
+          <dl>${hd("Listen und Zitate", "Lists and quotes")}
+            ${row(T("Nächster Punkt", "Next item"), k("Enter"))}
+            ${row(T("Liste beenden (leerer Punkt)", "End the list (empty item)"), k("Enter"))}
+            ${row(T("Einrücken", "Indent"), k(tab))}
+            ${row(T("Ausrücken", "Outdent"), k("Shift+" + tab))}
+          </dl>
+          <dl>${hd("Einfügen", "Paste")}
+            ${row(T("Einfügen, Formatierung als Markdown", "Paste, formatting as Markdown"), k(chord("c", "V")))}
+            ${row(T("Nur Text einfügen", "Paste as plain text"), k(chord("cs", "V")))}
+            ${row(T("Adresse über Auswahl einfügen", "Paste an address over a selection"), T("wird zum Link", "becomes a link"))}
+          </dl>
+          <dl>${hd("Editor", "Editor")}
+            ${row(T("Speichern", "Save"), k(chord("c", "S")))}
+            ${row(T("Suchen und ersetzen", "Find and replace"), k(chord("c", "F")))}
+            ${row(T("Fokus-Modus", "Focus mode"), k(MAC ? "⌥⇧F" : "Alt+Shift+F"))}
+            ${row(T("Diese Liste", "This list"), k(chord("c", "/"), "F1"))}
+            ${row(T("Rückgängig", "Undo"), k(chord("c", "Z")))}
+          </dl>
+        </div>
+        <p class="knote">${T("Tab bleibt eine normale Taste für den Fokus, außer in Listen: dort rückt er einen Punkt ein, der unter einem anderen steht (bis drei Ebenen). Beim ersten Punkt, ab der dritten Ebene und mit Umschalt+Tab am linken Rand wandert der Fokus weiter.", "Tab still moves the focus, except in lists: there it indents an item that has another above it (up to three levels). On the first item, from the third level on, and with Shift+Tab at the left edge the focus moves on.")}</p>
+        <div class="picture-actions"><span class="sp"></span><button type="button" class="xpbtn prim" data-keys-close>${T("Schließen", "Close")}</button></div>
+      </div>`;
+    $(".ed").appendChild(dialog);
+    var from = null;
+    dialog.onkeydown = function (e) { e.stopPropagation(); };
+    dialog.querySelector("[data-keys-close]").onclick = function () { dialog.close(); };
+    dialog.onclose = function () {
+      var back = from && document.contains(from) && !from.disabled && from.offsetParent !== null ? from : $("[data-keys-btn]");
+      from = null;
+      if (back && back.focus) back.focus();
+    };
+    return {
+      open: function () { if (dialog.open) return; from = document.activeElement; dialog.showModal(); dialog.querySelector("#keys-title").focus(); },
+      get isOpen() { return dialog.open; }
     };
   }
 
@@ -1425,6 +1505,7 @@
     // Pictures: the toolbar button, a paste or a drop open one dialog. The Markdown goes in where the cursor was.
     var pictureAt = null;
     const pictures = pictureTools($, uploadPicture, insertPicture);
+    const keysDlg = keysSheet($);
     async function uploadPicture(blob, alt) {
       if (!st.post || !st.id) return { error: T("Öffne zuerst einen Text.", "Open a text first.") };
       const res = await fetch(API + "/images?" + (isW() ? "item=" : "post=") + encodeURIComponent(st.id), {
@@ -1458,10 +1539,37 @@
       pictures.open(file, ta.value.slice(pictureAt.start, pictureAt.end).replace(/\s+/g, " ").slice(0, 160));
     }
     var firstImage = function (list) { return [].slice.call(list || []).find(function (f) { return /^image\//.test(f.type); }); };
+    // The pure text logic (paste conversion, toggles, list keys) is a module of its own so Node can test it. It is a few KiB
+    // and loads at mount; a key pressed before it arrives keeps its native job.
+    var TX = null, txLoad = import("/design/editor-text.js" + stamp).then(function (m) { TX = m; return m; }, function () { return null; });
+    var plainAt = 0;   // Ctrl+Shift+V was pressed a moment ago: the next paste is plain text
+    // Apply an edit from editor-text.js as one native undo step, then set the selection it asks for.
+    function applyEdit(ta, edit) {
+      var v = ta.value, e = TX.shrinkEdit(v, edit);
+      insertText(ta, e.from, e.to, e.text);
+      ta.setSelectionRange(edit.sel[0], edit.sel[1]);
+    }
     field("body").addEventListener("paste", function (e) {
+      var ta = e.target, cd = e.clipboardData;
+      if (!cd) return;
+      var text = cd.getData("text/plain") || "";
       // Copying from Word, Excel or a web page puts a rendered picture next to the text: text wins, only a bare picture opens the dialog.
-      var cd = e.clipboardData, f = firstImage(cd && cd.files);
-      if (f && !(cd.getData("text/plain") || "").trim()) { e.preventDefault(); openPicture(f); }
+      var f = firstImage(cd.files);
+      if (f && !text.trim() && !cd.getData("text/html")) { e.preventDefault(); openPicture(f); return; }
+      var plain = Date.now() - plainAt < 2000; plainAt = 0;
+      if (plain || !TX) return;   // plain text is the browser's own paste: newlines, tabs and undo stay native
+      try {
+        var s = ta.selectionStart, en2 = ta.selectionEnd, edit = TX.pasteUrlOverSelection(ta.value, s, en2, text);
+        if (!edit) {
+          var html = cd.getData("text/html");
+          if (html) {
+            var md = TX.pasteMarkdown(html, text, function (h) { return new DOMParser().parseFromString(h, "text/html").body; });
+            if (md) edit = TX.pasteEdit(ta.value, s, en2, md);
+            else if (!text && f) { e.preventDefault(); openPicture(f); return; }
+          }
+        }
+        if (edit) { e.preventDefault(); applyEdit(ta, edit); say(T("Eingefügt", "Pasted")); }
+      } catch (err) { /* anything unexpected: the browser pastes the plain text */ }
     });
     var hasFiles = function (e) { return !!e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0; };
     field("body").addEventListener("dragover", function (e) { if (hasFiles(e)) e.preventDefault(); });
@@ -1472,33 +1580,57 @@
       if (f) openPicture(f); else say(T("Das ist kein Bild.", "That isn’t a picture."));
     });
 
+    // Toolbar buttons and shortcuts. Everything works on the selection and toggles (editor-text.js): the same press
+    // takes the style off again. One insertText, so one Ctrl+Z undoes it.
     function format(index) {
-      if (index === 5) { openPicture(null); return; }
-      var ta = field("body"), start = ta.selectionStart, end = ta.selectionEnd;
-      var picked = ta.value.slice(start, end), replacement = TOOLS[index][0];
-      // Never discard an author's selection when applying a Markdown tool.
-      if (picked) {
-        switch (index) {
-          case 0: replacement = "**" + picked + "**"; break;
-          case 1: replacement = "*" + picked + "*"; break;
-          case 2: case 3: replacement = (index === 2 ? "## " : "### ") + picked; break;
-          case 4: replacement = "[" + picked + "](https://)"; break;
-          case 5: replacement = "![" + picked + "]" + replacement.slice(replacement.indexOf("(")); break;
-          case 6: replacement = "`" + picked + "`"; break;
-          case 7: case 8: replacement = picked.replace(/^/gm, index === 7 ? "> " : "- "); break;
-        }
-        if ([2,3,7,8].includes(index)) {
-          if (start && ta.value[start-1] !== "\n") replacement = "\n" + replacement;
-          if (end < ta.value.length && ta.value[end] !== "\n") replacement += "\n";
-        }
-      }
-      insertText(ta, start, end, replacement);
-      if (index === 4) {
-        var url = start + replacement.lastIndexOf("https://");
-        ta.setSelectionRange(url, url + 8);
-      }
+      var kind = TOOLS[index][0], ta = field("body");
+      if (kind === "image") { openPicture(null); return; }
+      if (!TX) { txLoad.then(function () { if (TX) format(index); }); return; }
+      var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, ph = PLACEHOLDER[kind], edit;
+      if (kind === "bold" || kind === "italic" || kind === "code") edit = TX.toggleInline(v, s, e, kind, ph);
+      else if (kind === "link") edit = TX.makeLink(v, s, e, ph);
+      else edit = TX.toggleLines(v, s, e, kind, ph);
+      if (edit) applyEdit(ta, edit);
       $("[data-format]").setAttribute("aria-expanded", "false");
       ta.focus();
+    }
+    function paragraph() {
+      var ta = field("body");
+      if (!TX) return;
+      var edit = TX.toggleLines(ta.value, ta.selectionStart, ta.selectionEnd, "p", "");
+      if (edit) applyEdit(ta, edit);
+    }
+    var KIND_INDEX = {}; TOOLS.forEach(function (t, i) { KIND_INDEX[t[0]] = i; });
+    // Keys in the text field. Returns true when it handled the key. Ctrl on Windows and Linux, Cmd on a Mac. Digits are
+    // read from e.code so a German keyboard (Shift+7 is "/") works. AltGr is Ctrl+Alt on Windows and types { } [ ] ² ³,
+    // so Ctrl+Alt combos stand aside when it is down; every Ctrl+Alt+digit has a Ctrl+Shift twin for that reason.
+    function editorKey(e) {
+      if (!TX || e.target !== field("body")) return false;
+      var mod = e.ctrlKey || e.metaKey, ta = e.target, v = ta.value, s = ta.selectionStart, en2 = ta.selectionEnd, edit;
+      if (!mod && !e.altKey) {
+        if (e.key === "Tab") edit = TX.onTab(v, s, en2, e.shiftKey);
+        else if (e.key === "Enter" && !e.shiftKey) edit = TX.onEnter(v, s, en2);
+        if (!edit) return false;
+        e.preventDefault(); applyEdit(ta, edit); return true;
+      }
+      if (!mod) return false;
+      var digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code || ""), d = digit && digit[1], kind = null;
+      if (!e.altKey && !e.shiftKey) {
+        var k = e.key.toLowerCase();
+        if (k === "b" || k === "i" || k === "k" || k === "e") kind = { b: "bold", i: "italic", k: "link", e: "code" }[k];
+        else if (k === "/" || e.code === "Slash") { e.preventDefault(); keysDlg.open(); return true; }
+      } else if (e.shiftKey && !e.altKey) {
+        if (e.code === "KeyV") { plainAt = Date.now(); return false; }   // the browser pastes plain text; the paste handler stays out of it
+        if (d === "7") kind = "ol"; else if (d === "8") kind = "ul"; else if (d === "9") kind = "quote";
+        else if (d === "2" && !MAC) kind = "h2"; else if (d === "3" && !MAC) kind = "h3"; else if (d === "0" && !MAC) kind = "p";
+      } else if (e.altKey && !e.shiftKey && !(e.getModifierState && e.getModifierState("AltGraph"))) {
+        if (!MAC && e.key.length === 1 && !/\d/.test(e.key)) return false;   // AltGr typed a character
+        if (d === "2") kind = "h2"; else if (d === "3") kind = "h3"; else if (d === "0") kind = "p";
+      }
+      if (!kind) return false;
+      e.preventDefault();
+      if (kind === "p") paragraph(); else format(KIND_INDEX[kind]);
+      return true;
     }
 
     /* History (docs/editor.md): the server keeps the text each save replaces (src/text-versions.js). The list shows the
@@ -1868,6 +2000,7 @@
         b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true"));
         return;
       }
+      if (b.hasAttribute("data-keys-btn")) { keysDlg.open(); return; }
       if (b.dataset.mdIns != null) { format(+b.dataset.mdIns); return; }
       if (b.dataset.edv) { setView(b.dataset.edv); b.focus({preventScroll:true}); return; }
       if (b.hasAttribute("data-plink")) {
@@ -1934,10 +2067,8 @@
         $("[data-format]").setAttribute("aria-expanded", "false");
         $("[data-format]").focus(); return;
       }
-      if (e.target === field("body") && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        var shortcut = { b: 0, i: 1, k: 4 }[e.key.toLowerCase()];
-        if (shortcut != null) { e.preventDefault(); format(shortcut); return; }
-      }
+      if (st.post && $(".ed").dataset.paneEd === "w" && (e.key === "F1" || (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === "/" && e.target !== field("body"))) { e.preventDefault(); keysDlg.open(); return; }
+      if (editorKey(e)) return;
       if (e.target.matches("[data-tagin]") && e.key === "Enter") {
         e.preventDefault(); var v = e.target.value.trim().replace(/^#/, "").toLowerCase();
         if (/[<>"'&,]/.test(v)) { say(T("Ungültiges Zeichen im Thema.", "Invalid character in topic.")); return; }
