@@ -23,6 +23,7 @@ import { checkBlogCovers } from "./blog-cover-test.mjs";
 import { checkContentImages } from "./content-image-test.mjs";
 import { checkTextVersions } from "./text-versions-test.mjs";
 import "./draft-file-test.mjs";
+import "./editor-text-test.mjs";
 import "./studio-timing-unit.mjs";
 import "./admin-unit.mjs";
 import "./writing-unit.mjs";
