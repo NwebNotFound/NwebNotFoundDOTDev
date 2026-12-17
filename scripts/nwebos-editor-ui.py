@@ -92,6 +92,211 @@ def find_and_replace(pg, win):
     expect(body).to_be_focused()
 
 
+SEL = "t => t.value.slice(t.selectionStart, t.selectionEnd)"
+
+
+def clip(pg, plain=None, html=None):
+    """Put text and/or HTML on the real clipboard (the page needs focus and the permission)."""
+    pg.evaluate("""async ([p, h]) => { const items = {};
+        if (p != null) items['text/plain'] = new Blob([p], { type: 'text/plain' });
+        if (h != null) items['text/html'] = new Blob([h], { type: 'text/html' });
+        await navigator.clipboard.write([new ClipboardItem(items)]); }""", [plain, html])
+
+
+def synth_paste(body, plain, html):
+    """A paste event with exactly this clipboard (the real clipboard sanitises HTML itself, so hostile fixtures go this way)."""
+    return body.evaluate("""(t, [p, h]) => { const dt = new DataTransfer(); if (p != null) dt.setData('text/plain', p); if (h != null) dt.setData('text/html', h);
+        const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); t.focus(); t.dispatchEvent(ev); return ev.defaultPrevented; }""", [plain, html])
+
+
+def put(body, text, a=None, b=None):
+    """Set the text and the selection (a..b, default the caret at the end), focus the field."""
+    body.evaluate("(t, [v, a, b]) => { t.focus(); t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); t.setSelectionRange(a ?? v.length, b ?? a ?? v.length); }", [text, a, b])
+
+
+def shortcuts_check(pg, win, c, br):
+    """Paste, formatting toggles, list keys and the shortcut sheet through real keyboard input."""
+    c.grant_permissions(["clipboard-read", "clipboard-write"], origin="https://" + H)
+    body = win.locator("[name=body]")
+    # toolbar: every button names its shortcut; 10 buttons, one more for the shortcut sheet
+    tips = [win.locator(f'[data-md-ins="{i}"]').get_attribute("title") for i in range(10)]
+    assert win.locator("[data-md-ins]").count() == 10
+    for i, key in ((0, "Strg+B"), (1, "Strg+I"), (2, "Strg+Alt+2"), (4, "Strg+K"), (6, "Strg+E"), (7, "Strg+Umschalt+9"), (8, "Strg+Umschalt+8"), (9, "Strg+Umschalt+7")):
+        assert key in tips[i] and key.split("+")[-1] in (win.locator(f'[data-md-ins="{i}"]').get_attribute("aria-label") or ""), (i, tips[i])
+    assert win.locator("[data-keys-btn]").get_attribute("aria-label") == "Tastenkürzel"
+    # A. plain Ctrl+V: text at the caret with newlines and tabs, one Ctrl+Z removes it
+    put(body, "Anfang Ende", 7)
+    clip(pg, "a\tb\nc")
+    pg.keyboard.press("Control+v")
+    assert body.input_value() == "Anfang a\tb\ncEnde", repr(body.input_value())
+    body.press("Control+z")
+    assert body.input_value() == "Anfang Ende"
+    # B. rich paste from the real clipboard: one undo step, Ctrl+Shift+V pastes the plain text
+    html = '<meta charset="utf-8"><h2>Titel</h2><p>Hallo <b>fett</b> und <a href="https://example.com/x">Link</a></p><ul><li>Eins<ul><li>Zwei</li></ul></li></ul>'
+    put(body, "")
+    clip(pg, "Titel\nHallo fett und Link\nEins\nZwei", html)
+    pg.keyboard.press("Control+v")
+    assert body.input_value() == "## Titel\n\nHallo **fett** und [Link](https://example.com/x)\n\n- Eins\n  - Zwei", repr(body.input_value())
+    body.press("Control+z")
+    assert body.input_value() == "", "one undo removes the whole rich paste"
+    pg.keyboard.press("Control+Shift+v")
+    assert body.input_value() == "Titel\nHallo fett und Link\nEins\nZwei", repr(body.input_value())
+    pg.keyboard.press("Control+v")   # and the next ordinary paste is rich again
+    assert "**fett**" in body.input_value()
+    # B. fixtures: Google Docs, Word, a web page with hostile parts
+    put(body, "")
+    docs = ('<meta charset=\'utf-8\'><b style="font-weight:normal;" id="docs-internal-guid-8f3a1c2e-7fff"><p dir="ltr" style="line-height:1.38"><span style="font-size:11pt;font-weight:400">Nicht fett, </span>'
+            '<span style="font-size:11pt;font-weight:700">aber das hier</span></p><ol><li dir="ltr"><p dir="ltr"><span style="font-weight:400">Erstens</span></p></li><li dir="ltr"><p dir="ltr"><span>Zweitens</span></p></li></ol></b>')
+    assert synth_paste(body, "Nicht fett, aber das hier\nErstens\nZweitens", docs)
+    assert body.input_value() == "Nicht fett, **aber das hier**\n\n1. Erstens\n2. Zweitens", repr(body.input_value())
+    put(body, "")
+    word = ("<html xmlns:o='urn:schemas-microsoft-com:office:office'><head><style>p.MsoNormal{mso-style-name:x}</style></head><body><!--StartFragment-->"
+            "<p class=MsoNormal><b style='mso-bidi-font-weight:normal'>Wichtig</b><o:p></o:p></p>"
+            "<p class=MsoListParagraphCxSpFirst style='margin-left:36.0pt;text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='mso-list:Ignore'>1.<span>&nbsp;&nbsp;</span></span><![endif]>Erstens<o:p></o:p></p>"
+            "<p class=MsoListParagraphCxSpLast style='margin-left:72.0pt;text-indent:-18.0pt;mso-list:l0 level2 lfo1'><![if !supportLists]><span style='mso-list:Ignore'>o<span>&nbsp;&nbsp;</span></span><![endif]>Unter<o:p></o:p></p><!--EndFragment--></body></html>")
+    assert synth_paste(body, "Wichtig\n1. Erstens\no Unter", word)
+    assert body.input_value() == "**Wichtig**\n\n1. Erstens\n  - Unter", repr(body.input_value())
+    put(body, "")
+    web = ('<div><script>window.pwned=1</script><style>p{color:red}</style><h1 onclick="x()">Seite</h1><p>Siehe <a href="javascript:window.pwned=2">böse</a> und <a href="https://ok.de/a b">gut</a>.<img src="https://tracker.example/p.gif" alt="t"></p>'
+           '<blockquote>Zitat</blockquote><pre><code class="language-js">let a = 1;\n  b();</code></pre><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table></div>')
+    assert synth_paste(body, "Seite\nSiehe böse und gut.\nZitat\nlet a = 1;\n  b();\nA\tB\n1\t2", web)
+    v = body.input_value()
+    assert v == "## Seite\n\nSiehe böse und [gut](https://ok.de/a%20b).\n\n> Zitat\n\n```js\nlet a = 1;\n  b();\n```\n\nA | B\n\n1 | 2", repr(v)
+    assert pg.evaluate("window.pwned") is None and "javascript" not in v and "<" not in v
+    shot(pg, "editor-richpaste-1280.png")
+    # a plain-looking HTML fragment stays the browser's own paste; HTML only with no text still lands
+    put(body, "")
+    assert not synth_paste(body, "nur Text", "<p>nur Text</p>")
+    assert synth_paste(body, None, "<p>nur <i>html</i></p>") and body.input_value() == "nur _html_"
+    # C. an address pasted over a selection becomes a link; elsewhere it stays an address
+    put(body, "sieh Wort hier", 5, 9)
+    clip(pg, "https://example.com/seite")
+    pg.keyboard.press("Control+v")
+    assert body.input_value() == "sieh [Wort](https://example.com/seite) hier", body.input_value()
+    body.press("Control+z")
+    assert body.input_value() == "sieh Wort hier" and body.evaluate(SEL) == "Wort"
+    put(body, "sieh ")
+    pg.keyboard.press("Control+v")
+    assert body.input_value() == "sieh https://example.com/seite"
+    # D/E. formatting toggles with the keyboard; the selection survives so the same key undoes the style
+    put(body, "ein  Wort  hier", 3, 10)
+    body.press("Control+b")
+    assert body.input_value() == "ein  **Wort**  hier" and body.evaluate(SEL) == "Wort", body.input_value()
+    body.press("Control+b")
+    assert body.input_value() == "ein  Wort  hier" and body.evaluate(SEL) == "Wort"
+    body.press("Control+b"); body.press("Control+z")
+    assert body.input_value() == "ein  Wort  hier", "Ctrl+Z restores the text"
+    assert body.evaluate(SEL) in ("Wort", "  Wort "), body.evaluate(SEL)
+    put(body, "ein Wort", 4, 8)
+    body.press("Control+i"); assert body.input_value() == "ein *Wort*"
+    body.press("Control+b"); assert body.input_value() == "ein *__Wort__*", body.input_value()
+    body.press("Control+i"); body.press("Control+b"); assert body.input_value() == "ein Wort", body.input_value()
+    body.press("Control+e"); assert body.input_value() == "ein `Wort`"
+    body.press("Control+e"); assert body.input_value() == "ein Wort"
+    put(body, "eins\n\nzwei", 0, 10)
+    body.press("Control+b"); assert body.input_value() == "**eins**\n\n**zwei**", body.input_value()
+    body.press("Control+b"); assert body.input_value() == "eins\n\nzwei"
+    put(body, "vor ", 4)
+    body.press("Control+b")
+    assert body.input_value() == "vor **fett**" and body.evaluate(SEL) == "fett", "no selection, no word: a selected placeholder"
+    pg.keyboard.type("stark")
+    assert body.input_value() == "vor **stark**", "typing replaces the placeholder"
+    put(body, "ein Wort", 6, 6)
+    body.press("Control+b"); assert body.input_value() == "ein **Wort**", "the word at the caret"
+    put(body, "ein Wort", 4, 8)
+    body.press("Control+k"); assert body.input_value() == "ein [Wort](https://)" and body.evaluate(SEL) == "https://"
+    pg.keyboard.type("example.org"); assert body.input_value() == "ein [Wort](example.org)"
+    # headings, quote, lists toggle on the lines; Ctrl+Alt and the Ctrl+Shift twin both work
+    put(body, "Titel", 2)
+    body.press("Control+Alt+2"); assert body.input_value() == "## Titel"
+    body.press("Control+Alt+2"); assert body.input_value() == "Titel"
+    body.press("Control+Shift+3"); assert body.input_value() == "### Titel"
+    body.press("Control+Alt+0"); assert body.input_value() == "Titel"
+    put(body, "a\nb\nc", 0, 5)
+    body.press("Control+Shift+8"); assert body.input_value() == "- a\n- b\n- c", body.input_value()
+    body.press("Control+Shift+7"); assert body.input_value() == "1. a\n2. b\n3. c", body.input_value()
+    body.press("Control+Shift+7"); assert body.input_value() == "a\nb\nc"
+    body.press("Control+Shift+9"); assert body.input_value() == "> a\n> b\n> c"
+    body.press("Control+z"); assert body.input_value() == "a\nb\nc"
+    # Enter continues, an empty item ends the list; numbers count up
+    put(body, "")
+    pg.keyboard.type("- eins"); pg.keyboard.press("Enter"); pg.keyboard.type("zwei"); pg.keyboard.press("Enter")
+    assert body.input_value() == "- eins\n- zwei\n- ", repr(body.input_value())
+    pg.keyboard.press("Enter"); assert body.input_value() == "- eins\n- zwei\n", repr(body.input_value())
+    put(body, "")
+    pg.keyboard.type("1. a"); pg.keyboard.press("Enter"); pg.keyboard.type("b"); pg.keyboard.press("Enter")
+    assert body.input_value() == "1. a\n2. b\n3. "
+    put(body, ""); pg.keyboard.type("> z"); pg.keyboard.press("Enter"); assert body.input_value() == "> z\n> "
+    put(body, ""); pg.keyboard.type("Text"); pg.keyboard.press("Enter"); assert body.input_value() == "Text\n", "a plain line: native Enter"
+    # Tab: in a list under another item it indents (and Shift+Tab undoes it); everywhere else the focus moves on
+    put(body, "- a\n- b")
+    body.press("Tab"); assert body.input_value() == "- a\n  - b" and body.evaluate("t => document.activeElement === t")
+    body.press("Shift+Tab"); assert body.input_value() == "- a\n- b" and body.evaluate("t => document.activeElement === t")
+    body.press("Tab"); body.press("Tab")
+    assert body.input_value() == "- a\n  - b" and not body.evaluate("t => document.activeElement === t"), "an item nests one level under the item above, then Tab moves the focus"
+    put(body, "kein Listenpunkt"); body.press("Tab")
+    assert body.input_value() == "kein Listenpunkt" and not body.evaluate("t => document.activeElement === t"), "Tab outside lists never traps focus"
+    put(body, "- erster"); body.press("Tab")
+    assert body.input_value() == "- erster" and not body.evaluate("t => document.activeElement === t"), "the first item cannot be indented: Tab moves on"
+    put(body, "- a"); body.press("Shift+Tab")
+    assert body.input_value() == "- a" and not body.evaluate("t => document.activeElement === t"), "Shift+Tab at the left edge moves back"
+    # the renderer shows what the shortcuts wrote
+    put(body, "")
+    pg.keyboard.type("Ein "); body.press("Control+b"); pg.keyboard.type("Fett"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowRight"); pg.keyboard.type(" Ende")
+    assert body.input_value() == "Ein **Fett** Ende", body.input_value()
+    # the shortcut sheet: Ctrl+/ and F1 open it, Escape closes only it, the focus returns, the window stays
+    sheet = win.locator("[data-keys-dialog]")
+    body.focus(); pg.keyboard.press("Control+/")
+    expect(sheet).to_be_visible()
+    assert pg.evaluate("document.activeElement.closest('[data-keys-dialog]') !== null")
+    assert sheet.locator("kbd").count() >= 20 and "Strg+Umschalt+7" in sheet.inner_text() and "Nur Text einfügen" in sheet.inner_text()
+    shot(pg, "editor-keys-1280.png")
+    pg.keyboard.press("Escape")
+    expect(sheet).to_be_hidden(); expect(body).to_be_focused()
+    assert pg.locator('.win[aria-label="Editor"]').count() == 1 and win.locator("[name=title]").is_visible(), "Escape closed only the sheet"
+    pg.keyboard.press("F1"); expect(sheet).to_be_visible()
+    sheet.locator("[data-keys-close]").click(); expect(sheet).to_be_hidden(); expect(body).to_be_focused()
+    win.locator("[data-keys-btn]").click(); expect(sheet).to_be_visible()
+    pg.keyboard.press("Escape"); expect(sheet).to_be_hidden(); expect(win.locator("[data-keys-btn]")).to_be_focused()
+    # the old ones keep working
+    put(body, "x")
+    body.press("Control+f"); expect(win.locator("[data-find-pane]")).to_be_visible(); pg.keyboard.press("Escape")
+    expect(win.locator("[data-find-pane]")).to_be_hidden()
+    # the sheet at 1280 and on a phone, day and night: inside the screen, readable, 44px close button, Escape and focus return
+    editor_url = pg.url
+    for width, night in ((1280, True), (390, False), (390, True)):
+        c2 = ctx_for(br, width, ADMIN, night=night); p2 = c2.new_page()
+        if width < 700: p2.set_viewport_size({"width": 390, "height": 844})
+        p2.goto(editor_url, wait_until="load")
+        w2 = p2.locator('.win[aria-label="Editor"]'); w2.locator("[name=title]").wait_for(state="visible", timeout=10000)
+        name = f"{width}-{'night' if night else 'day'}"
+        if width < 700:
+            w2.locator("[data-format]").click(); shot(p2, f"editor-format-menu-{name}.png")
+            assert w2.locator("[data-md-ins]").count() == 10
+            small = p2.evaluate("() => [...document.querySelectorAll('.win.focus .edtools button')].filter(b => { const r = b.getBoundingClientRect(); return r.width < 40 || r.height < 40; }).length")
+            assert small == 0, "phone format buttons stay 44px"
+            w2.locator("[data-format]").click()
+        w2.locator("[data-keys-btn]").click()
+        sh2 = w2.locator("[data-keys-dialog]"); expect(sh2).to_be_visible()
+        box = sh2.bounding_box()
+        assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= width + 0.5 and box["y"] + box["height"] <= p2.viewport_size["height"] + 0.5, ("sheet inside the screen", box)
+        assert sh2.evaluate("d => d.scrollWidth <= d.clientWidth + 1"), "no sideways scroll in the sheet"
+        assert p2.evaluate("document.documentElement.scrollWidth") <= width
+        if width < 700:
+            assert sh2.locator("[data-keys-close]").bounding_box()["height"] >= 40
+            assert p2.evaluate("(() => { const d = document.querySelector('[data-keys-dialog]'); return [...d.querySelectorAll('dt,dd,p,h3')].every(e => e.getBoundingClientRect().right <= d.getBoundingClientRect().right + 0.5); })()")
+        if night:
+            low = p2.evaluate("""() => { const lum = (c) => { const [r, g, b] = c.match(/[0-9.]+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+                const bg = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; };
+                return [...document.querySelectorAll('[data-keys-dialog] :is(dt,dd,p,h3,kbd)')].filter(e => e.textContent.trim()).map(e => { const a = lum(getComputedStyle(e).color), b = lum(bg(e)), r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return [e.tagName, e.textContent.slice(0, 20), +r.toFixed(2)]; }).filter(x => x[2] < 4.5); }""")
+            assert not low, ("sheet contrast", name, low)
+        shot(p2, f"editor-keys-{name}.png")
+        p2.keyboard.press("Escape"); expect(sh2).to_be_hidden()
+        expect(w2.locator("[data-keys-btn]")).to_be_focused()
+        c2.unroute_all(behavior="ignoreErrors"); c2.close()
+    print("PASS editor: paste (plain, rich, Word, Docs, web, address over selection), toggles, list keys, Tab rule, shortcut sheet")
+
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
     br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
@@ -190,6 +395,8 @@ with sync_playwright() as p:
     assert rp.status == 200 and pub.locator("#app-blog-post .post h1").inner_text() == "Editor im Fenster"
     pub.close()
     print("PASS editor: new post, autosave, sanitised preview, tags, publish, post address in the window")
+
+    shortcuts_check(pg, win, c, br)
 
     # pictures in the text: toolbar button -> dialog -> upload -> Markdown at the cursor; paste opens the same dialog
     body = win.locator("[name=body]")
@@ -446,7 +653,7 @@ with sync_playwright() as p:
     wid = urlsplit(pg.url).path.rsplit("/", 1)[-1]
     assert urlsplit(pg.url).path.endswith("/blog/admin/writing/" + wid) and wid.isdigit(), pg.url
     # the same toolbar as a post, details with kind, series and chapter instead of summary, cover and preview link
-    assert win.locator("[data-md-ins]").count() == 9 and win.locator("[data-find]").is_visible()
+    assert win.locator("[data-md-ins]").count() == 10 and win.locator("[data-find]").is_visible()
     assert win.locator("[name=summary]").is_hidden() and win.locator("[data-ed-cover]").is_hidden() and win.locator(".edtop [data-plink]").is_hidden() and win.locator("[data-rotate]").is_hidden()
     assert win.locator("[data-kind]").is_visible() and win.locator('[data-k="short"]').get_attribute("aria-pressed") == "true" and win.locator("[data-chf]").is_hidden() and win.locator("[data-serf]").is_hidden()
     assert win.locator(".edtop [data-savebtn]").is_enabled() and win.locator("[name=title]").evaluate("e => document.activeElement === e")

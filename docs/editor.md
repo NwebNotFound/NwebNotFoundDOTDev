@@ -8,8 +8,8 @@ It is one editor with one toolbar, the same shortcuts and the same behaviour. On
 
 | | |
 |---|---|
-| Toolbar | Bold, italic, headings, link, image path, code, quote, list. On a phone behind **Format**. |
-| Shortcuts | **Ctrl+B** bold, **Ctrl+I** italic, **Ctrl+K** link, **Ctrl+S** save, **Ctrl+F** find and replace. **⌘** on a Mac. |
+| Toolbar | Bold, italic, headings, link, picture, code, quote, bulleted and numbered list, and a button for the shortcut sheet. Every tool names its shortcut in its tooltip. On a phone behind **Format**. |
+| Shortcuts | **Ctrl+B**, **Ctrl+I**, **Ctrl+K**, **Ctrl+E** and more, **Ctrl+S** save, **Ctrl+F** find, **Ctrl+/** the sheet of all shortcuts. **⌘** on a Mac. See [Paste and shortcuts](#paste-and-shortcuts). |
 | Find and replace | Literal text, previous and next match, replace one or all, with its own **Undo**. The browser's own undo keeps working for typing and toolbar buttons. |
 | Preview | The server's sanitised renderer, side by side or as a full reading view. |
 | Count | Words and reading time (200 words a minute) of the language you are editing. |
@@ -28,6 +28,54 @@ It is one editor with one toolbar, the same shortcuts and the same behaviour. On
 | A chapter in a private series | | cannot be published. **Enable series…** appears in the details. |
 
 A new short text or chapter is a private draft at once with a placeholder title; its address follows the title while it is a draft and until you edit the address, so publishing freezes it. Series are created and edited in **Admin › Writing & chapters**, which also keeps the file import for texts. Opening a text there hands it over to this window. The old address `/admin/writing/<id>` still works and does the same.
+
+## Paste and shortcuts
+
+All of this lives in the text field only (title, summary and the find box keep the browser's own keys). The logic is pure and has its own file, [public/design/editor-text.js](../public/design/editor-text.js), tested in Node by `scripts/editor-text-test.mjs`; the window only applies the result with one `insertText`, so **one Ctrl+Z undoes any of it**. Everything produced is syntax [src/markdown.js](../src/markdown.js) renders: there is no strikethrough, table or task list, so there is no tool or shortcut for them either.
+
+### Paste
+
+- **Ctrl+V** always works. Plain text lands at the caret exactly as copied (the browser's own paste, native undo). A bare picture on the clipboard opens the picture dialog; a picture next to text (Word, Excel) leaves the text.
+- **Rich paste.** When the clipboard has `text/html` (a web page, Word, Google Docs, LibreOffice) it becomes Markdown: headings (h1 and h2 become `##`, h3 `###`, h4 to h6 `####`), bold, italic, links, bulleted and numbered lists (nested, a numbered list keeps its start number), quotes, inline code and code blocks (with a language class), paragraphs and horizontal rules. The HTML is parsed with `DOMParser` into an inert document that is never attached to the page, so nothing runs and no picture or tracker is fetched.
+  - Dropped: scripts, styles, comments, hidden elements, forms and buttons, `<img>` (nothing, not even the alt text), strikethrough (not supported), underline, colours and fonts.
+  - Links: only `http(s):`, `mailto:` and root-relative `/paths`. `javascript:`, `data:`, `//host`, `#anchors` and page-relative paths keep their text and lose the link. `(`, `)` and spaces in an address are percent-encoded.
+  - Google Docs: the `<b id="docs-internal-guid-…">` wrapper is not bold; spans with `font-weight: 700` are. Word: its list paragraphs (`mso-list`, the ignored bullet span) become lists with their level; Word's junk is dropped. A heading ignores bold inside it.
+  - A line break (`<br>`) becomes a paragraph break, because the renderer has no hard break. A table becomes one paragraph per row, cells separated by ` | `.
+  - **Plain text wins** when the HTML adds nothing (same words as the plain text), when it asks for preformatted whitespace (code from an editor), when it is over 1.5 MB, or when conversion fails.
+  - A multi-block paste (several paragraphs, a list, a heading) starts on its own line and is separated from the text around it by a blank line; a single paragraph is inserted inline.
+- **Ctrl+Shift+V** pastes plain text only (the next paste after it, within two seconds).
+- **An address pasted over selected text** makes a link: `[selection](https://…)`. Only a single `http(s)`/`mailto` address, a single-line selection, and not when the selection is itself an address or already inside a link.
+
+### Formatting acts on the selection and toggles
+
+- **Bold, italic, code** (`**x**`, `*x*`, `` `x` ``): a selection that already has the style, sits inside its markers or includes them is unwrapped, so the same key undoes it. The selection stays on the text, so pressing it again toggles. Spaces at the ends of a selection stay outside the markers. Several lines: each line's text is wrapped on its own (a blank line would end the style), list marks, quote marks and heading hashes stay outside.
+- Bold next to italic uses the other marker character (`**_x_**`, `*__x__*`) because the renderer cannot read `***x***`.
+- **No selection:** the word under the caret is wrapped (or unwrapped), the selection ends up on it; with no word, the markers and a selected placeholder word (`**fett**`) are inserted, so typing replaces it. Chosen because it is what Google Docs and most editors do, and a second press undoes it.
+- **Link** (Ctrl+K): the selection (or the word) becomes `[text](https://)` with `https://` selected. A selected address becomes `[Text](address)` with `Text` selected; with nothing there, `[Text](https://)` with `Text` selected.
+- **Headings, quote, lists** work on every selected line (a selection ending right after a line break leaves the next line alone): the same kind on all lines removes it, otherwise it is applied (a list kind replaces the other list kind; numbers count per indentation). On an empty line they insert the prefix and a selected placeholder. A caret without selection stays where it was in the line.
+
+### Keys
+
+Ctrl on Windows and Linux, ⌘ on a Mac (labels follow the platform).
+
+| Key | Does |
+|---|---|
+| Ctrl+B / Ctrl+I / Ctrl+E | bold, italic, inline code |
+| Ctrl+K | link |
+| Ctrl+Alt+2 / Ctrl+Alt+3 | heading 2, heading 3 |
+| Ctrl+Alt+0 | back to a paragraph (removes the heading) |
+| Ctrl+Shift+2 / 3 / 0 | the same three, for keyboards where Ctrl+Alt is AltGr (not on a Mac, where ⌘⇧3 is a screenshot) |
+| Ctrl+Shift+7 / 8 / 9 | numbered list, bulleted list, quote |
+| Enter on a list or quote line | continues it (`-`, `*`, `+`, `1.`, `>`; a numbered list counts up); in the middle of an item it splits it; on an empty item it ends the list (an indented empty item steps out one level); inside a code fence and with Shift it is a plain Enter |
+| Tab / Shift+Tab | indent / outdent list items (two spaces; the lines selected, or the caret's line) |
+| Ctrl+V / Ctrl+Shift+V | rich paste / plain paste |
+| Ctrl+/ or F1 | the shortcut sheet (Esc or **Close** ends it, the focus returns to where it was) |
+| Ctrl+S, Ctrl+F, Alt+Shift+F | save, find and replace, focus mode (unchanged) |
+
+- **Digits use the physical key** (`event.code`), so Ctrl+Shift+7 works on a German keyboard, where Shift+7 types `/`. Because of that, **Ctrl+/ on a German layout is Ctrl+Shift+7** (numbered list). The sheet opens with **F1** or the keyboard button there.
+- **AltGr** is Ctrl+Alt on Windows and types `{ } [ ] ² ³` on a German keyboard. Ctrl+Alt shortcuts stand aside when AltGr is down or the key produced another character, so typing `}` never turns into a heading. That is why every Ctrl+Alt digit has a Ctrl+Shift twin.
+- **Tab never traps the keyboard.** It indents only a list item that has another list item above it and stops after one level below the item above (never past three levels). Outside lists, on the first item of a list, and when nothing can be indented, Tab keeps its job and moves the focus on. Shift+Tab outdents an indented item; on an unindented line it moves the focus back.
+- **Not offered:** Ctrl+Shift+X strikethrough (the renderer cannot show it), Ctrl+U (underline does not exist in Markdown; the browser keeps it). Browser keys a page cannot override (Ctrl+T, Ctrl+W, Ctrl+N, Ctrl+Tab, Alt+F4) are not used. **Esc** in the text still closes the editor window like every NwebOS window (the unsent text is kept); an open sheet, find bar, dialog or focus mode takes the Esc first.
 
 ## Pictures in the text
 
