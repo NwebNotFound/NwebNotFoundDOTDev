@@ -96,7 +96,7 @@
   if (typeof document === "undefined" || (document.documentElement.dataset || {}).osStore) return;   // the Minecraft edition has no sync
 
   /* ---------- this device ---------- */
-  var user = null, pending = {}, timer = 0, busy = Promise.resolve();
+  var user = null, pending = {}, timer = 0, busy = Promise.resolve(), off = false;
   function rd(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function wr(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   function json(k, fallback) { try { var v = JSON.parse(rd(k)); return v && typeof v === "object" ? v : fallback; } catch (e) { return fallback; } }
@@ -181,6 +181,7 @@
   }
   /* push one namespace if it differs from what the server has; one re-pull + merge + retry on a conflict */
   function push(ns, unload, retry) {
+    if (off) return Promise.resolve();
     var m = loadMeta(), full = collect(ns, m, Date.now()), payload = trim(ns, full), text = stable(payload);
     keepMeta(m);
     if (text === m.sent[ns] || (m.sent[ns] == null && isEmpty(ns, payload))) return Promise.resolve();
@@ -194,7 +195,7 @@
         } else if (r.status === 409 && j && !retry) {
           settle(ns, { rev: j.rev, json: j.json }, m2); keepMeta(m2);
           return push(ns, unload, true);
-        }
+        } else if (r.status !== 409) stop();     // no route, no table yet ("unavailable"), refused or broken: stay quiet for the rest of the page
       });
     }).catch(function () {});
   }
@@ -206,6 +207,8 @@
     busy = busy.then(function () { return todo.reduce(function (p, ns) { return p.then(function () { return push(ns, false, false); }); }, Promise.resolve()); });
   }
 
+  /* the server cannot take sync writes (the Worker is ahead of migration 0032, or the route is missing): no retries this page */
+  function stop() { off = true; user = null; pending = {}; clearTimeout(timer); timer = 0; }
   /* a local change: signed in only, debounced */
   api.touch = function (ns) {
     if (!user || NS.indexOf(ns) < 0) return;
@@ -215,7 +218,8 @@
   api.signout = function () { user = null; pending = {}; clearTimeout(timer); };
   /* the first session check of this page (or an account change): `data` is /api/me?sync=1's `sync` object */
   api.session = function (me, data) {
-    if (!me || me.id == null || !data || typeof data !== "object") return;
+    if (off || !me || me.id == null || !data || typeof data !== "object") return;
+    if (data.off) { stop(); return; }                 // /api/me?sync=1 could not read the table
     var uid = String(me.id), m = loadMeta();
     if (m.u !== uid) m = { u: uid, rev: {}, sent: {}, cells: {}, at: {} };   // another account on this device: treat it as a new device
     user = uid;

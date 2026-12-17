@@ -53,6 +53,10 @@ Cloudflare free tier in mind (workers, D1 rows read and written):
 
 The migration only adds a table. The previous Worker ignores it. The new client sends nothing if the route is missing (a failed request is ignored), and `/api/me` without `?sync=1` is unchanged.
 
+**Worker before the migration.** If this code is live and `user_sync` does not exist yet, nothing breaks and nothing is logged as an error. `/api/me?sync=1` answers `sync: { off: true }`, and `POST /api/profile/sync` answers `200 { ok: false, unavailable: true }`. The client then stops for the rest of the page: no further sync requests, no retries (it does the same after any other answer that is not `ok` or a conflict, for example a missing route). Language and the other settings, which live in `user_prefs`, keep working. Checked by `scripts/nwebos-unit.mjs` (handler and client) and by the "Sync: ohne Tabelle" check in `scripts/e2e.mjs` (the table is renamed away for three requests).
+
 ## Tests
 
 `scripts/nwebos-unit.mjs` (shape rules, merge rules, two simulated devices against the real handler with an in-memory table), `scripts/e2e.mjs` ("Sync: ..." checks next to the profile v3 checks: write, read through `/api/me?sync=1`, conflict, no-op, size limit, foreign origin, export, deletion). The two-device run uses a fake table, so a real browser pass with two profiles is still to do.
+
+**Browser scripts are devices.** Every Playwright context is a new device, and the scripts share a few signed-in accounts. A signed-in context uploads its explicit choices (language cookie, theme, mute) and adopts what the account holds, so one context's leftovers reach the next. `scripts/e2e.mjs` therefore clears `user_sync` and `user_prefs.lang` before each browser script (`freshDevice`) and puts the owner's theme on `auto` for the style guard. A script that opens several contexts of one account and needs a fixed language gives those contexts an explicit `nnf_lang` cookie (a device with a choice of its own keeps it). Fixtures that answer `/api/me` match `/api/me?sync=1` too.

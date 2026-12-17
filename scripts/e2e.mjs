@@ -461,6 +461,13 @@ try {
       const syAnon = await req("/api/profile/sync", { method: "POST", testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { ns: "desk", rev: 0, json: { c: {} } } }), syGet = await req("/api/profile/sync", { cookie: cd, testHost: "nwebnotfound.dev" });
       ok(syForeign.s === 403 && syNone.s === 403 && syAnon.s === 401 && syGet.s === 405 && sqlRows(`SELECT rev FROM user_sync WHERE discord_id='${DD}' AND ns='desk'`)[0].rev === 1,
         "Sync: fremde Herkunft 403, ohne Origin 403, ohne Login 401, GET 405, Stand unverändert", `${syForeign.s} ${syNone.s} ${syAnon.s} ${syGet.s}`);
+      // The Worker can ship before migration 0032: without the table both routes answer calmly (no 500, no unhandled error), the data export still works.
+      sql("ALTER TABLE user_sync RENAME TO user_sync_held");
+      let syGone, syGoneMe, syGoneEx;
+      try { syGone = await SY("desk", 0, { c: { w: ["solid", 9] } }); syGoneMe = await req("/api/me?sync=1", { cookie: cd, testHost: "nwebnotfound.dev" }); syGoneEx = await req("/api/profile/export", { cookie: cd, testHost: "nwebnotfound.dev" }); }
+      finally { sql("ALTER TABLE user_sync_held RENAME TO user_sync"); }
+      ok(syGone.s === 200 && syGone.j?.ok === false && syGone.j?.unavailable === true && syGoneMe.s === 200 && syGoneMe.j?.user?.id === DD && JSON.stringify(syGoneMe.j?.sync) === '{"off":true}' && syGoneEx.s === 200,
+        "Sync: ohne Tabelle (Worker vor Migration 0032) 200 unavailable, /api/me?sync=1 meldet off, Export läuft", JSON.stringify([syGone.s, syGone.j, syGoneMe.j?.sync, syGoneEx.s]));
       const mg = await P("/api/profile/games/merge", { stats: { mines: { played: 3, won: 1, best: 80 }, five: { played: 2, won: 2, best: 7 } } });
       const st2 = sqlRows(`SELECT game, played, best, best_streak FROM game_stats WHERE discord_id='${DD}' ORDER BY game`);
       ok(mg.s === 200 && st2[0].played === 8 && st2[0].best_streak === 7 && st2[1].played === 5 && st2[1].best === 80, "Profil v3: lokale Werte zusammenführen (Summe gespielt, bester Wert)", JSON.stringify(st2));

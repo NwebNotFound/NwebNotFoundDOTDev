@@ -506,4 +506,33 @@ console.log("chirp unit ok");
     assert.equal(before, 3); assert.ok(rows.has("badges"), "another account on the same device uploads this device's discoveries as a new device");
     uid = "42";
   }
+
+  // The Worker can ship before migration 0032: no table = a calm answer (no throw, so no 500 and no error log), and the client stops for the page.
+  {
+    const { makeProfile } = await import("../src/profile-v3.js");
+    const gone = () => { throw new Error("D1_ERROR: no such table: user_sync: SQLITE_ERROR"); };
+    const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => gone(), all: async () => gone(), run: async () => gone() }) }) } };
+    const P = makeProfile({ json: (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", ...h } }), getUser: async () => ({ id: "42" }), MAIN: "nwebnotfound.dev" });
+    const write = (body) => P.sync(new Request("https://nwebnotfound.dev/api/profile/sync", { method: "POST", headers: { origin: "https://nwebnotfound.dev" }, body: JSON.stringify(body) }), env);
+    const r = await write({ ns: "desk", rev: 0, json: { c: { w: ["solid", 0] } } });
+    assert.equal(r.status, 200); assert.deepEqual(await r.json(), { ok: false, unavailable: true });
+    assert.deepEqual(await P.syncRead(env, "42"), { off: true }, "/api/me?sync=1 says so instead of pretending the account has no rows");
+    await assert.rejects(P.sync(new Request("https://nwebnotfound.dev/api/profile/sync", { method: "POST", headers: { origin: "https://nwebnotfound.dev" }, body: JSON.stringify({ ns: "desk", rev: 0, json: { c: { w: ["solid", 0] } } }) }), { DB: { prepare: () => ({ bind: () => ({ first: async () => { throw new Error("D1_ERROR: network lost"); } }) }) } }), /network lost/, "other database errors are still errors");
+    // the client: `off` from /api/me, or an `unavailable` answer, ends every send for the page
+    for (const via of ["me", "post"]) {
+      let posted = 0; const timers = [];
+      const ls = new Map([["nwebos.wallpaper", "solid"], ["nwebos.chirp.saved", JSON.stringify([{ id: "blog-x", title: "X" }])]]);
+      const win = { NwebOS: { syncBadges: () => ({ b: {}, p: {} }), adoptBadges: () => false } };
+      const ctx = { window: win, localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) },
+        document: { documentElement: { dataset: {} }, visibilityState: "visible", addEventListener() {}, dispatchEvent() {} }, CustomEvent: class { constructor(t, o) { this.detail = o.detail; } },
+        addEventListener() {}, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: (i) => { if (i) timers[i - 1] = null; },
+        fetch: async (url, init) => { posted++; return write(JSON.parse(init.body)); } };
+      vm.runInNewContext(fs.readFileSync(new URL("../public/design/nwebos-sync.js", import.meta.url), "utf8"), ctx);
+      const run = async () => { for (const f of timers.splice(0)) if (f) f(); await new Promise((r) => setTimeout(r, 20)); };
+      win.NwebSync.session({ id: "42" }, via === "me" ? await P.syncRead(env, "42") : {}); await run();
+      if (via === "post") assert.equal(posted, 1, "the first send finds out; the other namespaces are not tried");
+      win.NwebSync.touch("desk"); win.NwebSync.touch("chirp"); win.NwebSync.touch("badges"); await run();
+      assert.equal(posted, via === "post" ? 1 : 0, "no further requests this page (" + via + ")");
+    }
+  }
 }
