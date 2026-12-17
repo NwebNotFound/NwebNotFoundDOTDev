@@ -219,6 +219,20 @@ try {
     const body = r.t.slice(r.t.indexOf('id="changelog"')); ok(!/<script|<style| style=/.test(body.slice(0, body.indexOf("</section>"))), "Changelog-Inhalt ohne Inline-Script/-Style");
     { const m = await req("/changelog", { testHost: "nwebnotfound.dev" }), c = await req("/chirp", { testHost: "nwebnotfound.dev" });
       ok(m.s === 301 && m.h.get("location") === "/chirp" && c.s === 200 && c.t.includes('data-app="chirp"') && !c.t.includes("/mc/changelog.css"), "Hauptdomain /changelog → 301 Chirp, nicht die MC-Seite", `${m.s} ${m.h.get("location")} ${c.s}`); } }
+    // Chirp profiles are pages (/chirp/@handle): one address each, old ?area= links and case/slash variants are 301s, an unknown handle is a 404 window.
+    { const T = { testHost: "nwebnotfound.dev" }, g = async (p) => req(p, T);
+      const [nb, nbEn, mu, wr, cb, nw, up, slash, post, srv, unknown, upper] = await Promise.all(["/chirp/@blog", "/en/chirp/@blog", "/chirp/@music", "/chirp/@writing", "/chirp/@cardbound", "/chirp/@nwebos", "/chirp/@Blog", "/chirp/@blog/", "/chirp?area=blog&post=blog-x", "/chirp?area=server", "/chirp/@nobody", "/en/chirp/@MUSIC"].map(g));
+      ok([nb, nbEn, mu, wr, cb, nw].every((r) => r.s === 200 && r.t.includes('data-app="chirp"') && r.t.includes('data-path="') && !r.t.includes('data-path="/chirp/@')), "Chirp-Profile: 200, Fenster chirp, data-path bleibt /chirp", [nb.s, nbEn.s, mu.s, wr.s, cb.s, nw.s].join(" "));
+      ok(nb.t.includes('data-sub="/@blog"') && nb.t.includes("<title>Blog (@blog) · Chirp · NwebOS</title>") && nb.t.includes('href="https://nwebnotfound.dev/chirp/@blog"') && nb.t.includes("/design/share/blog-de.jpg") && nb.t.includes('href="/blog/feed.xml"'), "Chirp-Profil @blog: Titel, canonical, Teilen-Bild und Feed im Kopf");
+      ok(nbEn.t.includes("<title>Blog (@blog) · Chirp · NwebOS</title>") && nbEn.t.includes('hreflang="de" href="https://nwebnotfound.dev/chirp/@blog"') && nbEn.t.includes('rel="canonical" href="https://nwebnotfound.dev/en/chirp/@blog"') && nbEn.t.includes("Nils writes about"), "Chirp-Profil EN: Beschreibung, canonical und hreflang");
+      ok(wr.t.includes("Texte (@writing)") && wr.t.includes("/design/share/writing-de.jpg") && mu.t.includes("/design/share/music-de.jpg") && cb.t.includes("/design/share/chirp-de.jpg"), "Chirp-Profile: Teilen-Bilder je Profil");
+      ok(up.s === 301 && up.h.get("location") === "/chirp/@blog" && slash.s === 301 && slash.h.get("location") === "/chirp/@blog" && upper.s === 301 && upper.h.get("location") === "/en/chirp/@music", "Chirp-Profil: Gross-/Kleinschreibung und Schrägstrich → 301 auf die eine Adresse", `${up.h.get("location")} ${slash.h.get("location")} ${upper.h.get("location")}`);
+      const area = await Promise.all([["/chirp?area=website", "/chirp/@nwebos"], ["/en/chirp?area=cardbound", "/en/chirp/@cardbound"], ["/chirp?area=music&x=1", "/chirp/@music?x=1"], ["/en/chirp?area=stories", "/en/chirp/@writing"], ["/de/chirp?area=blog", "/de/chirp/@blog"]].map(async ([from, to]) => [await g(from), to]));
+      ok(area.every(([r, to]) => r.s === 301 && r.h.get("location") === to), "Chirp: ?area= der Profile → 301 auf /chirp/@handle", area.map(([r]) => r.h.get("location")).join(" "));
+      ok(post.s === 200 && srv.s === 200, "Chirp: ?post= gewinnt vor ?area=, ?area=server bleibt ein Filter", `${post.s} ${srv.s}`);
+      ok(unknown.s === 404 && unknown.t.includes("data-app=\"notfound\""), "Chirp: unbekanntes Profil → 404-Fenster", String(unknown.s));
+      const feed = await g("/api/changelog?lang=de&view=chirp"); ok(feed.s === 200 && (feed.t.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length === 5 && !feed.t.includes('class="ch-prof'), "Chirp-Fragment: fünf versteckte Profile, keine Karten");
+    }
   { const r = await req("/api/mc-parkour"); ok(r.s === 200 && r.j && Object.keys(r.j.courses).length === 0, "Parkour-API leer → courses {}", r.t); const pg = await req("/parkour"); ok(pg.s === 200 && pg.t.includes("/api/mc-parkour") && pg.t.includes("Noch keine Zeiten"), "GET /parkour leer → 200 mit Leerzustand"); }
   console.log("1) Ingest");
   ok((await req("/api/mc-ingest", { method: "POST", body: {} })).s === 401, "Ingest ohne Token → 401");
@@ -862,7 +876,7 @@ try {
       ok(r.s === 301 && r.h.get("location") === to, `Chirp: ${from} → 301 ${to}`, `${r.s} ${r.h.get("location")}`);
     }
     // One timeline: the address picks the filter (links, aria-current) or a tool view; the server hides the rest without JavaScript.
-    for (const [path, f, view] of [["/chirp", "all", ""], ["/en/chirp?tab=changelog", "updates", ""], ["/chirp?area=website", "updates", ""], ["/chirp?area=cardbound", "games", ""], ["/chirp?area=blog", "reading", ""], ["/chirp?area=stories", "reading", ""],
+    for (const [path, f, view] of [["/chirp", "all", ""], ["/en/chirp?tab=changelog", "updates", ""], ["/chirp?area=server", "updates", ""], ["/en/chirp?area=pixelwall", "updates", ""],
       ["/chirp?f=music", "music", ""], ["/de/chirp?tab=guestbook", "guestbook", ""], ["/chirp?f=following", "following", ""], ["/chirp?f=nope", "all", ""], ["/en/chirp?tab=rss", "all", "rss"], ["/chirp?tab=search&q=blog", "all", "search"], ["/en/chirp?tab=saved", "all", "saved"]]) {
       const r = await hub(path), lang = path.startsWith("/en") ? "/en" : path.startsWith("/de") ? "/de" : "";
       const cur = [...r.t.matchAll(/<a [^>]*data-ch-f="(\w+)"[^>]*aria-current="page"/g)].map((m) => m[1]), tools = [...r.t.matchAll(/<a class="ch-tool"[^>]*data-ch-view="(\w+)"[^>]*aria-current="page"/g)].map((m) => m[1]);
@@ -880,7 +894,7 @@ try {
       const all = await hub("/chirp"), upd = await hub("/chirp?f=updates"), gb = await hub("/chirp?f=guestbook"), fol = await hub("/chirp?f=following");
       ok(shown(all.t) > 0 && cut(all.t).length === 0 && shown(upd.t) > 0 && shown(upd.t) === shown(upd.t, "updates") && cut(upd.t).every((x) => x !== "updates") && shown(gb.t) === shown(gb.t, "guestbook") && cut(gb.t).length > 0 && shown(fol.t) === 0 && cut(fol.t).length === cut(all.t).length + shown(all.t),
         "Chirp: der Filter gilt auch ohne JavaScript (andere Zeilen hidden, Gefolgt leer bis JS)", `all=${shown(all.t)}/${cut(all.t).length} upd=${shown(upd.t)} gb=${shown(gb.t)} fol=${shown(fol.t)}`);
-      const dayHidden = (t) => [...t.matchAll(/<li hidden data-ch-fs="([\w ]*)">/g)].length;
+      const dayHidden = (t) => [...t.matchAll(/<li hidden data-ch-fs="([\w ]*)"[^>]*>/g)].length;
       ok(dayHidden(all.t) === 0 && dayHidden(gb.t) > 0, "Chirp: Tage ohne Zeile des Filters sind ohne JavaScript ausgeblendet", `${dayHidden(all.t)} ${dayHidden(gb.t)}`); }
     // A permalink shows the row on All, marked, whatever the filter says.
     { const r = await hub("/chirp?f=music&post=gb-9999999");

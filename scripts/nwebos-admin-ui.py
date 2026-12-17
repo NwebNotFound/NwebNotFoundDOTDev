@@ -270,9 +270,9 @@ with sync_playwright() as p:
     pin_a, pin_b = (pg.locator(f'.win.focus [data-pin-id="release-{i}"]') for i in pinned_rows[:2])
     viewer_ctx = ctx_for(br, 1280, OTHER); viewer = viewer_ctx.new_page(); viewer.on("pageerror", on_err)
     def profile_pin():
-        viewer.goto(f"https://{H}/chirp?area=website", wait_until="load")
+        viewer.goto(f"https://{H}/chirp/@nwebos", wait_until="load")
         expect(viewer.locator('.win.focus [data-ch-prof="website"]')).to_be_visible()
-        return viewer.locator('.win.focus [data-ch-prof="website"] .ch-pin')
+        return viewer.locator('.win.focus [data-ch-prof="website"] .ch-pinned')
     pg.goto(f"https://{H}/admin/changelog", wait_until="load"); expect(pin_a).to_have_text("Anheften")
     assert pg.locator(f'.win.focus [data-pin-id="release-{pinned_rows[2]}"]').count() == 0, "only website entries have a profile to pin to"
     pin_a.click(); expect(pin_a).to_have_attribute("aria-pressed", "true"); expect(pin_a).to_be_focused()

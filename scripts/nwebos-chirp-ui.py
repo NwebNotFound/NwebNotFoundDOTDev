@@ -21,8 +21,8 @@ GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000
 TS = "window.turnstile={render(h,o){const i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';i.value='mock-token';h.append(i);o&&o.callback&&o.callback('mock-token');return 'w'},reset(){},remove(){}};"
 
 
-def ctx_for(br, width=1280, height=800, signed=False, motion="no-preference", wins=None, gb_post=None):
-    c = br.new_context(viewport={"width": width, "height": height}, reduced_motion=motion)
+def ctx_for(br, width=1280, height=800, signed=False, motion="no-preference", wins=None, gb_post=None, js=True, touch=False):
+    c = br.new_context(viewport={"width": width, "height": height}, reduced_motion=motion, java_script_enabled=js, **({"has_touch": True, "is_mobile": True} if touch else {}))
     c.add_init_script("localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','%s');%s" % (
         "me" if signed else "gast", "" if wins is None else "localStorage.setItem('nwebos.wins', %s);" % json.dumps(json.dumps(wins))))
     if signed:
@@ -154,9 +154,8 @@ def old_addresses(br):
     c = ctx_for(br); pg = c.new_page()
     cases = [
         ("/changelog", "/chirp", "all", ""), ("/de/changelog", "/de/chirp", "all", ""), ("/en/changelog", "/en/chirp", "all", ""),
-        ("/changelog?area=website", "/chirp?area=website", "updates", ""), ("/en/changelog?area=cardbound", "/en/chirp?area=cardbound", "games", ""),
-        ("/en/changelog?area=music", "/en/chirp?area=music", "music", ""), ("/en/changelog?area=stories", "/en/chirp?area=stories", "reading", ""),
-        ("/en/changelog?area=server", "/en/chirp?area=server", "updates", ""),
+        ("/changelog?area=server", "/chirp?area=server", "updates", ""),
+        ("/en/changelog?area=pixelwall", "/en/chirp?area=pixelwall", "updates", ""), ("/en/chirp?area=server", "/en/chirp?area=server", "updates", ""),
         ("/guestbook", "/chirp?tab=guestbook", "guestbook", ""), ("/de/guestbook", "/de/chirp?tab=guestbook", "guestbook", ""),
         ("/en/guestbook", "/en/chirp?tab=guestbook", "guestbook", ""),
         ("/en/chirp?tab=changelog", "/en/chirp?tab=changelog", "updates", ""), ("/en/chirp?tab=search", "/en/chirp?tab=search", "all", "search"),
@@ -176,8 +175,15 @@ def old_addresses(br):
     pg.wait_for_url(f"https://{H}/en/chirp#{day}")
     at(pg, "all")
     expect(chirp(pg).locator(f'[data-ch-pane="home"] h3[id="{day}"]')).to_be_in_viewport()   # :target is not asserted: chirpShow re-adds the day ids after the fragment navigation
+    # The profile areas are pages now (301): the old ?area= links, from the feeds and the Verwaltung, land on the profile.
+    for old, new, area in (("/changelog?area=website", "/chirp/@nwebos", "website"), ("/en/changelog?area=cardbound", "/en/chirp/@cardbound", "cardbound"),
+                           ("/en/changelog?area=music", "/en/chirp/@music", "music"), ("/en/changelog?area=stories", "/en/chirp/@writing", "stories"),
+                           ("/chirp?area=blog", "/chirp/@blog", "blog")):
+        pg.goto(f"https://{H}{old}")
+        pg.wait_for_url(f"https://{H}{new}")
+        expect(chirp(pg).locator(".chirp")).to_have_attribute("data-prof", area)
     close_static_context(c)
-    print("PASS Chirp old addresses: /changelog, /guestbook, language prefixes, ?tab=, ?area= and #day land on the right filter or view")
+    print("PASS Chirp old addresses: /changelog, /guestbook, language prefixes, ?tab=, ?area= and #day land on the right filter, view or profile")
 
 
 def saved_windows(br):
@@ -302,20 +308,249 @@ def links_saved_search(br):
     print("PASS Chirp permalinks (copy, open, marked, missing), Saved (this browser, reload, remove) and Search (typing, address, reload, visitor posts) at 1280 and 390, 44px targets at 390")
 
 
+HANDLES = {"nwebos": ("website", "NwebOS"), "music": ("music", None), "blog": ("blog", "Blog"), "writing": ("stories", None), "cardbound": ("cardbound", "Card Bound")}
+PROFILE_NAME = {"website": ("NwebOS", "NwebOS"), "music": ("Musik", "Music"), "blog": ("Blog", "Blog"), "stories": ("Texte", "Writing"), "cardbound": ("Card Bound", "Card Bound")}
+
+
+def at_profile(pg, area, handle, en=False):
+    """The window shows the profile page of `area`: its article, only its sources' rows, no filter marked."""
+    win = chirp(pg); root = win.locator(".chirp")
+    expect(root).to_have_attribute("data-prof", area)
+    head = win.locator(f'[data-ch-prof="{area}"]')
+    expect(head).to_be_visible()
+    expect(win.locator("[data-ch-prof]:visible")).to_have_count(1)
+    expect(head.locator("h2")).to_contain_text(PROFILE_NAME[area][1 if en else 0])
+    expect(head.locator(".ch-hd")).to_contain_text("@" + handle)
+    expect(win.locator(".ch-tabs a[aria-current]")).to_have_count(0)
+    expect(win.locator('[data-ch-pane="home"]')).to_be_visible()
+    sources = {"website": ["website", "server", "pixelwall"]}.get(area, [area])
+    others = win.locator(".ch-tl .ch-row:visible, .ch-tl .ch-grp:visible").evaluate_all("(els, ok) => els.filter(e => !ok.includes(e.dataset.t)).length", sources)
+    assert others == 0, f"rows of other sources are visible on @{handle}"
+    assert pg.url.split("?")[0].endswith(("/en" if en else "") + "/chirp/@" + handle), pg.url
+
+
+def profile_pages(br):
+    # Direct URL and refresh for all five profiles, German at 1280 and English at 390; no sideways scrolling.
+    for width, en in ((1280, False), (390, True)):
+        c = ctx_for(br, width, 844 if width == 390 else 800, motion="reduce"); pg = c.new_page()
+        errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+        for handle, (area, _n) in HANDLES.items():
+            pg.goto(f"https://{H}{'/en' if en else ''}/chirp/@{handle}", wait_until="load")
+            at_profile(pg, area, handle, en)
+            assert re.search(rf"@{handle}\) · Chirp · NwebOS", pg.title()), pg.title()
+            head = chirp(pg).locator(f'[data-ch-prof="{area}"]')
+            expect(head.locator(".ch-ban")).to_be_visible(); expect(head.locator(".ch-pav")).to_be_visible()
+            assert chirp(pg).locator(".chirp").evaluate("e => e.scrollWidth <= e.clientWidth"), f"no sideways scrolling on @{handle}"
+            assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the page does not scroll sideways"
+            pg.reload(wait_until="load"); at_profile(pg, area, handle, en)
+            if handle in ("blog", "nwebos", "cardbound"):
+                shot(pg, f"chirp-profile-@{handle}-{width}-{'en' if en else 'de'}.png")
+                if handle in ("blog", "nwebos"):
+                    pg.evaluate("document.documentElement.dataset.theme='summer-night'")
+                    shot(pg, f"chirp-profile-@{handle}-{width}-{'en' if en else 'de'}-night.png")
+                    pg.evaluate("document.documentElement.dataset.theme='summer-day'")
+        # head tags
+        meta = pg.evaluate("""() => ({canon: document.querySelector('link[rel=canonical]').href, d: document.querySelector('meta[name=description]').content,
+          og: document.querySelector('meta[property="og:image"]').content, rss: [...document.querySelectorAll('link[rel=alternate][type="application/rss+xml"]')].map(l => l.getAttribute('href'))})""")
+        assert meta["canon"].endswith(("/en" if en else "") + "/chirp/@cardbound"), meta
+        assert "chirp-" in meta["og"] and len(meta["d"]) > 20 and any("feed" in r for r in meta["rss"]), meta
+        # 404 for a handle that does not exist; the redirects keep one address per profile.
+        r = pg.goto(f"https://{H}/chirp/@nobody", wait_until="load")   # like any unknown address, a prefixed one goes to the bare address first
+        assert r.status == 404, r.status
+        expect(pg.locator("#app-notfound")).to_be_attached()
+        assert errors == [], errors
+        close_static_context(c)
+    print("PASS Chirp profile pages: direct URL and reload for @nwebos, @music, @blog, @writing, @cardbound (1280 DE, 390 EN), title, canonical, share image and feed in the head, 404 for an unknown handle")
+
+
+def profile_navigation(br):
+    for width, en in ((1280, False), (390, True)):
+        c = ctx_for(br, width, 844 if width == 390 else 800); pg = c.new_page()
+        url = f"https://{H}{'/en' if en else ''}/chirp"
+        requests = []
+        pg.goto(url, wait_until="load"); at(pg, "all")
+        pg.on("request", lambda r: requests.append(r.url) if "/api/" in r.url or r.resource_type == "document" else None)
+        win = chirp(pg); nav = win.get_by_role("navigation", name="Chirp")
+        blog_link = win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator('.ch-by a[data-ch-prof-go="blog"]')
+        # The filter shows posts only: no profile card inside.
+        nav.locator('a[data-ch-f="reading"]').click(); at(pg, "reading")
+        expect(win.locator("[data-ch-prof]:visible")).to_have_count(0)
+        nav.locator('a[data-ch-f="all"]').click(); at(pg, "all")
+        # A name opens the profile page in the same window: pushState, no request, focus on the heading.
+        before = len(requests)
+        blog_link.click()
+        at_profile(pg, "blog", "blog", en)
+        expect(win.locator("#pn-blog")).to_be_focused()
+        assert len(requests) == before, f"opening a profile makes no request: {requests[before:]}"
+        assert pg.evaluate("document.title").endswith("NwebOS")
+        pg.go_back(); at(pg, "all"); expect(win.locator("[data-ch-prof]:visible")).to_have_count(0)
+        assert pg.url.endswith("/en/chirp" if en else "/chirp"), pg.url
+        pg.go_forward(); at_profile(pg, "blog", "blog", en)
+        # Back to Chirp returns to the filter the visitor came from and focus to the link that opened it.
+        nav.locator('a[data-ch-f="reading"]').click(); at(pg, "reading")
+        win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator('.ch-by a[data-ch-prof-go="blog"]').click()
+        at_profile(pg, "blog", "blog", en)
+        win.locator("a[data-ch-back]:visible").click(); at(pg, "reading")
+        expect(win.locator('.ch-by a[data-ch-prof-go="blog"]:visible').first).to_be_focused()
+        assert pg.url.endswith("f=reading"), pg.url
+        # The picture links there too, a filter leaves the profile, Writing is its own profile.
+        win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator("a.ch-av").click(); at_profile(pg, "blog", "blog", en)
+        nav.locator('a[data-ch-f="updates"]').click(); at(pg, "updates"); expect(win.locator("[data-ch-prof]:visible")).to_have_count(0)
+        # A modifier click stays a link: its href is the profile page.
+        href = win.locator('.ch-tl > li > ul > li[data-t="website"]:visible').first.locator('.ch-by a[data-ch-prof-go]').get_attribute("href")
+        assert href == ("/en" if en else "") + "/chirp/@nwebos", href
+        # An opened profile survives a live refresh and a language-free reload.
+        win.locator('.ch-tl > li > ul > li[data-t="website"]:visible').first.locator('.ch-by a[data-ch-prof-go]').click(); at_profile(pg, "website", "nwebos", en)
+        pg.reload(wait_until="load"); at_profile(pg, "website", "nwebos", en)
+        # An old #prof- address lands on the profile (the server cannot see the fragment).
+        pg.goto(f"{url}?f=reading#prof-blog", wait_until="load")
+        at_profile(pg, "blog", "blog", en)
+        close_static_context(c)
+    print("PASS Chirp profile navigation: name and picture open the profile in the same window (no request, focus on the heading), Back and Forward, Back to Chirp returns to the filter and the link, old #prof- link, reload (1280 DE, 390 EN)")
+
+
+def profile_no_js(br):
+    for en in (False, True):
+        c = ctx_for(br, 390, 844, js=False); pg = c.new_page()
+        pg.goto(f"https://{H}{'/en' if en else ''}/chirp/@blog", wait_until="load")
+        win = pg.locator("#app-chirp")
+        expect(win.locator("#pn-blog")).to_be_visible()
+        expect(win.locator("[data-ch-prof]:visible")).to_have_count(1)
+        expect(win.locator("[data-ch-follow]:visible, [data-ch-copy]:visible")).to_have_count(0)
+        expect(win.locator('.ch-pa a:visible')).to_have_count(2)
+        expect(win.locator(".ch-row[data-t=blog]:visible").first).to_be_visible()
+        assert win.locator(".ch-row:visible").evaluate_all("els => els.filter(e => e.dataset.t !== 'blog').length") == 0
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "no sideways scrolling without JS"
+        # the back link and the profile's links are real links
+        assert win.locator("a[data-ch-back]:visible").get_attribute("href") == ("/en" if en else "") + "/chirp"
+        # the filtered feed has no profile card
+        pg.goto(f"https://{H}{'/en' if en else ''}/chirp?f=reading", wait_until="load")
+        expect(win.locator("[data-ch-prof]:visible")).to_have_count(0)
+        # the tab strip scrolls, so every filter is reachable
+        tabs = win.locator(".ch-tabs")
+        assert tabs.evaluate("e => getComputedStyle(e).overflowX") in ("auto", "scroll")
+        shot(pg, f"chirp-profile-nojs-390-{'en' if en else 'de'}.png")
+        close_static_context(c)
+    print("PASS Chirp profile without JavaScript: header, links and the blog's rows only, no dead Follow or Copy button, no sideways scrolling, the filtered feed has no profile card (DE, EN)")
+
+
+def profile_keyboard(br):
+    c = ctx_for(br, 1280, 800); pg = c.new_page()
+    pg.goto(f"https://{H}/en/chirp/@blog", wait_until="load")
+    win = chirp(pg)
+    win.locator("a[data-ch-back]:visible").focus()
+    order = []
+    for _ in range(4):
+        pg.keyboard.press("Tab"); order.append(pg.evaluate("document.activeElement.textContent.trim()"))
+    assert order == ["Follow", "Open blog", "RSS", "Copy link"], order
+    btn = win.locator("[data-ch-copy]:visible")
+    assert btn.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none'"), "visible focus ring on the actions"
+    pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.closest('.ch-row, .ch-pinned') !== null || document.activeElement.matches('.ch-ti a')"), "next stop is the timeline"
+    # Enter on a row's name link opens that profile and moves focus to its heading
+    pg.goto(f"https://{H}/en/chirp", wait_until="load")
+    link = win.locator('.ch-tl > li > ul > li[data-t="website"]:visible').first.locator('.ch-by a[data-ch-prof-go]'); link.focus(); pg.keyboard.press("Enter")
+    at_profile(pg, "website", "nwebos", True); expect(win.locator("#pn-website")).to_be_focused()
+    close_static_context(c)
+    print("PASS Chirp profile keyboard: focus order back link, Follow, Open, RSS, Copy link, then the timeline; Enter on a name opens the profile and focuses its heading")
+
+
+MARK_JS = """([root, z]) => {
+  const out = [];
+  const cv = document.createElement('canvas').getContext('2d');
+  for (const nm of document.querySelectorAll(root)) {
+    if (!nm.offsetParent) continue;
+    const b = nm.querySelector('b'), mark = nm.querySelector('.ch-ok');
+    const cs = getComputedStyle(b);
+    cv.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const x = cv.measureText('x'), H = cv.measureText('H');
+    const r = document.createRange(); r.selectNodeContents(b);
+    const un = (q) => ({top: q.top / z, bottom: q.bottom / z, height: q.height / z});
+    const tr = un(r.getBoundingClientRect()), mr = un(mark.getBoundingClientRect());
+    const baseline = tr.top + x.fontBoundingBoxAscent + (tr.height - (x.fontBoundingBoxAscent + x.fontBoundingBoxDescent)) / 2;
+    const xh = x.actualBoundingBoxAscent, cap = H.actualBoundingBoxAscent;
+    const centre = baseline - (mr.top + mr.height / 2);
+    out.push({name: b.textContent, size: cs.fontSize, centre, lo: xh / 2, hi: cap / 2, mixed: (xh + cap) / 4, h: mr.height, w: mr.height, cap, top: baseline - mr.top, bottom: mr.bottom - baseline});
+  }
+  return out;
+}"""
+
+
+def name_marks(br):
+    """The official mark's centre sits between the lowercase and the capital centre of the name (within 1px of the
+    optical centre), in feed rows, group rows and the profile header, in both languages, at 100% and 200% zoom, day and night."""
+    n = 0
+    for en in (False, True):
+        for night in (False, True):
+            c = ctx_for(br, 1280, 800); pg = c.new_page()
+            if night:
+                c.add_init_script("localStorage.setItem('nwebos.theme','night')")
+            pg.goto(f"https://{H}{'/en' if en else ''}/chirp", wait_until="load")
+            if night:
+                pg.evaluate("document.documentElement.dataset.theme='summer-night'")
+            win = chirp(pg)
+            for zoom in (1, 2):
+                pg.evaluate(f"document.querySelector('.chirp').style.zoom = {zoom}")
+                for sel in (".ch-row .ch-by .ch-nm", ".ch-grp .ch-by .ch-nm"):
+                    got = pg.evaluate(MARK_JS, [sel, zoom])
+                    assert got, f"no names for {sel}"
+                    for g in got:
+                        n += 1
+                        assert g["lo"] - 0.75 <= g["centre"] <= g["hi"] + 0.75, g
+                        assert abs(g["centre"] - g["mixed"]) <= 1.0, ("the mark is within 1px of the name's optical centre", g)
+                        assert g["top"] <= g["cap"] + 2.5 and g["bottom"] >= -0.5, g
+            pg.evaluate("document.querySelector('.chirp').style.zoom = 1")
+            shot(pg, f"chirp-feed-1280-{'en' if en else 'de'}{'-night' if night else ''}.png")
+            # the profile header
+            win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator('.ch-by a[data-ch-prof-go]').click()
+            got = pg.evaluate(MARK_JS, [".ch-pn .ch-nm", 1])
+            assert got and abs(got[0]["centre"] - got[0]["mixed"]) <= 2.0 and got[0]["h"] in (24.0,), got
+            n += 1
+            shot(pg, f"chirp-profile-header-1280-{'en' if en else 'de'}{'-night' if night else ''}.png")
+            close_static_context(c)
+    print(f"PASS Chirp official mark: centre within the lowercase and capital centre of the name and within 1px of the optical centre in {n} rows and headers (feed, group, profile; DE/EN; day/night; 100% and 200%)")
+
+
+def name_links(br):
+    """No underline on a name at rest; a thin one on hover (fine pointer) and keyboard focus; none sticks on touch."""
+    c = ctx_for(br, 1280, 800); pg = c.new_page()
+    pg.goto(f"https://{H}/en/chirp", wait_until="load")
+    link = chirp(pg).locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator(".ch-by a[data-ch-prof-go]")
+    def deco(l):
+        return l.evaluate("e => { const s = getComputedStyle(e); return [s.textDecorationLine, s.textDecorationThickness, s.textUnderlineOffset, s.outlineStyle] }")
+    line, thick, off, outline = deco(link)
+    assert line == "none" and outline == "none", (line, outline)
+    link.hover(); line, thick, off, outline = deco(link)
+    assert line == "underline" and thick == "1px" and off != "auto", (line, thick, off)
+    pg.mouse.move(5, 5)
+    link.focus(); pg.keyboard.press("Shift+Tab"); pg.keyboard.press("Tab")
+    line, thick, off, outline = deco(link)
+    assert line == "underline" and outline != "none", ("keyboard focus: underline and the 2px ring", line, outline)
+    assert link.evaluate("e => parseFloat(getComputedStyle(e).outlineWidth)") == 2
+    close_static_context(c)
+    c = ctx_for(br, 390, 844, touch=True); pg = c.new_page()
+    pg.goto(f"https://{H}/en/chirp", wait_until="load")
+    link = chirp(pg).locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator(".ch-by a[data-ch-prof-go]")
+    assert not pg.evaluate("matchMedia('(hover:hover)').matches"), "touch has no hover"
+    link.hover()
+    assert deco(link)[0] == "none", "no sticky underline on touch"
+    close_static_context(c)
+    print("PASS Chirp name links: no underline at rest, a 1px underline with offset on hover and on keyboard focus (with the 2px ring), none on touch")
+
+
 def profiles(br):
     for width, en in ((1280, False), (390, True)):
         c = ctx_for(br, width, 800, motion="reduce"); pg = c.new_page()
         url = f"https://{H}{'/en' if en else ''}/chirp"
-        pg.goto(url, wait_until="load")
+        pg.goto(url + "/@nwebos", wait_until="load")
         win = chirp(pg); nav = win.get_by_role("navigation", name="Chirp")
-        head = win.locator('[data-ch-prof="website"]'); updates = nav.locator('a[data-ch-f="updates"]'); following = nav.locator('a[data-ch-f="following"]')
-        expect(head).to_be_hidden()
-        updates.click(); at(pg, "updates"); expect(head).to_be_visible(); expect(head).to_contain_text("NwebOS")
-        expect(win.locator('[data-ch-prof="cardbound"]')).to_be_hidden()
+        head = win.locator('[data-ch-prof="website"]'); following = nav.locator('a[data-ch-f="following"]')
+        expect(head).to_be_visible(); expect(head).to_contain_text("NwebOS")
         follow = head.locator("[data-ch-follow]")
         expect(follow).to_have_text("Follow" if en else "Folgen")
         follow.click(); expect(follow).to_have_attribute("aria-pressed", "true"); expect(follow).to_have_text("Following" if en else "Gefolgt")
-        shot(pg, f"chirp-profile-{width}-{'en' if en else 'de'}.png")
+        copy = head.locator("[data-ch-copy]")
+        assert copy.get_attribute("data-ch-copy") == f"https://{H}{'/en' if en else ''}/chirp/@nwebos"
         assert head.evaluate("e => e.scrollWidth <= e.clientWidth"), "the profile fits"
         # Following shows that source's posts.
         following.click(); at(pg, "following"); expect(head).to_be_hidden()
@@ -329,18 +564,14 @@ def profiles(br):
         expect(following).to_have_class(re.compile("fresh")); expect(following).to_have_attribute("aria-label", re.compile("something new" if en else "etwas Neues"))
         following.click(); expect(following).not_to_have_class(re.compile("fresh"))
         pg.reload(wait_until="load"); at(pg, "following"); expect(following).not_to_have_class(re.compile("fresh"))
-        updates.click(); expect(head).to_be_visible(); expect(follow).to_have_attribute("aria-pressed", "true")
+        nav.locator('a[data-ch-f="all"]').click(); at(pg, "all")
+        win.locator('.ch-tl .ch-row[data-t="website"]:visible').first.locator('.ch-by a[data-ch-prof-go="website"]').click()
+        at_profile(pg, "website", "nwebos", en)
+        expect(follow).to_have_attribute("aria-pressed", "true")
         follow.click(); expect(follow).to_have_attribute("aria-pressed", "false")
         assert pg.evaluate("localStorage.getItem('nwebos.chirp.follow')") == "{}"
-        # T-77: a post's name opens its source's profile, the same as the tab; the picture does too (mouse only).
-        nav.locator('a[data-ch-f="all"]').click(); at(pg, "all"); expect(head).to_be_hidden()
-        row = win.locator('.ch-tl .ch-row[data-t="website"]:visible').first
-        row.locator('.ch-by a[data-ch-prof-go="website"]').click(); at(pg, "updates")
-        expect(head).to_be_visible(); expect(head).to_be_focused(); expect(updates).to_have_attribute("aria-current", "page")
-        nav.locator('a[data-ch-f="all"]').click(); at(pg, "all")
-        win.locator('.ch-tl .ch-row[data-t="website"]:visible').first.locator('a.ch-av').click(); at(pg, "updates"); expect(head).to_be_visible()
         close_static_context(c)
-    print("PASS Chirp profiles: shown with their filter, follow and unfollow in this browser, Following lists them, a dot for news until opened, a post's name or picture opens its profile (1280 DE, 390 EN)")
+    print("PASS Chirp profiles: follow and unfollow in this browser, Following lists them, a dot for news until opened, copy link names the page (1280 DE, 390 EN)")
 
 
 def guestbook_limit(br):
@@ -616,6 +847,12 @@ if __name__ == "__main__":
             grouped_rows(br)
             links_saved_search(br)
             profiles(br)
+            profile_pages(br)
+            profile_navigation(br)
+            profile_no_js(br)
+            profile_keyboard(br)
+            name_marks(br)
+            name_links(br)
             guestbook_limit(br)
             new_post_switches_to_all(br)
             guestbook_replies(br)

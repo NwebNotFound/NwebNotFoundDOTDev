@@ -327,9 +327,9 @@ def pending_navigation(browser):
 
 def changelog(browser):
     live = Blog(browser, "channel")
-    p = live.page("/en/chirp?area=website", clock=True)
+    p = live.page("/en/chirp?f=updates", clock=True)
     view = p.locator(".win.focus .chirp")
-    # One timeline: ?area=website lands on the Updates filter; music and blog rows are in the same feed, hidden by it.
+    # One timeline: ?f=updates is on the Updates filter; music and blog rows are in the same feed, hidden by it.
     feed = view.locator('[data-ch-feed="home"]')
     website = view.locator('.ch-tabs [data-ch-f="updates"]')
     updates = feed.locator(".ch-tl")
@@ -489,7 +489,7 @@ def session_restore(browser):
         saved("blog-post", 8, "/blog/one", True), saved("about", 1)
     ], ["/en/writing", "/en/blog", "/en/blog/one"])
     fixture.state = "added"
-    p = fixture.page("/en/chirp?area=website#2027-01-05")
+    p = fixture.page("/en/chirp?f=updates#2027-01-05")
     p.wait_for_function("held.length === 3", timeout=5000)
     assert p.evaluate("JSON.parse(localStorage.getItem('nwebos.wins')).length") == 5
     menu = p.locator('.win.focus .ch-tabs [data-ch-f="updates"]')
