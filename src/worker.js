@@ -1175,7 +1175,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   }
   else if (k === "lib-book" || k === "lib-read") {
     const progress = /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await readProgress(req, env) : {};
-    const page = await libraryPage(env, lang, route, k === "lib-read", progress).catch(() => ({ nf: true }));
+    const page = await libraryPage(env, lang, route, k === "lib-read", progress).catch((e) => { console.error("library route", e?.message || e); return { nf: true }; });
     if (!page || page.nf) k = "notfound";
     else { content[k] = page.html; title = page.title; status = page.status; if (status !== 200) priv = true; }
   }

@@ -18,6 +18,8 @@ const topic = (p) => p.category && p.category !== "notizen" ? p.category : p.tag
 const rxc = (n) => `<span class="rxc">${ic("heart", 12)}${Number(n) || 0}</span>`;
 const MONTHS_LONG = { de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
 const berlin = (ms) => { const d = new Date(ms); const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(d); const g = (t) => p.find((x) => x.type === t).value; return { d: g("day"), m: +g("month"), y: g("year") }; };
+/** YYYY-MM-DD of the Berlin calendar day (the same day dateLong shows). */
+export const dateIso = (ms) => { const b = berlin(ms); return `${b.y}-${String(b.m).padStart(2, "0")}-${b.d}`; };
 export const dateLong = (ms, lang) => { if (lang === "en") return new Date(ms).toLocaleDateString("en-GB", { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric" }); const b = berlin(ms); return `${b.d}.${String(b.m).padStart(2, "0")}.${b.y}`; };
 const minutes = (chars) => Math.max(1, Math.round((Number(chars) || 0) / 6 / 200));
 

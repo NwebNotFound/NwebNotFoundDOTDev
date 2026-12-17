@@ -2,7 +2,7 @@
 // Pure string builders over the data from src/library.js; every function returns the inner HTML of one NwebOS window,
 // readable without JavaScript, German and English. External text never arrives as HTML: Haru Markdown goes through
 // src/markdown.js, Card Bound paragraphs are escaped plain text.
-import { esc, href, subb, dateLong, copyLink } from "./nwebos-apps.js";
+import { esc, href, subb, dateLong, dateIso, copyLink } from "./nwebos-apps.js";
 import { renderMarkdown } from "./markdown.js";
 import { blankCoverSvg, CARDBOUND_LIBRARY_PAGE, HARU_HOME, haruKey, cbKey } from "./library.js";
 
@@ -19,7 +19,7 @@ export function coverHtml(t) {
     return `<span class="cover"><img src="${esc(t.cover.src)}" width="${t.cover.width}" height="${t.cover.height}" alt="" loading="lazy" decoding="async"></span>`;
   }
   const blank = t.blank || { colour: 0, title: t.title, author: "" };
-  const svg = blankCoverSvg(blank.title, blank.author, blank.colour).replace(' role="img"', ' aria-hidden="true"').replace(/ aria-label="[^"]*"/, "");
+  const svg = blankCoverSvg(blank.title, blank.author, blank.colour, { plate: !!(t.plate && t.cover) }).replace(' role="img"', ' aria-hidden="true"').replace(/ aria-label="[^"]*"/, "");
   if (t.plate && t.cover) {
     return `<span class="cover has-plate">${svg}<img class="plate" src="${esc(t.cover.src)}" width="${t.cover.width}" height="${t.cover.height}" alt="" loading="lazy" decoding="async"></span>`;
   }
@@ -84,16 +84,16 @@ export function cardboundBook(lang, book, progress = {}) {
   const cur = book.chapters.find((c) => done(c.n) > 0 && done(c.n) < 100) || (() => { const last = [...book.chapters].reverse().find((c) => done(c.n) >= 100); return last && book.chapters[last.n] ? book.chapters[last.n] : null; })();
   const go = startLink(de, base, cur ? { url: base(cur.n) } : null, base(1), book.chapters.length === 1);
   const rows = book.chapters.map((c) => `<li><a href="${base(c.n)}"><span class="n">${c.n}</span><b>${esc(c.title)}</b>${done(c.n) >= 100 ? `<em>${de ? "gelesen" : "read"}</em>` : done(c.n) > 0 ? `<em>${done(c.n)} %</em>` : "<em></em>"}</a></li>`).join("");
-  const when = book.publishedAt ? ` · <time datetime="${new Date(book.publishedAt).toISOString().slice(0, 10)}">${esc(dateLong(book.publishedAt, lang))}</time>` : "";
+  const when = book.publishedAt ? ` · <time datetime="${dateIso(book.publishedAt)}">${esc(dateLong(book.publishedAt, lang))}</time>` : "";
   return `<div class="lib lbook" data-source="cardbound">${back(de, lang)}<header class="bkh">${coverHtml({ cover: book.cover, plate: !!book.cover, blank: { colour: 0, title: book.title, author: "Card Bound" }, title: book.title })}<div>
 <small>${kindName("book", de)} · Card Bound${when}</small><h1>${esc(book.title)}</h1>
 <p class="meta">${book.chapters.length} ${de ? "Kapitel" : book.chapters.length === 1 ? "chapter" : "chapters"} · ${book.minutes} ${de ? "Min. Lesezeit" : "min read"} · <span lang="en">EN</span></p>
-${book.summary ? `<p class="sum" lang="en">${esc(book.summary)}</p>` : ""}${englishNote(de)}
+${cwBox(de, book.contentWarning)}${book.summary ? `<p class="sum" lang="en">${esc(book.summary)}</p>` : ""}${englishNote(de)}
 <p class="btns"><a class="xpbtn go" href="${go.url}">${go.label}</a></p></div></header>
 <h2 class="h3">${de ? "Kapitel" : "Chapters"}</h2><ol class="chs">${rows}</ol>${credit(de, book.originalUrl, "Card Bound")}</div>`;
 }
 
-export function haruBook(lang, item, progress = {}) {
+export function haruBook(lang, item, progress = {}, warning = null) {
   const de = lang !== "en";
   const read = href(lang, `/writing/haru/${item.id}/read`);
   const p = Number(progress[haruKey(item.id)]) || 0;
@@ -101,7 +101,7 @@ export function haruBook(lang, item, progress = {}) {
   return `<div class="lib lbook" data-source="haru">${back(de, lang)}<header class="bkh">${coverHtml({ cover: item.cover, blank: { colour: item.colour ?? 0, title: item.title, author: "Harutronic" }, title: item.title })}<div>
 <small>${kindName(item.kind, de)} · Harutronic</small><h1>${esc(item.title)}</h1>
 <p class="meta">${item.minutes} ${de ? "Min. Lesezeit" : "min read"} · <span lang="en">EN</span>${item.tags?.length ? ` · ${item.tags.map((t) => "#" + esc(t)).join(" ")}` : ""}</p>
-${cwBox(de, item.contentWarning)}${item.preview ? `<p class="sum" lang="en">${esc(item.preview)}</p>` : ""}${englishNote(de)}
+${cwBox(de, warning || item.contentWarning)}${item.preview ? `<p class="sum" lang="en">${esc(item.preview)}</p>` : ""}${englishNote(de)}
 <p class="btns"><a class="xpbtn go" href="${go.url}">${go.label}</a></p></div></header>${credit(de, item.originalUrl)}</div>`;
 }
 
@@ -118,7 +118,7 @@ export function cardboundReader(lang, book, n) {
   const list = `<details class="chlist"><summary>${de ? "Kapitel" : "Chapters"} (${of})</summary><ol class="chs">${book.chapters.map((x) => `<li><a href="${link(x)}"${x.n === c.n ? ' aria-current="page"' : ""}><span class="n">${x.n}</span><b>${esc(x.title)}</b></a></li>`).join("")}</ol></details>`;
   const text = c.paragraphs.map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   return `<div class="rd rbook" data-read="${esc(cbKey(book.id, c.n))}" data-lib="cardbound">${bar(de, lang, href(lang, `/writing/cardbound/${book.id}`), de ? "Buch" : "Book", `${esc(book.title)} · ${of}`, `/writing/cardbound/${esc(book.id)}/${c.n}`)}
-<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="en"><p class="kap">${de ? "Kapitel" : "Chapter"} ${c.n}</p><h1>${esc(c.title)}</h1>${englishNote(de)}${list}<div class="drop">${text}</div>
+<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="en"><p class="kap">${de ? "Kapitel" : "Chapter"} ${c.n}</p><h1>${esc(c.title)}</h1>${cwBox(de, book.contentWarning)}${englishNote(de)}${list}<div class="drop">${text}</div>
 ${credit(de, book.originalUrl, "Card Bound")}
 <nav class="pn2" aria-label="${de ? "Kapitel" : "Chapters"}">${prev ? `<a href="${link(prev)}" data-prev><small>‹ ${de ? "Kapitel" : "Chapter"} ${prev.n}</small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a href="${link(next)}" data-next><small>${de ? "Kapitel" : "Chapter"} ${next.n} ›</small>${esc(next.title)}</a>` : `<a href="${href(lang, `/writing/cardbound/${book.id}`)}"><small>${de ? "Ende" : "The end"}</small>${de ? "Zurück zum Buch" : "Back to the book"}</a>`}</nav></article></div></div>`;
 }

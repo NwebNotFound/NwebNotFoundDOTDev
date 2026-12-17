@@ -12,6 +12,15 @@ export async function shelfContent(env, lang, site, progress) {
 
 /** route.m = [path, "cardbound"|"haru", id, "n"|"read"?]. -> { html, title, status } or null (= 404 window). */
 export async function libraryPage(env, lang, route, reading, progress = {}) {
+  try { return await renderLibraryPage(env, lang, route, reading, progress); }
+  catch (e) {
+    // a render bug is not "this chapter was deleted": say so (503), log it, and keep the link to the original
+    console.error("library page failed", route?.m?.[1], route?.m?.[2], e?.message || e);
+    const cb = route?.m?.[1] === "cardbound";
+    return { html: libraryUnreachable(lang, cb ? { original: CARDBOUND_LIBRARY_PAGE, name: "Card Bound" } : { original: HARU_HOME, name: "HaruReader" }), title: cb ? "Card Bound" : "HaruReader", status: 503 };
+  }
+}
+async function renderLibraryPage(env, lang, route, reading, progress) {
   const [, src, id, part] = route.m;
   const o = libraryOptions(env);
   if (src === "cardbound") {
@@ -32,8 +41,12 @@ export async function libraryPage(env, lang, route, reading, progress = {}) {
   const item = m.items.find((i) => i.id === id);
   if (!item) return null;
   item.colour = clothIndex(`haru:${item.id}`);
-  if (!reading) return { html: haruBook(lang, item, progress), title: item.title, status: 200 };
   const t = await loadHaruText(item, o);
+  if (!reading) {
+    // the file can say more than the manifest (hidden, content warning): ask it too, one cached fetch per hour
+    if (!t.ok && t.reason === "hidden") return null;
+    return { html: haruBook(lang, item, progress, t.ok ? t.contentWarning : null), title: item.title, status: 200 };
+  }
   if (!t.ok) {
     if (t.reason === "hidden") return null;
     return { html: libraryUnreachable(lang, { original: HARU_HOME, name: "HaruReader" }), title: item.title, status: 503 };
@@ -41,12 +54,14 @@ export async function libraryPage(env, lang, route, reading, progress = {}) {
   return { html: haruReader(lang, item, t.body, t), title: item.title, status: 200 };
 }
 
-/** Does this progress key point at something that exists? (blog.js asks before it stores a read.) */
+/** Does this progress key point at something that exists? (blog.js asks before it stores a read.)
+ *  When the source cannot be asked right now (down, timeout), a well-formed key is accepted: the reader did read it,
+ *  and the per-reader cap on stored reads bounds the abuse. A source that answers and does not list it says no. */
 export async function libraryKeyExists(env, key) {
   const o = libraryOptions(env);
   let m;
-  if ((m = /^haru:(.+)$/.exec(key))) { const r = await loadHaruManifest(o); return r.ok && r.items.some((i) => i.id === m[1]); }
-  if ((m = /^cb:([^:]+):(\d+)$/.exec(key))) { const r = await loadCardBound(o); return r.ok && r.books.some((b) => b.id === m[1] && b.chapters.some((c) => c.n === Number(m[2]))); }
+  if ((m = /^haru:(.+)$/.exec(key))) { const r = await loadHaruManifest(o); return r.ok ? r.items.some((i) => i.id === m[1]) : r.reason !== "status-404" && r.reason !== "invalid-json"; }
+  if ((m = /^cb:([^:]+):(\d+)$/.exec(key))) { const r = await loadCardBound(o); return r.ok ? r.books.some((b) => b.id === m[1] && b.chapters.some((c) => c.n === Number(m[2]))) : r.reason !== "status-404" && r.reason !== "invalid-json"; }
   return false;
 }
 export { haruKey, cbKey };

@@ -86,7 +86,7 @@ export function parseFrontmatter(text) {
   let listKey = null, used = 0;
   for (const line of lines.slice(1, end)) {
     used += line.length + 1;
-    if (used > LIMITS.frontmatter) break;
+    if (used > LIMITS.frontmatter) { meta.__truncated = true; break; }   // later keys (hide flags) were not read: fail closed
     if (/^\s*(?:#.*)?$/.test(line)) continue;
     const item = /^\s+-\s+(.*)$/.exec(line) || (listKey && /^-\s+(.*)$/.exec(line));
     if (item && listKey) { if (Array.isArray(meta[listKey])) meta[listKey].push(scalar(item[1])); continue; }
@@ -107,15 +107,19 @@ const dateMs = (v) => {
   const t = Date.parse(v.trim());
   return Number.isFinite(t) ? t : null;
 };
-const truthy = (v) => v === true || (typeof v === "string" && /^(?:true|yes|1)$/i.test(v.trim()));
-const falsy = (v) => v === false || (typeof v === "string" && /^(?:false|no|0)$/i.test(v.trim()));
-/** True when a manifest item or frontmatter says "not yet" or "not for lists": published:false, listed:false,
- *  comingSoon, a releaseAt in the future (or one that cannot be read). Keys are matched case-insensitively. */
+const truthy = (v) => v === true || (typeof v === "number" && v !== 0 && Number.isFinite(v)) || (typeof v === "string" && /^(?:true|yes|1|on)$/i.test(v.trim()));
+const falsy = (v) => v === false || v === 0 || (typeof v === "string" && /^(?:false|no|0|off)$/i.test(v.trim()));
+const HIDING_STATUS = /^(?:draft|unpublished|private|hidden|unlisted|coming[ _-]?soon|scheduled)$/i;
+/** True when a manifest item or frontmatter says "not yet" or "not for lists": published:false/0, listed:false/0,
+ *  comingSoon/draft truthy (also 1), status: draft|unpublished|..., visibility: private|hidden|..., a releaseAt in the
+ *  future (or one that cannot be read), or frontmatter that was cut at the size cap. Keys are matched case-insensitively. */
 export function haruHidden(obj, now = Date.now()) {
   if (!isObj(obj)) return true;
+  if (obj.__truncated === true) return true;
   const g = (name) => { for (const k of Object.keys(obj)) if (k.toLowerCase() === name.toLowerCase()) return obj[k]; return undefined; };
   if (falsy(g("published")) || falsy(g("listed"))) return true;
-  if (truthy(g("comingSoon")) || truthy(g("draft"))) return true;
+  if (truthy(g("comingSoon")) || truthy(g("draft")) || truthy(g("hidden")) || truthy(g("unlisted"))) return true;
+  for (const k of ["status", "visibility"]) { const v = g(k); if (typeof v === "string" && HIDING_STATUS.test(v.trim())) return true; }
   const rel = g("releaseAt");
   if (rel !== undefined && rel !== null && rel !== "" && rel !== false) {
     const t = dateMs(rel);
@@ -147,13 +151,33 @@ export function normaliseHaruManifest(json, now = Date.now()) {
   return out;
 }
 
+/** The Markdown renderer is built for our own texts (build time). Foreign text gets a cheap guard first: quote nesting
+ *  is capped (deeper `>` chains recurse) and a very long line is cut into paragraphs (inline emphasis matching is
+ *  quadratic in paragraph length). Ordinary prose is far below both limits and passes through unchanged. */
+export const MD_MAX_QUOTE = 4, MD_MAX_LINE = 1200;
+export function guardMarkdown(md) {
+  const out = [];
+  for (let line of String(md ?? "").split("\n")) {
+    const q = /^((?: {0,3}>)+)[ \t]?/.exec(line);
+    if (q) { const depth = (q[1].match(/>/g) || []).length; if (depth > MD_MAX_QUOTE) line = "> ".repeat(MD_MAX_QUOTE) + line.slice(q[0].length).replace(/^(?:>[ \t]*)+/, ""); }
+    while (line.length > MD_MAX_LINE) {
+      let cut = line.lastIndexOf(" ", MD_MAX_LINE);
+      if (cut < MD_MAX_LINE / 2) cut = MD_MAX_LINE;
+      out.push(line.slice(0, cut), "");
+      line = line.slice(cut).trimStart();
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 /** One Haru text: frontmatter checked again (the manifest can lag the file). `hidden: true` -> treat as missing. */
 export function parseHaruText(text, item, now = Date.now()) {
   if (typeof text !== "string" || text.length > LIMITS.haruText) return { hidden: true, meta: {}, body: "" };
   const { meta, body } = parseFrontmatter(text);
   if (haruHidden(meta, now) || !body) return { hidden: true, meta: {}, body: "" };
   const warning = str(meta.contentwarning ?? meta["content-warning"], LIMITS.warning) || item?.contentWarning || null;
-  return { hidden: false, meta, body, contentWarning: warning };
+  return { hidden: false, meta, body: guardMarkdown(body), contentWarning: warning };
 }
 
 /* ---- Card Bound library.json ---- */
@@ -192,6 +216,7 @@ export function normaliseCardBound(json) {
       originalUrl: typeof b.url === "string" && CB_URL.test(b.url) ? b.url : CARDBOUND_LIBRARY_PAGE,
       // 96x80 landscape pixel art on the game's own host; anything else becomes a blank cover
       cover: typeof b.cover === "string" && CB_COVER.test(b.cover) ? { src: b.cover, width: 96, height: 80, pixel: true } : null,
+      contentWarning: str(b.contentWarning, LIMITS.warning) || null,
       chapters, words, minutes: minutesFor(words), lang: "en",
     });
   }
@@ -200,44 +225,85 @@ export function normaliseCardBound(json) {
 
 /* ---- cached fetch ---- */
 const failKey = (url) => `${url}${url.includes("?") ? "&" : "?"}__library_fail=1`;
-const inflight = new Map();
+// Isolate-level memo, one per cache object (so tests with their own fake cache stay apart). It answers repeat views
+// without touching the Cache API or re-parsing 2 MB of JSON, and it still limits fetches when the Cache API does
+// nothing (workers.dev). Entries expire by their own fetch time, never later than the cache would.
+const MEMO_MAX = 8;
+const memos = new WeakMap();
+const memoOf = (cache) => { let m = memos.get(cache); if (!m) { m = new Map(); memos.set(cache, m); } return m; };
+const setMemo = (memo, url, e) => { memo?.delete(url); if (memo && memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value); memo?.set(url, e); return e; };
 
-/** Fetch `url` as text through the cache. Resolves `{ ok, text, cached }` or `{ ok:false, reason }`, never throws.
- *  A fresh failure is remembered for LIBRARY_FAIL_TTL_MS so a dead source costs at most one fetch per window; a
- *  concurrent call for the same url in one isolate shares the first fetch.
- *  opts: fetch (default globalThis.fetch), cache (default globalThis.caches?.default), ttlMs, failTtlMs, timeoutMs, maxBytes. */
+/** Read a response body as text, but stop (and report null) once more than `maxBytes` bytes have arrived. */
+async function readCapped(res, maxBytes) {
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const t = await res.text();
+    return new TextEncoder().encode(t).length > maxBytes ? null : t;
+  }
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let n = 0, text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > maxBytes) { try { await reader.cancel(); } catch { /* ignore */ } return null; }
+    text += dec.decode(value, { stream: true });
+  }
+  return text + dec.decode();
+}
+
+/** Fetch `url` as text through the cache. Resolves `{ ok, text, value?, cached }` or `{ ok:false, reason, cached? }`, never throws.
+ *  A fresh failure is remembered for LIBRARY_FAIL_TTL_MS, with its original reason, so a dead source costs at most one
+ *  fetch per window. No request ever waits on another request's fetch (a Worker I/O promise must not cross requests).
+ *  opts: fetch (default globalThis.fetch), cache (default globalThis.caches?.default), ttlMs, failTtlMs, timeoutMs,
+ *  maxBytes, parse (text -> value, memoised with the entry; a throw means "invalid-json"). */
 export function cachedText(url, opts = {}) {
   const f = opts.fetch || globalThis.fetch?.bind(globalThis);
   const cache = opts.cache !== undefined ? opts.cache : globalThis.caches?.default || null;
-  const key = (cache ? "c:" : "n:") + url;
-  if (cache && inflight.has(key)) return inflight.get(key);
-  const p = load(url, f, cache, opts).finally(() => inflight.delete(key));
-  if (cache) inflight.set(key, p);
-  return p;
+  return load(url, f, cache, opts);
 }
-async function load(url, f, cache, { ttlMs = LIBRARY_TTL_MS, failTtlMs = LIBRARY_FAIL_TTL_MS, timeoutMs = LIBRARY_TIMEOUT_MS, maxBytes = LIBRARY_MAX_BYTES } = {}) {
-  const req = new Request(url);
+function answer(e, cached, parse) {
+  if (!e.ok) return { ok: false, reason: e.reason, cached };
+  if (!parse) return { ok: true, text: e.text, cached };
+  if (!("value" in e) && !e.bad) { try { e.value = parse(e.text); } catch { e.bad = true; } }
+  return e.bad ? { ok: false, reason: "invalid-json", cached } : { ok: true, text: e.text, value: e.value, cached };
+}
+async function load(url, f, cache, { ttlMs = LIBRARY_TTL_MS, failTtlMs = LIBRARY_FAIL_TTL_MS, timeoutMs = LIBRARY_TIMEOUT_MS, maxBytes = LIBRARY_MAX_BYTES, parse = null } = {}) {
+  const memo = cache ? memoOf(cache) : null;
+  const t0 = Date.now();
+  const fresh = (e) => t0 - e.at < (e.ok ? ttlMs : failTtlMs);
+  const m = memo?.get(url);
+  if (m && fresh(m)) return answer(m, true, parse);
   try {
-    const hit = await cache?.match(req);
-    if (hit) return { ok: true, text: await hit.text(), cached: true };
-    if (await cache?.match(new Request(failKey(url)))) return { ok: false, reason: "recent-failure", cached: true };
+    const hit = await cache?.match(new Request(url));
+    if (hit) {
+      const at = Number(hit.headers.get("x-library-at"));
+      const e = { at: Number.isFinite(at) && at > 0 ? at : t0, ok: true, text: await hit.text() };
+      return answer(setMemo(memo, url, e), true, parse);
+    }
+    const bad = await cache?.match(new Request(failKey(url)));
+    if (bad) {
+      const at = Number(bad.headers.get("x-library-at"));
+      const e = { at: Number.isFinite(at) && at > 0 ? at : t0, ok: false, reason: bad.headers.get("x-library-reason") || "recent-failure" };
+      return answer(setMemo(memo, url, e), true, parse);
+    }
   } catch { /* a broken cache must not break the page */ }
   const remember = async (key, body, ttl, extra = {}) => {
-    try { await cache?.put(new Request(key), new Response(body, { headers: { "cache-control": `public, max-age=${Math.ceil(ttl / 1000)}`, ...extra } })); } catch { /* ignore */ }
+    try { await cache?.put(new Request(key), new Response(body, { headers: { "cache-control": `public, max-age=${Math.ceil(ttl / 1000)}`, "x-library-at": String(t0), ...extra } })); } catch { /* ignore */ }
   };
-  const fail = async (reason) => { await remember(failKey(url), "x", failTtlMs); return { ok: false, reason }; };
+  const fail = async (reason) => { await remember(failKey(url), "x", failTtlMs, { "x-library-reason": reason }); return answer(setMemo(memo, url, { at: t0, ok: false, reason }), false, parse); };
   if (typeof f !== "function") return { ok: false, reason: "no-fetch" };
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await f(url, { signal: ctl.signal, redirect: "follow", headers: { accept: "application/json, text/markdown, text/plain;q=0.9" } });
+    // redirect:"manual": a redirect (even from the trusted host) is a failure, never followed to another host
+    const res = await f(url, { signal: ctl.signal, redirect: "manual", headers: { accept: "application/json, text/markdown, text/plain;q=0.9" } });
     if (!res || !res.ok) return await fail(`status-${res?.status ?? 0}`);
     const declared = Number(res.headers?.get?.("content-length"));
     if (Number.isFinite(declared) && declared > maxBytes) return await fail("too-large");
-    const text = await res.text();
-    if (text.length > maxBytes) return await fail("too-large");
+    const text = await readCapped(res, maxBytes);
+    if (text === null) return await fail("too-large");
     await remember(url, text, ttlMs);
-    return { ok: true, text, cached: false };
+    return answer(setMemo(memo, url, { at: t0, ok: true, text }), false, parse);
   } catch (e) {
     return await fail(e?.name === "AbortError" ? "timeout" : "network");
   } finally { clearTimeout(timer); }
@@ -245,11 +311,10 @@ async function load(url, f, cache, { ttlMs = LIBRARY_TTL_MS, failTtlMs = LIBRARY
 
 /** Manifest + items. `{ ok, items, reason }`; ok:false means "not reachable right now" (the page links the original). */
 export async function loadHaruManifest(opts = {}) {
-  const r = await cachedText(HARU_MANIFEST_URL, opts);
+  // parsed JSON is memoised with the cache entry; visibility (releaseAt vs now) is applied per request
+  const r = await cachedText(HARU_MANIFEST_URL, { ...opts, parse: JSON.parse });
   if (!r.ok) return { ok: false, items: [], reason: r.reason };
-  let json;
-  try { json = JSON.parse(r.text); } catch { return { ok: false, items: [], reason: "invalid-json" }; }
-  return { ok: true, items: normaliseHaruManifest(json, opts.now ?? Date.now()) };
+  return { ok: true, items: normaliseHaruManifest(r.value, opts.now ?? Date.now()) };
 }
 /** One Haru text by manifest item (the id decides the URL, never the caller's path). */
 export async function loadHaruText(item, opts = {}) {
@@ -261,11 +326,10 @@ export async function loadHaruText(item, opts = {}) {
 }
 /** Card Bound library. A 404 (route not shipped yet) is `{ ok:false, reason:"status-404" }`: the shelf shows one honest link. */
 export async function loadCardBound(opts = {}) {
-  const r = await cachedText(CARDBOUND_LIBRARY_URL, opts);
+  // parse + normalise once per cache entry, not once per request
+  const r = await cachedText(CARDBOUND_LIBRARY_URL, { ...opts, parse: (t) => normaliseCardBound(JSON.parse(t)) });
   if (!r.ok) return { ok: false, books: [], reason: r.reason };
-  let json;
-  try { json = JSON.parse(r.text); } catch { return { ok: false, books: [], reason: "invalid-json" }; }
-  return { ok: true, books: normaliseCardBound(json) };
+  return { ok: true, books: r.value };
 }
 
 /* ---- the shelf ---- */
@@ -318,7 +382,7 @@ export function buildShelf({ site = {}, cardbound = null, haru = null, progress 
     cb.tiles = cardbound.books.map((b) => ({
       source: "cardbound", id: b.id, slug: b.id, kind: "book", title: b.title, href: `${base}/writing/cardbound/${b.id}`,
       cover: b.cover, blank: blank(`cb:${b.id}`, b.title, "Card Bound"), plate: !!b.cover,
-      chapters: b.chapters.length, minutes: b.minutes, lang: "en", warning: null, summary: b.summary,
+      chapters: b.chapters.length, minutes: b.minutes, lang: "en", warning: b.contentWarning || null, summary: b.summary,
       resume: continueAt(b.chapters.map((c) => cbKey(b.id, c.n)), progress), original: b.originalUrl, publishedAt: b.publishedAt,
       keys: b.chapters.map((c) => cbKey(b.id, c.n)),
     }));
@@ -341,17 +405,24 @@ export function buildShelf({ site = {}, cardbound = null, haru = null, progress 
 }
 
 /** Blank cover as inline SVG (title and author as real text, so it works without CSS or images). The caller
- *  passes the 0..2 colour; the palette lives in the stylesheet via class `cloth-<n>`. */
-export function blankCoverSvg(title, author, colour = 0) {
+ *  passes the 0..2 colour; the palette lives in the stylesheet via class `cloth-<n>`. The title is wrapped to what
+ *  fits inside the frame (144 wide): at most 4 lines, or 2 smaller ones below a Card Bound plate (`plate: true`);
+ *  longer titles end in an ellipsis (the full title is the aria-label and the text under the tile). */
+export function blankCoverSvg(title, author, colour = 0, { plate = false } = {}) {
+  const perLine = plate ? 15 : 12, maxLines = plate ? 2 : 4, y0 = plate ? 188 : 122, step = plate ? 17 : 25;
   const words = String(title ?? "").split(/\s+/).filter(Boolean);
   const lines = [];
-  for (const w of words) {
+  let cut = false;
+  for (let w of words) {
+    if (w.length > perLine) w = w.slice(0, perLine - 1) + "\u2026";
     const last = lines[lines.length - 1];
-    if (last !== undefined && (last + " " + w).length <= 14 && lines.length <= 4) lines[lines.length - 1] = last + " " + w;
-    else if (lines.length < 5) lines.push(w.slice(0, 16));
+    if (last !== undefined && (last + " " + w).length <= perLine) lines[lines.length - 1] = last + " " + w;
+    else if (lines.length < maxLines) lines.push(w);
+    else { cut = true; break; }
   }
-  const text = lines.map((l, i) => `<text x="100" y="${150 + i * 26}" text-anchor="middle" class="bc-t">${escapeHtml(l)}</text>`).join("");
-  return `<svg class="blank-cover cloth-${colour % CLOTH_COLOURS}" viewBox="0 0 200 300" role="img" aria-label="${escapeHtml(title)}" focusable="false">`
+  if (cut && lines.length) { const l = lines[lines.length - 1]; lines[lines.length - 1] = (l.length >= perLine ? l.slice(0, perLine - 1) : l) + "\u2026"; }
+  const text = lines.map((l, i) => `<text x="100" y="${y0 + i * step}" text-anchor="middle" class="bc-t">${escapeHtml(l)}</text>`).join("");
+  return `<svg class="blank-cover cloth-${colour % CLOTH_COLOURS}${plate ? " bc-plate" : ""}" viewBox="0 0 200 300" role="img" aria-label="${escapeHtml(title)}" focusable="false">`
     + `<rect class="bc-bg" width="200" height="300"/><rect class="bc-spine" width="14" height="300"/><rect class="bc-frame" x="28" y="36" width="144" height="228" fill="none"/>`
-    + `${text}<text x="100" y="246" text-anchor="middle" class="bc-a">${escapeHtml(author)}</text></svg>`;
+    + `${text}<text x="100" y="250" text-anchor="middle" class="bc-a">${escapeHtml(author)}</text></svg>`;
 }

@@ -165,6 +165,11 @@
       if (here && !h.parentElement.hidden && location.hash === "#" + h.id) h.scrollIntoView({ block: "start" });
     });
   }
+  // a Card Bound plate that does not load (offline, blocked, 404): drop it and show the plain cloth cover
+  function initPlate(img) {
+    function gone() { var c = img.closest(".cover"); img.remove(); if (c) c.classList.remove("has-plate"); }
+    if (img.complete && img.naturalWidth === 0) gone(); else img.addEventListener("error", gone, { once: true });
+  }
   // shelf: a guest's Continue hint comes from the positions saved in this browser (signed-in readers get it from the server)
   function initShelf(sh) {
     $$(".tile a[data-keys]", sh).forEach(function (a) {
@@ -354,7 +359,7 @@
     });
     locate(query);
   }
-  function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$(".shelf", w).forEach(initShelf); $$("[data-p3]", w).forEach(initProfile); }
+  function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$(".shelf", w).forEach(initShelf); $$(".cover.has-plate img.plate", w).forEach(initPlate); $$("[data-p3]", w).forEach(initProfile); }
 
   /* ---------- Chirp: one timeline, filters (?f=), views (?tab=search|saved|rss), grouped posts, copy buttons ----------
      The server renders the chosen filter and view; links keep every one reachable without JS. Here every change goes

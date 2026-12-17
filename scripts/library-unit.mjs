@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import {
   parseFrontmatter, haruHidden, normaliseHaruManifest, parseHaruText, normaliseCardBound, cachedText, loadHaruManifest,
-  loadHaruText, loadCardBound, clothIndex, continueAt, buildShelf, blankCoverSvg, READ_KEY, haruKey, cbKey, siteKey,
+  loadHaruText, loadCardBound, guardMarkdown, MD_MAX_LINE, MD_MAX_QUOTE, clothIndex, continueAt, buildShelf, blankCoverSvg, READ_KEY, haruKey, cbKey, siteKey,
   HARU_MANIFEST_URL, CARDBOUND_LIBRARY_URL, CARDBOUND_LIBRARY_PAGE, LIMITS,
 } from "../src/library.js";
 
@@ -99,7 +99,10 @@ cache = fakeCache(); f = counted(async () => new Response("no", { status: 404 })
 r = await cachedText("https://x.test/b.json", { fetch: f, cache });
 assert.deepEqual([r.ok, r.reason], [false, "status-404"]);
 r = await cachedText("https://x.test/b.json", { fetch: f, cache });
-assert.deepEqual([r.ok, r.reason, f.n], [false, "recent-failure", 1], "failure cached, no second fetch");
+assert.deepEqual([r.ok, r.reason, f.n], [false, "status-404", 1], "failure cached with its original reason, no second fetch");
+// a fresh isolate (empty memo) reading the shared cache keeps the reason too (the shelf tells 404 from "down")
+r = await cachedText("https://x.test/b.json", { fetch: f, cache: { match: cache.match.bind(cache), put: cache.put.bind(cache) } });
+assert.deepEqual([r.ok, r.reason, r.cached, f.n], [false, "status-404", true, 1], "reason survives the cache round trip");
 // network error never throws
 f = counted(async () => { throw new TypeError("boom"); });
 r = await cachedText("https://x.test/c.json", { fetch: f, cache: fakeCache() });
@@ -119,10 +122,22 @@ r = await cachedText("https://x.test/f.json", { fetch: async () => new Response(
 assert.equal(r.ok, true);
 r = await cachedText("https://x.test/g.json", { fetch: null, cache: null });
 assert.equal(r.ok, false);
-// concurrent calls share one fetch
-cache = fakeCache(); f = counted(async () => { await new Promise((x) => setTimeout(x, 10)); return new Response("{}"); });
-await Promise.all([cachedText("https://x.test/h.json", { fetch: f, cache }), cachedText("https://x.test/h.json", { fetch: f, cache })]);
-assert.equal(f.n, 1, "in-flight dedupe");
+// no shared in-flight promise across requests; a repeat view after the first is served without a fetch or a re-parse
+cache = fakeCache(); f = counted(async () => new Response('{"a":1}'));
+let parses = 0; const parse = (t) => { parses++; return JSON.parse(t); };
+await cachedText("https://x.test/h.json", { fetch: f, cache, parse });
+r = await cachedText("https://x.test/h.json", { fetch: f, cache, parse });
+assert.deepEqual([f.n, parses, r.value.a, r.cached], [1, 1, 1, true], "memoised parse");
+r = await cachedText("https://x.test/h.json", { fetch: f, cache: { match: cache.match.bind(cache), put: cache.put.bind(cache) }, parse });
+assert.deepEqual([f.n, parses], [1, 2], "another isolate reads the cache entry and parses once");
+// chunked body without content-length: stopped at the byte cap, not buffered whole
+let pulled = 0;
+const big = new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(1024)); if (pulled > 5000) c.close(); } });
+r = await cachedText("https://x.test/big.json", { fetch: async () => new Response(big), cache: fakeCache(), maxBytes: 4096 });
+assert.deepEqual([r.ok, r.reason], [false, "too-large"]); assert.ok(pulled < 20, "stream cancelled early: " + pulled);
+// redirects are not followed
+r = await cachedText("https://x.test/redir.json", { fetch: async (u, init) => { assert.equal(init.redirect, "manual"); return new Response("", { status: 302, headers: { location: "https://evil.test/" } }); }, cache: fakeCache() });
+assert.deepEqual([r.ok, r.reason], [false, "status-302"]);
 
 /* ---- loaders ---- */
 const urls = [];
@@ -150,6 +165,26 @@ assert.equal(new Set(Array.from({ length: 60 }, (_, i) => clothIndex("book-" + i
 const svg = blankCoverSvg('Tom & <Jerry> "x"', "Nils", 1);
 assert.ok(svg.includes("cloth-1") && svg.includes("&amp;") && svg.includes("&lt;Jerry&gt;") && !svg.includes("<Jerry>") && svg.includes(">Nils<"));
 assert.ok(blankCoverSvg("", "Nils", 7).includes("cloth-1"), "colour wraps");
+
+const long = blankCoverSvg("Eine sehr lange Geschichte ueber Donaudampfschifffahrtsgesellschaft und noch mehr Worte", "Card Bound", 0);
+const ys = [...long.matchAll(/class="bc-t"/g)].length; assert.ok(ys <= 4 && long.includes("\u2026"), "title capped at 4 lines with an ellipsis");
+assert.ok([...long.matchAll(/y="(\d+)" text-anchor="middle" class="bc-t"/g)].every((m) => Number(m[1]) <= 200), "last title line stays above the author line");
+const plateSvg = blankCoverSvg("A B C D E F G H I J K L M N O P", "Card Bound", 1, { plate: true });
+assert.ok([...plateSvg.matchAll(/class="bc-t"/g)].length <= 2 && plateSvg.includes("bc-plate"), "plate variant: 2 lines");
+
+/* ---- hiding flags: numbers, status words, truncated frontmatter, markdown guard ---- */
+assert.equal(haruHidden({ published: 0 }), true, "published: 0");
+assert.equal(haruHidden({ draft: 1 }), true); assert.equal(haruHidden({ comingSoon: 1 }), true);
+assert.equal(haruHidden({ status: "draft" }), true); assert.equal(haruHidden({ visibility: "Private" }), true);
+assert.equal(haruHidden({ status: "published", listed: 1 }), false); assert.equal(haruHidden({ published: 1 }), false);
+const longFm = `---\ntitle: x\ntags:\n${Array.from({ length: 400 }, (_, i) => `  - tag-number-${i}`).join("\n")}\npublished: false\n---\nBody`;
+assert.equal(parseHaruText(longFm, {}).hidden, true, "frontmatter cut at the cap fails closed");
+assert.equal(parseHaruText("---\ntitle: x\nstatus: draft\n---\nBody", {}).hidden, true);
+assert.ok(!guardMarkdown("a ".repeat(5000)).split("\n").some((l) => l.length > MD_MAX_LINE), "long line split");
+assert.equal(guardMarkdown("Plain prose, unchanged.\n\n> quote"), "Plain prose, unchanged.\n\n> quote");
+assert.ok(!/^>>>>>>/.test(guardMarkdown(">".repeat(5000) + " x")) && (guardMarkdown(">".repeat(5000) + " x").match(/>/g) || []).length <= MD_MAX_QUOTE, "quote depth capped");
+const cbw = normaliseCardBound({ books: [{ id: "w", title: "W", contentWarning: "Violence", chapters: [{ title: "c", paragraphs: ["p"] }] }] });
+assert.equal(cbw[0].contentWarning, "Violence");
 
 /* ---- keys ---- */
 for (const k of [siteKey("sommer", 3), haruKey("src-stories-last-stop-md"), cbKey("ink-captain", 2), "blog:x"]) assert.ok(READ_KEY.test(k), k);

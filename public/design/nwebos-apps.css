@@ -440,14 +440,17 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 .shelf .tile a{display:flex;flex-direction:column;gap:4px;min-height:44px;color:inherit;text-decoration:none}
 .shelf .tile a:hover .tt{text-decoration:underline}
 .cover{position:relative;display:block;aspect-ratio:2/3;width:100%;overflow:hidden;border:2px solid var(--edge,#1b2238);border-radius:2px 6px 6px 2px;background:#d9d3c0;box-shadow:3px 3px 0 rgba(27,34,56,.25)}
+[data-theme=summer-night] .cover{border-color:var(--line,#323c6a);box-shadow:3px 3px 0 #05070f}
 .cover img{display:block;width:100%;height:100%;object-fit:cover}
 .cover .blank-cover{display:block;width:100%;height:100%}
-.cover.has-plate img.plate{position:absolute;left:10%;top:9%;width:80%;height:auto;aspect-ratio:96/80;border:2px solid #1b2238;background:#0d1020;image-rendering:pixelated;image-rendering:crisp-edges;object-fit:contain}
-.cover.has-plate .bc-t{transform:translateY(34px)}
+.cover.has-plate img.plate{position:absolute;left:0;right:0;top:9%;margin-inline:auto;width:80%;height:auto;aspect-ratio:96/80;border:2px solid #1b2238;background:#0d1020;image-rendering:pixelated;image-rendering:crisp-edges;object-fit:fill}
+/* whole multiples of the 96px source where the browser can round: crisp pixels, never 1.25x */
+@supports (width:round(down,80%,96px)){.cover.has-plate img.plate{width:round(down,80%,96px);min-width:96px;max-width:100%}}
 .blank-cover .bc-bg{fill:#5b3f7a}.blank-cover.cloth-1 .bc-bg{fill:#2d6656}.blank-cover.cloth-2 .bc-bg{fill:#8a4a32}
 .blank-cover .bc-spine{fill:#000;fill-opacity:.28}.blank-cover .bc-frame{stroke:#f2d675;stroke-width:2;stroke-opacity:.75}
-.blank-cover .bc-t{font:700 17px/1 var(--f);fill:#fdf3d0}.blank-cover .bc-a{font:400 11px var(--f);letter-spacing:.1em;fill:#ecdcae;text-transform:uppercase}
+.blank-cover .bc-t{font:700 17px/1 var(--f);fill:#fdf3d0}.blank-cover.bc-plate .bc-t{font-size:15px}.blank-cover .bc-a{font:400 11px var(--f);letter-spacing:.1em;fill:#ecdcae;text-transform:uppercase}
 .shelf .tt{font:700 13.5px/1.3 var(--f);overflow-wrap:anywhere}.shelf .tm,.shelf .tw{font-size:11.5px;line-height:1.35;color:var(--mut)}
+[data-theme=summer-night] :is(.shelf .sn,.shelf .tm,.shelf .tw,.bkh small,.bkh .meta,.lbook .chs em,.src){color:#c3cae6}
 .shelf .tw{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .cont{font:700 12px var(--f);color:#154ea5}[data-theme=summer-night] .cont{color:#adceff}
 .nz{margin:8px 0;padding:8px 10px;border:2px dashed var(--edge,#1b2238);font-size:13px}
@@ -459,12 +462,17 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 .cw{margin:10px 0;padding:9px 12px;border:2px solid #8a4a32;background:#fff1dc;color:#3a1f12;font-size:13px;line-height:1.5}
 [data-theme=summer-night] .cw,.rbook.npaper .cw{background:#3a2a22;border-color:#c98a6a;color:#f6e6d8}
 .src{margin:14px 0 0;font-size:12px;color:var(--mut)}
-.chlist{margin:0 0 14px;border:1px solid #c9c5b0;background:#fbfaf5}.chlist summary{padding:9px 12px;min-height:20px;font:700 12.5px var(--f);cursor:pointer}
+.chlist{margin:0 0 14px;border:1px solid var(--line,#c9c5b0);background:var(--pn,#fbfaf5)}.chlist summary{padding:9px 12px;min-height:20px;font:700 12.5px var(--f);cursor:pointer}
 .chlist .chs{padding:0 8px 8px}
 .rbook.npaper .chlist{background:#171d36;border-color:#2b3560}
 .rbook.wide .page{max-width:860px}
 .rbook .page p{margin:0 0 1em}
 .rscroll:focus-visible{outline:2px solid var(--read-link,#154ea5);outline-offset:-3px}
+[data-theme=summer-night] .rscroll:focus-visible,.rbook.npaper .rscroll:focus-visible{outline-color:#adceff}
+.shelf .tile a:focus-visible,.lib .crumbs a:focus-visible,.lbook .chs a:focus-visible,.chlist .chs a:focus-visible,.chlist summary:focus-visible,.lib .src a:focus-visible{outline:3px solid #154ea5;outline-offset:2px}
+[data-theme=summer-night] :is(.shelf .tile a,.lib .crumbs a,.lbook .chs a,.chlist .chs a,.chlist summary,.lib .src a):focus-visible,.rbook.npaper :is(.chlist .chs a,.chlist summary,.src a):focus-visible{outline-color:#adceff}
+/* library rows have 3 (book page) or 2 (reader list) children, not the 4 of the series table */
+.lbook .chs a,.chlist .chs a{grid-template-columns:28px minmax(0,1fr) auto;min-height:44px}
 @media (max-width:700px){
   .bkh{flex-direction:column;align-items:center;text-align:center}.bkh>.cover{width:min(60%,180px)}.bkh>div{width:100%}
   .shelf .grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:16px 10px}
