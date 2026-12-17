@@ -1,11 +1,28 @@
-/* NwebOS blog editor window (admin only: the server checks every page and API call). Design: mockups/nwebos/apps
-   "Editor". Loaded by the shell on the first open of the blog-edit window (docs/nwebos-modules.md). Same save rules
-   as the #106 editor: autosave 1.5 s after the last change with the loaded updated_at as `base`, so a stale tab
-   gets a 409 conflict instead of overwriting newer text; a status change only after everything is stored; the
-   preview is the server's sanitised renderer (POST /api/blog/admin/render). */
+/* NwebOS editor window (admin only: the server checks every page and API call). Design: mockups/nwebos/apps
+   "Editor". Loaded by the shell on the first open of the blog-edit window (docs/nwebos-modules.md).
+   ONE editor for every kind of text: blog posts (/api/blog/admin) and writing items, short texts and series chapters
+   (/api/admin/writing). The toolbar, shortcuts, find and replace, preview, word count, unsent-text keeping and the
+   conflict banner are the same; only the storage differs (docs/editor.md):
+   - blog posts autosave 1.5 s after the last change with the loaded updated_at as `base`, also when published;
+   - writing drafts autosave the same way with the item's `version` as `base`; a LIVE writing item is public on save,
+     so it saves with the Save button or Ctrl+S (D1 budget, Planner 08.11.) and keeps its unsent text locally;
+   - a stale tab gets a 409 conflict instead of overwriting newer text; a status change only after everything is
+     stored; the preview is the server's sanitised renderer (POST /api/blog/admin/render). */
 (function () {
   "use strict";
-  var API = "/api/blog/admin";
+  var API = "/api/blog/admin", ADMIN_API = "/api/admin";
+  var SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  // Writing items say live / archived where posts say published / withdrawn. The editor speaks the post words.
+  var WST = { draft: "draft", live: "published", archived: "withdrawn" }, WBACK = { draft: "draft", published: "live", withdrawn: "archived" };
+  var isWid = function (id) { return /^\d{1,9}$/.test(String(id)); };
+  var slugify = function (s) { return String(s || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80); };
+  var parseTags = function (j) { try { var a = JSON.parse(j || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  // A writing row from /api/admin/writing as an editor document (the same field names a post has).
+  function fromItem(it) {
+    return { src: "writing", id: String(it.id), status: WST[it.status] || "draft", slug: it.slug || "", tags: parseTags(it.tags), category: "",
+      title_de: it.title_de || "", title_en: it.title_en || "", summary_de: "", summary_en: "", body_de: it.body_de || "", body_en: it.body_en || "",
+      updated_at: it.updated_at, published_at: it.published_at, version: it.version, kind: it.kind, series_id: it.kind === "story" ? it.series_id : null, chapter: it.kind === "story" ? it.chapter : null };
+  }
   const stamp = new URL(document.currentScript.src).search;
   var en = document.documentElement.lang === "en";
   var T = (de, english) => en ? english : de;
@@ -13,18 +30,18 @@
   var LEGACY = { bauen: "Devlogs", server: "Server", musik: T("Musik", "Music") };
   var ST = { draft: ["draft", T("Entwurf", "Draft")], published: ["pub", T("Veröffentlicht", "Published")], withdrawn: ["wd", T("Zurückgezogen", "Withdrawn")] };
   var TOOLS = [
-    [T("**fett**", "**bold**"), T("Fett", "Bold"), "<b>B</b>"],
-    [T("*kursiv*", "*italic*"), T("Kursiv", "Italic"), "<i>I</i>"],
+    [T("**fett**", "**bold**"), T("Fett", "Bold") + " (" + T("Strg", "Ctrl") + "+B)", "<b>B</b>"],
+    [T("*kursiv*", "*italic*"), T("Kursiv", "Italic") + " (" + T("Strg", "Ctrl") + "+I)", "<i>I</i>"],
     ["\n## " + T("Überschrift", "Heading") + "\n", T("Überschrift", "Heading"), "H2"],
     ["\n### " + T("Zwischenüberschrift", "Subheading") + "\n", T("Zwischenüberschrift", "Subheading"), "H3"],
-    ["[Text](https://)", "Link", "Link"],
+    ["[Text](https://)", "Link (" + T("Strg", "Ctrl") + "+K)", "Link"],
     [T("![Beschreibung](/content-assets/bild.png)", "![Description](/content-assets/image.png)"), T("Bild aus /content-assets/", "Image from /content-assets/"), T("Bild", "Image")],
     ["`code`", "Code", "&lt;/&gt;"], ["\n> " + T("Zitat", "Quote") + "\n", T("Zitat", "Quote"), "❝"],
     ["\n- " + T("Punkt", "Item") + "\n", T("Liste", "List"), T("• Liste", "• List")]
   ];
   var MAX_TAGS = 8;
-  function call(method, path, body) {
-    return fetch(API + path, { method: method, credentials: "same-origin", headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
+  function call(method, path, body, api) {
+    return fetch((api || API) + path, { method: method, credentials: "same-origin", headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); });
   }
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
@@ -47,21 +64,22 @@
           <button type="button" data-ep="l" aria-pressed="false">${T("Beiträge","Posts")} <em data-count>0</em></button>
         </nav>
         <span class="sp"></span><span class="as" data-as aria-live="polite"></span>
-        <button type="button" class="xpbtn" data-plink disabled>${T("Vorschau-Link kopieren","Copy preview link")}</button>
+        <button type="button" class="xpbtn" data-savebtn disabled aria-keyshortcuts="Control+s Meta+s" title="${T("Speichern","Save")} (${T("Strg","Ctrl")}+S)">${T("Speichern","Save")}</button>
+        <button type="button" class="xpbtn" data-plink data-only="blog" disabled>${T("Vorschau-Link kopieren","Copy preview link")}</button>
         <button type="button" class="xpbtn go" data-publish disabled>${T("Veröffentlichen","Publish")}</button>
       </div>
       <p class="conflict" data-draft hidden>${T("Ungespeicherter Text vom","Unsaved draft from")} <b data-draft-at></b>.
         <button type="button" class="lnk" data-draft-restore>${T("Wiederherstellen","Restore")}</button>
         <button type="button" class="lnk" data-draft-drop>${T("Verwerfen","Discard")}</button>
       </p>
-      <p class="conflict" data-conflict hidden>${T("Dieser Beitrag wurde in einem anderen Tab geändert.", "This post changed in another tab.")}
+      <p class="conflict" data-conflict hidden>${T("Dieser Text wurde in einem anderen Tab geändert.", "This text changed in another tab.")}
         <button type="button" class="lnk" data-reload>${T("Neu laden","Reload")}</button>
         <button type="button" class="lnk" data-keep>${T("Meine Fassung behalten","Keep my version")}</button>
       </p>
       <section class="edw" data-panel-ed="w">
         <p class="hint" data-empty>${T("Wähle unter „Beiträge“ einen Beitrag oder lege einen neuen an.", "Open Posts to edit a draft or write a new post.")}</p>
         <div data-form data-view="md" hidden>
-          <p class="edlive" role="note">${T("Live · Änderungen werden automatisch veröffentlicht.","Live · Autosave updates the public post.")}</p>
+          <p class="edlive" data-live-note role="note">${T("Live · Änderungen werden automatisch veröffentlicht.","Live · Autosave updates the public post.")}</p>
           <div class="meta">
             <input class="ttl" name="title" aria-label="${title}" maxlength="140" placeholder="${title}">
             <label>${T("Adresse","Address")} <span class="slug"><span data-prefix>/blog/</span><input name="slug" aria-label="Slug" maxlength="80"></span></label>
@@ -74,9 +92,17 @@
               <button type="button" data-lang="en" aria-pressed="false">EN <small>optional</small></button>
             </span>
             <span class="pill" data-pill></span>
-            <button type="button" class="xpbtn mplink" data-plink disabled>${T("Vorschau-Link kopieren","Copy preview link")}</button>
-            <label class="sum">${summary} <input name="summary" maxlength="400" aria-label="${summary}"></label>
-            <div data-ed-cover></div>
+            <span class="seg" role="group" data-only="writing" data-kind aria-label="${T("Art des Textes", "Kind of text")}">
+              <button type="button" data-k="story" aria-pressed="false">${T("Kapitel", "Chapter")}</button>
+              <button type="button" data-k="short" aria-pressed="false">${T("Kurztext", "Short text")}</button>
+            </span>
+            <label data-only="writing" data-serf>${T("Serie", "Series")} <select name="series" aria-label="${T("Serie", "Series")}"></select></label>
+            <label data-only="writing" data-chf>${T("Kapitel", "Chapter")} <input name="chapter" inputmode="numeric" maxlength="3" size="4" aria-label="${T("Kapitelnummer", "Chapter number")}"></label>
+            <a class="xpbtn" data-only="writing" data-view-writing hidden data-fresh></a>
+            <p class="conflict" data-only="writing" data-series-note hidden><span role="status"></span> <button type="button" class="lnk" data-enable-series>${T("Serie freigeben…", "Enable series…")}</button></p>
+            <button type="button" class="xpbtn mplink" data-only="blog" data-plink disabled>${T("Vorschau-Link kopieren","Copy preview link")}</button>
+            <label class="sum" data-only="blog">${summary} <input name="summary" maxlength="400" aria-label="${summary}"></label>
+            <div data-ed-cover data-only="blog"></div>
           </div>
           <div class="tool">
             <span class="segm" role="group" aria-label="${T("Ansicht", "View")}">
@@ -127,16 +153,22 @@
           </div>
           <p class="edfoot"><span data-wc></span><span><button type="button" class="lnk" hidden data-copy-md title="${T("Diese Sprachfassung als Markdown-Datei speichern", "Download this language as Markdown")}">${T("Kopie als .md", "Save .md copy")}</button>
             <button type="button" class="lnk" data-status="draft" hidden>${T("Zurück zu Entwurf", "Revert to draft")}</button>
-            <button type="button" class="lnk" data-status="withdrawn" hidden>${T("Zurückziehen","Withdraw")}</button>
-            <button type="button" class="lnk" data-rotate>${T("Vorschau-Link ersetzen","Replace preview link")}</button>
+            <button type="button" class="lnk" data-only="blog" data-status="withdrawn" hidden>${T("Zurückziehen","Withdraw")}</button>
+            <button type="button" class="lnk" data-only="blog" data-rotate>${T("Vorschau-Link ersetzen","Replace preview link")}</button>
             <button type="button" class="lnk danger" data-delete-post>${T("Löschen…","Delete…")}</button>
           </span></p>
         </div>
       </section>
       <section class="edl" data-panel-ed="l" hidden>
         <div class="edlisttools"><p class="btns"><button type="button" class="xpbtn go" data-import-blog title="${T("Eine oder mehrere Dateien auswählen oder hier ablegen", "Choose one or more files or drop them here")}">${T("Dateien hochladen…","Upload files…")}</button>
-          <button type="button" class="xpbtn" data-new>+ ${T("Neuer Beitrag","New post")}</button></p>
+          <button type="button" class="xpbtn" data-new>+ ${T("Neuer Beitrag","New post")}</button>
+          <button type="button" class="xpbtn" data-new-kind="short">+ ${T("Neuer Kurztext","New short text")}</button>
+          <button type="button" class="xpbtn" data-new-kind="story">+ ${T("Neues Kapitel","New chapter")}</button></p>
         <nav class="seg lfil" aria-label="Filter">${filters.map(([id,label], i) => `<button type="button" data-lf="${id}" ${i ? "" : 'class="on"'} aria-pressed="${!i}">${label} <em data-lc="${id}">0</em></button>`).join("")}</nav>
+        <select data-kf hidden aria-label="${T("Art filtern","Filter by kind")}">
+          <option value="">${T("Alle Arten","All kinds")}</option><option value="post">${T("Beiträge","Posts")}</option>
+          <option value="short">${T("Kurztexte","Short texts")}</option><option value="story">${T("Kapitel","Chapters")}</option>
+        </select>
         <label class="bsearch lsearch"><input type="search" data-ls placeholder="${T("Titel oder Tag …", "Title or tag …")}" aria-label="${T("Beiträge nach Titel oder Tag suchen","Search by title or tag")}"></label>
         <select data-order aria-label="${T("Beiträge sortieren","Sort posts")}">
           <option value="recent">${T("Zuletzt geändert","Last updated")}</option>
@@ -144,7 +176,7 @@
           <option value="az">${title} A–Z</option><option value="za">${title} Z–A</option>
         </select></div>
         <table class="xtbl"><thead><tr><th>${title}</th><th>Status</th><th>${T("Themen","Topics")}</th><th>${T("Geändert","Updated")}</th><th></th></tr></thead><tbody data-rows></tbody></table>
-        <p class="hint">${T("Zieh eine Markdown-Datei hierher. Nur wer den Vorschau-Link hat, kann einen Entwurf lesen.", "Drop a Markdown file here. Only people with a preview link can read a draft.")}</p>
+        <p class="hint">${T("Zieh eine Markdown-Datei hierher. Nur wer den Vorschau-Link hat, kann einen Entwurf lesen.", "Drop a Markdown file here. Only people with a preview link can read a draft.")} ${T("Serien legst du unter Verwaltung › Texte & Kapitel an.", "Create series under Admin › Writing & chapters.")}</p>
       </section>
     </div>`;
   }
@@ -486,14 +518,23 @@
     el.innerHTML = markup();
     var $ = function (s) { return el.querySelector(s); }, $$ = function (s) { return [].slice.call(el.querySelectorAll(s)); };
     var sec = document.getElementById("app-blog-edit");
-    var st = { id: null, base: null, post: null, lang: "de", tags: [], dirty: false, inflight: null, timer: 0, ptimer: 0, keep: null };
+    var st = { id: null, base: null, post: null, lang: "de", tags: [], dirty: false, inflight: null, timer: 0, ptimer: 0, ktimer: 0, keep: null, series: null, items: [], autoSlug: false, invalid: "" };
     var say = function (t) { $("[data-as]").textContent = t; };
     var field = function (n) { return el.querySelector("[name='" + n + "']"); };
+    var isW = function () { return !!st.post && st.post.src === "writing"; };
+    // Public windows listen to one event per backend. Never forward text, a slug or a preview URL.
+    var notifyPublic = function (writing) { if (writing) document.dispatchEvent(new Event("nwebos:writing-changed")); else blogChanged(); };
+    // Posts and writing drafts autosave. A live writing item is public on save, so it waits for Save or Ctrl+S.
+    var autosaves = function () { return !isW() || st.post.status === "draft"; };
+    var curSeries = function () { var id = st.post && st.post.series_id; return (st.series || []).find(function (s) { return s.id === id; }); };
+    var blocked = function () { return isW() && st.post.kind === "story" && (!curSeries() || curSeries().status !== "live"); };
+    var seriesName = function (s) { return s ? (en && s.title_en) || s.title_de : ""; };
+    var addressOf = function (id) { return "/blog/admin" + (id ? (isWid(id) ? "/writing/" : "/") + id : ""); };
 
     /* the address of this window follows the open post (/blog/admin/<id>), so a reload or a saved window comes back to it */
     function setAddress(id) {
       if (!sec || !ctx.window.isConnected) return;
-      sec.dataset.path = "/blog/admin" + (id ? "/" + id : "");
+      sec.dataset.path = addressOf(id);
       document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: ctx.key, replace: true } }));
     }
     var finder = findTools($);
@@ -579,7 +620,51 @@
       $("[data-status='draft']").hidden = status === "draft"; $("[data-status='withdrawn']").hidden = status !== "published";
       var x = ST[status] || ST.draft;
       $$("[data-pill]").forEach(function (p) { p.className = "pill " + x[0]; p.textContent = x[1]; });
-      $$("[data-publish]").forEach(function (b) { b.disabled = status === "published"; b.textContent = status === "published" ? T("Veröffentlicht ✓", "Published ✓") : T("Veröffentlichen", "Publish"); }); }
+      $$("[data-publish]").forEach(function (b) { b.disabled = status === "published" || blocked(); b.textContent = status === "published" ? T("Veröffentlicht ✓", "Published ✓") : T("Veröffentlichen", "Publish"); }); }
+    /* writing only: kind, series, chapter number and the "series is private" note live in the details */
+    function nextChapter(seriesId, except) {
+      return (st.items || []).filter(function (i) { return i.series_id === seriesId && String(i.id) !== String(except); }).reduce(function (m, i) { return Math.max(m, i.chapter || 0); }, 0) + 1;
+    }
+    function seriesNote() {
+      var note = $("[data-series-note]"), s = curSeries(), on = blocked();
+      note.hidden = !on;
+      if (on) {
+        $("span", note).textContent = !s ? T("Wähle eine Serie. Serien legst du unter Verwaltung › Texte & Kapitel an.", "Pick a series. Create series under Admin › Writing & chapters.")
+          : s.review ? T("Diese Serie enthält frühere Veröffentlichungen. Prüfe sie unter Texte & Kapitel und bearbeite die Serie dort.", "This series contains earlier publications. Review them in Writing & chapters and edit the series there.")
+          : T("Diese Serie ist privat. Gib zuerst die Serie frei. Entwürfe bleiben privat.", "This series is private. Enable it before publishing. Drafts stay private.");
+        $("[data-enable-series]").hidden = !s || !!s.review;
+      }
+      $$("[data-publish]").forEach(function (b) { b.disabled = !st.post || st.post.status === "published" || on; });
+      // Where the text can be read, once it is public
+      var link = $("[data-view-writing]"), where = isW() ? writingPath(st.post) : "";
+      link.hidden = !where;
+      if (where) { link.href = where; link.textContent = T("Lesen", "Read") + " · " + where.replace(/^\/en/, ""); } else link.setAttribute("href", "#");
+    }
+    function fillDetails() {
+      var w = isW(), p = st.post || {};
+      $(".ed").dataset.src = w ? "writing" : "blog";
+      field("title").maxLength = w ? 120 : 140;
+      $("[data-live-note]").textContent = w ? T("Live · „Speichern“ (Strg+S) veröffentlicht die Änderungen.", "Live · Save (Ctrl+S) publishes your changes.")
+        : T("Live · Änderungen werden automatisch veröffentlicht.", "Live · Autosave updates the public post.");
+      if (!w) return;
+      $$("[data-k]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.k === p.kind)); });
+      var sel = field("series"); sel.replaceChildren();
+      (st.series || []).forEach(function (s) { var o = document.createElement("option"); o.value = s.id; o.textContent = seriesName(s) + (s.status !== "live" ? " · " + T("privat", "private") : ""); sel.appendChild(o); });
+      if (p.series_id != null) sel.value = String(p.series_id);
+      field("chapter").value = p.chapter || "";
+      $("[data-serf]").hidden = $("[data-chf]").hidden = p.kind !== "story";
+      seriesNote();
+    }
+    // What stops a writing item from being stored. Empty means it can be saved.
+    function invalid() {
+      var p = st.post;
+      if (!isW()) return "";
+      if (!String(p.title_de || "").trim()) return T("Titel (DE) fehlt", "German title missing");
+      if (!SLUG.test(p.slug || "")) return T("Adresse fehlt oder ist ungültig (a-z, 0-9, -)", "address missing or invalid (a-z, 0-9, -)");
+      if (p.kind === "story" && !p.series_id) return T("Serie fehlt", "series missing");
+      if (p.kind === "story" && !(p.chapter >= 1)) return T("Kapitelnummer fehlt", "chapter number missing");
+      return "";
+    }
     function drawTags() {
       $$(".tagsin > span").forEach(function (n) { n.remove(); });
       var inp = $("[data-tagin]");
@@ -613,32 +698,82 @@
     function collect() {
       var p = st.post; p["title_" + st.lang] = field("title").value; p["summary_" + st.lang] = field("summary").value; p["body_" + st.lang] = field("body").value;
       p.slug = field("slug").value.trim(); p.tags = st.tags.slice();
+      if (isW()) {
+        p.series_id = p.kind === "story" ? (+field("series").value || null) : null;
+        p.chapter = p.kind === "story" ? (parseInt(field("chapter").value, 10) || null) : null;
+      }
     }
-    function payload() { var p = st.post; return { base: st.base, slug: p.slug, category: p.category, tags: p.tags, title_de: p.title_de || "", summary_de: p.summary_de || "", body_de: p.body_de || "", title_en: p.title_en || "", summary_en: p.summary_en || "", body_en: p.body_en || "" }; }
+    function payload() {
+      var p = st.post;
+      if (isW()) return { base: st.base, src: "writing", kind: p.kind, series_id: p.series_id, chapter: p.chapter, slug: p.slug, tags: p.tags, title_de: p.title_de || "", title_en: p.title_en || "", body_de: p.body_de || "", body_en: p.body_en || "" };
+      return { base: st.base, slug: p.slug, category: p.category, tags: p.tags, title_de: p.title_de || "", summary_de: p.summary_de || "", body_de: p.body_de || "", title_en: p.title_en || "", summary_en: p.summary_en || "", body_en: p.body_en || "" };
+    }
+    // The PATCH body for a writing item; `base` is its version. Empty English fields are null, not "".
+    function writingBody(snap) {
+      var o = { version: snap.base, kind: snap.kind, series_id: snap.kind === "story" ? snap.series_id : null, chapter: snap.kind === "story" ? snap.chapter : null,
+        slug: snap.slug, tags: snap.tags, title_de: snap.title_de, title_en: snap.title_en || null, body_de: snap.body_de, body_en: snap.body_en || null };
+      return o;
+    }
+    // Both backends answer {s, ok, base, err, item}: the next base, or why not.
+    function put(id, body) {
+      if (body.src === "writing") {
+        return call("PATCH", "/writing/" + id, writingBody(body), ADMIN_API).then(function (r) {
+          var it = r.j && r.j.item;
+          return { s: r.s, ok: r.s === 200 && !!it && Number.isSafeInteger(it.version), base: it && it.version, item: it, err: r.j && r.j.error, j: r.j || {} };
+        });
+      }
+      return call("PUT", "/posts/" + id, body).then(function (r) {
+        return { s: r.s, ok: r.s === 200 && !!r.j.ok && Number.isSafeInteger(r.j.updated_at), base: r.j.updated_at, err: r.j.error, j: r.j };
+      });
+    }
+    function adopt(item) { if (!item || !isW()) return; st.post.updated_at = item.updated_at; st.post.version = item.version; st.post.status = WST[item.status] || st.post.status; }
     function conflict(on) { $("[data-conflict]").hidden = !on; }
-    // save() resolves true only when the text it sent is stored; a call during a save waits for it
-    function save() {
-      if (st.inflight) return st.inflight.then(function () { return save(); });
+    // save() resolves true only when the text it sent is stored; a call during a save waits for it. A live writing
+    // item is only sent by an explicit save (`force`: the Save button, Ctrl+S, keep my version).
+    function save(force) {
+      if (st.inflight) return st.inflight.then(function () { return save(force); });
       if (!st.post) return Promise.resolve(true);
       if (st.base === null) return Promise.resolve(false);   // conflict: nothing is written from this tab
       if (!st.dirty) return Promise.resolve(true);
+      if (!force && !autosaves()) return Promise.resolve(true);
+      var problem = invalid();
+      st.invalid = problem;
+      if (problem) { say(T("Noch nicht gespeichert: ", "Not saved yet: ") + problem); return Promise.resolve(false); }
       st.dirty = false; say(T("Speichert …", "Saving …"));
-      var body = payload(), id = st.id, wasPublic = st.post.status === "published";
-      st.inflight = call("PUT", "/posts/" + id, body).then(function (r) {
+      var body = payload(), id = st.id, writing = isW(), wasPublic = st.post.status === "published";
+      st.inflight = put(id, body).then(function (r) {
         st.inflight = null;
-        var confirmed = r.s === 200 && r.j.ok && Number.isSafeInteger(r.j.updated_at);
-        if (confirmed && wasPublic) blogChanged();
-        if (id !== st.id) return confirmed;   // another post was opened meanwhile: this answer must not touch it (Gatekeeper #119)
-        if (confirmed) {
-          st.base = r.j.updated_at; savedSlug = body.slug.toLowerCase(); cover.sync(st.post, savedSlug); dropDraft(id);
-          say(T("✓ Automatisch gespeichert · ", "✓ Autosaved · ") + hm(new Date()));
+        if (r.ok && wasPublic) notifyPublic(writing);
+        if (id !== st.id) return r.ok;   // another post was opened meanwhile: this answer must not touch it (Gatekeeper #119)
+        if (r.ok) {
+          st.base = r.base; adopt(r.item);
+          if (!writing) { savedSlug = body.slug.toLowerCase(); cover.sync(st.post, savedSlug); }
+          dropDraft(id);
+          say((writing && force ? T("✓ Gespeichert · ", "✓ Saved · ") : T("✓ Automatisch gespeichert · ", "✓ Autosaved · ")) + hm(new Date()));
           // A pending save can change the live address after the author opens Posts.
           if (alive() && $(".ed").dataset.paneEd === "l") list();
-          if (st.dirty) schedule();
+          if (writing && alive()) seriesNote();
+          if (st.dirty && autosaves()) schedule();
           return true;
         }
-        if (r.s === 409 && r.j.error === "conflict") { st.base = null; st.keep = body; conflict(true); say(T("Nicht gespeichert: Konflikt", "Conflicting edits")); return false; }
-        st.dirty = true; say(T("Nicht gespeichert: ", "Unable to save · ") + (r.j.error || r.s)); return false;
+        if (r.s === 409 && r.err === "private_series") {
+          st.dirty = true; var series = curSeries(); if (series) { series.status = "draft"; series.review = true; }
+          seriesNote(); say(T("Diese Serie ist privat. Bitte prüfe die Serie.", "This series is private. Check the series settings.")); return false;
+        }
+        if (r.s === 409 && r.err === "conflict") { st.base = null; st.keep = body; conflict(true); say(T("Nicht gespeichert: Konflikt", "Conflicting edits")); return false; }
+        st.dirty = true;
+        if (writing && r.s === 400) {
+          var fields = r.j.fields || [];
+          if (r.j.taken && fields[0] === "slug" && st.autoSlug) {   // the title's address is used by another text: add a short suffix once
+            st.post.slug = (slugify(field("title").value) || "text").slice(0, 74) + "-" + Math.random().toString(36).slice(2, 6); field("slug").value = st.post.slug;
+            st.dirty = true; schedule(); return false;
+          }
+          say(r.j.taken ? (fields[0] === "chapter" ? T("Kapitel " + body.chapter + " gibt es in dieser Serie schon.", "Chapter " + body.chapter + " already exists in this series.") : T("Diese Adresse gibt es schon.", "This address is already taken."))
+            : T("Bitte prüfen: ", "Please check: ") + fields.join(", "));
+          return false;
+        }
+        if (r.s === 413) { say(T("Zu lang zum Speichern", "Too long to save")); return false; }
+        say(T("Nicht gespeichert: ", "Unable to save · ") + (r.err || r.s)); return false;
       }, function () { st.inflight = null; if (id === st.id) { st.dirty = true; say(T("Nicht gespeichert (offline?)", "Could not save. Check your connection.")); } return false; });
       return st.inflight;
     }
@@ -653,11 +788,35 @@
     function dropDraft(id) { try { ctx.store.set(DKEY(id), null); } catch (e) {} if (st.id === id && alive()) $("[data-draft]").hidden = true; }
     function readDraft(id) { try { return JSON.parse(ctx.store.get(DKEY(id)) || "null"); } catch (e) { return null; } }
     function leave() {
-      return flush().then(function (ok) { if (!ok) { keepDraft(); say(T("Erst speichern: der Text ist noch nicht gespeichert (Konflikt oder offline).", "Resolve the conflict or reconnect to save your changes.")); } return ok; });
+      return flush().then(function (ok) {
+        // An unfinished writing draft (no title or address yet) and a live writing item stay local; nothing is lost.
+        if (!ok && st.invalid) { keepDraft(); return true; }
+        if (ok && st.post && st.dirty && !autosaves()) keepDraft();
+        if (!ok) { keepDraft(); say(T("Erst speichern: der Text ist noch nicht gespeichert (Konflikt oder offline).", "Resolve the conflict or reconnect to save your changes.")); }
+        return ok;
+      });
     }
-    function flush() { clearTimeout(st.timer); return save().then(function (ok) { return ok && (st.dirty || st.inflight) ? flush() : ok; }); }
+    function flush(force) { clearTimeout(st.timer); return save(force).then(function (ok) { return ok && ((st.dirty && (force || autosaves())) || st.inflight) ? flush(force) : ok; }); }
     function schedule() { clearTimeout(st.timer); st.timer = setTimeout(save, 1500); }
-    function changed() { if (!st.post) return; collect(); st.dirty = true; say(T("Ungespeichert …", "Unsaved …")); schedule(); }
+    // Writing items also keep their unsent text in this browser from the first keystroke (it is dropped when stored).
+    function keepSoon() { clearTimeout(st.ktimer); st.ktimer = setTimeout(function () { if (alive()) keepDraft(); }, 700); }
+    function changed() {
+      if (!st.post) return;
+      if (isW() && st.autoSlug && st.lang === "de" && slugify(field("title").value)) field("slug").value = slugify(field("title").value);
+      collect(); st.dirty = true;
+      if (!isW()) { say(T("Ungespeichert …", "Unsaved …")); schedule(); return; }
+      seriesNote(); keepSoon(); st.invalid = invalid();
+      if (!autosaves()) { clearTimeout(st.timer); say(T("Ungespeichert · Strg+S oder „Speichern“", "Unsaved · Ctrl+S or Save")); return; }
+      if (st.invalid) { clearTimeout(st.timer); say(T("Noch nicht gespeichert: ", "Not saved yet: ") + st.invalid); return; }
+      say(T("Ungespeichert …", "Unsaved …")); schedule();
+    }
+    function saveNow() {
+      return flush(true).then(function (ok) {
+        if (!ok && st.invalid) return ok;
+        if (!(ok && isW())) say(ok ? T("✓ Gespeichert · ", "✓ Saved · ") + hm(new Date()) : T("Nicht gespeichert (Konflikt oder offline)", "Unsaved. Check your connection or resolve the conflict."));
+        return ok;
+      });
+    }
     function readingHeader() {
       $("[data-reading-title]").textContent = field("title").value;
       $("[data-reading-summary]").textContent = field("summary").value;
@@ -673,7 +832,7 @@
       }
       if (!body.trim()) { output.textContent = T("Noch kein Text.", "No text yet."); return; }
       st.ptimer = setTimeout(function () {
-        call("POST", "/render", { md: body }).then(function (r) {
+        call("POST", "/render", isW() ? { md: body, kind: "writing" } : { md: body }).then(function (r) {
           if (!alive() || version !== previewVersion) return;
           if (r.s !== 200 || typeof r.j.html !== "string") throw new Error("preview");
           output.innerHTML = r.j.html; // sanitised server-side (src/markdown.js)
@@ -684,15 +843,28 @@
     }
     var alive = function () { return el.isConnected && el._ed === st && !!el.querySelector(".ed"); };
     let loadRequest = 0;
+    function ensureSeries(fresh) {
+      if (st.series && !fresh) return Promise.resolve();
+      return call("GET", "/series", null, ADMIN_API).then(function (r) { st.series = r.s === 200 && Array.isArray(r.j.items) ? r.j.items : []; }, function () { st.series = []; });
+    }
+    // One document from either backend, in the field names of a post.
+    function fetchDoc(id) {
+      if (!isWid(id)) return call("GET", "/posts/" + id);
+      return Promise.all([call("GET", "/writing/" + id, null, ADMIN_API), ensureSeries(true)]).then(function (a) {
+        return a[0].s === 200 && a[0].j.item ? { s: 200, j: fromItem(a[0].j.item) } : { s: a[0].s, j: a[0].j || {} };
+      });
+    }
     function load(id, language) {
       const request = ++loadRequest;
       say(T("Lädt …", "Loading …"));
-      return call("GET", "/posts/" + id).then(function (r) {
+      return fetchDoc(id).then(function (r) {
         if (!alive() || request !== loadRequest) return;
         if (r.s !== 200) { say(T("Fehler: ", "Error · ") + (r.j.error || r.s)); return; }
-        st.id = id; st.post = r.j; st.base = r.j.updated_at; st.tags = (r.j.tags || []).slice(); st.lang = (language || (en ? "en" : "de")) === "en" && r.j.title_en ? "en" : "de"; st.dirty = false; st.keep = null; conflict(false);
-        field("slug").value = savedSlug = r.j.slug || ""; cover.sync(st.post, savedSlug); drawTags(); pill(r.j.status); showLang();
-        $("[data-form]").hidden = false; $("[data-empty]").hidden = true; $$("[data-plink]").forEach(function (b) { b.disabled = false; });
+        var w = r.j.src === "writing";
+        st.id = id; st.post = r.j; st.base = w ? r.j.version : r.j.updated_at; st.tags = (r.j.tags || []).slice();
+        st.lang = (language || (en ? "en" : "de")) === "en" && r.j.title_en && (!w || r.j.body_en) ? "en" : "de"; st.dirty = false; st.keep = null; st.autoSlug = false; st.invalid = ""; conflict(false);
+        field("slug").value = savedSlug = r.j.slug || ""; cover.sync(st.post, savedSlug); fillDetails(); drawTags(); pill(r.j.status); showLang();
+        $("[data-form]").hidden = false; $("[data-empty]").hidden = true; $$("[data-plink]").forEach(function (b) { b.disabled = w; }); $("[data-savebtn]").disabled = false;
         say(T("✓ Gespeichert · ", "✓ Saved · ") + when(r.j.updated_at)); setAddress(id); setView("md"); pane("w");
         $("[data-draft]").hidden = true;
         var d = readDraft(id); if (d && d.body) { $("[data-draft-at]").textContent = when(d.at); $("[data-draft]").hidden = false; }
@@ -705,7 +877,9 @@
       if (imports.aborted) return;
       bindDraftCopy(download, () => ({
         title: field("title").value, slug: field("slug").value, summary: field("summary").value,
-        language: st.lang, body: field("body").value, tags: st.tags
+        language: st.lang, body: field("body").value, tags: st.tags,
+        kind: isW() ? st.post.kind : undefined, chapter: isW() ? parseInt(field("chapter").value, 10) || undefined : undefined,
+        series: isW() ? (curSeries() || {}).slug : undefined
       }));
     }).catch(() => { download.hidden = true; });
     let importing = false;
@@ -726,7 +900,7 @@
           return r.j;
         }
         created = await openDraftImport({
-          mode: "blog", lang: en ? "en" : "de", signal: imports, file, items: st.posts,
+          mode: "blog", lang: en ? "en" : "de", signal: imports, file, items: (st.posts || []).filter(function (p) { return p.src !== "writing"; }),
           returnTo: () => targetId ? $("[data-replace-post='" + CSS.escape(targetId) + "']") : $("[data-import-blog]"),
           loadTarget, target: targetId ? await loadTarget(targetId) : null,
           async update(row, patch, language) {
@@ -770,13 +944,26 @@
       if (e.dataTransfer.files.length) importPost(Array.from(e.dataTransfer.files));
     };
     var listRequest = 0;
+    // Posts and writing items in one list. A failing writing endpoint never hides the posts.
     function list() {
       var version = ++listRequest;
-      return call("GET", "/posts").then(function (r) {
+      return Promise.all([call("GET", "/posts"), call("GET", "/series", null, ADMIN_API), call("GET", "/writing?brief=1", null, ADMIN_API)]).then(function (a) {
         if (!alive() || version !== listRequest) return;
+        var r = a[0];
         if (r.s !== 200) { say(T("Fehler: ", "Error · ") + (r.j.error || r.s)); return; }
-        st.posts = r.j.posts; $("[data-count]").textContent = r.j.posts.length; drawRows();
+        if (a[1].s === 200 && Array.isArray(a[1].j.items)) st.series = a[1].j.items;
+        st.items = a[2].s === 200 && Array.isArray(a[2].j.items) ? a[2].j.items : [];
+        st.posts = r.j.posts.concat(st.items.map(fromItem));
+        $("[data-count]").textContent = st.posts.length; drawRows();
       });
+    }
+    var kindOf = function (p) { return p.src === "writing" ? p.kind : "post"; };
+    var seriesOf = function (p) { return (st.series || []).find(function (s) { return s.id === p.series_id; }); };
+    // Where a writing item is public (empty while it is a draft or in a private series).
+    function writingPath(p) {
+      var series = seriesOf(p);
+      if (p.status !== "published" || (p.kind === "story" && (!series || series.status !== "live"))) return "";
+      return (en ? "/en" : "") + "/writing/" + (p.kind === "story" ? encodeURIComponent(series.slug) + "/" + p.chapter : encodeURIComponent(p.slug));
     }
     function displayTitle(post) {
       return (en && post.title_en) || post.title_de || T("(ohne Titel)", "(untitled)");
@@ -799,6 +986,10 @@
       });
       $(".lsearch").hidden = posts.length < 2 && !q;
       $("[data-order]").hidden = posts.length < 2;
+      // The kind filter appears once there is a short text or a chapter next to the posts.
+      const kf = $("[data-kf]"), kinds = new Set(posts.map(kindOf));
+      kf.hidden = kinds.size < 2 && !kf.value;
+      const kind = kf.value;
       $$("[data-lc]").forEach(function (e) { var k = e.dataset.lc; e.textContent = posts.filter(function (p) { return !k || p.status === k; }).length; });
       var tb = $("[data-rows]");
       // A late list response can land after the file dialog has returned focus.
@@ -806,24 +997,36 @@
       const attr = tb.contains(active) && ["data-replace-post", "data-edit", "data-delete-post", "data-id", "href"].find(a => active.hasAttribute(a));
       const key = attr && active.getAttribute(attr);
       tb.replaceChildren();
-      posts.filter(function (p) { return (!f || p.status === f) && (!q || ((p.title_de || "") + " " + (p.title_en || "") + " " + (p.tags || []).join(" ") + " " + p.slug).toLowerCase().indexOf(q) >= 0); }).sort(orderRows.bind(null, $("[data-order]").value)).forEach(function (p) {
-          var x = ST[p.status] || ST.draft, tr = document.createElement("tr");
-          tr.innerHTML = "<td><b></b></td><td><span class=\"pill " + x[0] + "\">" + x[1] + "</span></td><td>" + esc([LEGACY[p.category], ...(p.tags || [])].filter(Boolean).join(", ") || "—") + "</td><td>" + esc(when(p.updated_at)) + '</td><td class="acts"><button type="button" class="xpbtn" data-edit="' + esc(p.id) + '">' + T("Bearbeiten", "Edit") + '</button>' + (p.status === "published" ? '<button type="button" class="xpbtn" data-row-status="withdrawn" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Zurückziehen", "Withdraw") + '</button>' : p.status === "withdrawn" ? '<button type="button" class="xpbtn" data-row-status="published" data-id="' + esc(p.id) + '" data-base="' + esc(p.updated_at) + '">' + T("Veröffentlichen", "Publish") + '</button>' : "") + '</td>';
+      posts.filter(function (p) { return (!f || p.status === f) && (!kind || kindOf(p) === kind) && (!q || ((p.title_de || "") + " " + (p.title_en || "") + " " + (p.tags || []).join(" ") + " " + p.slug).toLowerCase().indexOf(q) >= 0); }).sort(orderRows.bind(null, $("[data-order]").value)).forEach(function (p) {
+          var x = ST[p.status] || ST.draft, tr = document.createElement("tr"), w = p.src === "writing", base = w ? p.version : p.updated_at;
+          // Posts: Withdraw / Publish. Writing: Back to draft / Publish (a chapter of a private series cannot go live).
+          var toggle = w ? (p.status === "published" ? ["draft", T("Zurück zu Entwurf", "Back to draft")] : (p.kind === "story" && (seriesOf(p) || {}).status !== "live") ? null : ["published", T("Veröffentlichen", "Publish")])
+            : p.status === "published" ? ["withdrawn", T("Zurückziehen", "Withdraw")] : p.status === "withdrawn" ? ["published", T("Veröffentlichen", "Publish")] : null;
+          tr.innerHTML = "<td><b></b></td><td><span class=\"pill " + x[0] + "\">" + x[1] + "</span></td><td>" + esc([LEGACY[p.category], ...(p.tags || [])].filter(Boolean).join(", ") || "—") + "</td><td>" + esc(when(p.updated_at)) + '</td><td class="acts"><button type="button" class="xpbtn" data-edit="' + esc(p.id) + '">' + T("Bearbeiten", "Edit") + '</button>' + (toggle ? '<button type="button" class="xpbtn" data-row-status="' + toggle[0] + '" data-id="' + esc(p.id) + '" data-base="' + esc(base) + '">' + toggle[1] + '</button>' : "") + '</td>';
           const title = tr.querySelector("b");
           title.textContent = displayTitle(p);
-          const revise = document.createElement("button");
-          revise.type = "button";
-          revise.className = "xpbtn file-revise";
-          revise.dataset.replacePost = p.id;
-          revise.textContent = T("Aus Datei aktualisieren…", "Update from file…");
-          revise.setAttribute("aria-label", revise.textContent + " · " + displayTitle(p));
-          tr.querySelector(".acts").append(revise);
-          if (p.status === "published" && p.slug) {
+          if (w) {   // what it is: a short text or "Chapter 3 · Series"
+            const what = document.createElement("small");
+            what.className = "edkind"; what.dataset.rowKind = p.kind;
+            what.textContent = p.kind === "story" ? T("Kapitel ", "Chapter ") + p.chapter + " · " + (seriesName(seriesOf(p)) || "—") : T("Kurztext", "Short text");
+            title.after(document.createElement("br"), what);
+          }
+          if (!w) {
+            const revise = document.createElement("button");
+            revise.type = "button";
+            revise.className = "xpbtn file-revise";
+            revise.dataset.replacePost = p.id;
+            revise.textContent = T("Aus Datei aktualisieren…", "Update from file…");
+            revise.setAttribute("aria-label", revise.textContent + " · " + displayTitle(p));
+            tr.querySelector(".acts").append(revise);
+          }
+          const where = w ? writingPath(p) : p.status === "published" && p.slug ? (en ? "/en/blog/" : "/blog/") + encodeURIComponent(p.slug) : "";
+          if (where) {
             var live = document.createElement("a");
             live.className = "xpbtn";
             live.setAttribute("data-live", "");
             live.setAttribute("data-fresh", "");
-            live.href = (en ? "/en/blog/" : "/blog/") + encodeURIComponent(p.slug);
+            live.href = where;
             live.textContent = T("Live ansehen","Open live");
             live.setAttribute("aria-label", live.textContent + " · " + displayTitle(p));
             tr.querySelector("[data-edit]").after(live);
@@ -844,17 +1047,18 @@
       }
     }
     function clearEditor() {
-      clearTimeout(st.timer); clearTimeout(st.ptimer);
+      clearTimeout(st.timer); clearTimeout(st.ptimer); clearTimeout(st.ktimer);
       ++previewVersion;
       finder.reset();
-      Object.assign(st, { id:null, post:null, base:null, keep:null, tags:[], dirty:false });
+      Object.assign(st, { id:null, post:null, base:null, keep:null, tags:[], dirty:false, autoSlug:false, invalid:"" });
+      $(".ed").dataset.src = "blog";
       savedSlug = "";
       for (const name of ["title", "body", "summary", "slug"]) field(name).value = "";
       $("[data-rendered]").replaceChildren();
       readingHeader(); cover.sync({}, ""); conflict(false);
       $("[data-form]").hidden = true;
       $("[data-empty]").hidden = false;
-      $("[data-plink]").disabled = true;
+      $$("[data-plink]").forEach(b => { b.disabled = true; }); $("[data-savebtn]").disabled = true;
       $$("[data-publish]").forEach(b => { b.disabled = true; });
       setAddress(null); pane("l");
     }
@@ -864,7 +1068,8 @@
       const current = st.id === id;
       const post = current ? st.post : st.posts?.find(p => p.id === id);
       if (!post) return;
-      const base = current ? st.base : post.updated_at;
+      const w = post.src === "writing";
+      const base = current ? st.base : (w ? post.version : post.updated_at);
       if (current && (st.inflight || base === null)) {
         NwebOS.toast("err", st.inflight ? T("Speichert noch. Versuche es gleich erneut.", "Still saving. Try again in a moment.")
           : T("Löse zuerst den Konflikt.", "Resolve the conflict first."));
@@ -876,18 +1081,20 @@
       try {
         const draft = post.status === "draft";
         const name = post.title_de || post.title_en ? displayTitle(post) : (post.slug || displayTitle(post));
-        const publicNote = post.status === "published" ? T(" Mit „Zurückziehen“ kannst du den Beitrag stattdessen offline nehmen.", " Use Withdraw to take it offline and keep a copy.") : "";
+        const publicNote = post.status === "published" ? (w ? T(" Mit „Zurück zu Entwurf“ nimmst du den Text stattdessen offline.", " Use Back to draft to take it offline and keep a copy.")
+          : T(" Mit „Zurückziehen“ kannst du den Beitrag stattdessen offline nehmen.", " Use Withdraw to take it offline and keep a copy.")) : "";
         const ok = await NwebOS.ask({
-          title: draft ? T("Entwurf löschen?", "Delete draft?") : T("Beitrag löschen?", "Delete post?"),
-          text: T("„" + name + "“ wird mit beiden Sprachfassungen, Titelbild, Reaktionen und Lesefortschritt endgültig gelöscht.",
-                  "Permanently delete “" + name + "” in both languages, including its cover, reactions and reading progress?") + publicNote,
+          title: draft ? T("Entwurf löschen?", "Delete draft?") : w ? T("Text löschen?", "Delete text?") : T("Beitrag löschen?", "Delete post?"),
+          text: (w ? T("„" + name + "“ wird mit beiden Sprachfassungen endgültig gelöscht.", "Permanently delete “" + name + "” in both languages?")
+            : T("„" + name + "“ wird mit beiden Sprachfassungen, Titelbild, Reaktionen und Lesefortschritt endgültig gelöscht.",
+                  "Permanently delete “" + name + "” in both languages, including its cover, reactions and reading progress?")) + publicNote,
           no: T("Behalten", "Keep"), yes: T("Endgültig löschen", "Delete permanently"), danger: true
         });
         if (!ok || !alive() || (current && (st.id !== id || st.base !== base))) return;
         ++loadRequest;
         $(".ed").inert = true;
-        const r = await call("DELETE", "/posts/" + id, { base, confirm:id }).catch(() => ({ s:0 }));
-        if (!(r.s === 200 && r.j.ok && r.j.deleted === id)) {
+        const r = await (w ? call("DELETE", "/writing/" + id, { version:base }, ADMIN_API) : call("DELETE", "/posts/" + id, { base, confirm:id })).catch(() => ({ s:0 }));
+        if (!(r.s === 200 && (w ? r.j.deleted === 1 : r.j.ok && r.j.deleted === id))) {
           if (!alive()) return;
           if (r.s === 409 && st.id === id) { st.base = null; conflict(true); }
           NwebOS.toast("err", r.s === 409 ? T("Beitrag geändert. Prüfe die neue Fassung vor dem Löschen.", "Post changed. Review the latest version before deleting.")
@@ -898,13 +1105,13 @@
           return;
         }
         dropDraft(id);
-        blogChanged();
+        notifyPublic(w);
         if (!alive()) return;
         if (st.id === id) clearEditor();
         st.posts = (st.posts || []).filter(p => p.id !== id);
         $("[data-count]").textContent = st.posts.length;
         drawRows();
-        say(draft ? T("Entwurf gelöscht", "Draft deleted") : T("Beitrag gelöscht", "Post deleted"));
+        say(draft ? T("Entwurf gelöscht", "Draft deleted") : w ? T("Text gelöscht", "Text deleted") : T("Beitrag gelöscht", "Post deleted"));
         $(".ed").inert = false;
         ($("[data-rows] [data-edit]") || $("[data-new]")).focus({ preventScroll:true });
         list();
@@ -916,7 +1123,40 @@
         }
       }
     }
+    // A writing item changes status in the same PATCH that stores its text (live = "published", draft = "draft").
+    function setStatusWriting(status) {
+      var id = st.id;
+      if (st.base === null) { say(T("Status nicht geändert: Konflikt", "Conflicting edits. Status unchanged.")); return Promise.resolve(); }
+      collect();
+      if (status === "published" && blocked()) { seriesNote(); say(T("Gib zuerst die Serie frei.", "Enable the series first.")); return Promise.resolve(); }
+      var problem = invalid();
+      if (problem) { say(T("Status nicht geändert: ", "Status unchanged · ") + problem); return Promise.resolve(); }
+      var btns = $$("[data-publish], [data-status]"); btns.forEach(function (b) { b.disabled = true; });
+      var done = function () { if (st.id === id) { btns.forEach(function (b) { b.disabled = false; }); pill(st.post.status); seriesNote(); } };
+      clearTimeout(st.timer);
+      return (st.inflight || Promise.resolve()).then(function () {
+        var body = payload(), was = st.post.status;
+        st.dirty = false;
+        return call("PATCH", "/writing/" + id, Object.assign(writingBody(body), { status: WBACK[status] }), ADMIN_API).then(function (r) {
+          var it = r.j && r.j.item, confirmed = r.s === 200 && !!it && it.status === WBACK[status];
+          if (confirmed && (was === "published" || status === "published")) notifyPublic(true);
+          if (!alive() || id !== st.id) return;
+          if (confirmed) {
+            st.base = it.version; adopt(it); dropDraft(id); pill(status); list();
+            say("Status: " + ST[status][1]);
+            if (status === "published") NwebOS.toast("ok", T("Veröffentlicht", "Published"), T("Der Text ist jetzt im Texte-Fenster und im Feed.", "The text is now in the Writing window and the feed."));
+            return;
+          }
+          st.dirty = true;
+          if (r.s === 409 && r.j.error === "private_series") { var series = curSeries(); if (series) { series.status = "draft"; series.review = true; } seriesNote(); say(T("Diese Serie ist privat. Bitte prüfe die Serie.", "This series is private. Check the series settings.")); }
+          else if (r.s === 409) { st.base = null; st.keep = body; conflict(true); say(T("Status nicht geändert: Konflikt", "Conflicting edits. Status unchanged.")); }
+          else if (r.s === 400) say(T("Status nicht geändert. Bitte prüfen: ", "Status unchanged. Please check: ") + (r.j.fields || []).join(", "));
+          else say(T("Status nicht geändert: ", "Status unchanged · ") + (r.j.error || r.s));
+        });
+      }).catch(function () { st.dirty = true; say(T("Status nicht geändert (offline?)", "Check your connection. Status unchanged.")); }).then(done, done);
+    }
     function setStatus(status) {
+      if (isW()) return setStatusWriting(status);
       var id = st.id;
       var btns = $$("[data-publish], [data-status]"); btns.forEach(function (b) { b.disabled = true; });
       var done = function () { if (st.id === id) btns.forEach(function (b) { b.disabled = b.hasAttribute("data-publish") && st.post.status === "published"; }); };
@@ -936,6 +1176,54 @@
           else say(T("Status nicht geändert: ", "Status unchanged · ") + (r.j.error || r.s));
         });
       }).catch(function () { say(T("Status nicht geändert (offline?)", "Check your connection. Status unchanged.")); }).then(done, done);
+    }
+
+    // A new short text or chapter is stored at once as a private draft (a placeholder title and address: the server
+    // wants both). The address follows the title until it is edited by hand.
+    function createWriting(kind, button) {
+      button.disabled = true;
+      return leave().then(function (ok) {
+        if (!ok) { button.disabled = false; return; }
+        return ensureSeries().then(function () {
+          var series = (st.series || []).find(function (s) { return s.status === "live"; }) || (st.series || [])[0];
+          if (kind === "story" && !series) { button.disabled = false; say(T("Lege zuerst unter Verwaltung › Texte & Kapitel eine Serie an.", "Create a series first under Admin › Writing & chapters.")); return; }
+          var rand = Math.random().toString(36).slice(2, 7);
+          var body = { kind: kind, slug: (kind === "story" ? "kapitel-" : "text-") + rand, title_de: kind === "story" ? "Neues Kapitel" : "Neuer Kurztext", body_de: "", tags: [], status: "draft" };
+          if (kind === "story") { body.series_id = series.id; body.chapter = nextChapter(series.id); }
+          return call("POST", "/writing", body, ADMIN_API).then(function (r) {
+            button.disabled = false;
+            if (r.s === 201 && r.j.item) {
+              var id = String(r.j.item.id);
+              return Promise.all([list(), load(id)]).then(function () {
+                if (!alive() || st.id !== id) return;
+                st.autoSlug = true; field("title").focus(); field("title").select();
+              });
+            }
+            say(T("Nicht angelegt: ", "Could not create: ") + (r.j.taken ? T("Kapitelnummer oder Adresse vergeben", "chapter number or address taken") : r.j.error || r.s) + (r.s === 401 || r.s === 403 ? T(" (bitte neu anmelden)", " (sign in again)") : ""));
+          }, function () { button.disabled = false; say(T("Nicht angelegt (offline?)", "Could not create. Check your connection.")); });
+        });
+      });
+    }
+    async function enableSeries() {
+      var series = curSeries(), button = $("[data-enable-series]");
+      if (!series || series.status === "live" || button.disabled) return;
+      var ok = await NwebOS.ask({
+        title: T("Serie freigeben?", "Enable series?"),
+        text: T("Du kannst dann einzelne Kapitel von „" + seriesName(series) + "“ veröffentlichen. Alle Entwürfe bleiben privat.",
+          "You can then publish individual chapters of “" + seriesName(series) + "”. All drafts stay private."),
+        yes: T("Serie freigeben", "Enable series"), no: T("Abbrechen", "Cancel")
+      });
+      if (!ok || !alive() || series !== curSeries()) return;
+      button.disabled = true;
+      var r = await call("PATCH", "/series/" + series.id, { version: series.version, status: "live", onlyDrafts: true }, ADMIN_API);
+      button.disabled = false;
+      if (!alive()) return;
+      if (r.s === 200 && r.j.item && r.j.item.status === "live") {
+        Object.assign(series, r.j.item); NwebOS.toast("ok", T("Serie freigegeben", "Series enabled"), T("Dein Kapitel ist noch privat.", "Your chapter is still private."));
+      } else if (r.j.error === "series_has_publications") series.review = true;
+      else NwebOS.toast("err", "Editor", r.s === 409 ? T("Serie geändert. Öffne den Text erneut.", "Series changed. Reopen this text.") : T("Serie nicht freigegeben. Versuche es erneut.", "Couldn’t enable the series. Try again."));
+      fillDetails();
+      if (!blocked()) $("[data-publish]").focus({ preventScroll: true });
     }
 
     function format(index) {
@@ -973,14 +1261,17 @@
       if (b.dataset.rowStatus) {   // the open post goes through setStatus (flush + base); another one uses its list base
         if (b.dataset.id === st.id) { setStatus(b.dataset.rowStatus); return; }
         b.disabled = true;
-        call("POST", "/posts/" + b.dataset.id + "/status", { status: b.dataset.rowStatus, base: +b.dataset.base }).then(function (r) {
+        var rowWriting = isWid(b.dataset.id);
+        (rowWriting ? call("PATCH", "/writing/" + b.dataset.id, { status: WBACK[b.dataset.rowStatus], version: +b.dataset.base }, ADMIN_API).then(function (r) {
+          var it = r.j && r.j.item; return { s: r.s, j: { ok: r.s === 200 && !!it && it.status === WBACK[b.dataset.rowStatus], status: it && WST[it.status], error: r.j.error } };
+        }) : call("POST", "/posts/" + b.dataset.id + "/status", { status: b.dataset.rowStatus, base: +b.dataset.base })).then(function (r) {
           b.disabled = false;
-          if (r.s === 200 && r.j.ok && r.j.status === b.dataset.rowStatus) { blogChanged(); say("Status: " + (ST[r.j.status] || ST.draft)[1]); list(); }
+          if (r.s === 200 && r.j.ok && r.j.status === b.dataset.rowStatus) { notifyPublic(rowWriting); say("Status: " + (ST[r.j.status] || ST.draft)[1]); list(); }
           else { say(r.s === 409 ? T("Status nicht geändert: der Beitrag wurde inzwischen geändert, Liste neu geladen.", "Post changed. Reloaded the list.") : T("Status nicht geändert – nochmal versuchen.", "Could not change status. Try again.")); if (r.s === 409) list(); }
         }, function () { b.disabled = false; say(T("Status nicht geändert (offline?)", "Check your connection. Status unchanged.")); });
         return;
       }
-      if (b.hasAttribute("data-savenow")) { flush().then(function (ok) { say(ok ? T("✓ Gespeichert · ", "✓ Saved · ") + hm(new Date()) : T("Nicht gespeichert (Konflikt oder offline)", "Unsaved. Check your connection or resolve the conflict.")); }); return; }
+      if (b.hasAttribute("data-savenow") || b.hasAttribute("data-savebtn")) { saveNow(); return; }
       if (b.dataset.ep) { pane(b.dataset.ep); if (b.dataset.ep === "l") list(); return; }
       if (b.dataset.edit) { if (b.dataset.edit === st.id) { pane("w"); return; } leave().then(function (ok) { if (ok) load(b.dataset.edit); }); return; }
       if (b.hasAttribute("data-import-blog")) { importPost(); return; }
@@ -990,6 +1281,17 @@
         leave().then(function (ok) { if (!ok) { b.disabled = false; return; } return call("POST", "/posts", { title_de: "" }).then(function (r) { b.disabled = false; if (r.s === 201) { load(r.j.id); list(); } else say(T("Neuer Beitrag nicht angelegt – nochmal versuchen", "Could not create post. Try again") + (r.s === 401 || r.s === 403 ? T(" (bitte neu anmelden)", " (sign in again)") : "") + "."); }, function () { b.disabled = false; say(T("Neuer Beitrag nicht angelegt (offline?)", "Could not create post. Check your connection.")); }); });
         return;
       }
+      if (b.dataset.newKind) { createWriting(b.dataset.newKind, b); return; }
+      if (b.dataset.k) {
+        if (!isW() || b.dataset.k === st.post.kind) return;
+        st.post.kind = b.dataset.k; collect();
+        if (st.post.kind === "story") {
+          if (!st.post.series_id && (st.series || []).length) st.post.series_id = st.series[0].id;
+          if (!st.post.chapter) st.post.chapter = nextChapter(st.post.series_id, st.id);
+        }
+        fillDetails(); showLang(); changed(); return;
+      }
+      if (b.hasAttribute("data-enable-series")) { enableSeries(); return; }
       if (b.dataset.lang) { if (st.post) { collect(); st.lang = b.dataset.lang; showLang(); } return; }
       if (b.dataset.untag != null) { st.tags.splice(+b.dataset.untag, 1); drawTags(); changed(); return; }
       if (b.hasAttribute("data-find")) { finder.toggle(); return; }
@@ -1029,14 +1331,21 @@
       if (b.hasAttribute("data-draft-drop")) { dropDraft(st.id); return; }
       if (b.hasAttribute("data-draft-restore")) {
         var d = readDraft(st.id); if (!d || !d.body) return;
-        ["slug", "category", "tags", "title_de", "summary_de", "body_de", "title_en", "summary_en", "body_en"].forEach(function (n) { if (d.body[n] !== undefined) st.post[n] = d.body[n]; });
-        st.tags = (d.body.tags || []).slice(); field("slug").value = st.post.slug || ""; drawTags(); showLang();
-        $("[data-draft]").hidden = true; st.base = d.body.base; st.dirty = true; save();   // the old base: if the post changed since, 409 and the banner decide
+        ["slug", "category", "tags", "title_de", "summary_de", "body_de", "title_en", "summary_en", "body_en", "kind", "series_id", "chapter"].forEach(function (n) { if (d.body[n] !== undefined && (n !== "category" || !isW())) st.post[n] = d.body[n]; });
+        st.tags = (d.body.tags || []).slice(); field("slug").value = st.post.slug || ""; fillDetails(); drawTags(); showLang();
+        $("[data-draft]").hidden = true; st.base = d.body.base; st.dirty = true;
+        // The old base: if the text changed since, 409 and the banner decide. A live writing item waits for Save.
+        if (autosaves()) save(); else say(T("Wiederhergestellt · „Speichern“ (Strg+S) veröffentlicht", "Restored · Save (Ctrl+S) publishes"));
         return;
       }
       // keep my version: take the newer base, then write my text over it (an explicit choice, never automatic)
       if (b.hasAttribute("data-keep")) {
-        var mine = st.keep; call("GET", "/posts/" + st.id).then(function (r) { if (r.s !== 200) return; st.base = r.j.updated_at; st.post.status = r.j.status; pill(r.j.status); st.dirty = true; conflict(false); if (mine) mine.base = st.base; save(); });
+        var mine = st.keep;
+        fetchDoc(st.id).then(function (r) {
+          if (r.s !== 200) return;
+          st.base = isW() ? r.j.version : r.j.updated_at; st.post.status = r.j.status; pill(r.j.status); seriesNote();
+          st.dirty = true; conflict(false); if (mine) mine.base = st.base; save(true);   // an explicit choice, so a live item is written too
+        });
       }
     });
     $("[data-order]").addEventListener("change", drawRows);
@@ -1045,6 +1354,7 @@
       if (e.target.matches("[data-ls]")) { drawRows(); return; }
       if (e.target.matches("[data-tagin]")) return;
       if (e.target.name === "body") { wc(); preview(); }
+      if (e.target.name === "slug") st.autoSlug = false;
       if (e.target.name) changed();
     });
     el.addEventListener("keydown", function (e) {
@@ -1060,7 +1370,7 @@
         $("[data-format]").focus(); return;
       }
       if (e.target === field("body") && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        var shortcut = { b: 0, i: 1 }[e.key.toLowerCase()];
+        var shortcut = { b: 0, i: 1, k: 4 }[e.key.toLowerCase()];
         if (shortcut != null) { e.preventDefault(); format(shortcut); return; }
       }
       if (e.target.matches("[data-tagin]") && e.key === "Enter") {
@@ -1069,7 +1379,7 @@
         if (v && st.tags.indexOf(v) < 0 && st.tags.length < MAX_TAGS) { st.tags.push(v); drawTags(); changed(); }
         e.target.value = ""; return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); flush(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); flush(true); }
     });
     // A deep link can focus the window chrome instead of an input.
     st.onfind = function (e) {
@@ -1081,14 +1391,22 @@
     st.onunload = function (e) { if (st.dirty || st.inflight || (st.post && st.base === null)) { keepDraft(); save(); e.preventDefault(); } };
     window.addEventListener("beforeunload", st.onunload);
     st.save = save; st.keepDraft = keepDraft; el._ed = st;
+    // The admin list hands a text over with its language and view (nwebos-admin.js, one-shot, a few seconds old at most).
+    var hint = null;
+    try { hint = JSON.parse(sessionStorage.getItem("nwebos.editor.open") || "null"); sessionStorage.removeItem("nwebos.editor.open"); } catch (e) { hint = null; }
 
-    var m = sec && /\/blog\/admin\/([0-9a-f-]{36})$/.exec(sec.dataset.path || "");
-    list().then(function () { if (m) load(m[1]); else pane("l"); });
+    var m = sec && /\/blog\/admin\/([0-9a-f-]{36}|writing\/\d{1,9})$/.exec(sec.dataset.path || "");
+    var openId = m && m[1].replace(/^writing\//, "");
+    if (hint && (!openId || hint.id !== openId || Date.now() - hint.at > 15000)) hint = null;
+    list().then(function () {
+      if (!openId) { pane("l"); return; }
+      load(openId, hint && hint.lang).then(function () { if (hint && hint.view === "pv" && alive() && st.id === openId) setView("pv"); });
+    });
   }
   function unmount(el) {
     var st = el._ed; if (!st) return;
     st.importer?.abort();
-    clearTimeout(st.timer); clearTimeout(st.ptimer);
+    clearTimeout(st.timer); clearTimeout(st.ptimer); clearTimeout(st.ktimer);
     if (st.dirty || st.base === null) { st.keepDraft(); st.save(); }   // closing: try to send it; whatever isn't stored stays as a draft for the next open
     document.removeEventListener("keydown", st.onfind, true);
     window.removeEventListener("beforeunload", st.onunload);

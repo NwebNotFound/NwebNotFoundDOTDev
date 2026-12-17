@@ -2,7 +2,7 @@
 
 Write in Obsidian or any text editor. Keep your original file there. You can finish the whole upload and review without typing into a website editor.
 
-1. For a post, open [Blog → Posts](https://nwebnotfound.dev/en/blog/admin). For a short story or chapter, open [Writing & chapters](https://nwebnotfound.dev/en/admin/writing).
+1. For a post, open the [editor](https://nwebnotfound.dev/en/blog/admin) (see [the editor](editor.md)). For a short story or chapter, open [Writing & chapters](https://nwebnotfound.dev/en/admin/writing). Both open their text in the same editor.
 2. Choose **Upload files…** or drop one or more files on the list. Review the title, language and text. For a chapter, check the series and number.
 3. Choose **Create draft**. The first screen after saving shows the reading preview. Your draft stays private. A private Blog preview link gives anyone with the link access to that post.
 4. Choose **Publish** when you’re ready. A new series also needs to be enabled once. Enabling an empty series leaves every draft private.
@@ -30,7 +30,7 @@ Check the local preview before saving. Code and plain `.txt` files keep literal 
 
 ## Keep a local copy
 
-Open a post, chapter or short story. Select the language you want to keep. Choose **Save .md copy** in the Blog editor footer or next to the language buttons in Writing. On a phone, choose **Details** in the Blog editor first. The download includes the current editor text, even before autosave. Choose the other language and download again to keep both versions.
+Open a post, chapter or short story. Select the language you want to keep. Choose **Save .md copy** in the editor footer. On a phone, choose **Details** first. The download includes the current editor text, even before autosave. Choose the other language and download again to keep both versions.
 
 The file contains text and descriptive fields only. Covers stay on the site. Saving a copy leaves publication and preview links unchanged. You can revise this copy in Obsidian and send it back with **Update from file…**.
 

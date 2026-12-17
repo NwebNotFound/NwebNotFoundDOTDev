@@ -104,7 +104,7 @@ with sync_playwright() as p:
     c = ctx_for(br, 1280, ADMIN); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
     r = pg.goto(f"https://{H}/blog/admin", wait_until="load")
     assert r.status == 200 and "no-store" in (r.headers.get("cache-control") or "")
-    win = pg.locator('.win[aria-label="Blog-Editor"]')
+    win = pg.locator('.win[aria-label="Editor"]')
     win.locator("[data-new]").wait_for()
     assert win.locator(".edtop [data-publish]").is_hidden() and win.locator(".edtop [data-plink]").is_hidden()
     win.locator("[data-new]").click()
@@ -147,8 +147,8 @@ with sync_playwright() as p:
     pg.evaluate("(id) => localStorage.setItem('nwebos.wins', JSON.stringify([{k:'blog-edit',p:'/blog/admin/'+id,x:100,y:40,w:900,h:560,z:5}]))", pid)
     perr = []; pg.on("pageerror", lambda e: perr.append(str(e)))
     pg.reload(wait_until="load")
-    win = pg.locator('.win[aria-label="Blog-Editor"]'); win.locator("[name=title]").wait_for(state="visible", timeout=10000)
-    assert win.locator("[name=title]").input_value() == "Editor im Fenster" and pg.locator('.win[aria-label="Blog-Editor"]').count() == 1 and not perr, perr
+    win = pg.locator('.win[aria-label="Editor"]'); win.locator("[name=title]").wait_for(state="visible", timeout=10000)
+    assert win.locator("[name=title]").input_value() == "Editor im Fenster" and pg.locator('.win[aria-label="Editor"]').count() == 1 and not perr, perr
     assert "braucht JavaScript" not in win.inner_text()
     assert "#nwebos" in win.locator("[data-tags]").inner_text()
     assert "Wörter" in win.locator("[data-wc]").inner_text()
@@ -182,7 +182,7 @@ with sync_playwright() as p:
     # a stale second tab: the other tab saved first, this one gets the conflict banner and writes nothing
     c2 = ctx_for(br, 1280, ADMIN); pg2 = c2.new_page()
     pg2.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")
-    w2 = pg2.locator('.win[aria-label="Blog-Editor"]'); w2.locator("[name=body]").wait_for(state="visible")
+    w2 = pg2.locator('.win[aria-label="Editor"]'); w2.locator("[name=body]").wait_for(state="visible")
     win.locator("[name=body]").fill("## Erster Teil\n\nNeuer Text aus Tab 1.")
     pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('[data-as]').textContent) && !/Ungespeichert/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
     pg.wait_for_timeout(1800)
@@ -212,7 +212,7 @@ with sync_playwright() as p:
     other = win.locator("[data-rows] [data-edit]:not([data-edit='%s'])" % pid).first.get_attribute("data-edit")
     # list (feat-blog-editor): status filter with counts, title/tag search, Zurückziehen on a published row
     pg.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")   # fresh base (tab 2 saved meanwhile)
-    win = pg.locator('.win[aria-label="Blog-Editor"]'); win.locator("[name=body]").wait_for(state="visible"); win.locator('[data-ep="l"]').click()
+    win = pg.locator('.win[aria-label="Editor"]'); win.locator("[name=body]").wait_for(state="visible"); win.locator('[data-ep="l"]').click()
     watch_changes(pg)
     order = win.locator("[data-order]")
     order.select_option("az")
@@ -255,7 +255,7 @@ with sync_playwright() as p:
     win.locator(".wb.x").click()
     pg.unroute("**/api/blog/admin/posts/%s" % pid)
     pg.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")
-    win = pg.locator('.win[aria-label="Blog-Editor"]'); win.locator("[data-draft]").wait_for(state="visible", timeout=10000)
+    win = pg.locator('.win[aria-label="Editor"]'); win.locator("[data-draft]").wait_for(state="visible", timeout=10000)
     win.locator("[data-draft-restore]").click()
     # the draft saves on the base it was written on: unchanged post -> saved; changed meanwhile -> 409 banner, keep on purpose
     assert win.locator("[name=body]").input_value().endswith("Offline geschrieben.")
@@ -267,9 +267,9 @@ with sync_playwright() as p:
     # (4) another post's address in the same window: the module mounts again (no JS placeholder, no dead editor)
     pg.evaluate("(id) => { const a = document.createElement('a'); a.href = '/blog/admin/' + id; a.id = 'gotoB'; document.querySelector('#desk').appendChild(a); }", other)
     pg.locator("#gotoB").dispatch_event("click")
-    pg.wait_for_function("(id) => location.pathname.endsWith(id) && document.querySelector('.win[aria-label=\"Blog-Editor\"] [name=body]') && !/braucht JavaScript/.test(document.querySelector('.win[aria-label=\"Blog-Editor\"] .wc').textContent)", arg=other, timeout=10000)
-    pg.locator('.win[aria-label="Blog-Editor"] [name=body]').wait_for(state="visible", timeout=10000)
-    assert pg.locator('.win[aria-label="Blog-Editor"]').count() == 1 and "/" + other in urlsplit(pg.url).path
+    pg.wait_for_function("(id) => location.pathname.endsWith(id) && document.querySelector('.win[aria-label=\"Editor\"] [name=body]') && !/braucht JavaScript/.test(document.querySelector('.win[aria-label=\"Editor\"] .wc').textContent)", arg=other, timeout=10000)
+    pg.locator('.win[aria-label="Editor"] [name=body]').wait_for(state="visible", timeout=10000)
+    assert pg.locator('.win[aria-label="Editor"]').count() == 1 and "/" + other in urlsplit(pg.url).path
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS editor: failed save blocks Bearbeiten/Neu, unsent text survives the close, another post's address remounts the editor")
 
@@ -277,9 +277,108 @@ with sync_playwright() as p:
     c = ctx_for(br, 1280); pg = c.new_page()
     pg.add_init_script("localStorage.setItem('nwebos.wins', JSON.stringify([{k:'blog-edit',p:'/blog/admin/%s',x:100,y:40,w:900,h:560,z:5}]))" % pid)
     pg.goto(f"https://{H}/", wait_until="load"); pg.wait_for_timeout(1500)
-    assert urlsplit(pg.url).netloc == H and urlsplit(pg.url).path == "/" and pg.locator("#desk").is_visible() and pg.locator('.win[aria-label="Blog-Editor"]').count() == 0, pg.url
+    assert urlsplit(pg.url).netloc == H and urlsplit(pg.url).path == "/" and pg.locator("#desk").is_visible() and pg.locator('.win[aria-label="Editor"]').count() == 0, pg.url
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS editor: a saved editor window is never restored (signed out: desktop, not the login)")
+
+    # ---- one editor for writing too: a short text and a chapter in the same window, the same toolbar and shortcuts ----
+    c = ctx_for(br, 1280, ADMIN); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(f"https://{H}/blog/admin", wait_until="load")
+    api = lambda m, path, body=None: pg.evaluate("([m, p, b]) => fetch(p, { method: m, credentials: 'include', headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }).then(r => r.json())", [m, path, body])
+    win = pg.locator('.win[aria-label="Editor"]'); win.locator("[data-new-kind=short]").wait_for(timeout=10000)
+    ser = api("POST", "/api/admin/series", {"slug": "editor-test-reihe", "title_de": "Editor-Testreihe", "status": "live"})["item"]
+    pg.reload(wait_until="load"); win = pg.locator('.win[aria-label="Editor"]'); win.locator("[data-new-kind=short]").wait_for(timeout=10000)
+    win.locator("[data-new-kind=short]").click(); win.locator("[name=title]").wait_for(state="visible", timeout=10000)
+    wid = urlsplit(pg.url).path.rsplit("/", 1)[-1]
+    assert urlsplit(pg.url).path.endswith("/blog/admin/writing/" + wid) and wid.isdigit(), pg.url
+    # the same toolbar as a post, details with kind, series and chapter instead of summary, cover and preview link
+    assert win.locator("[data-md-ins]").count() == 9 and win.locator("[data-find]").is_visible()
+    assert win.locator("[name=summary]").is_hidden() and win.locator("[data-ed-cover]").is_hidden() and win.locator(".edtop [data-plink]").is_hidden() and win.locator("[data-rotate]").is_hidden()
+    assert win.locator("[data-kind]").is_visible() and win.locator('[data-k="short"]').get_attribute("aria-pressed") == "true" and win.locator("[data-chf]").is_hidden() and win.locator("[data-serf]").is_hidden()
+    assert win.locator(".edtop [data-savebtn]").is_enabled() and win.locator("[name=title]").evaluate("e => document.activeElement === e")
+    win.locator("[name=title]").fill("Editor Kurztext")
+    assert win.locator("[name=slug]").input_value() == "editor-kurztext", "the address follows the title of a new draft"
+    body = win.locator("[name=body]")
+    body.fill("Ein Anfang mit Wort.")
+    body.evaluate("t => { const i = t.value.indexOf('Wort'); t.setSelectionRange(i, i + 4); }")
+    body.press("Control+b"); assert body.input_value() == "Ein Anfang mit **Wort**."
+    body.evaluate("t => { const i = t.value.indexOf('Anfang'); t.setSelectionRange(i, i + 6); }")
+    body.press("Control+k"); assert "[Anfang](https://)" in body.input_value()
+    body.fill("Ein Anfang mit Wort. Und Nils.*[] und nils.*[]")
+    find_and_replace(pg, win)
+    body.fill("Ein Anfang mit Wort. Zweiter Satz.")
+    pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
+    expect(win.locator("[data-wc]")).to_contain_text("6 Wörter")
+    row = api("GET", f"/api/admin/writing/{wid}")["item"]
+    assert row["status"] == "draft" and row["kind"] == "short" and row["slug"] == "editor-kurztext" and row["body_de"] == "Ein Anfang mit Wort. Zweiter Satz.", row
+    win.locator("[data-wide]").click(); expect(win.locator("[data-reading-title]")).to_have_text("Editor Kurztext"); pg.keyboard.press("Escape")
+    # a short text becomes a chapter in the details; the series and the next number are filled in
+    win.locator('[data-k="story"]').click()
+    expect(win.locator("[data-chf]")).to_be_visible(); win.locator("select[name=series]").select_option(value=str(ser["id"]))
+    assert win.locator("[name=chapter]").input_value() == "1", "next free chapter number"
+    pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
+    row = api("GET", f"/api/admin/writing/{wid}")["item"]
+    assert row["kind"] == "story" and row["series_id"] == ser["id"] and row["chapter"] == 1, row
+    # publish: the series is live, so the chapter goes live
+    win.locator(".edtop [data-publish]").click()
+    pg.wait_for_function("() => document.querySelector('[data-pill]').textContent === 'Veröffentlicht'", timeout=10000)
+    expect(win.locator(".edlive")).to_contain_text("Strg+S"); assert win.locator("[data-status=withdrawn]").is_hidden() and win.locator("[data-status=draft]").is_visible()
+    # live: typing is not sent, Speichern or Strg+S sends it
+    body.fill("Ein Anfang mit Wort. Dritter Satz.")
+    expect(win.locator("[data-as]")).to_contain_text("Strg+S"); pg.wait_for_timeout(2200)
+    assert api("GET", f"/api/admin/writing/{wid}")["item"]["body_de"] == "Ein Anfang mit Wort. Zweiter Satz.", "a live text is not autosaved"
+    win.locator(".edtop [data-savebtn]").click()
+    pg.wait_for_function("() => /Gespeichert/.test(document.querySelector('.win.focus [data-as]').textContent) && !/Strg/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
+    assert api("GET", f"/api/admin/writing/{wid}")["item"]["body_de"].endswith("Dritter Satz.")
+    shot(pg, "editor-writing-1280.png")
+    # unsent text of a live item survives a reload: Wiederherstellen brings it back, Verwerfen drops it
+    body.fill("Ein Anfang mit Wort. Vierter Satz, nur lokal.")
+    pg.wait_for_timeout(1200)
+    pg.on("dialog", lambda d: d.accept())   # the unsent text asks before the page is left
+    pg.reload(wait_until="load"); win = pg.locator('.win[aria-label="Editor"]'); win.locator("[data-draft]").wait_for(state="visible", timeout=10000)
+    assert win.locator("[name=body]").input_value().endswith("Dritter Satz.")
+    win.locator("[data-draft-restore]").click(); expect(win.locator("[name=body]")).to_have_value("Ein Anfang mit Wort. Vierter Satz, nur lokal.")
+    assert api("GET", f"/api/admin/writing/{wid}")["item"]["body_de"].endswith("Dritter Satz."), "restoring a live text does not publish it"
+    # a second tab changed the item first: Strg+S stops with the conflict banner, Meine Fassung behalten writes on purpose
+    api("PATCH", f"/api/admin/writing/{wid}", {"version": api("GET", f"/api/admin/writing/{wid}")["item"]["version"], "body_de": "Fremder Text."})
+    win.locator("[name=body]").press("Control+s")
+    win.locator("[data-conflict]").wait_for(state="visible", timeout=10000)
+    assert api("GET", f"/api/admin/writing/{wid}")["item"]["body_de"] == "Fremder Text.", "a stale tab writes nothing"
+    win.locator("[data-keep]").click()
+    pg.wait_for_function("() => /Gespeichert/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
+    assert api("GET", f"/api/admin/writing/{wid}")["item"]["body_de"] == "Ein Anfang mit Wort. Vierter Satz, nur lokal."
+    # the list shows both kinds with the kind filter; Zurück zu Entwurf takes the chapter offline
+    win.locator('[data-ep="l"]').click()
+    expect(win.locator("[data-rows] .edkind").first).to_contain_text("Kapitel 1 · Editor-Testreihe"); win.locator("[data-kf]").wait_for(state="visible")
+    win.locator("[data-kf]").select_option("story"); assert win.locator("[data-rows] tr").count() >= 1 and all("Kapitel" in x for x in win.locator("[data-rows] .edkind").all_inner_texts())
+    win.locator("[data-rows] tr", has_text="Editor Kurztext").locator('[data-row-status="draft"]').click()
+    pg.wait_for_timeout(900)
+    assert api("GET", f"/api/admin/writing/{wid}")["item"]["status"] == "draft"
+    # phone: kind, series and chapter number sit in the details, full width, no horizontal scroll
+    for width in (375, 430):
+        pc = ctx_for(br, width, ADMIN); pp = pc.new_page(); pp.on("pageerror", lambda e: errs.append(str(e)))
+        pp.goto(f"https://{H}/blog/admin/writing/{wid}", wait_until="load")
+        pw = pp.locator('.win[aria-label="Editor"]'); pw.locator("[name=body]").wait_for(state="visible", timeout=10000)
+        assert pp.evaluate("document.documentElement.scrollWidth") <= width
+        pw.locator('[data-edv="meta"]').click()
+        for sel in ("select[name=series]", "[name=chapter]", "[name=slug]"):
+            fb = pw.locator(sel).bounding_box(); assert fb["height"] >= 40 and fb["width"] >= width * 0.4, (sel, fb)
+        assert pw.locator("[data-kind]").is_visible() and pw.locator("[name=summary]").is_hidden() and pw.locator("[data-ed-cover]").is_hidden()
+        assert pp.evaluate("document.documentElement.scrollWidth") <= width
+        shot(pp, f"editor-writing-details-{width}.png")
+        pc.unroute_all(behavior="ignoreErrors"); pc.close()
+    # a chapter needs a title and an address: nothing half-stored, and it says why
+    win.locator('[data-ep="w"]').click(); win.locator("[name=title]").fill("")
+    expect(win.locator("[data-as]")).to_contain_text("Titel (DE) fehlt")
+    win.locator("[name=title]").fill("Editor Kurztext")
+    pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
+    # delete both again through the editor's own delete, then the series
+    win.locator(".edfoot [data-delete-post]").click(); pg.locator(".ask [data-yes]").click()
+    pg.wait_for_function("() => /gelöscht/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
+    assert api("GET", f"/api/admin/writing/{wid}").get("error") == "not_found"
+    assert api("DELETE", f"/api/admin/series/{ser['id']}", {"version": api("GET", f"/api/admin/series/{ser['id']}")["item"]["version"]}).get("deleted") == 1
+    c.unroute_all(behavior="ignoreErrors"); c.close()
+    print("PASS editor: writing in the same window: toolbar, Strg+B/K, find and replace, details (kind, series, chapter), draft autosave, live save with Strg+S, unsent text restore, conflict, list kinds, phone details")
 
     # effective hit area (an absolute ::after overlay counts, tap rule (c)) and text contrast, as in nwebos-phone-ui.py
     HIT = r"""(sels) => { const out = []; for (const s of sels) for (const el of document.querySelectorAll(s)) { if (!el.offsetParent) continue; const r = el.getBoundingClientRect(); let L = r.left, T = r.top, R = r.right, B = r.bottom;
@@ -294,7 +393,7 @@ with sync_playwright() as p:
         for night in (False, True):
             c = ctx_for(br, width, ADMIN, night); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")
-            win = pg.locator('.win[aria-label="Blog-Editor"]'); win.locator("[name=body]").wait_for(state="visible")
+            win = pg.locator('.win[aria-label="Editor"]'); win.locator("[name=body]").wait_for(state="visible")
             # Server preferences win over localStorage for the owner. Apply this
             # contrast case after /api/me settles, without changing the account.
             pg.wait_for_function("() => !!window.__me?.user")

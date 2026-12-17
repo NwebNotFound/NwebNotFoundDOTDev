@@ -132,7 +132,7 @@ READY = {
     "/admin/projects": ".admin-row", "/admin/projects/new": "[name=title]",
     "/admin/changelog": ".admin-row", "/admin/changelog/new": "[name=title]",
     "/admin/guestbook": "[data-gf]", "/admin/writing": "[data-import-writing]",
-    "/admin/writing/new": "[data-mdv]", "/admin/series/new": "[name=title]",
+    "/admin/writing/new": "[data-new-kind]", "/admin/series/new": "[name=title]",
 }
 
 

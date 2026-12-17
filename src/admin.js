@@ -253,7 +253,9 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (id && !/^\d{1,9}$/.test(id)) return out({ error: "not_found" }, 404);
     if (req.method === "GET") {
       if (id) { const row = await one(+id); return row ? out({ item: row }) : out({ error: "not_found" }, 404); }
-      const { results } = await env.DB.prepare(`SELECT * FROM ${S.table} ORDER BY ${S.order} LIMIT 500`).all();
+      // ?brief=1 (the editor's list): a text's rows without their bodies, so a long book costs no payload
+      const cols = name === "writing" && new URL(req.url).searchParams.get("brief") === "1" ? "id, series_id, kind, chapter, slug, title_de, title_en, tags, status, published_at, version, updated_at" : "*";
+      const { results } = await env.DB.prepare(`SELECT ${cols} FROM ${S.table} ORDER BY ${S.order} LIMIT 500`).all();
       if (!results?.length && (name === "changelog" || name === "projects")) {
         const managed = await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = ? AND action = 'delete' LIMIT 1").bind(name).first();
         return out({ items: [], configured: !!managed });
