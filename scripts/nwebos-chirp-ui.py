@@ -54,10 +54,27 @@ def ctx_for(br, width=1280, height=800, signed=False, motion="no-preference", wi
     return c
 
 
+# e2e.mjs seeds placeholder rows ('Chirp-Gruppe 1', 'x', 'chirp-thread'). They exist only in the local test database; for the
+# review screenshots the visible text is swapped for realistic words (and put back, the assertions still need the seeds).
+REALISTIC = {"Chirp-Gruppe 1": "Neues Titelbild für den Blog", "Chirp-Gruppe 2": "Warum ich Pixel mag", "Chirp-Gruppe 3": "Dev-Log: Chirp-Profile", "Chirp-Quelle": "Chirp bekommt echte Profile",
+             "x": "Kurze Notiz dazu, was sich geändert hat.", "chirp-thread": "Tolle Seite! Das Fensterdesign gefällt mir sehr.", "chirp-antwort": "Danke dir, freut mich.", "Faden": "Mara", "Antwort": "Jonas"}
+SWAP = """(m) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = [];
+  for (let n; (n = w.nextNode());) { const t = n.nodeValue.trim(); if (Object.hasOwn(m, t) && !n.parentElement.closest('script,style')) { out.push([n, n.nodeValue]); n.nodeValue = n.nodeValue.replace(t, m[t]); } }
+  window.__swapped = out; }"""
+
+
 def shot(pg, name):
     if SHOTS:
         pg.wait_for_timeout(300)
+        try:
+            pg.evaluate(SWAP, REALISTIC)
+        except Exception:
+            pass
         pg.screenshot(path=os.path.join(SHOTS, name))
+        try:
+            pg.evaluate("() => { (window.__swapped || []).forEach(([n, v]) => { n.nodeValue = v; }); window.__swapped = []; }")
+        except Exception:
+            pass
 
 
 def chirp(pg):
@@ -423,13 +440,18 @@ def profile_no_js(br):
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "no sideways scrolling without JS"
         # the back link and the profile's links are real links
         assert win.locator("a[data-ch-back]:visible").get_attribute("href") == ("/en" if en else "") + "/chirp"
+        # the header, in full, without JavaScript: cover, picture, name with mark, handle, bio, numbers and the two real links
+        assert pg.url.endswith("/chirp/@blog"), pg.url
+        head = win.locator('[data-ch-prof="blog"]')
+        for sel in (".ch-ban", ".ch-pav", ".ch-pn .ch-ok", ".ch-hd", ".ch-bio", ".ch-st", ".ch-pa"):
+            expect(head.locator(sel)).to_be_visible()
+        shot(pg, f"chirp-profile-@blog-nojs-390-{'en' if en else 'de'}.png")
         # the filtered feed has no profile card
         pg.goto(f"https://{H}{'/en' if en else ''}/chirp?f=reading", wait_until="load")
         expect(win.locator("[data-ch-prof]:visible")).to_have_count(0)
         # the tab strip scrolls, so every filter is reachable
         tabs = win.locator(".ch-tabs")
         assert tabs.evaluate("e => getComputedStyle(e).overflowX") in ("auto", "scroll")
-        shot(pg, f"chirp-profile-nojs-390-{'en' if en else 'de'}.png")
         close_static_context(c)
     print("PASS Chirp profile without JavaScript: header, links and the blog's rows only, no dead Follow or Copy button, no sideways scrolling, the filtered feed has no profile card (DE, EN)")
 
@@ -536,6 +558,67 @@ def name_links(br):
     assert deco(link)[0] == "none", "no sticky underline on touch"
     close_static_context(c)
     print("PASS Chirp name links: no underline at rest, a 1px underline with offset on hover and on keyboard focus (with the 2px ring), none on touch")
+
+
+def profile_header(br):
+    """The header is a profile, not a banner: a plain cover (no repeated glyph), name beside the picture, the bio across the
+    column, the actions under it beside the numbers, and in a desktop window the first post is in view."""
+    for width, height, en, night in ((1280, 800, False, False), (1280, 800, True, True), (390, 844, True, False), (390, 844, False, True)):
+        c = ctx_for(br, width, height, motion="reduce"); pg = c.new_page()
+        for handle in ("nwebos", "blog", "music", "writing", "cardbound"):
+            pg.goto(f"https://{H}{'/en' if en else ''}/chirp/@{handle}", wait_until="load")
+            if night:
+                pg.evaluate("document.documentElement.dataset.theme='summer-night'")
+            at_profile(pg, HANDLES[handle][0], handle, en)
+            win = chirp(pg); head = win.locator("[data-ch-prof]:visible")
+            expect(head.locator(".ch-ban")).to_be_visible(); pg.wait_for_timeout(250)
+            assert head.locator(".ch-emb").count() == 0, "no second copy of the avatar glyph on the cover"
+            g = head.evaluate("""e => { const r = s => e.querySelector(s).getBoundingClientRect(), ban = r('.ch-ban'), pav = r('.ch-pav'), who = r('.ch-who'),
+              bio = r('.ch-bio'), pa = r('.ch-pa'), top = r('.ch-top'), st = e.querySelector('.ch-st');
+              return { ban: ban.height, pavLeft: pav.left, whoLeft: who.left, whoTop: who.top, pavBottom: pav.bottom, bioW: bio.width, topW: top.width, bioLines: Math.round(bio.height / parseFloat(getComputedStyle(e.querySelector('.ch-bio')).lineHeight)),
+                paTop: pa.top, bioBottom: bio.bottom, paLeft: pa.left, topLeft: top.left, stTop: st ? st.getBoundingClientRect().top : null, hasPosts: !!st && /\d/.test(st.textContent), head: top.bottom - e.getBoundingClientRect().top } }""")
+            assert g["ban"] <= 80, g
+            assert g["whoLeft"] > g["pavLeft"] or width <= 390, g   # the name sits beside the picture
+            assert g["bioW"] >= g["topW"] - 28 - 1, ("the bio uses the whole column", g)
+            assert g["paTop"] >= g["bioBottom"] - 1, ("the actions are under the bio", g)
+            if width >= 1000:
+                assert g["paLeft"] - g["topLeft"] > 100 or g["paTop"] >= g["bioBottom"], g
+                assert g["head"] <= 270, ("a profile header leaves the window room for posts", g)
+                first = win.locator(".ch-tl .ch-row:visible").first
+                if first.count():
+                    box = first.bounding_box(); wb = win.locator(".chirp").bounding_box()
+                    assert box["y"] < wb["y"] + wb["height"] - 40, ("the first post is in view", box, wb)
+            shot(pg, f"chirp-profile-@{handle}-{width}-{'en' if en else 'de'}{'-night' if night else ''}.png")
+        close_static_context(c)
+    print("PASS Chirp profile header: plain cover without a second glyph, name beside the picture, bio across the column, actions under it, first post in view in the window (1280, 390; DE/EN; day/night)")
+
+
+def profile_cardbound_retry(br):
+    """e2e.mjs has no network: Card Bound's articles fail to load. The profile says so with a Retry, and shows no '0 posts'."""
+    for en in (False, True):
+        c = ctx_for(br, 390 if en else 1280, 844 if en else 800); pg = c.new_page()
+        pg.goto(f"https://{H}{'/en' if en else ''}/chirp/@cardbound", wait_until="load")
+        win = chirp(pg); head = win.locator('[data-ch-prof="cardbound"]')
+        retry = head.locator("[data-ch-retry]")
+        expect(retry).to_be_visible(); expect(retry).to_have_text("Retry" if en else "Erneut versuchen")
+        assert retry.get_attribute("href").endswith("/chirp/@cardbound"), retry.get_attribute("href")
+        assert retry.bounding_box()["height"] >= (44 if en else 36) - 1
+        expect(head.locator(".ch-st")).to_have_count(0)   # no numbers at all: not "0 posts" next to a load error
+        shot(pg, f"chirp-profile-@cardbound-retry-{'390' if en else '1280'}-{'en' if en else 'de'}.png")
+        close_static_context(c)
+    print("PASS Chirp Card Bound profile: a failed load shows a Retry button and no post count (DE, EN)")
+
+
+def guest_avatar(br):
+    """A guest without a Discord picture (or with one that does not load) shows the pixel profile picture, never a blank square."""
+    c = ctx_for(br, 1280, 800); pg = c.new_page()
+    pg.goto(f"https://{H}/chirp?f=guestbook", wait_until="load")
+    rows = chirp(pg).locator(".ch-row.ch-v:visible")
+    assert rows.count() >= 1
+    n = rows.evaluate_all("els => els.filter(e => !e.querySelector('.ch-av svg')).length")
+    assert n == 0, "every guest post has the pixel picture underneath"
+    close_static_context(c)
+    print("PASS Chirp guests: the pixel profile picture sits under every guest avatar")
 
 
 def profiles(br):
@@ -850,6 +933,9 @@ if __name__ == "__main__":
             profile_pages(br)
             profile_navigation(br)
             profile_no_js(br)
+            profile_header(br)
+            profile_cardbound_retry(br)
+            guest_avatar(br)
             profile_keyboard(br)
             name_marks(br)
             name_links(br)

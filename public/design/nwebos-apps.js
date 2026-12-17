@@ -811,6 +811,12 @@
       e.preventDefault(); chirpProfile(b.closest(".chirp"), "");
       return;
     }
+    // Retry on a profile whose articles did not load: ask the page again (its failure is only cached for 20 seconds).
+    if ((b = t.closest(".chirp [data-ch-retry]"))) {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); b.setAttribute("aria-busy", "true"); b.textContent = EN ? "Trying again…" : "Versuche es erneut …"; location.reload();
+      return;
+    }
     if ((b = t.closest(".chirp [data-ch-copy]"))) {
       copyText(b.dataset.chCopy).then(function () { tip(b, EN ? "Link copied" : "Link kopiert"); }, function () { location.href = b.dataset.chCopy; });
       return;

@@ -101,14 +101,17 @@ function profileArticle(area, lang, pin, st, shown) {
   const avatar = area === "cardbound" ? `<img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async">` : ic(PROFILE_AV[area], 48);
   const inside = p.link.startsWith("/");
   const stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
-  const stats = `<dl class="ch-st">${stat(de ? "Beiträge" : "Posts", st.posts ? `${st.posts}${st.more ? "+" : ""}` : "0")}${st.hearts ? stat(de ? "Herzen" : "Hearts", st.hearts) : ""}${st.latest ? stat(de ? "Zuletzt" : "Latest", `<time datetime="${st.latest}">${dayLabel(st.latest, lang)}</time>`) : ""}</dl>`;
+  const parts = (st.posts ? stat(de ? "Beiträge" : "Posts", `${st.posts}${st.more ? "+" : ""}`) : "") + (st.hearts ? stat(de ? "Herzen" : "Hearts", st.hearts) : "") + (st.latest ? stat(de ? "Zuletzt" : "Latest", `<time datetime="${st.latest}">${dayLabel(st.latest, lang)}</time>`) : "");
+  const stats = parts ? `<dl class="ch-st">${parts}</dl>` : "";
+  // No posts: Card Bound's articles come from its own feed, so an empty list there means "could not load" (and says so with a
+  // Retry, which reloads the page and asks again); the number is left out rather than saying 0 next to an error.
   const empty = st.posts ? "" : area === "cardbound"
-    ? `<p class="ch-empty ch-pempty">${de ? "Die Artikel konnten gerade nicht geladen werden." : "The articles could not be loaded just now."} <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Zum Card-Bound-Archiv" : "Open the Card Bound updates page"}</a></p>`
+    ? `<div class="ch-empty ch-pempty ch-retry" role="status"><p>${de ? "Die Artikel konnten gerade nicht geladen werden." : "The articles could not be loaded just now."}</p><p class="ch-retry-a"><a class="xpbtn" href="${profilePath(lang, area)}" data-ch-retry>${de ? "Erneut versuchen" : "Retry"}</a> <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Zum Card-Bound-Archiv" : "Open the Card Bound updates page"}</a></p></div>`
     : `<p class="ch-empty ch-pempty">${de ? `Hier ist noch nichts von ${esc(name)}. Bald zwitschert’s.` : `Nothing from ${esc(name)} here yet. The bird is warming up.`}</p>`;
   return `<article class="ch-pp p-${area}" id="prof-${area}" data-ch-prof="${area}" tabindex="-1" aria-labelledby="pn-${area}"${shown ? "" : " hidden"}>
 <a class="ch-back" href="${href(lang, "/chirp")}" data-ch-back>‹ ${de ? "Zurück zu Chirp" : "Back to Chirp"}</a>
-<div class="ch-ban" aria-hidden="true">${area === "cardbound" ? "" : `<span class="ch-emb">${ic(PROFILE_AV[area], 64)}</span>`}</div>
-<div class="ch-top"><span class="ch-pav">${avatar}</span><div class="ch-who"><h2 class="ch-pn" id="pn-${area}">${chirpName(name, de, { lg: true })}</h2><p class="ch-hd"><span class="sr">${de ? "Benutzername " : "Handle "}</span>@${handle}</p><p class="ch-bio">${p.bio[L]}</p>${stats}</div><div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(inside ? href(lang, p.link) : p.link)}"${inside ? "" : ' target="_blank" rel="noopener"'}>${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a><button type="button" class="xpbtn" data-ch-copy="${MAIN}${profilePath(lang, area)}">${de ? "Link kopieren" : "Copy link"}</button></div></div>${pin}${empty}</article>`;
+<div class="ch-ban" aria-hidden="true"></div>
+<div class="ch-top"><span class="ch-pav">${avatar}</span><div class="ch-who"><h2 class="ch-pn" id="pn-${area}">${chirpName(name, de, { lg: true })}</h2><p class="ch-hd"><span class="sr">${de ? "Benutzername " : "Handle "}</span>@${handle}</p></div><p class="ch-bio">${p.bio[L]}</p><div class="ch-meta">${stats}<div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(inside ? href(lang, p.link) : p.link)}"${inside ? "" : ' target="_blank" rel="noopener"'}>${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a><button type="button" class="xpbtn" data-ch-copy="${MAIN}${profilePath(lang, area)}">${de ? "Link kopieren" : "Copy link"}</button></div></div></div>${pin}${empty}</article>`;
 }
 
 /** "16.12.2026" in German, "16 Dec 2026" in English (the old window showed German dates in both). */
@@ -159,7 +162,6 @@ export const chirpIcon = k => `<svg class="ch-i" viewBox="0 0 14 14" width="14" 
 const berlinDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 const stamp = t => { const ms = Date.parse(String(t).replace(" ", "T") + "Z"); return Number.isFinite(ms) ? ms : 0; };
 const fmtTime = (t, lang) => { const ms = stamp(t); return ms ? new Date(ms).toLocaleTimeString(lang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }) : ""; };
-const initial = n => esc((String(n || "?")[0] || "?").toUpperCase());
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -215,7 +217,8 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
   };
   // A visitor post: Discord name and picture, the text, its replies. Same markup as visitorHTML in nwebos.js.
   const visitor = (e, re = false, about = null) => {
-    const av = e.avatar ? `<img src="${esc(e.avatar)}" width="${re ? 32 : 44}" height="${re ? 32 : 44}" alt="" loading="lazy" decoding="async">` : `<span class="ini">${initial(e.name)}</span>`;
+    // The pixel profile picture is always underneath: a guest without a Discord picture (or one that fails to load) keeps it.
+    const sz = re ? 32 : 44, av = `${ic("profile", sz)}${e.avatar ? `<img src="${esc(e.avatar)}" width="${sz}" height="${sz}" alt="" loading="lazy" decoding="async">` : ""}`;
     const time = `<time datetime="${esc(String(e.created_at).replace(" ", "T"))}Z">${re ? "" : `${dayLabel(berlinDay.format(new Date(stamp(e.created_at))), lang)}, `}${fmtTime(e.created_at, lang)}</time>`;
     const to = about ? `<p class="ch-to">${de ? "Antwort auf" : "Replying to"} <a href="${permalink(about.id)}">${esc(about.title)}</a></p>`
       : e.about && !re ? `<p class="ch-to">${older(e.about)}</p>` : "";
