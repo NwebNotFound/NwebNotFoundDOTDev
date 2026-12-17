@@ -637,7 +637,7 @@
   #wins .ed .edl .xtbl td:nth-child(3){display:block;font-size:12px;text-align:center;overflow-wrap:anywhere}
   #wins .ed .edl .xtbl td.acts{display:flex;flex-wrap:wrap;justify-content:flex-end;grid-column:1/-1;gap:5px;white-space:normal}
   #wins .ed .edl .xtbl td.acts .xpbtn+.xpbtn{margin-left:0}
-  #wins .ed .edl .xtbl td.acts .xpbtn,#wins .ed .edlisttools .xpbtn{min-height:44px}
+  #wins .ed .edl .xtbl td.acts .xpbtn,#wins .ed .edlisttools .xpbtn{min-height:44px;min-width:44px}   /* English "Edit" was 43px wide */
   #wins .ed .edw{overflow:auto}
   #wins .ed .edw>[data-form]{flex:none;min-height:100%;height:100%}
   #wins .ed .tool{
