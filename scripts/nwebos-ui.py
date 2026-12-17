@@ -291,16 +291,17 @@ with sync_playwright() as p:
     pg.wait_for_url(f"https://{H}/chirp?tab=guestbook")
     win = pg.locator('.win[aria-label="Chirp"]')
     win.locator("textarea").wait_for()
-    expect(win.locator('[data-ch-tab="guestbook"]')).to_have_attribute("aria-selected", "true")
+    expect(win.locator('[data-ch-f="guestbook"]')).to_have_attribute("aria-current", "page")
+    expect(win.locator("[data-chirp]")).to_have_attribute("data-f", "guestbook")
     assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden() and pg.locator("#desk").is_visible(), "a deep link skips boot and login"
     assert pg.evaluate("localStorage.getItem('nwebos.booted')") == "1", "deep link counts as seen"
     pg.wait_for_function("() => (document.querySelector('#smav').getAttribute('src') || '').startsWith('https://cdn.discordapp.com/')")
-    assert win.locator(".msgs .msg, .msgs .sys").count() >= 1, "server-rendered entries (or the empty state) in the window"
+    assert win.locator(".ch-feed .ch-row.ch-v, .ch-feed .ch-empty").count() >= 1, "server-rendered guestbook entries (or the empty state) in the window"
     assert pg.locator("#smav").get_attribute("src").startswith("https://cdn.discordapp.com/"), "rule 10: Discord avatar"
     win.locator("textarea").fill("Hallo aus NwebOS")
     win.locator("[data-gb-compose] button[type=submit]").click()
     pg.wait_for_function("() => document.querySelector('.win .gb-st.ok') && document.querySelector('.win .gb-st').textContent.includes('Danke!')", timeout=15000)
-    pg.wait_for_function("() => [...document.querySelectorAll('.win .msg p')].some(p => p.textContent === 'Hallo aus NwebOS')", timeout=10000)
+    pg.wait_for_function("() => [...document.querySelectorAll('.win .ch-row.ch-v .ch-msg')].some(p => p.textContent === 'Hallo aus NwebOS')", timeout=10000)
     shot(pg, "guestbook-1280.png")
     pg.goto(f"https://{H}/", wait_until="load")
     assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden(), "after a deep link the desktop shows no boot later"

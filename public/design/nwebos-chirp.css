@@ -53,7 +53,7 @@
  background:var(--ch-soft);border-bottom:1px solid var(--ch-rule);
  color:var(--ch-mut);font:700 12px/1.35 var(--f);font-variant-numeric:tabular-nums;scroll-margin-top:0
 }
-.ch-tl h3:target{background:var(--ch-over);box-shadow:inset 4px 0 #e39729}
+.ch-tl h3:is(:target,.is-day){background:var(--ch-over);box-shadow:inset 4px 0 #e39729}
 .ch-tl .today{margin:0;padding:0 5px;background:#a83027;color:#fff;font:700 10px/16px var(--f);font-style:normal;text-transform:uppercase}
 .ch-tl>li>ul>li{border-bottom:1px solid var(--ch-rule)}
 .ch-row,.ch-grp{display:grid;grid-template-columns:var(--ch-av) minmax(0,1fr);gap:0 12px;padding:12px 14px 4px}

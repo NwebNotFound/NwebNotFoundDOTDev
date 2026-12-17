@@ -347,8 +347,10 @@
     if (view === "saved") chirpSavedList(root);
     $$("[data-ch-pane]", root).forEach(function (p) { p.hidden = p.dataset.chPane !== (view || "home"); });
     // Day anchors (#2026-12-16) live in the visible timeline only, never in the hidden source section.
-    $$("#app-chirp h3[id], .chirp h3[id]").forEach(function (h) { h.removeAttribute("id"); });
-    if (!view) $$('[data-ch-pane="home"] h3[data-day]', root).forEach(function (h) { h.id = h.dataset.day; });
+    // Only the visible timeline keeps them; a heading that already has its id is left alone, so :target keeps matching.
+    var keep = view ? [] : $$('[data-ch-pane="home"] h3[data-day]', root);
+    $$("#app-chirp h3[id], .chirp h3[id]").forEach(function (h) { if (keep.indexOf(h) < 0) h.removeAttribute("id"); });
+    keep.forEach(function (h) { if (h.id !== h.dataset.day) h.id = h.dataset.day; });
     // The composer is built when the timeline is first shown (a hidden one loads nothing). Never rebuilt here:
     // that would drop a draft.
     if (!view && window.NwebOS && NwebOS.guestbook) NwebOS.guestbook(root.closest(".win") || root);
@@ -510,8 +512,18 @@
     chirpShow(root, state.view);
     chirpPlayers(root);
     if (post) post.scrollIntoView({ block: "center" });
-    var day = hashDay ? document.getElementById(hashDay) : null;
-    if (day && root.contains(day) && !day.closest("[hidden]")) day.scrollIntoView({ block: "start" });
+    var day = chirpDay(root);
+    if (day) day.scrollIntoView({ block: "start" });
+  }
+  // A feed link's day (#2026-12-16). Its heading gets its id after the page loaded, so the browser never makes it
+  // :target; a class marks it instead. Also called after a live refresh replaced the headings.
+  function chirpDay(root) {
+    var iso = /\/chirp$/.test(location.pathname) && /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : "";
+    var day = iso ? document.getElementById(iso) : null;
+    if (day && (!root.contains(day) || day.closest("[hidden]"))) day = null;
+    $$("h3.is-day", root).forEach(function (h) { if (h !== day) h.classList.toggle("is-day", false); });
+    if (day) day.classList.add("is-day");
+    return day;
   }
   // The hidden source section and the window share the server's ids (groups, the search field). Only the window
   // keeps them, so aria-controls and labels point at what is on screen. Day ids are handled by chirpShow.
@@ -519,7 +531,7 @@
     var src = document.getElementById("app-chirp");
     if (src && !src.contains(root)) $$("[id]", src).forEach(function (e) { if (e.tagName !== "H3") e.dataset.chId = e.id; e.removeAttribute("id"); });
     $$("[data-ch-id]", root).forEach(function (e) { e.id = e.dataset.chId; });
-    if (!root.dataset.view) $$('[data-ch-pane="home"] h3[data-day]', root).forEach(function (h) { h.id = h.dataset.day; });
+    if (!root.dataset.view) $$('[data-ch-pane="home"] h3[data-day]', root).forEach(function (h) { if (h.id !== h.dataset.day) h.id = h.dataset.day; });
   }
   /* ---------- the inline player: the native <audio> works without JS; this dresses it like the desktop ----------
      One tune at a time across Chirp. Nothing loads before Play (preload="none"). */
@@ -592,7 +604,7 @@
       chirpSaves(root); chirpMark(root, chirpQuery(root).get("post"));
       state.open.forEach(function (g) { var row = $('.ch-grp[data-g="' + g + '"] .ch-gb', feed); if (row) chirpGroup(row, true); });
       chirpPlayers(root);
-      if (!root.dataset.view && !feed.closest("[hidden]")) $$("h3[data-day]", feed).forEach(function (h) { h.id = h.dataset.day; });
+      if (!root.dataset.view && !feed.closest("[hidden]")) { $$("h3[data-day]", feed).forEach(function (h) { h.id = h.dataset.day; }); chirpDay(root); }
     }
   };
   function copyText(text) {

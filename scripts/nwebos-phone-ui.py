@@ -39,7 +39,7 @@ def ctx_for(br, width, night, cookie=""):
     return c
 
 
-SMALL = """() => [...document.querySelectorAll('.win.focus .wt .wb, .mbar button, .win.focus .mctl button, .win.focus .xpbtn, .win.focus .cats button, .win.focus .clf button, .win.focus .clh .rss, .win.focus .ch-tabs a, .win.focus .ch-chips button, .win.focus .ch-gb, .win.focus .ch-copy, .win.focus .props dd a, .win.focus .toc summary, .win.focus .rx button')]
+SMALL = """() => [...document.querySelectorAll('.win.focus .wt .wb, .mbar button, .win.focus .mctl button, .win.focus .xpbtn, .win.focus .cats button, .win.focus .clf button, .win.focus .clh .rss, .win.focus .ch-tabs a, .win.focus .ch-tool, .win.focus .ch-signin a, .win.focus .ch-a, .win.focus .ch-gb, .win.focus .ch-copy, .win.focus .props dd a, .win.focus .toc summary, .win.focus .rx button')]
   .filter((b) => b.offsetParent).map((b) => [b.getAttribute('aria-label') || b.textContent.trim().slice(0, 20), Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)])
   .filter(([, w, h]) => w < 40 || h < 36)"""
 
@@ -59,7 +59,7 @@ with sync_playwright() as p:
                 pg.wait_for_timeout(250)
                 assert pg.evaluate("document.documentElement.scrollWidth") <= width, (path, width, "horizontal scroll")
                 if name == "guestbook":
-                    login = pg.locator(".win.focus .say a.xpbtn")
+                    login = pg.locator(".win.focus .ch-signin a.xpbtn.discord")
                     login.wait_for()
                     assert login.evaluate("""a => {
                         const pane = a.closest('.wc'), b = pane.getBoundingClientRect(), l = a.getBoundingClientRect();
@@ -84,7 +84,7 @@ with sync_playwright() as p:
     # title bar: icons, not glyphs, on the phone
     assert pg.locator(".win.focus .wt .wb.x .ic2").is_visible() and pg.locator(".win.focus .wt .wb.x .wbt").is_hidden()
     # guestbook signed out: no disabled fake input, one Discord button across the width
-    pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load"); g = pg.locator(".win.focus .say"); g.wait_for()
+    pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load"); g = pg.locator(".win.focus .ch-signin"); g.wait_for()
     assert g.locator("input").count() == 0 and g.locator("a.xpbtn[href^='/auth/discord/login']").count() == 1
     bw = g.locator("a.xpbtn").bounding_box()["width"]; assert bw > 300, bw
     # blog: zero category counts hidden
@@ -116,16 +116,16 @@ with sync_playwright() as p:
             low = pg.evaluate(CONTRAST, [".win.focus .p3-tag b", ".win.focus .p3-stat", ".win.focus .p3-priv", ".win.focus .p3-card h3", ".win.focus .p3-tabs button", ".win.focus .p3-card h3 a"])   # profile v3
             assert not low, ("profile night contrast", width, low)
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, f"phone-profile-signedin-night-{width}.png"))
-            pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load"); pg.locator(".win.focus .msgs").wait_for(); pg.wait_for_timeout(400)
-            low = pg.evaluate(CONTRAST, [".win.focus .msg b", ".win.focus .msg time", ".win.focus .msg p", ".win.focus .gb-hi", ".win.focus .ch-tabs a", ".win.focus .ch-head b", ".win.focus .ch-head small"])
+            pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load"); pg.locator(".win.focus .ch-feed .ch-v").first.wait_for(); pg.wait_for_timeout(400)
+            low = pg.evaluate(CONTRAST, [".win.focus .ch-v .ch-by b", ".win.focus .ch-v .ch-by time", ".win.focus .ch-v .ch-msg", ".win.focus .ch-v .ch-to", ".win.focus .ch-tabs a", ".win.focus .ch-head b", ".win.focus .ch-head small"])
             assert not low, ("guestbook night contrast", width, low)
-            ta = pg.locator(".win.focus .gb-form textarea")
+            ta = pg.locator(".win.focus .ch-compose textarea")
             if ta.count():
                 assert ta.evaluate("e => getComputedStyle(e).backgroundColor") != "rgb(255, 255, 255)", "composer is a night field"
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, f"phone-guestbook-signedin-night-{width}.png"))
             # Chirp's timeline and feed list at night
-            pg.goto(f"https://{H}/chirp?tab=changelog", wait_until="load"); pg.locator(".win.focus .chirp").wait_for(); pg.wait_for_timeout(300)
-            low = pg.evaluate(CONTRAST, [".win.focus .ch-tl h3", ".win.focus .ch-row:not([hidden]) b", ".win.focus .ch-row:not([hidden]) p", ".win.focus .ch-row .ctag", ".win.focus .ch-chips button"])
+            pg.goto(f"https://{H}/chirp?f=updates", wait_until="load"); pg.locator(".win.focus .chirp").wait_for(); pg.wait_for_timeout(300)
+            low = pg.evaluate(CONTRAST, [".win.focus .ch-tl h3", ".win.focus .ch-row:not([hidden]) b", ".win.focus .ch-row:not([hidden]) p", ".win.focus .ch-row .ctag", ".win.focus .ch-tabs a", ".win.focus .ch-tools a"])
             assert not low, ("Chirp night contrast", width, low)
             c.unroute_all(behavior="ignoreErrors"); c.close()
         print("PASS 375/390/430 night signed in: profile and guestbook text contrast >= 4.5:1, night composer")

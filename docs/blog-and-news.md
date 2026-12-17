@@ -26,24 +26,43 @@ A confirmed public edit refreshes open Blog, reader and search windows in the sa
 
 ## Chirp
 
-[Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It has six tabs, and each has its own address:
+[Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It is one timeline: Card Bound articles, blog posts, music, writing, the pixel wall, website and Minecraft server releases and guestbook posts, newest day first. Each post shows its source’s picture and name, its text and plain actions underneath.
 
-- **Home** (`/chirp`) lists publications: Card Bound articles, blog posts, music, writing and the pixel wall. When one source publishes three or more items on the same day, Home shows one row such as “Card Bound · 16 updates”. Select it to expand the items in place. Home shows no pull request numbers.
-- **Changelog** (`/chirp?tab=changelog`) lists website and Minecraft server releases with their labels and pull request links.
-- **Guestbook** (`/chirp?tab=guestbook`) shows the latest entries. Visitors sign in with Discord to write one. Turnstile and moderation in [Admin](https://nwebnotfound.dev/en/admin/guestbook) are unchanged. Each Discord account can post at most three entries in ten minutes. A fourth gets a friendly wait message, and the draft stays in the field.
-- **RSS** (`/chirp?tab=rss`) lists every existing feed with a copy button. The guestbook has no feed.
-- **Search** (`/chirp?tab=search&q=words`) searches the titles and texts listed on Home and Changelog. Guestbook entries are never searched. It works without JavaScript.
-- **Saved** (`/chirp?tab=saved`) lists entries a visitor marked with **Save**. The list stays in that browser (`nwebos.chirp.saved`) and is never sent to the server.
+Filter words above the timeline narrow it down. Each has its own address and works without JavaScript, because the server hides the other posts:
 
-Choosing **Card Bound** on Home or **Website** on Changelog shows that source's official profile: banner, picture, a short text, its links and its feed. **Follow** is a note in the visitor's browser (`nwebos.chirp.follow`). When a followed source has something newer, its button gets a dot until the visitor opens it. There is no account, no follower count and no request.
+- **All** (`/chirp`) shows everything.
+- **Following** (`/chirp?f=following`) shows the sources a visitor follows (see below).
+- **Games** (`/chirp?f=games`) shows Card Bound in its original English.
+- **Music** (`/chirp?f=music`) shows Studio releases. A track or loop plays right in the timeline, one at a time across Chirp. Nothing loads before Play. Without JavaScript the browser’s own player is shown.
+- **Reading** (`/chirp?f=reading`) shows blog posts and writing.
+- **Updates** (`/chirp?f=updates`) shows website, server and pixel wall releases with their labels and pull request links.
+- **Guestbook** (`/chirp?f=guestbook`) shows only visitor posts.
 
-Every entry with a feed ID has its own address, `/chirp?post=<id>`. **Link** under the source tag copies it. Opening it selects the right tab, opens the group and marks the entry. An entry that has been withdrawn or has left the list gets a short note instead.
+When one source publishes three or more items on the same day, the timeline shows one post such as “Card Bound: 16 updates”. Select **Show all** to open the items in place.
 
-Old addresses still work. `/changelog` and `/guestbook`, with or without `/de` or `/en`, redirect permanently to the matching Chirp tab and keep `?area=`. Links to a day, such as `/changelog#2026-12-16`, open the tab that has that day. Windows saved in a browser before Chirp reopen as Chirp. The feeds, `/api/changelog`, `/api/guestbook`, Admin and [mc.nwebnotfound.dev/changelog](https://mc.nwebnotfound.dev/changelog) keep their addresses.
+Three icons on the right open the tools:
+
+- **Search** (`/chirp?tab=search&q=words`) searches names, titles and texts of every post, including guestbook posts. It works without JavaScript.
+- **Saved** (`/chirp?tab=saved`) lists posts a visitor marked with the bookmark. The list stays in that browser (`nwebos.chirp.saved`) and is never sent to the server.
+- **Subscribe (RSS)** (`/chirp?tab=rss`) lists every existing feed with a copy button. The guestbook has no feed.
+
+Choosing **Games** or **Updates** shows that source’s official profile above its posts: banner, picture, a short text, its links and its feed. **Follow** is a note in the visitor’s browser (`nwebos.chirp.follow`). When a followed source has something newer, the Following filter gets a dot until the visitor opens it. There is no account, no follower count and no request.
+
+Every post with an ID has its own address, `/chirp?post=<id>`. Guestbook posts use `gb-<number>`. The link icon copies it. Opening it shows All, opens the group and marks the post. A post that has been withdrawn or has left the list gets a short note instead.
+
+### Posting, replies and hearts
+
+The composer sits above the timeline. Signed out, it explains that posts and Discord names are public and offers **Sign in with Discord**. Signed in, it asks “What’s on your mind?”. Turnstile loads when the field is first used, not when Chirp opens. Each Discord account can post at most three times in ten minutes. A fourth gets a friendly wait message, and the draft stays in the field. Moderation in [Admin](https://nwebnotfound.dev/en/admin/guestbook) is unchanged. With the Guestbook filter on, **Edit** opens it.
+
+Signed-in visitors can reply to and heart every post, Nils’ own posts included. A reply goes through the same composer. A line above the text names the post, and **Cancel** or Escape returns to a new post. A reply to a guestbook post is stored with `parent_id`. A reply to an official post is stored with `about` set to that post’s ID and appears under it. If that post leaves the timeline, the reply stays as a guestbook post marked “Replying to an older post”. After posting, Chirp reloads the timeline and shows the new post, switching to All if a filter hid it.
+
+Old addresses still work. `/changelog` and `/guestbook`, with or without `/de` or `/en`, redirect permanently to Chirp. `?tab=guestbook` opens the Guestbook filter, `?tab=changelog` opens Updates, and `?area=<source>` opens the filter for that source. Links to a day, such as `/changelog#2026-12-16`, open All at that day. Windows saved in a browser before Chirp reopen as Chirp. The feeds, `/api/changelog`, `/api/guestbook`, Admin and [mc.nwebnotfound.dev/changelog](https://mc.nwebnotfound.dev/changelog) keep their addresses.
+
+Apply `migrations/0028_blog_covers.sql` once before the release. It adds a separate table to the existing D1 database. The regular schema check verifies its columns before deploying the Worker.
 
 ## What appears automatically
 
-Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed.xml) use the same public timeline. Published posts, playable Studio releases and published writing link to the original item. Each source contributes up to 30 entries. The feed contains the newest 30 combined, one item per entry, including items that Home groups. The browser checks the open Chirp window on focus and every two minutes. It keeps the last readable version during connection failures.
+Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed.xml) use the same public timeline. Published posts, playable Studio releases and published writing link to the original item. Each source contributes up to 30 entries. The feed contains the newest 30 combined, one item per entry, including items that the timeline groups. The browser checks the open Chirp window on focus and every two minutes. It keeps the last readable version during connection failures.
 
 - A live release note dated after today (Europe/Berlin) stays off Chirp, the API and both feeds until that day.
 
@@ -52,7 +71,7 @@ Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed
 - A successful production run of `bash scripts/deploy.sh` publishes notes from merged pull requests included in the deployed revision. A dry run, a failed upload or a merge by itself makes no website announcement.
 - If the Worker deployment succeeds but publishing the notes fails, rerun `node scripts/publish-changelog.mjs --remote --deployed-head <full-deployed-commit>` from a checkout containing the deployed history. Verify the commit against the deployment log. The publisher preserves editor changes and withdrawn notes, and reuses the same source ID on retry.
 - Manual release notes remain available in Admin. Use them for updates that have no post or deployment of their own.
-- Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. Home shows a filter for each source that has entries. Readers can share a view such as `/en/chirp?area=music`.
+- Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. The area decides the Chirp filter: `site`, `mc` and `pixelwall` land in Updates, `blog` and `stories` in Reading, `music` in Music. Readers can share a view such as `/en/chirp?f=music`.
 - Editing a new release preserves its feed identity. The upgrade keeps the old feed identifiers for unchanged entries. Two distinct entries can share a day and title.
 
 ## Feeds by topic
@@ -63,7 +82,7 @@ Music, the pixel wall and NwebOS (website changes) each have a feed of their own
 
 [Chirp for Card Bound](https://nwebnotfound.dev/en/chirp?area=cardbound) shows articles from the [public game feed](https://cardbound.nwebnotfound.dev/feed.xml) in their original English. The same articles enter the [German](https://nwebnotfound.dev/changelog/feed.xml) and [English](https://nwebnotfound.dev/en/changelog/feed.xml) What’s New feeds. Their links, dates and permanent IDs match the originals. The Blog and Writing feeds remain separate.
 
-The **RSS** tab in Chirp lists the game’s feed for all updates and its topic feeds (news, patch notes, cards, expansions, lore and stories). **File → Subscribe** opens the combined What’s New feed. On Home, choose **Card Bound** to see only the game. The [game’s updates page](https://cardbound.nwebnotfound.dev/updates) has every article.
+The **RSS** tab in Chirp lists the game’s feed for all updates and its topic feeds (news, patch notes, cards, expansions, lore and stories). **File → Subscribe** opens the combined What’s New feed. Choose **Games** to see only the game. The [game’s updates page](https://cardbound.nwebnotfound.dev/updates) has every article.
 
 Publish or withdraw articles in the game. The main site checks its public RSS on demand, with a two-minute cache per Cloudflare location. No login, scheduled import, database copy or manual announcement is needed. If the game feed is unavailable, the site continues to serve its own news and checks the game again on a request after 20 seconds. Tests on localhost do not contact production.
 
@@ -80,3 +99,11 @@ Apply `migrations/0028_blog_covers.sql` once before the release. It adds a separ
 A reply is an ordinary row in `entries` with `parent_id` set (one level). Reports, hiding, the limit of three posts per ten minutes, the data export and account deletion therefore apply to replies too. Hiding an entry hides its replies, deleting it deletes them. Hearts live in `entry_hearts`, one per account and entry. The count is public, who left a heart is not. Neither reaches RSS or Discord.
 
 Apply `migrations/0030_guestbook_replies.sql` once before the release. It is additive. An earlier version of the site can still read the table, but lists replies as ordinary entries.
+
+## Hearts and replies on official posts
+
+Hearts on official posts live in `post_hearts`, one per account and post ID (`release-<n>`, `blog-<slug>`, `music-<id>`, `stories-<slug>` or `cardbound:updates:<slug>`). An account can give at most 2000. The count is public, who left a heart is not. The data export lists them as `chirp_hearts`, and account deletion removes them. Neither hearts nor replies reach RSS or Discord.
+
+The timeline, hearts and reply counts come from one public read. The open window refreshes it on focus and every two minutes with an ETag, so an unchanged timeline costs a 304 and no rendering in the browser. The hearts an account gave are fetched once per visit, not on every refresh.
+
+Apply `migrations/0031_chirp_posts.sql` once before the release, after a fresh backup, with `d1 execute --remote --file`. It adds the column `entries.about` and the table `post_hearts`. Nothing existing changes. An earlier version of the site ignores both. Until the migration is there, Chirp shows no heart or reply buttons on official posts.

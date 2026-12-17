@@ -170,7 +170,8 @@ def project_links(browser):
             # A closed folder can still be in the browser's history. Back
             # must refresh it, even if the hidden source still has old rows.
             win.locator('.tasks [data-open="chirp"][href$="tab=guestbook"]').click()
-            expect(p.locator(".win.focus .chat")).to_be_visible()
+            expect(p.locator(".win.focus .chirp[data-f=guestbook]")).to_be_visible()
+            expect(p.locator('.win.focus .ch-tabs [data-ch-f="guestbook"]')).to_have_attribute("aria-current", "page")
             p.locator(".win:has(.projects) .wb.x").evaluate("b=>b.click()")
             expect(p.locator(".win .projects")).to_have_count(0)
             p.evaluate("""() => {

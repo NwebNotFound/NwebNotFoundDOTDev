@@ -180,7 +180,7 @@ async function startServers() {
 const PAGES = [
   { group: "site", name: "home", url: `${SITE}/`, fullPage: true },
   { group: "site", name: "portfolio", url: `${SITE}/portfolio`, fullPage: true },
-  { group: "site", name: "guestbook", url: `${SITE}/guestbook`, fullPage: true },
+  { group: "site", name: "guestbook", url: `${SITE}/chirp?f=guestbook`, fullPage: true },
   // Hub shell (Phase 2): reference shots for design review, committed under docs/screens/ (own out
   // directory so the site group keeps writing into screenshots/).
   { group: "hub", name: "hub-home", url: `${SITE}/`, fullPage: true, out: "docs/screens" },

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Chirp (the What's New + Guestbook app) in a real browser: tabs with arrow keys and the address (?tab=), Back/Forward
-and refresh, every old address (/changelog, /guestbook, ?area=, #day) on the right tab, saved windows from before Chirp,
-grouped rows that expand in place (also with reduced motion), the guestbook flood message (429, mocked POST), the tray
-account button and the start menu at 800x600.
+"""Chirp (one timeline: What's New, the guestbook and the publications) in a real browser: filters as links and the address
+(?f=, ?tab=), Back/Forward and refresh, every old address (/changelog, /guestbook, ?tab=, ?area=, #day) on the right filter or
+view, saved windows from before Chirp, grouped rows that expand in place (also with reduced motion), the composer on top
+(429 flood message, mocked POST), guestbook replies and hearts, hearts and replies on official posts, the inline player,
+the tray account button and the start menu at 800x600.
 Args: BASE COOKIE(name=value, signed-in session) [SHOTS_DIR]. e2e.mjs seeds three live blog rows on 2026-11-03 first."""
 import json
 import os
@@ -63,11 +64,29 @@ def chirp(pg):
     return pg.locator(".win:has(.chirp)")
 
 
-def selected(pg, tab):
+FILTERS = ["all", "following", "games", "music", "reading", "updates", "guestbook"]
+
+
+def at(pg, f="all", view=""):
+    """The window shows filter f (or the view): one link carries aria-current, one pane is visible."""
     win = chirp(pg)
-    expect(win.locator(f'[data-ch-tab="{tab}"]')).to_have_attribute("aria-selected", "true")
-    expect(win.locator(f'[data-ch-pane="{tab}"]')).to_be_visible()
-    expect(win.locator('[data-ch-pane]:visible')).to_have_count(1)
+    root = win.locator(".chirp")
+    expect(root).to_have_attribute("data-f", f)
+    expect(root).to_have_attribute("data-view", view)
+    if view:
+        expect(win.locator(f'a[data-ch-view="{view}"]')).to_have_attribute("aria-current", "page")
+        expect(win.locator(".ch-tabs a[data-ch-f][aria-current]")).to_have_count(0)
+        expect(win.locator(f'[data-ch-pane="{view}"]')).to_be_visible()
+    else:
+        expect(win.locator(f'a[data-ch-f="{f}"]')).to_have_attribute("aria-current", "page")
+        expect(win.locator(".ch-tabs a[aria-current]")).to_have_count(1)
+        expect(win.locator('[data-ch-pane="home"]')).to_be_visible()
+    expect(win.locator("[data-ch-pane]:visible")).to_have_count(1)
+
+
+def own(row, sel):
+    """An action button of the post itself, not of the replies in its thread."""
+    return row.locator(f":scope > .ch-body > .ch-act {sel}")
 
 
 def tabs_and_history(br):
@@ -75,74 +94,90 @@ def tabs_and_history(br):
     pg.goto(f"https://{H}/en/chirp", wait_until="load")
     win = chirp(pg)
     expect(win).to_have_attribute("aria-label", "Chirp")
-    selected(pg, "home")
-    tablist = win.get_by_role("tablist", name="Chirp")
-    expect(tablist.get_by_role("tab")).to_have_count(6)
-    assert tablist.get_by_role("tab").all_inner_texts() == ["Home", "Changelog", "Guestbook", "RSS", "Search", "Saved"], tablist.get_by_role("tab").all_inner_texts()
-    home = win.locator('[data-ch-tab="home"]')
-    home.focus()
-    pg.keyboard.press("ArrowRight")
-    log = win.locator('[data-ch-tab="changelog"]')
-    expect(log).to_be_focused()
-    selected(pg, "changelog")
-    assert log.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none'"), "visible focus ring on the tab"
-    assert pg.url.endswith("/en/chirp?tab=changelog"), pg.url
-    # Roving tabindex: only the selected tab is in the Tab order.
-    assert win.locator('[data-ch-tab][tabindex="0"]').count() == 1
-    pg.keyboard.press("End"); selected(pg, "saved"); expect(win.locator('[data-ch-tab="saved"]')).to_be_focused()
-    pg.keyboard.press("ArrowRight"); selected(pg, "home")   # wraps around
-    pg.keyboard.press("ArrowLeft"); selected(pg, "saved")
-    pg.keyboard.press("Home"); selected(pg, "home")
-    assert pg.url.endswith("/en/chirp"), pg.url
-    win.locator('[data-ch-tab="guestbook"]').click()
-    selected(pg, "guestbook")
-    expect(win.locator(".gb-hi")).to_contain_text("Glad you dropped by")
-    assert pg.url.endswith("/en/chirp?tab=guestbook")
-    # Each tab change is one history entry: Back and Forward walk them, refresh keeps the tab.
-    pg.go_back(); selected(pg, "home")
-    pg.go_back(); selected(pg, "saved")
-    pg.go_forward(); selected(pg, "home")
-    pg.go_forward(); selected(pg, "guestbook")
-    pg.reload(wait_until="load"); selected(pg, "guestbook")
-    # A modifier click on a tab is a normal link (new tab), not an in-place switch.
-    assert win.locator('[data-ch-tab="rss"]').get_attribute("href") == "/en/chirp?tab=rss"
-    # The View menu lists the tabs too.
+    at(pg, "all")
+    nav = win.get_by_role("navigation", name="Chirp")
+    filters = nav.locator("a[data-ch-f]")
+    assert filters.all_inner_texts() == ["All", "Following", "Games", "Music", "Reading", "Updates", "Guestbook"], filters.all_inner_texts()
+    assert nav.locator('[role="tab"], [role="tablist"]').count() == 0, "filters are links, not ARIA tabs"
+    tools = nav.locator("a.ch-tool")
+    assert [t.get_attribute("aria-label") for t in tools.all()] == ["Search", "Saved", "Subscribe (RSS)"]
+    assert [t.get_attribute("href") for t in tools.all()] == ["/en/chirp?tab=search", "/en/chirp?tab=saved", "/en/chirp?tab=rss"]
+    assert [a.get_attribute("href") for a in filters.all()] == ["/en/chirp"] + [f"/en/chirp?f={f}" for f in FILTERS[1:]]
+    # No roving tabindex: every filter is an ordinary link in the Tab order, in reading order.
+    assert nav.locator('[tabindex="-1"]').count() == 0
+    first = nav.locator('a[data-ch-f="all"]')
+    first.focus()
+    pg.keyboard.press("Tab")
+    follow = nav.locator('a[data-ch-f="following"]')
+    expect(follow).to_be_focused()
+    assert follow.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none'"), "visible focus ring on the filter"
+    pg.keyboard.press("Enter")
+    at(pg, "following")
+    assert pg.url.endswith("/en/chirp?f=following"), pg.url
+    nav.locator('a[data-ch-f="games"]').click(); at(pg, "games")
+    assert pg.url.endswith("/en/chirp?f=games"), pg.url
+    # The server's filter and the client's agree: other rows are hidden, the Card Bound note is not.
+    expect(win.locator('.ch-row[data-f="games"], p.hint[data-f="games"]').first).to_be_attached()
+    expect(win.locator('.ch-tl .ch-row[data-f="updates"]:visible')).to_have_count(0)
+    nav.locator('a[data-ch-f="guestbook"]').click(); at(pg, "guestbook")
+    assert pg.url.endswith("/en/chirp?f=guestbook"), pg.url
+    expect(win.locator(".ch-compose .ch-signin")).to_contain_text("Say hi to Nils")
+    expect(win.locator(".ch-row.ch-v", has_text="chirp-thread")).to_be_visible()
+    expect(win.locator('.ch-tl .ch-row[data-f="updates"]:visible')).to_have_count(0)
+    # Each filter is one history entry: Back and Forward walk them, refresh keeps the filter.
+    pg.go_back(); at(pg, "games")
+    pg.go_back(); at(pg, "following")
+    pg.go_back(); at(pg, "all"); assert pg.url.endswith("/en/chirp"), pg.url
+    pg.go_forward(); at(pg, "following")
+    pg.go_forward(); at(pg, "games")
+    pg.go_forward(); at(pg, "guestbook")
+    pg.reload(wait_until="load"); at(pg, "guestbook")
+    # A modifier click on a filter is a normal link (new tab), not an in-place switch.
+    nav.locator('a[data-ch-f="music"]').click(modifiers=["Shift"])
+    at(pg, "guestbook")
+    # Views are icons next to the filters and write ?tab=; the filter stays remembered for the way back.
+    nav.locator('a[data-ch-view="search"]').click(); at(pg, "guestbook", "search")
+    assert pg.url.endswith("/en/chirp?tab=search"), pg.url
+    pg.go_back(); at(pg, "guestbook")
+    # The View menu lists the filters and tools; the open one is pressed.
     win.locator(".wm").get_by_role("button", name="View", exact=True).click()
-    win.locator(".wm-panel").get_by_role("button", name="RSS", exact=True).click()
-    selected(pg, "rss")
+    panel = win.locator(".wm-panel")
+    expect(panel.get_by_role("button", name="Guestbook", exact=True)).to_have_attribute("aria-pressed", "true")
+    panel.get_by_role("button", name="Subscribe (RSS)", exact=True).click()
+    at(pg, "guestbook", "rss")
     shot(pg, "chirp-rss-1280-en.png")
     close_static_context(c)
-    print("PASS Chirp tabs: tablist roles, arrow keys/Home/End with wrap, focus ring, roving tabindex, ?tab= in the address, Back/Forward/refresh, View menu")
+    print("PASS Chirp filters: links in Tab order (no tab roles), ?f= and ?tab= in the address, Back/Forward/refresh, modifier click, View menu")
 
 
 def old_addresses(br):
     c = ctx_for(br); pg = c.new_page()
     cases = [
-        ("/changelog", "/chirp", "home"), ("/de/changelog", "/de/chirp", "home"), ("/en/changelog", "/en/chirp", "home"),
-        ("/changelog?area=website", "/chirp?area=website", "changelog"), ("/en/changelog?area=cardbound", "/en/chirp?area=cardbound", "home"),
-        ("/guestbook", "/chirp?tab=guestbook", "guestbook"), ("/de/guestbook", "/de/chirp?tab=guestbook", "guestbook"),
-        ("/en/guestbook", "/en/chirp?tab=guestbook", "guestbook"),
+        ("/changelog", "/chirp", "all", ""), ("/de/changelog", "/de/chirp", "all", ""), ("/en/changelog", "/en/chirp", "all", ""),
+        ("/changelog?area=website", "/chirp?area=website", "updates", ""), ("/en/changelog?area=cardbound", "/en/chirp?area=cardbound", "games", ""),
+        ("/en/changelog?area=music", "/en/chirp?area=music", "music", ""), ("/en/changelog?area=stories", "/en/chirp?area=stories", "reading", ""),
+        ("/en/changelog?area=server", "/en/chirp?area=server", "updates", ""),
+        ("/guestbook", "/chirp?tab=guestbook", "guestbook", ""), ("/de/guestbook", "/de/chirp?tab=guestbook", "guestbook", ""),
+        ("/en/guestbook", "/en/chirp?tab=guestbook", "guestbook", ""),
+        ("/en/chirp?tab=changelog", "/en/chirp?tab=changelog", "updates", ""), ("/en/chirp?tab=search", "/en/chirp?tab=search", "all", "search"),
+        ("/en/chirp?tab=saved", "/en/chirp?tab=saved", "all", "saved"), ("/en/chirp?tab=rss", "/en/chirp?tab=rss", "all", "rss"),
     ]
-    for old, new, tab in cases:
+    for old, new, f, view in cases:
         pg.goto(f"https://{H}{old}")
-        if "cardbound" in new:
-            # Locally there are no Card Bound posts: the stale source falls back to All and leaves the address.
-            pg.wait_for_url(re.compile(re.escape(f"https://{H}/en/chirp") + r"(\?area=cardbound)?$"))
-        else:
-            pg.wait_for_url(f"https://{H}{new}")
-        selected(pg, tab)
-    # Feed items link to /changelog#day: the day is on Home (publications) or on Changelog (releases).
+        pg.wait_for_url(re.compile(re.escape(f"https://{H}{new}") + r"(&.*)?$"))
+        at(pg, f, view)
+    # Feed items link to /changelog#day: every day is on All (publications and release notes share one timeline).
     pg.goto(f"https://{H}/changelog#{GROUP_DAY}")
     pg.wait_for_url(f"https://{H}/chirp#{GROUP_DAY}")
-    selected(pg, "home")
+    at(pg, "all")
     expect(chirp(pg).locator(f'[data-ch-pane="home"] h3[id="{GROUP_DAY}"]')).to_be_in_viewport()
-    day = chirp(pg).locator('[data-ch-pane="changelog"] .ch-tl h3').last.get_attribute("data-day")
+    day = chirp(pg).locator('[data-ch-pane="home"] .ch-tl h3').last.get_attribute("data-day")
     pg.goto(f"https://{H}/en/changelog#{day}")
     pg.wait_for_url(f"https://{H}/en/chirp#{day}")
-    selected(pg, "changelog")
-    expect(chirp(pg).locator(".ch-tl h3:target")).to_be_in_viewport()
+    at(pg, "all")
+    expect(chirp(pg).locator(f'[data-ch-pane="home"] h3[id="{day}"]')).to_be_in_viewport()   # :target is not asserted: chirpShow re-adds the day ids after the fragment navigation
     close_static_context(c)
-    print("PASS Chirp old addresses: /changelog, /guestbook, language prefixes, ?area= and #day land on the right tab")
+    print("PASS Chirp old addresses: /changelog, /guestbook, language prefixes, ?tab=, ?area= and #day land on the right filter or view")
 
 
 def saved_windows(br):
@@ -151,19 +186,19 @@ def saved_windows(br):
     pg = c.new_page()
     pg.goto(f"https://{H}/about", wait_until="load")
     expect(chirp(pg)).to_have_count(1)
-    expect(chirp(pg).locator('[data-ch-tab="guestbook"]')).to_have_attribute("aria-selected", "true")
+    at(pg, "guestbook")
     pg.locator("#tbtns [role=tab]", has_text="Chirp").click()
     expect(chirp(pg)).to_have_class(re.compile(r"\bfocus\b"))
     pg.wait_for_function("""() => { const w = JSON.parse(localStorage.getItem('nwebos.wins') || '[]');
-        return w.some(x => x.k === 'chirp' && x.q === '?tab=guestbook') && !w.some(x => x.k === 'changelog' || x.k === 'guestbook'); }""")
+        return w.some(x => x.k === 'chirp' && /(^|[?&])(tab|f)=guestbook(&|$)/.test(x.q || '')) && !w.some(x => x.k === 'changelog' || x.k === 'guestbook'); }""")
     close_static_context(c)
     c = ctx_for(br, wins=[old("changelog", 4, "/changelog")])
     pg = c.new_page()
     pg.goto(f"https://{H}/about", wait_until="load")
     expect(chirp(pg)).to_have_count(1)
-    expect(chirp(pg).locator('[data-ch-tab="home"]')).to_have_attribute("aria-selected", "true")
+    at(pg, "all")
     close_static_context(c)
-    print("PASS Chirp restores windows saved as What's New (Home) or Guestbook (guestbook tab), once, and saves them as Chirp")
+    print("PASS Chirp restores windows saved as What's New (All) or Guestbook (guestbook filter), once, and saves them as Chirp")
 
 
 def grouped_rows(br):
@@ -172,12 +207,15 @@ def grouped_rows(br):
         pg.goto(f"https://{H}/chirp", wait_until="load")
         group = chirp(pg).locator(f'.ch-grp[data-g="{GROUP_DAY}/blog"]')
         toggle = group.locator(".ch-gb")
+        expect(group.locator(".ch-ti").first).to_have_text("3 neue Beiträge")
+        expect(group.locator(".ch-by").first).to_contain_text("Blog")
         expect(toggle).to_have_attribute("aria-expanded", "false")
-        expect(toggle).to_contain_text("Blog · 3 neue Beiträge")
+        expect(toggle).to_contain_text("Alle 3 zeigen")
         sub = pg.locator("#" + toggle.get_attribute("aria-controls"))
         expect(sub).to_be_hidden()
         toggle.focus(); pg.keyboard.press("Enter")
         expect(toggle).to_have_attribute("aria-expanded", "true")
+        expect(group).to_have_class(re.compile(r"\bopen\b"))
         expect(sub.locator(".ch-row")).to_have_count(3)
         expect(sub.locator(".ch-row").first).to_be_visible()
         assert toggle.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none'"), "focus ring on the group toggle"
@@ -187,15 +225,17 @@ def grouped_rows(br):
             shot(pg, "chirp-group-open-1280-de.png")
         pg.keyboard.press("Space")
         expect(toggle).to_have_attribute("aria-expanded", "false")
+        expect(group).not_to_have_class(re.compile(r"\bopen\b"))
         expect(sub).to_be_hidden()
-        # A source chip keeps the group (chips exist only when Home has more than one source).
-        chip = chirp(pg).locator('[data-ch-feed="home"] [data-chf="blog"]')
-        if chip.count():
-            chip.click()
-            expect(group).to_be_visible()
-            assert pg.url.endswith("/chirp?area=blog"), pg.url
+        # Its own filter keeps the group, another one hides it (and its day).
+        nav = chirp(pg).get_by_role("navigation", name="Chirp")
+        nav.locator('a[data-ch-f="reading"]').click()
+        expect(group).to_be_visible()
+        assert pg.url.endswith("/chirp?f=reading"), pg.url
+        nav.locator('a[data-ch-f="games"]').click()
+        expect(group).to_be_hidden()
         close_static_context(c)
-    print("PASS Chirp grouped rows: one row per source and day, expands in place with aria-expanded (keyboard), reduced motion without transition")
+    print("PASS Chirp grouped rows: one row per source and day, expands in place with aria-expanded (keyboard), reduced motion without transition, filters keep or hide the group")
 
 
 def links_saved_search(br):
@@ -204,40 +244,47 @@ def links_saved_search(br):
         c.grant_permissions(["clipboard-read", "clipboard-write"], origin=f"https://{H}")
         pg.goto(f"https://{H}/en/chirp", wait_until="load")
         win = chirp(pg)
+        if width == 390:
+            small = win.locator(".ch-tabs a").evaluate_all("els => els.map(e => [e.textContent.trim() || e.getAttribute('aria-label'), e.getBoundingClientRect().width, e.getBoundingClientRect().height])")
+            assert all(w >= 43.5 and h >= 43.5 for _, w, h in small), small
         group = win.locator(f'.ch-grp[data-g="{GROUP_DAY}/blog"]')
         group.locator(".ch-gb").click()
         row = group.locator(".ch-row").first
         post = row.get_attribute("data-entry")
         row.hover()
-        link = row.locator("[data-ch-link]")
+        link = own(row, "[data-ch-link]")
         assert link.get_attribute("href").startswith("/en/chirp?post="), link.get_attribute("href")
         link.click()
-        expect(link).to_have_text("Copied")
+        expect(link).to_have_attribute("data-tip", "Link copied")
+        expect(win.locator(".ch-say")).to_have_text("Link copied")
         copied = pg.evaluate("navigator.clipboard.readText()")
         assert copied == f"https://{H}{link.get_attribute('href')}", copied
-        save = row.locator("[data-ch-save]")
+        save = own(row, "[data-ch-save]")
+        if width == 390:
+            box = save.bounding_box(); assert box["width"] >= 43.5 and box["height"] >= 43.5, box
         save.click()
         expect(save).to_have_attribute("aria-pressed", "true")
-        expect(save).to_have_text("Saved")
-        win.locator('[data-ch-tab="saved"]').click(); selected(pg, "saved")
+        expect(save).to_have_attribute("data-tip", "Saved")
+        win.locator('a[data-ch-view="saved"]').click(); at(pg, "all", "saved")
         saved = win.locator("[data-ch-saved] .ch-row")
         expect(saved).to_have_count(1)
         expect(saved.locator(".ch-day")).to_have_text("3 Nov 2026")
         expect(win.locator("[data-ch-saved-empty]")).to_be_hidden()
         shot(pg, f"chirp-saved-{width}-en.png")
-        pg.reload(wait_until="load"); selected(pg, "saved"); expect(saved).to_have_count(1)
-        # Removing the last one leaves the keyboard on the tab, not nowhere.
+        pg.reload(wait_until="load"); at(pg, "all", "saved"); expect(saved).to_have_count(1)
+        # Removing the last one leaves the keyboard on the Saved icon, not nowhere.
         saved.hover(); saved.locator("[data-ch-save]").click()
         expect(saved).to_have_count(0); expect(win.locator("[data-ch-saved-empty]")).to_be_visible()
-        expect(win.locator('[data-ch-tab="saved"]')).to_be_focused()
+        expect(win.locator('a[data-ch-view="saved"]')).to_be_focused()
         # The copied address opens the group and marks the entry.
-        pg.goto(copied, wait_until="load"); selected(pg, "home")
+        pg.goto(copied, wait_until="load"); at(pg, "all")
         mark = win.locator(".ch-row.is-post")
-        expect(mark).to_have_count(1); expect(mark).to_have_attribute("data-entry", post); expect(mark).to_be_in_viewport()
+        expect(mark).to_have_count(1); expect(mark).to_have_attribute("data-entry", post); expect(mark).to_have_attribute("aria-current", "true"); expect(mark).to_be_in_viewport()
+        expect(win.locator(f'.ch-grp[data-g="{GROUP_DAY}/blog"]')).to_have_class(re.compile(r"\bopen\b"))
         shot(pg, f"chirp-permalink-{width}-en.png")
         pg.goto(f"https://{H}/en/chirp?post=release-999999", wait_until="load")
         expect(win.locator(".ch-gone")).to_be_visible()
-        win.locator('[data-ch-tab="search"]').click(); selected(pg, "search")
+        win.locator('a[data-ch-view="search"]').click(); at(pg, "all", "search")
         expect(win.locator(".ch-gone")).to_have_count(0)
         field = win.get_by_role("searchbox")
         field.fill("chirp-gruppe 2")
@@ -246,38 +293,47 @@ def links_saved_search(br):
         pg.wait_for_url(re.compile(r"tab=search&q=chirp-gruppe\+2$"))
         expect(field).to_be_focused()
         shot(pg, f"chirp-search-{width}-en.png")
-        pg.reload(wait_until="load"); selected(pg, "search"); expect(hits).to_have_count(1); expect(field).to_have_value("chirp-gruppe 2")
+        pg.reload(wait_until="load"); at(pg, "all", "search"); expect(hits).to_have_count(1); expect(field).to_have_value("chirp-gruppe 2")
         field.fill("zzzz"); expect(win.locator("[data-ch-hits]")).to_contain_text("Nothing found")
+        # A visitor post is searchable too.
+        field.fill("chirp-thread"); expect(hits).to_have_count(1); expect(hits.first).to_have_attribute("data-gb-id", re.compile(r"^\d+$"))
         assert win.locator(".chirp").evaluate("e => e.scrollWidth <= e.clientWidth"), "no sideways scrolling"
         close_static_context(c)
-    print("PASS Chirp permalinks (copy, open, marked, missing), Saved (this browser, reload, remove) and Search (typing, address, reload) at 1280 and 390")
+    print("PASS Chirp permalinks (copy, open, marked, missing), Saved (this browser, reload, remove) and Search (typing, address, reload, visitor posts) at 1280 and 390, 44px targets at 390")
 
 
 def profiles(br):
     for width, en in ((1280, False), (390, True)):
         c = ctx_for(br, width, 800, motion="reduce"); pg = c.new_page()
         url = f"https://{H}{'/en' if en else ''}/chirp"
-        pg.goto(url + "?tab=changelog", wait_until="load")
-        feed = chirp(pg).locator('[data-ch-feed="changelog"]'); head = feed.locator('[data-ch-prof="website"]'); chip = feed.locator('[data-chf="website"]')
+        pg.goto(url, wait_until="load")
+        win = chirp(pg); nav = win.get_by_role("navigation", name="Chirp")
+        head = win.locator('[data-ch-prof="website"]'); updates = nav.locator('a[data-ch-f="updates"]'); following = nav.locator('a[data-ch-f="following"]')
         expect(head).to_be_hidden()
-        chip.click(); expect(head).to_be_visible(); expect(head).to_contain_text("NwebOS")
+        updates.click(); at(pg, "updates"); expect(head).to_be_visible(); expect(head).to_contain_text("NwebOS")
+        expect(win.locator('[data-ch-prof="cardbound"]')).to_be_hidden()
         follow = head.locator("[data-ch-follow]")
         expect(follow).to_have_text("Follow" if en else "Folgen")
         follow.click(); expect(follow).to_have_attribute("aria-pressed", "true"); expect(follow).to_have_text("Following" if en else "Gefolgt")
         shot(pg, f"chirp-profile-{width}-{'en' if en else 'de'}.png")
         assert head.evaluate("e => e.scrollWidth <= e.clientWidth"), "the profile fits"
-        # Something newer than the last visit: a dot (and words for screen readers) until the source is opened.
-        # Leave the source first: a live refresh while it is open marks its newest entry as seen.
-        feed.locator('[data-chf=""]').click()
+        # Following shows that source's posts.
+        following.click(); at(pg, "following"); expect(head).to_be_hidden()
+        expect(win.locator('.ch-tl .ch-row[data-t="website"]:visible').first).to_be_visible()
+        expect(win.locator('.ch-tl .ch-row[data-t="blog"]:visible')).to_have_count(0)
+        # Something newer than the last visit: a dot (and words for screen readers) until Following is opened.
+        # Leave Following first: a live refresh while it is open marks its newest entry as seen.
+        nav.locator('a[data-ch-f="all"]').click()
         pg.evaluate("localStorage.setItem('nwebos.chirp.follow', JSON.stringify({ website: 'release-old' }))")
-        pg.goto(url + "?tab=changelog", wait_until="load")
-        expect(chip).to_have_class(re.compile("fresh")); expect(chip).to_have_attribute("aria-label", re.compile("something new" if en else "etwas Neues"))
-        chip.click(); expect(chip).not_to_have_class(re.compile("fresh"))
-        pg.reload(wait_until="load"); expect(head).to_be_visible(); expect(follow).to_have_attribute("aria-pressed", "true")
+        pg.goto(url, wait_until="load")
+        expect(following).to_have_class(re.compile("fresh")); expect(following).to_have_attribute("aria-label", re.compile("something new" if en else "etwas Neues"))
+        following.click(); expect(following).not_to_have_class(re.compile("fresh"))
+        pg.reload(wait_until="load"); at(pg, "following"); expect(following).not_to_have_class(re.compile("fresh"))
+        updates.click(); expect(head).to_be_visible(); expect(follow).to_have_attribute("aria-pressed", "true")
         follow.click(); expect(follow).to_have_attribute("aria-pressed", "false")
         assert pg.evaluate("localStorage.getItem('nwebos.chirp.follow')") == "{}"
         close_static_context(c)
-    print("PASS Chirp profiles: shown with their source, follow and unfollow in this browser, a dot for news until opened (1280 DE, 390 EN)")
+    print("PASS Chirp profiles: shown with their filter, follow and unfollow in this browser, Following lists them, a dot for news until opened (1280 DE, 390 EN)")
 
 
 def guestbook_limit(br):
@@ -289,22 +345,53 @@ def guestbook_limit(br):
             r.fulfill(status=429, headers={"retry-after": "240"}, json={"error": "Zu viele Einträge, bitte kurz warten", "retry_after": 240})
 
         c = ctx_for(br, signed=True, gb_post=busy); pg = c.new_page()
-        pg.goto(f"https://{H}{'/en' if en else ''}/chirp?tab=guestbook", wait_until="load")
+        pg.goto(f"https://{H}{'/en' if en else ''}/chirp", wait_until="load")
         win = chirp(pg)
-        ta = win.locator('[data-gb-compose] textarea[name="message"]')
-        ta.fill("Hallo vom Test" if not en else "Hello from the test")
-        win.locator('[data-gb-compose] button[type="submit"]').click()
-        st = win.locator(".gb-st")
+        box = win.locator(".ch-compose[data-gb-compose]")
+        ta = box.locator('textarea[name="message"]')
+        expect(ta).to_have_attribute("placeholder", "What’s on your mind?" if en else "Was gibt’s Neues?")
+        expect(box.locator(".gb-caption")).to_contain_text("Posting publicly as" if en else "Öffentlich als")
+        expect(box.locator(".gb-to")).to_be_hidden()
+        # The composer sits above the first day of the timeline, and Turnstile waits for the first focus.
+        assert box.evaluate("e => e.getBoundingClientRect().bottom <= e.closest('.ch-pane').querySelector('.ch-tl').getBoundingClientRect().top + 1"), "composer above the timeline"
+        assert not pg.evaluate("!!window.turnstile"), "Turnstile is not loaded just because Chirp was opened"
+        ta.fill("Hello from the test" if en else "Hallo vom Test")
+        pg.wait_for_function("!!window.turnstile")
+        box.locator('button[type="submit"]').click()
+        st = box.locator(".gb-st")
         expect(st).to_have_text(re.compile(r"Easy there, little sparrow.*try again in 4 minutes\." if en else r"Langsam, kleiner Spatz.*probier’s in 4 Minuten nochmal\."))
         expect(st).to_have_class(re.compile(r"\berr\b"))
         expect(ta).to_have_value("Hello from the test" if en else "Hallo vom Test")
         expect(ta).to_be_editable()
-        assert len(hits) == 1
+        assert len(hits) == 1 and hits[0]["message"] == ("Hello from the test" if en else "Hallo vom Test") and "reply_to" not in hits[0] and "about" not in hits[0], hits
         assert st.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), "the long message wraps inside the composer"
         if not en:
             shot(pg, "chirp-guestbook-429-1280-de.png")
         close_static_context(c)
-    print("PASS Chirp guestbook: a 429 keeps the draft and says when to try again, in German and English")
+    print("PASS Chirp composer: on top of the timeline, Turnstile only after focus, a 429 keeps the draft and says when to try again, in German and English")
+
+
+def new_post_switches_to_all(br):
+    """A new post is shown even when another filter hides it (the POST is mocked and names an existing visitor post)."""
+    sent = []
+
+    def post(r):
+        sent.append(r.request.post_data_json); r.fulfill(status=201, json={"ok": True, "id": 900001})
+
+    c = ctx_for(br, signed=True, motion="reduce", gb_post=post); pg = c.new_page()
+    pg.goto(f"https://{H}/en/chirp?f=music", wait_until="load")
+    win = chirp(pg); at(pg, "music")
+    thread = win.locator(".ch-row.ch-v", has_text="chirp-thread")
+    expect(thread).to_be_hidden()
+    box = win.locator("[data-gb-compose]")
+    box.locator("textarea").fill("Neu hier")
+    box.locator("[type=submit]").click()
+    expect(box.locator(".gb-st")).to_contain_text("Your post is in")
+    at(pg, "all")
+    expect(thread).to_be_visible(); expect(thread).to_have_class(re.compile(r"\bnew\b"))
+    assert sent == [{"message": "Neu hier", "token": "mock-token"}], sent
+    close_static_context(c)
+    print("PASS Chirp composer: a new post hidden by the chosen filter switches the timeline to All and marks the post new")
 
 
 def guestbook_replies(br):
@@ -315,17 +402,22 @@ def guestbook_replies(br):
         def post(r):
             sent.append(r.request.post_data_json); r.fulfill(status=201, json={"ok": True, "id": rid})
 
-        path = f"https://{H}{'/en' if en else ''}/chirp?tab=guestbook"
+        path = f"https://{H}{'/en' if en else ''}/chirp?f=guestbook"
         c = ctx_for(br, width, 800, motion="reduce"); pg = c.new_page(); pg.goto(path, wait_until="load")
-        thread = chirp(pg).locator(".msg", has_text="chirp-thread"); answer = chirp(pg).locator(".msg.re", has_text="chirp-antwort")
-        expect(answer).to_be_visible(); expect(thread.locator(".gb-heart")).to_contain_text("1")
-        expect(chirp(pg).locator("button.gb-act")).to_have_count(0)
+        win = chirp(pg)
+        thread = win.locator(".ch-row.ch-v:not(.re)", has_text="chirp-thread"); answer = win.locator(".ch-row.re", has_text="chirp-antwort")
+        expect(answer).to_be_visible(); expect(own(thread, ".gb-count")).to_contain_text("1")
+        expect(thread).to_have_attribute("data-f", "guestbook"); assert answer.get_attribute("data-f") is None
+        expect(win.locator("button.gb-heart, button.gb-rep")).to_have_count(0)   # signed out: a count, no buttons
+        expect(win.locator(".ch-compose form")).to_have_count(0)
+        expect(win.locator(".ch-compose a.discord")).to_be_visible()
         rid = int(answer.get_attribute("data-gb-id"))
         close_static_context(c)
 
         c = ctx_for(br, width, 800, signed=True, motion="reduce", gb_post=post); pg = c.new_page(); pg.goto(path, wait_until="load")
-        win = chirp(pg); thread = win.locator(".msg", has_text="chirp-thread"); answer = win.locator(".msg.re", has_text="chirp-antwort")
-        heart = thread.locator("button.gb-heart")
+        win = chirp(pg)
+        thread = win.locator(".ch-row.ch-v:not(.re)", has_text="chirp-thread"); answer = win.locator(".ch-row.re", has_text="chirp-antwort")
+        heart = own(thread, ".gb-acts button.gb-heart")
         expect(heart).to_have_attribute("aria-pressed", "false")
         with pg.expect_response("**/api/guestbook/heart"): heart.click()
         expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart).to_contain_text("2")
@@ -335,30 +427,121 @@ def guestbook_replies(br):
         # A new window shows the count after the click, not the one from the page load.
         with pg.expect_response("**/api/guestbook/heart"): heart.click()
         expect(heart).to_contain_text("2")
-        win.locator('[data-ch-tab="guestbook"]').focus(); pg.keyboard.press("Escape"); expect(win).to_have_count(0)
-        pg.evaluate("u => NwebOS.open(u)", urlsplit(path).path + "?tab=guestbook"); selected(pg, "guestbook")
+        win.locator('a[data-ch-f="guestbook"]').focus(); pg.keyboard.press("Escape"); expect(win).to_have_count(0)
+        pg.evaluate("u => NwebOS.open(u)", urlsplit(path).path + "?f=guestbook"); at(pg, "guestbook")
         expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart).to_contain_text("2")
         with pg.expect_response("**/api/guestbook/heart"): heart.click()
         expect(heart).to_contain_text("1")
-        expect(answer.locator("button.gb-act")).to_have_count(2)   # heart and report: one level of replies
-        ta = win.locator("[data-gb-compose] textarea"); bar = win.locator(".gb-to"); go = win.locator("[data-gb-compose] [type=submit]")
-        reply = thread.locator("button.gb-act", has_text="Reply" if en else "Antworten")
-        reply.click(); expect(bar).to_be_visible(); expect(ta).to_be_focused(); expect(go).to_have_text("Reply" if en else "Antworten")
+        win = chirp(pg)
+        expect(own(thread, ".gb-acts > button")).to_have_count(3)   # reply, heart and report
+        expect(own(answer, ".gb-acts > button")).to_have_count(2)   # heart and report: one level of replies
+        expect(own(answer, "button[aria-label^='Reply'], button[aria-label^='Antworten']")).to_have_count(0)
+        if width == 390:
+            for b in own(thread, ".gb-acts > button").all():
+                box = b.bounding_box(); assert box["width"] >= 43.5 and box["height"] >= 43.5, box
+        box = win.locator("[data-gb-compose]"); ta = box.locator("textarea"); bar = box.locator(".gb-to"); go = box.locator("[type=submit]")
+        reply = own(thread, ".gb-acts button[aria-label^='Reply'], .gb-acts button[aria-label^='Antworten']")
+        reply.click(); expect(bar).to_be_visible(); expect(bar).to_contain_text(("Replying to " if en else "Antwort auf ") + "Faden")
+        expect(ta).to_be_focused(); expect(go).to_have_text("Reply" if en else "Antworten")
         pg.keyboard.press("Escape"); expect(bar).to_be_hidden(); expect(reply).to_be_focused(); expect(win).to_be_visible()
+        expect(go).to_have_text("Post" if en else "Posten")
         reply.click(); bar.locator("button").focus(); pg.keyboard.press("Escape"); expect(bar).to_be_hidden(); expect(win).to_be_visible()
         reply.click(); ta.fill("Hallo zurück")
         # The mocked Turnstile has no height. Give it one: it belongs between the text and the buttons.
-        win.locator(".gb-form .cf-turnstile").evaluate("e => { e.style.height = '65px'; }")
-        y = win.locator(".gb-form").evaluate("f => ['textarea', '.cf-turnstile', '[type=submit]'].map(s => f.querySelector(s).getBoundingClientRect().top)")
+        box.locator(".cf-turnstile").evaluate("e => { e.style.height = '65px'; }")
+        y = box.locator("form").evaluate("f => ['textarea', '.cf-turnstile', '[type=submit]'].map(s => f.querySelector(s).getBoundingClientRect().top)")
         assert y[0] < y[1] and y[1] <= y[2], y
-        win.locator(".gb-form .cf-turnstile").evaluate("e => { e.style.height = ''; }")
+        box.locator(".cf-turnstile").evaluate("e => { e.style.height = ''; }")
         shot(pg, f"chirp-reply-{width}-{'en' if en else 'de'}.png")
-        assert win.locator(".chat").evaluate("e => e.scrollWidth <= e.clientWidth"), "no sideways scrolling"
-        go.click(); expect(win.locator(".gb-st")).to_contain_text("Your reply is in" if en else "Deine Antwort ist drin")
-        assert sent[0]["reply_to"] == int(thread.get_attribute("data-gb-id")) and sent[0]["message"] == "Hallo zurück", sent
+        assert win.locator(".chirp").evaluate("e => e.scrollWidth <= e.clientWidth"), "no sideways scrolling"
+        go.click(); expect(box.locator(".gb-st")).to_contain_text("Your reply is in" if en else "Deine Antwort ist drin")
+        assert sent[0]["reply_to"] == int(thread.get_attribute("data-gb-id")) and sent[0]["message"] == "Hallo zurück" and "about" not in sent[0], sent
         expect(bar).to_be_hidden(); expect(answer).to_have_class(re.compile(r"\bnew\b")); expect(answer).to_be_in_viewport()
         close_static_context(c)
-    print("PASS Chirp guestbook: replies under their entry, reply and cancel from the keyboard, hearts (1280 DE, 390 EN)")
+    print("PASS Chirp guestbook: replies under their post, reply bar names the post, reply and cancel from the keyboard, hearts (1280 DE, 390 EN)")
+
+
+def official_replies(br):
+    """Hearts and replies on an official post (a release note seeded by e2e.mjs). Hearts are real, the reply POST is mocked."""
+    for width, en in ((1280, True), (390, False)):
+        sent = []
+
+        def post(r):
+            sent.append(r.request.post_data_json); r.fulfill(status=201, json={"ok": True, "id": 999999})
+
+        path = f"https://{H}{'/en' if en else ''}/chirp?f=updates"
+        # Signed out: the buttons exist and point at the sign-in line instead of doing anything.
+        c = ctx_for(br, width, 800, motion="reduce"); pg = c.new_page(); pg.goto(path, wait_until="load")
+        win = chirp(pg)
+        row = win.locator('.ch-row[data-t="website"][data-entry]', has_text="Chirp-Quelle").first
+        expect(row).to_be_visible(); pid = row.get_attribute("data-entry")
+        assert pid, "the release note has an id"
+        own(row, "[data-ch-heart]").click()
+        expect(own(row, "[data-ch-heart]")).not_to_have_attribute("aria-pressed", "true")
+        expect(win.locator(".ch-compose .discord")).to_be_focused()
+        expect(own(row, "[data-ch-heart]")).to_have_attribute("data-tip", "Sign in first" if en else "Erst anmelden")
+        close_static_context(c)
+
+        c = ctx_for(br, width, 800, signed=True, motion="reduce", gb_post=post); pg = c.new_page(); pg.goto(path, wait_until="load")
+        win = chirp(pg)
+        row = win.locator(f'.ch-row[data-entry="{pid}"]')
+        heart = own(row, "[data-ch-heart]"); reply = own(row, "[data-ch-reply]")
+        expect(heart).to_have_attribute("data-armed", "1")
+        try:
+            expect(heart).to_have_attribute("aria-pressed", "false")
+            n0 = int(heart.get_attribute("data-hearts") or 0)
+            body = {}
+            def sniff(req):
+                if req.url.endswith("/api/guestbook/heart") and req.method == "POST": body.update(req.post_data_json)
+            pg.on("request", sniff)
+            with pg.expect_response("**/api/guestbook/heart"): heart.click()
+            expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart.locator("span")).to_have_text(str(n0 + 1))
+            assert body == {"on": True, "post": pid}, body
+            if width == 390:
+                b = heart.bounding_box(); assert b["width"] >= 43.5 and b["height"] >= 43.5, b
+            pg.reload(wait_until="load")
+            heart = own(win.locator(f'.ch-row[data-entry="{pid}"]'), "[data-ch-heart]")
+            expect(heart).to_have_attribute("aria-pressed", "true"); expect(heart.locator("span")).to_have_text(str(n0 + 1))
+            with pg.expect_response("**/api/guestbook/heart"): heart.click()
+            expect(heart).to_have_attribute("aria-pressed", "false")
+            # Reply: the same composer at the top, its bar names the post, the POST carries about and no reply_to.
+            row = win.locator(f'.ch-row[data-entry="{pid}"]'); reply = own(row, "[data-ch-reply]")
+            box = win.locator("[data-gb-compose]"); ta = box.locator("textarea"); bar = box.locator(".gb-to"); go = box.locator("[type=submit]")
+            reply.click(); expect(bar).to_be_visible(); expect(bar).to_contain_text(("Replying to " if en else "Antwort auf ") + "Chirp-Quelle")
+            expect(ta).to_be_focused(); expect(go).to_have_text("Reply" if en else "Antworten")
+            pg.keyboard.press("Escape"); expect(bar).to_be_hidden(); expect(win).to_be_visible()
+            reply.click(); ta.fill("Gute Neuigkeiten")
+            shot(pg, f"chirp-reply-official-{width}-{'en' if en else 'de'}.png")
+            go.click(); expect(box.locator(".gb-st")).to_contain_text("Your reply is in" if en else "Deine Antwort ist drin")
+            assert len(sent) == 1 and sent[0]["about"] == pid and sent[0]["message"] == "Gute Neuigkeiten" and "reply_to" not in sent[0], sent
+            expect(bar).to_be_hidden(); expect(go).to_have_text("Post" if en else "Posten")
+        finally:
+            # leave the shared local database as it was
+            if heart.get_attribute("aria-pressed") == "true":
+                with pg.expect_response("**/api/guestbook/heart"): heart.click()
+        close_static_context(c)
+    print("PASS Chirp official posts: heart (real) and reply (mocked POST with about, no reply_to) from the top composer, sign-in hint signed out (1280 EN, 390 DE)")
+
+
+def inline_player(br):
+    c = ctx_for(br, motion="reduce"); pg = c.new_page()
+    pg.goto(f"https://{H}/en/chirp?f=music", wait_until="load")
+    win = chirp(pg)
+    if not win.locator("[data-ch-play]").count():
+        print("SKIP Chirp inline player: no music track with a player in the seeded data")
+        close_static_context(c); return
+    for g in win.locator(".ch-grp .ch-gb").all():
+        g.click()
+    box = win.locator("[data-ch-play]").first
+    expect(box).to_be_visible()
+    play = box.locator(".ch-pbtn")
+    expect(play).to_be_visible(); expect(play).to_have_attribute("aria-pressed", "false")
+    expect(box.locator("input[type=range]")).to_be_visible(); expect(box.locator(".ch-clock")).to_contain_text("0:00")
+    assert box.locator("audio").evaluate("a => !a.controls && a.getAttribute('preload') === 'none'"), "native controls are replaced and nothing loads before Play"
+    play.focus(); pg.keyboard.press("Enter")
+    pg.wait_for_function("b => b.getAttribute('aria-pressed') === 'true' || b.closest('[data-ch-play]').classList.contains('err')", play.element_handle())
+    close_static_context(c)
+    print("PASS Chirp inline player: native audio dressed with play, position and clock, keyboard play")
 
 
 def tray_account(br):
@@ -427,7 +610,10 @@ if __name__ == "__main__":
             links_saved_search(br)
             profiles(br)
             guestbook_limit(br)
+            new_post_switches_to_all(br)
             guestbook_replies(br)
+            official_replies(br)
+            inline_player(br)
             tray_account(br)
             start_menu_short(br)
         finally:

@@ -51,50 +51,53 @@ def open_win(pg, path):
 
 
 def changelog_filters(win, *, en=False, touch=False):
-    """Chirp's Changelog tab: area chips filter rows in place, hide empty days and keep the URL in sync."""
-    feed = win.locator('[data-ch-feed="changelog"]')
-    filters = feed.get_by_role("group", name="Areas" if en else "Bereiche")
-    expect(filters).to_be_visible()
-    articles = feed.locator(".ch-tl .ch-row")
-    visible = feed.locator(".ch-tl .ch-row:visible")
-    headings = feed.locator(".ch-tl > li > h3")
-    all_articles = articles.all_text_contents()
-    all_headings = headings.all_text_contents()
+    """Chirp's filter links: a filter shows its rows in place, hides empty days and keeps the URL in sync."""
+    feed = win.locator('[data-ch-feed="home"]')
+    nav = win.get_by_role("navigation", name="Chirp")
+    expect(nav).to_be_visible()
+    rows = feed.locator(".ch-tl > li > ul > li")
+    visible = feed.locator(".ch-tl > li:not([hidden]) > ul > li:not([hidden])")
+    headings = feed.locator(".ch-tl > li:not([hidden]) > h3")
     status = feed.locator(".ch-none")
-    expect(filters.locator('[aria-pressed="true"]')).to_have_attribute("data-chf", "")
-    expect(visible).to_have_count(len(all_articles))
+    current = nav.locator('[data-ch-f][aria-current="page"]')
+    start = current.get_attribute("data-ch-f")
 
-    def select(category):
-        button = filters.locator(f'[data-chf="{category}"]')
+    def select(name):
+        link = nav.locator(f'[data-ch-f="{name}"]')
         if touch:
-            button.tap()
-        elif category == "website":
-            button.focus()
-            button.press("Space")
-            expect(button).to_be_focused()
-            assert button.evaluate("e => e.matches(':focus-visible')")
+            link.tap()
+        elif name == "updates":
+            link.focus()
+            link.press("Enter")
+            expect(link).to_be_focused()
+            assert link.evaluate("e => e.matches(':focus-visible')")
         else:
-            button.click()
-        expect(filters.locator('[aria-pressed="true"]')).to_have_attribute("data-chf", category)
-        assert button.evaluate("e => location.search") == ("?area=" + category if category else "?tab=changelog")
+            link.click()
+        expect(current).to_have_attribute("data-ch-f", name)
+        expect(win.locator(".chirp")).to_have_attribute("data-f", name)
+        assert link.evaluate("e => location.search") == ("?f=" + name if name != "all" else ""), name
 
-    for category in ("website", "server"):
-        select(category)
-        matching = feed.locator(f'.ch-tl [data-t="{category}"]').all_text_contents()
-        assert visible.all_text_contents() == matching
-        expect(feed.locator(".ch-tl > li:visible:not(:has(.ch-row:visible))")).to_have_count(0)
-    select("")
-    assert visible.all_text_contents() == all_articles
-    assert feed.locator(".ch-tl > li > h3:visible").all_text_contents() == all_headings
+    select("all")
+    all_rows = rows.all_text_contents()
+    all_headings = headings.all_text_contents()
+    expect(visible).to_have_count(len(all_rows))
+    for name in ("updates", "games"):
+        select(name)
+        matching = feed.locator(f'.ch-tl > li > ul > li[data-f="{name}"]').all_text_contents()
+        assert visible.all_text_contents() == matching, name
+        expect(feed.locator(".ch-tl > li:not([hidden]):not(:has(> ul > li:not([hidden])))")).to_have_count(0)
+    select("all")
+    assert visible.all_text_contents() == all_rows
+    assert headings.all_text_contents() == all_headings
 
-    # Model a timeline with no server entries, regardless of which local seed is in use.
-    feed.locator('.ch-tl [data-t="server"]').evaluate_all("rows => rows.forEach(row => row.remove())")
-    select("server")
+    # Model a timeline with no Card Bound entries, regardless of which local seed is in use.
+    feed.locator('.ch-tl > li > ul > li[data-f="games"]').evaluate_all("rows => rows.forEach(row => row.remove())")
+    select("games")
     expect(visible).to_have_count(0)
-    expect(status).to_have_text("No entries from this source." if en else "Keine Einträge aus dieser Quelle.")
-    select("")
+    expect(status).to_have_text("Nothing here right now." if en else "Hier ist gerade nichts.")
+    select("all")
     expect(status).to_be_empty()
-    select("website")
+    select(start if start != "all" else "updates")
 
 
 with sync_playwright() as p:
@@ -242,7 +245,7 @@ with sync_playwright() as p:
 
     open_win(pg, "/chirp?tab=changelog")
     cl = pg.locator(".win.focus")
-    expect(cl.locator('[data-ch-tab="changelog"]')).to_have_attribute("aria-selected", "true")
+    expect(cl.locator('.ch-tabs [data-ch-f="updates"]')).to_have_attribute("aria-current", "page")
     # File still owns the combined feed; the RSS tab lists every feed with a copy button.
     expect(cl.locator(".wm-rss")).to_have_count(1)
     header = cl.locator(".ch-head").bounding_box()
@@ -253,8 +256,8 @@ with sync_playwright() as p:
     cl.get_by_role("button", name="Abonnieren", exact=True).tap()
     expect(s.locator(".feedu input")).to_have_value(f"https://{H}/changelog/feed.xml")
     pg.keyboard.press("Escape")
-    expect(cl.locator('[data-ch-feed="changelog"] [data-chf="website"]')).to_have_attribute("aria-pressed", "true")
-    cl.locator('[data-ch-tab="rss"]').tap()
+    expect(cl.locator('.ch-tabs [data-ch-f="updates"]')).to_have_attribute("aria-current", "page")
+    cl.locator('.ch-tools [data-ch-view="rss"]').tap()
     assert pg.url.endswith("/chirp?tab=rss"), pg.url
     feeds = cl.locator("[data-copy-feed]").evaluate_all("b => b.map(x => x.dataset.copyFeed)")
     assert feeds[:5] == [f"https://{H}/changelog/feed.xml", f"https://{H}/en/changelog/feed.xml", f"https://{H}/blog/feed.xml",
@@ -281,10 +284,13 @@ with sync_playwright() as p:
     pg.locator("#startb").click()
     pg.locator('#startm [data-open="chirp"]').click()
     cl = pg.locator(".win.focus:has(.chirp)")
-    cl.locator('[data-ch-tab="home"]').focus()
-    pg.keyboard.press("ArrowRight")
-    expect(cl.locator('[data-ch-tab="changelog"]')).to_be_focused()
-    expect(cl.locator('[data-ch-tab="changelog"]')).to_have_attribute("aria-selected", "true")
+    # Filters are ordinary links in tab order (no roving tabindex): Tab walks All, Following, Games ...
+    cl.locator('.ch-tabs [data-ch-f="all"]').focus()
+    for name in ("following", "games", "music", "reading", "updates"):
+        pg.keyboard.press("Tab")
+        expect(cl.locator(f'.ch-tabs [data-ch-f="{name}"]')).to_be_focused()
+    pg.keyboard.press("Enter")
+    expect(cl.locator('.ch-tabs [data-ch-f="updates"]')).to_have_attribute("aria-current", "page")
     changelog_filters(cl, en=True)
     file_menu = cl.locator(".wm").get_by_role("button", name="File", exact=True)
     expect(file_menu).to_be_visible()
@@ -306,24 +312,27 @@ with sync_playwright() as p:
     s.get_by_role("button", name="Close", exact=True).click()
     expect(s).to_have_count(0)
     expect(file_menu).to_be_focused()
-    chips = cl.locator('[data-ch-feed="changelog"]')
-    expect(chips.locator('[data-chf="website"]')).to_have_attribute("aria-pressed", "true")
+    chips = cl.locator('[data-ch-feed="home"]')
+    tabs = cl.locator(".ch-tabs")
+    expect(tabs.locator('[data-ch-f="updates"]')).to_have_attribute("aria-current", "page")
     pg.reload(wait_until="load")
-    expect(chips.locator('[data-chf="website"]')).to_have_attribute("aria-pressed", "true")
-    chips.locator('[data-chf="server"]').click()
+    expect(tabs.locator('[data-ch-f="updates"]')).to_have_attribute("aria-current", "page")
+    tabs.locator('[data-ch-f="games"]').click()
+    expect(tabs.locator('[data-ch-f="games"]')).to_have_attribute("aria-current", "page")
     pg.go_back()
-    expect(chips.locator('[data-chf="website"]')).to_have_attribute("aria-pressed", "true")
-    day = chips.locator(".ch-tl h3").last.get_attribute("data-day")
+    expect(tabs.locator('[data-ch-f="updates"]')).to_have_attribute("aria-current", "page")
+    day = chips.locator(".ch-tl > li:not([hidden]) h3").last.get_attribute("data-day")
     # Old feed links (/en/changelog#day) now land on /en/chirp#day, on the tab that has that day.
     pg.goto(f"https://{H}/en/chirp#{day}")
-    expect(cl.locator(".ch-tl h3:target")).to_be_in_viewport()
+    expect(cl.locator(f'.ch-tl h3[data-day="{day}"]')).to_have_attribute("id", day)   # the day anchor sits in the visible timeline
+    expect(cl.locator(f'.ch-tl h3[data-day="{day}"]')).to_be_in_viewport()
     pg.set_viewport_size({"width": 812, "height": 375})
     pg.wait_for_function("""() => {
         const w = document.querySelector(".win.focus").getBoundingClientRect();
         return w.left >= 0 && w.right <= innerWidth && w.bottom <= document.querySelector("#wins").getBoundingClientRect().bottom;
     }""")
     c.unroute_all(behavior="ignoreErrors"); c.close()
-    print("PASS Chirp Changelog: arrow-key tabs, selected areas, exact filtered entries, hidden empty dates, localized empty message, All reset, day links and RSS")
+    print("PASS Chirp filters: links in tab order, current filter, exact filtered entries, hidden empty dates, localized empty message, All reset, day links and RSS")
 
     c = ctx_for(br, 375, javascript=False)
     pg = c.new_page()
@@ -334,13 +343,14 @@ with sync_playwright() as p:
             # feed addresses are links (they open in a new tab, so load the address the link names).
             expect(pg.locator('#app-chirp [data-ch-pane="rss"]')).to_be_visible()
             expect(pg.locator('#app-chirp [data-ch-pane="home"]')).to_be_hidden()
-            expect(pg.locator('#app-chirp [data-ch-tab="guestbook"]')).to_have_attribute("href", "/en/chirp?tab=guestbook")
+            expect(pg.locator('#app-chirp [data-ch-f="guestbook"]')).to_have_attribute("href", "/en/chirp?f=guestbook")
             link = pg.locator(f'#app-chirp a.ch-url[href="https://{H}{feed_path}"]')
             expect(link).to_be_visible()
             response = pg.goto(link.get_attribute("href"))
             assert response.ok and response.headers["content-type"].startswith("application/rss+xml")
             pg.goto(f"https://{H}/en/chirp?tab=guestbook")
-            expect(pg.locator("#app-chirp .msgs")).to_be_visible()
+            expect(pg.locator("#app-chirp .ch-feed .ch-v").first).to_be_visible()
+            expect(pg.locator('#app-chirp [data-ch-f="guestbook"]')).to_have_attribute("aria-current", "page")
             continue
         link = pg.locator(f'#app-{app} a[data-sub="{app}"]')
         expect(link).to_have_attribute("href", feed_path)
@@ -355,8 +365,8 @@ with sync_playwright() as p:
         c = ctx_for(br, 375, cookie=COOKIE); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         # A7 guestbook counter
         open_win(pg, "/chirp?tab=guestbook")
-        ta = pg.locator(".win.focus .gb-form textarea"); ta.fill("Hallo")
-        assert pg.locator(".win.focus .gb-form .cnt").inner_text() == "5 / 500", "A7: counter"
+        ta = pg.locator(".win.focus .ch-compose textarea"); ta.fill("Hallo")
+        assert pg.locator(".win.focus .ch-compose .cnt").inner_text() == "5 / 500", "A7: counter"
         # A3 profile delete: a stacked danger sheet; "Behalten" keeps everything (nothing is deleted here)
         open_win(pg, "/profile")
         tabs = pg.locator(".win.focus .p3-tabs button")

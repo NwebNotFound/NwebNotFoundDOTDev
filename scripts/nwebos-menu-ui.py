@@ -257,7 +257,9 @@ def guestbook_edit(browser):
             ctx, page = new_page(browser, width, cookie=cookie)
             # Chirp's Guestbook tab: the Edit menu opens guestbook moderation, the other tabs the release notes.
             win = go(page, prefix + "/chirp?tab=guestbook")
-            expect(win.locator("[data-gb-list]")).to_be_visible()
+            expect(win.locator(".chirp[data-f=guestbook]")).to_be_visible()
+            expect(win.locator('.ch-tabs [data-ch-f="guestbook"]')).to_have_attribute("aria-current", "page")
+            expect(win.locator('[data-ch-feed="home"] .ch-v').first).to_be_visible()
             expect(win.locator(".wb.ed")).to_have_count(0)
             menu = command(win, label)
             if cookie is None:
@@ -297,6 +299,20 @@ def guestbook_edit(browser):
                 getattr(editor.locator(".wb.x"), activate)()
                 expect(page.get_by_role("dialog", name=title, exact=True)).to_be_focused()
             close(ctx)
+
+
+def chirp_edit_elsewhere(browser):
+    """Only the Guestbook filter edits guestbook moderation; every other filter edits the release notes."""
+    ctx, page = new_page(browser, 1280, cookie=ADMIN)
+    win = go(page, "/en/chirp?f=games")
+    expect(win.locator(".chirp[data-f=games]")).to_be_visible()
+    menu = command(win, "Edit")
+    menu.press("ArrowDown")
+    action = command(win, "Edit…")
+    expect(action).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page).to_have_url("https://" + HOST + "/en/admin/changelog")
+    close(ctx)
 
 
 def games(browser):
@@ -340,6 +356,7 @@ with sync_playwright() as playwright:
                 phone(browser, width, night)
         about_projects_edit(browser)
         guestbook_edit(browser)
+        chirp_edit_elsewhere(browser)
         games(browser)
         browser.close()
         print(f"PASS {engine}: Window menus at 1280 with mouse/keyboard and 375/390 with touch, "
