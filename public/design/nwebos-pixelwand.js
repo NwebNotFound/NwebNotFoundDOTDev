@@ -8,12 +8,14 @@ const NAMES = {
   en: ["Ink", "White", "Light grey", "Grey", "Red", "Orange", "Yellow", "Cream", "Green", "Dark green", "Turquoise", "Blue", "Dark blue", "Purple", "Pink", "Brown"],
 };
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+// Same ?v=<AV> stamp as this module (the mount loads it versioned), so the sprite URL changes with every release.
+const SPRITE = "/design/nwebos-icons.svg" + new URL(import.meta.url).search;
 
 export function mountPixelwand(root, { lang, source, controls, store, keyboardLaunch, preview = false }) {
   const T = (de, en) => lang === "en" ? en : de;
   const decimal = new Intl.NumberFormat(lang === "en" ? "en" : "de", { maximumFractionDigits: 2 });
-  const canvasLabel = T("Pixelwand: Pfeiltasten wählen einen Pixel, Eingabe setzt ihn, Plus und Minus zoomen.",
-    "Pixel wall: use arrow keys to select a pixel, Enter to place it, and plus and minus to zoom.");
+  const canvasLabel = T("Pixelwand: Pfeiltasten wählen einen Pixel, Umschalt plus Pfeile verschiebt die Ansicht, Eingabe setzt ihn, Plus und Minus zoomen, 0 passt ein.",
+    "Pixel wall: use arrow keys to select a pixel, Shift plus arrows to pan, Enter to place it, plus and minus to zoom, and 0 to fit.");
   const sketchLabel = T("Skizzenblock: Pfeiltasten bewegen den Stift, Eingabe zeichnet, C stempelt eine Katze, Strg+Z macht den letzten Strich rückgängig.",
     "Sketchpad: use arrow keys to move, Enter to draw, C to stamp a cat, and Ctrl+Z to undo.");
   // Both axes inherit the same origin and size as the checkerboard, including
@@ -83,7 +85,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
           <h3>${T("Nils’ Katzenstempel", "Nils’ cat stamp")}</h3>
           <p>${T("Setzt eine Katze am letzten Strich oder in der Mitte ab.", "Adds a cat at the last point you drew, or in the center.")}</p>
           <button type="button" class="xpbtn" data-pw="cat" aria-keyshortcuts="C">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="/design/nwebos-icons.svg#i-cat"/></svg>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="${SPRITE}#i-cat"/></svg>
             ${T("Katze stempeln", "Stamp a cat")} <kbd aria-hidden="true">C</kbd>
           </button>
         </section>
@@ -227,10 +229,12 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
   }
   function limitPan() {
     const size = SIZE * zoom;
-    const edgeX = Math.min(32, stage.clientWidth / 2);
-    const edgeY = Math.min(32, stage.clientHeight / 2);
-    left = clamp(left, edgeX - size, stage.clientWidth - edgeX);
-    top = clamp(top, edgeY - size, stage.clientHeight - edgeY);
+    // A board that fits stays fully inside. A larger one keeps at least half
+    // the viewport covered, so a swipe never leaves a grey stage behind.
+    const range = (position, view) => size <= view ? clamp(position, 0, view - size)
+      : clamp(position, view / 2 - size, view / 2);
+    left = range(left, stage.clientWidth);
+    top = range(top, stage.clientHeight);
   }
   function fit() {
     fitted = true;
@@ -308,7 +312,9 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     link.dataset.live = String(!privateMode && !disconnected && loaded && mode === "public" && !paused);
     let note = "";
     if (!privateMode) {
-      if (disconnected) note = loaded ? T("Verbindung unterbrochen. Letzter Stand.", "Offline. Showing the last update.")
+      if (!disconnected && loaded && picked && zoom < 8 && matchMedia("(pointer: coarse)").matches && canWrite() && !paused && mode === "public")
+        note = T("Zoome näher heran, um genau zu setzen.", "Zoom in to place precisely.");
+      else if (disconnected) note = loaded ? T("Verbindung unterbrochen. Letzter Stand.", "Offline. Showing the last update.")
         : T("Die Wand ist nicht erreichbar.", "Cannot reach the wall.");
       else if (!loaded) note = T("Verbinde …", "Connecting…");
       else if (mode === "disabled") note = modeText.disabled;
@@ -325,7 +331,9 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       privateMode ? (matchMedia("(pointer: coarse)").matches
         ? T("Zwei Finger zum Zoomen", "Pinch to zoom")
         : T("Pfeiltasten · Eingabe zeichnet · Strg+Z", "Arrow keys · Enter to draw · Ctrl+Z to undo")) :
-      T("Ziehen · Zoomen mit zwei Fingern", "Drag to pan · Pinch or scroll to zoom");
+      matchMedia("(pointer: coarse)").matches
+        ? T("Ziehen · Zoomen mit zwei Fingern", "Drag to pan · Pinch to zoom")
+        : T("Ziehen · Mausrad zoomt · Umschalt+Pfeile", "Drag to pan · Wheel zooms · Shift+arrows");
     if (details.textContent !== text) details.textContent = text;
     el("report").hidden = privateMode || !canWrite() || !picked || at(picked) === 255;
     el("report").disabled = !!(saving || disconnected || viewing);
@@ -424,8 +432,8 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     const guide = select(".pw-guide");
     guide.textContent = modeText[mode] || (paused ? modeText.frozen :
       user?.signed ? (matchMedia("(pointer: coarse)").matches
-        ? T("Tippe auf ein Feld zum Vergrößern. Halte es gedrückt, um es zu melden.",
-          "Tap a square to zoom in. Press and hold to report it.")
+        ? T("Tippe auf ein Feld, um es zu wählen. Zoome mit zwei Fingern oder +/−. Halte es gedrückt, um es zu melden.",
+          "Tap a square to select it. Pinch or use +/− to zoom. Press and hold to report it.")
         : T("Mit den Pfeiltasten wählst du ein Feld. Eingabe setzt den Pixel.",
           "Use the arrow keys to select a square and Enter to place your pixel."))
         : T("Eine Wand für alle, die auf meinem Desktop landen.",
@@ -762,7 +770,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       const dx = p.x - drag.p.x, dy = p.y - drag.p.y;
       if (!drag.moved && Math.hypot(dx, dy) < 5) return;
       clearTimeout(hold);
-      if (privateMode && sketch.tool !== "pan") {
+      if (privateMode && sketch.tool !== "pan" && !drag.pan) {
         if (!drag.moved && cellAt(drag.p)) sketch.stroke(cellAt(drag.p), color);
         drag.moved = true;
         const cell = cellAt(p);
@@ -781,6 +789,12 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     if (!pointers.delete(event.pointerId)) return;
     clearTimeout(hold);
     if (privateMode) sketch.finish();
+    if (pointers.size === 1) {
+      // One finger of a pinch lifted: the other carries on as a pan from where it is.
+      const [rest] = pointers.values();
+      drag = { p: rest, left, top, moved: true, pan: true };
+      return;
+    }
     const tapped = drag && !drag.moved && event.type === "pointerup";
     drag = null;
     if (!tapped) return;
@@ -790,14 +804,16 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     picked = { x, y };
     if (privateMode && sketch.tool !== "pan") { sketch.stroke(picked, color); sketch.finish(); return; }
     if (!privateMode) moderator?.select(picked);
-    if (event.pointerType === "touch" && zoom < 8) zoomAt(10, p);
-    else renderSelection();
+    // A tap only selects. Zoom stays with wheel, pinch, +/- and the slider.
+    renderSelection();
   }
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) listen(stage, name, endPointer);
   listen(stage, "wheel", (event) => {
     if (event.ctrlKey || !event.deltaY) return;
     event.preventDefault();
-    zoomAt(zoom * (event.deltaY < 0 ? 1.25 : .8), point(event));
+    // Proportional: a trackpad's small deltas ease, three mouse-wheel ticks (100 px) double the zoom.
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
+    zoomAt(zoom * Math.exp(-clamp(pixels, -240, 240) * Math.LN2 / 300), point(event));
   }, { passive: false });
   listen(stage, "keydown", (event) => {
     if (privateMode && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
@@ -807,6 +823,20 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     if (privateMode && event.key.toLowerCase() === "c") {
       event.preventDefault(); if (!event.repeat) sketch.cat(picked); return;
     }
+    if (event.shiftKey) {
+      const step = { ArrowLeft: [64, 0], ArrowRight: [-64, 0], ArrowUp: [0, 64], ArrowDown: [0, -64] }[event.key];
+      if (step) {
+        event.preventDefault();
+        const before = [left, top];
+        left += step[0]; top += step[1];
+        limitPan();
+        // A clamped no-op (board fits) must not drop the auto-fit.
+        if (left !== before[0] || top !== before[1]) fitted = false;
+        renderView();
+        return;
+      }
+    }
+    if (event.key === "0") { event.preventDefault(); fit(); return; }
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (arrow) {
       event.preventDefault();

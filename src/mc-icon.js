@@ -59,6 +59,13 @@ export function resolveIcon(raw) {
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
   cache.set(id, r); return r;
 }
+// Final texture URL for server rendered <img> tags (no /mc-icon redirect, so no Worker request per visitor and icon).
+// Unknown, empty or invalid ids keep the /mc-icon route (it answers the 404 or the SVG fallback).
+export function iconSrc(id) {
+  const k = String(id ?? "").toLowerCase().replace(/^minecraft:/, "");
+  const r = ICON_ID_RE.test(k) ? resolveIcon(k) : null;
+  return r ? (/^(https:|\/)/.test(r) ? r : TEX_BASE + r + ".png") : "/mc-icon/v2/" + encodeURIComponent(k);
+}
 function resolve(id, depth) {
   if (depth > 3) return null;
   if (id in ALIAS) return ALIAS[id] && has(ALIAS[id]) ? ALIAS[id] : null;

@@ -329,24 +329,34 @@ with sync_playwright() as p:
     pg.locator(".win.focus [data-primary]").click(); pg.wait_for_timeout(700)
     assert "/admin/series/" in pg.url, ("series created", pg.url)
     ser_id = pg.url.rsplit("/", 1)[1]
-    pg.goto(f"https://{H}/admin/writing/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
-    picker = pg.locator(".win.focus select[name=series]")
-    if picker.count():
-        # A local test library can already contain other draft series.
-        assert picker.evaluate("s => s.selectedIndex === 0"), "the first series is preselected"
-        picker.select_option(value=ser_id)
-    expect(pg.locator('.win.focus [data-series-name], .win.focus select[name=series] option:checked')).to_have_text("UI Sommerfunken")
-    pg.locator('.win.focus [name="chapter"]').fill("1"); pg.locator('.win.focus [name="title"]').fill("Der erste Tag")
-    pg.locator('.win.focus [data-md="body"] textarea').fill("Es war **heiß**. Ein Test-Kapitel.")
-    pg.wait_for_timeout(2600)
-    assert "Automatisch gespeichert" in save_text(pg) and "/admin/writing/" in pg.url and not pg.url.endswith("/new"), ("chapter draft autosaved", save_text(pg), pg.url)
+    # Texts are written in the one Editor window (blog posts, short texts and chapters share it). The address
+    # /admin/writing/new hands over to it; a chapter is a private draft at once and autosaves.
+    pg.goto(f"https://{H}/admin/writing/new", wait_until="load")
+    ed = pg.locator('.win[aria-label="Editor"]'); ed.locator("[data-new-kind=story]").wait_for(timeout=10000)
+    ed.locator("[data-new-kind=story]").click(); ed.locator('[name="title"]').wait_for(state="visible", timeout=10000); pg.wait_for_timeout(300)
+    assert "/blog/admin/writing/" in pg.url and not pg.url.endswith("/new"), ("chapter draft created at once", pg.url)
     wid = pg.url.rsplit("/", 1)[1]
+    assert ed.locator("[data-only=writing][data-kind]").is_visible() or ed.locator('[data-edv="meta"]').is_visible(), "kind lives in the details"
+    ed.locator("select[name=series]").select_option(value=ser_id)
+    expect(ed.locator('select[name=series] option:checked')).to_contain_text("UI Sommerfunken")
+    ed.locator('[name="chapter"]').fill("1"); ed.locator('[name="title"]').fill("Der erste Tag")
+    assert ed.locator('[name="slug"]').input_value() == "der-erste-tag", "address follows the title of a new draft"
+    ed.locator('[name="body"]').fill("Es war **heiß**. Ein Test-Kapitel.")
+    pg.wait_for_function("() => /Automatisch gespeichert/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
     pg.goto(f"https://{H}/writing/ui-sommerfunken/1", wait_until="load"); pg.wait_for_timeout(300)
     assert "Es war" not in pg.locator(".win.focus").inner_text(), "a draft is not public"
-    pg.goto(f"https://{H}/admin/writing/{wid}", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(500)
+    pg.goto(f"https://{H}/blog/admin/writing/{wid}", wait_until="load"); ed = pg.locator('.win[aria-label="Editor"]'); ed.locator('[name="title"]').wait_for(state="visible", timeout=10000); pg.wait_for_timeout(500)
     shot(pg, "admin-1280-edit-chapter.png")
-    pg.locator(".win.focus [data-primary]").click(); pg.wait_for_timeout(800)
-    assert pg.locator(".win.focus [data-pill]").inner_text().strip() == "Live" and "Veröffentlicht" in pg.locator(".toast").inner_text()
+    ed.locator(".edtop [data-publish]").click(); pg.wait_for_timeout(800)
+    assert ed.locator("[data-pill]").first.inner_text().strip() == "Veröffentlicht" and "Veröffentlicht" in pg.locator(".toast").inner_text()
+    # a live text is public on save: typing stays local until Speichern / Strg+S, then it is stored
+    ed.locator('[name="body"]').fill("Es war **heiß**. Ein überarbeitetes Test-Kapitel.")
+    pg.wait_for_function("() => /Strg\\+S/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=5000)
+    pg.wait_for_timeout(2200)
+    assert API("GET", f"/api/admin/writing/{wid}")["item"]["body_de"] == "Es war **heiß**. Ein Test-Kapitel.", "a live text is not autosaved"
+    ed.locator('[name="body"]').press("Control+s")
+    pg.wait_for_function("() => /Gespeichert/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=10000)
+    assert "überarbeitetes" in API("GET", f"/api/admin/writing/{wid}")["item"]["body_de"]
     pg.goto(f"https://{H}/writing/ui-sommerfunken/1", wait_until="load"); pg.wait_for_timeout(300)
     txt = pg.locator(".win.focus").inner_text()
     assert "Der erste Tag" in txt and "heiß" in txt, "published chapter in its window"
@@ -359,20 +369,23 @@ with sync_playwright() as p:
     crs = pg.evaluate(CR, ".win.focus .admin-lang i.ok") + pg.evaluate(CR, ".win.focus .ad-tag-adm")
     assert crs and min(crs) >= 4.5, ("DE marker / ADMIN tag contrast", crs)
     # a taken chapter number reads as German, with the number
-    pg.goto(f"https://{H}/admin/writing/new", wait_until="load"); pg.locator('.win.focus [name="title"]').wait_for(timeout=10000); pg.wait_for_timeout(300)
-    pg.locator('.win.focus [name="chapter"]').fill("1"); pg.locator('.win.focus [name="title"]').fill("Noch ein erster Tag")
-    pg.locator('.win.focus [data-md="body"] textarea').fill("Doppelt.")
-    pg.locator(".win.focus .admin-err").wait_for(timeout=6000)
-    err = pg.locator(".win.focus .admin-err").inner_text()
+    pg.goto(f"https://{H}/blog/admin", wait_until="load"); ed = pg.locator('.win[aria-label="Editor"]'); ed.locator("[data-new-kind=story]").wait_for(timeout=10000)
+    ed.locator("[data-new-kind=story]").click(); ed.locator('[name="title"]').wait_for(state="visible", timeout=10000); pg.wait_for_timeout(300)
+    wid2 = pg.url.rsplit("/", 1)[1]
+    ed.locator("select[name=series]").select_option(value=ser_id)
+    ed.locator('[name="chapter"]').fill("1"); ed.locator('[name="title"]').fill("Noch ein erster Tag")
+    pg.wait_for_function("() => /gibt es in dieser Serie schon/.test(document.querySelector('.win.focus [data-as]').textContent)", timeout=8000)
+    err = ed.locator("[data-as]").inner_text()
     assert err == "Kapitel 1 gibt es in dieser Serie schon.", ("taken chapter message", err)
-    pg.locator('.win.focus [name="chapter"]').fill("")   # nothing left to autosave on the way out
+    assert remove(f"/api/admin/writing/{wid2}")["deleted"] == 1
     # a series with chapters: the delete sheet says so and its confirm button is off
     pg.goto(f"https://{H}/admin/series/{ser_id}", wait_until="load"); pg.locator(".win.focus [data-del]").wait_for(timeout=10000); pg.wait_for_timeout(300)
     pg.locator(".win.focus [data-del]").click(); pg.locator(".ask [data-yes]").wait_for(timeout=4000)
     assert "Die Serie hat noch 1 Kapitel – erst die Kapitel löschen." in pg.locator(".ask").inner_text() and pg.locator(".ask [data-yes]").is_disabled(), "series delete sheet: chapter count, confirm off"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
-    pg.goto(f"https://{H}/admin/writing/{wid}", wait_until="load"); pg.locator(".win.focus [data-withdraw]").wait_for(timeout=10000); pg.wait_for_timeout(300)
-    pg.locator(".win.focus [data-withdraw]").click(); pg.wait_for_timeout(700)
+    pg.goto(f"https://{H}/blog/admin/writing/{wid}", wait_until="load"); ed = pg.locator('.win[aria-label="Editor"]'); ed.locator('[data-status=draft]').wait_for(state="visible", timeout=10000); pg.wait_for_timeout(300)
+    assert ed.locator("[data-status=withdrawn]").is_hidden() and ed.locator("[data-plink]").first.is_hidden(), "a text has no post-only actions"
+    ed.locator('[data-status=draft]').click(); pg.wait_for_timeout(900)
     pg.goto(f"https://{H}/writing/ui-sommerfunken/1", wait_until="load"); pg.wait_for_timeout(300)
     assert "Es war" not in pg.locator(".win.focus").inner_text(), "withdrawn: offline again"
     sdel = remove(f"/api/admin/series/{ser_id}")
@@ -411,7 +424,7 @@ with sync_playwright() as p:
     for width, night in ((375, False), (375, True), (390, False), (430, False)):
         c = ctx_for(br, width, ADMIN, night); pg = c.new_page(); pg.on("pageerror", on_err)
         tag = f"{width}-{'night' if night else 'day'}"
-        for path, sel, name in (("/admin", ".admin-tiles", "overview"), ("/admin/home", '[name="name"]', "edit-home"), ("/admin/projects", ".admin-h", "projects"), (f"/admin/projects/{seedP}", '[name="title"]', "edit-project"), ("/admin/changelog", ".admin-h", "news"), (f"/admin/changelog/{seedN}", '[name="title"]', "edit-news"), ("/admin/guestbook", "[data-gf]", "guestbook"), ("/admin/writing", "[data-newseries]", "writing"), ("/admin/writing/new", '[name="title"]', "edit-text")):
+        for path, sel, name in (("/admin", ".admin-tiles", "overview"), ("/admin/home", '[name="name"]', "edit-home"), ("/admin/projects", ".admin-h", "projects"), (f"/admin/projects/{seedP}", '[name="title"]', "edit-project"), ("/admin/changelog", ".admin-h", "news"), (f"/admin/changelog/{seedN}", '[name="title"]', "edit-news"), ("/admin/guestbook", "[data-gf]", "guestbook"), ("/admin/writing", "[data-newseries]", "writing"), ("/blog/admin", "[data-new-kind]", "editor-list")):
             pg.goto(f"https://{H}{path}", wait_until="load"); pg.locator(f".win.focus {sel}").first.wait_for(timeout=10000); pg.wait_for_timeout(500)
             assert pg.evaluate("document.documentElement.scrollWidth") <= width, (tag, path, "horizontal scroll")
             wide = pg.evaluate(WIDE); assert not wide, (tag, path, "wider than the window", wide)

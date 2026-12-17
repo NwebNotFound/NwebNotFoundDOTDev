@@ -8,7 +8,7 @@
 //   - headings `#`…`######` rendered as <h2>…<h4> (a page has exactly one <h1> — the title),
 //   - emphasis `*x*` / `_x_`, strong `**x**` / `__x__`,
 //   - links `[text](url "title")`,
-//   - images `![alt](src "title")` — only paths under /content-assets/ or an allowlisted https host,
+//   - images `![alt](src "title")` — only paths under /content-assets/, editor uploads (/api/img/<sha256>) or an allowlisted https host,
 //   - unordered / ordered lists, nested by indentation,
 //   - blockquotes `>`, fenced code blocks (``` / ~~~), inline code,
 //   - horizontal rules (`---`, `***`, `___`).
@@ -26,8 +26,12 @@ export const IMAGE_PATH_PREFIX = "/content-assets/";
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
+// A picture the admin uploaded in the editor (migration 0033). The key is a SHA-256; the route only serves it
+// while the post or text that holds it is public (src/content-image.js).
+export const CONTENT_IMAGE = /^\/api\/img\/[0-9a-f]{64}$/;
 const isSafeImageSrc = (src) => {
   if (!src) return false;
+  if (CONTENT_IMAGE.test(src)) return true;
   if (src.startsWith(IMAGE_PATH_PREFIX) && !src.includes("..")) return true;
   const m = /^https:\/\/([^/?#]+)/i.exec(src);
   return !!m && IMAGE_HOST_ALLOWLIST.includes(m[1].toLowerCase());

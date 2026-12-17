@@ -107,3 +107,9 @@ Hearts on official posts live in `post_hearts`, one per account and post ID (`re
 The timeline, hearts and reply counts come from one public read. The open window refreshes it on focus and every two minutes with an ETag, so an unchanged timeline costs a 304 and no rendering in the browser. The hearts an account gave are fetched once per visit, not on every refresh.
 
 Apply `migrations/0031_chirp_posts.sql` once before the release, after a fresh backup, with `d1 execute --remote --file`. It adds the column `entries.about` and the table `post_hearts`. Nothing existing changes. An earlier version of the site ignores both. Until the migration is there, Chirp shows no heart or reply buttons on official posts.
+
+## First deployment with pictures in the text
+
+Apply `migrations/0033_content_images.sql` once before the release (additive: one new table and indexes). `scripts/schema-check.sh` verifies the columns before deploying the Worker. The table holds JPEG BLOBs, so it is part of every D1 export (see `docs/BACKUP.md`).
+
+Apply `migrations/0034_text_versions.sql` too (additive: one table `text_versions`, one index). It keeps the text each save replaces, at most 30 per post or text and language, and is read only through the admin editor (`docs/editor.md`, History).
