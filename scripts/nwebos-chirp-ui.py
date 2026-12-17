@@ -332,8 +332,15 @@ def profiles(br):
         updates.click(); expect(head).to_be_visible(); expect(follow).to_have_attribute("aria-pressed", "true")
         follow.click(); expect(follow).to_have_attribute("aria-pressed", "false")
         assert pg.evaluate("localStorage.getItem('nwebos.chirp.follow')") == "{}"
+        # T-77: a post's name opens its source's profile, the same as the tab; the picture does too (mouse only).
+        nav.locator('a[data-ch-f="all"]').click(); at(pg, "all"); expect(head).to_be_hidden()
+        row = win.locator('.ch-tl .ch-row[data-t="website"]:visible').first
+        row.locator('.ch-by a[data-ch-prof-go="website"]').click(); at(pg, "updates")
+        expect(head).to_be_visible(); expect(head).to_be_focused(); expect(updates).to_have_attribute("aria-current", "page")
+        nav.locator('a[data-ch-f="all"]').click(); at(pg, "all")
+        win.locator('.ch-tl .ch-row[data-t="website"]:visible').first.locator('a.ch-av').click(); at(pg, "updates"); expect(head).to_be_visible()
         close_static_context(c)
-    print("PASS Chirp profiles: shown with their filter, follow and unfollow in this browser, Following lists them, a dot for news until opened (1280 DE, 390 EN)")
+    print("PASS Chirp profiles: shown with their filter, follow and unfollow in this browser, Following lists them, a dot for news until opened, a post's name or picture opens its profile (1280 DE, 390 EN)")
 
 
 def guestbook_limit(br):

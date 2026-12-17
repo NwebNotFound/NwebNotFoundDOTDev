@@ -1334,7 +1334,7 @@
     var a = e.target.closest("#desk a[href]");
     if (a && a.matches("[data-p3-lang], .rd a[hreflang]")) { save(); return; }
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
-    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-f") && !a.hasAttribute("data-ch-view") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
+    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-f") && !a.hasAttribute("data-ch-view") && !a.hasAttribute("data-ch-prof-go") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
     var cw = e.target.closest("[data-closewin]"); if (cw) { var w = cw.closest(".win"); open.forEach(function (o, k) { if (o.el === w) close(k, true); }); return; }
     var egg = e.target.closest("[data-egg]"); if (egg) { closeStart(); if (eggs[egg.dataset.egg]) eggs[egg.dataset.egg](); }

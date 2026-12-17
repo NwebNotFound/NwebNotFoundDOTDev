@@ -235,7 +235,7 @@ console.log("nwebos-unit ok");
   const music2 = [1, 2].map((i) => ({ day: "2026-12-16", area: "music", title: "Track " + i, text: "Track", href: "/en/music?track=t" + i, id: "music-t" + i, published_at: now.getTime() - 100 - i }));
   const music5 = [1, 2, 3, 4, 5].map((i) => ({ day: "2026-12-14", area: "music", title: "Song " + i, text: "Track", href: "/en/music?track=s" + i, id: "music-s" + i, published_at: now.getTime() - 2 * 864e5 - i }));
   const n = chirpNews("en", now, rows, [...cb, ...music2, ...music5]);
-  assert.match(n.home, /data-g="2026-12-16\/cardbound">.*?<b>Card Bound<\/b>.*?<b class="ch-ti">16 updates<\/b>/, "16 Card Bound posts of one day become one post");
+  assert.match(n.home, /data-g="2026-12-16\/cardbound">.*?<b>(?:<a[^>]*>)?Card Bound(?:<\/a>)?<\/b>.*?<b class="ch-ti">16 updates<\/b>/, "16 Card Bound posts of one day become one post");
   assert.match(n.home, /data-g="2026-12-14\/music">.*?<b class="ch-ti">5 new tracks<\/b>/);
   assert.equal((n.home.match(/class="ch-gb" aria-expanded="false" aria-controls="chg-en-[^"]+-(?:cardbound|music)"/g) || []).length, 2, "two group toggles for the publications");
   assert.equal((n.home.match(/data-entry="cardbound:updates:card-/g) || []).length, 16, "every item is still in the group");
@@ -276,6 +276,13 @@ console.log("nwebos-unit ok");
   assert.equal(JSON.parse(s.home.match(/data-counts="([^"]+)"/)[1].replace(/&quot;/g, '"')).guestbook, 3, "counts cover visitor posts");
   // The whole window
   const page = chirp("en", { news: n, view: { f: "all", view: "" } });
+  // T-77: a post's picture and name open its source's profile; Music, Blog and Writing have one now.
+  assert.match(page, /<a class="ch-av" href="\/en\/chirp\?f=games#prof-cardbound" data-ch-prof-go="cardbound" tabindex="-1" aria-hidden="true">/, "the picture links the profile");
+  assert.match(page, /<b><a href="\/en\/chirp\?f=games#prof-cardbound" data-ch-prof-go="cardbound" aria-label="Profile: Card Bound">Card Bound<\/a><\/b>/, "the name links the profile, for keyboards and screen readers");
+  { const m = chirp("en", { news: n, view: { f: "music", view: "" } }), d = chirp("de", { news: chirpNews("de", now, rows, [...cb, ...music2]), view: { f: "music", view: "" } });
+    assert.match(m, /<section class="ch-prof p-music" id="prof-music"[^>]*data-f="music" aria-label="Profile: Music">/, "Music has a profile, shown on its filter without JS");
+    assert.match(m, /href="\/en\/music">Media Player<\/a>/, "the profile opens the Media Player inside the desktop");
+    assert.match(d, /aria-label="Profil: Musik"/, "German profile name"); }
   assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its filter");
   assert.match(page, /<nav class="ch-tabs" aria-label="Chirp">/);
   for (const f of CHIRP_FILTERS) assert.match(page, new RegExp(`href="/en/chirp${f === "all" ? "" : "\\?f=" + f}" data-ch-f="${f}"`), "a link per filter: " + f);
