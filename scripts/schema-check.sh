@@ -30,6 +30,7 @@ SELECT expires_at FROM sessions LIMIT 0;
 SELECT discord_id, lang, theme, sound, boot, reduced_motion FROM user_prefs LIMIT 0;
 SELECT post_id, cover_key, alt, width, height, jpeg FROM blog_covers LIMIT 0;
 SELECT id, key, post_id, item_id, alt, width, height, jpeg, created_at FROM content_images LIMIT 0;
+SELECT id, kind, item_id, lang, title, body, saved_at FROM text_versions LIMIT 0;
 SELECT discord_id, game, variant, played, won, best, streak, best_streak, dist FROM game_stats LIMIT 0;
 SELECT discord_id, badge, earned_at FROM user_badges LIMIT 0;
 SELECT key, lang, json, version FROM site_blocks LIMIT 0;

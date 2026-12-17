@@ -40,6 +40,16 @@ Press **Image** in the toolbar, paste a picture (Ctrl+V) or drop a file on the t
 - Pictures that are no longer in the text stay stored until the text is deleted. Pictures in an uploaded `.md` file keep their `/content-assets/...` paths.
 - The private preview link of a draft does not show these pictures to other people, because it carries no sign-in. Open the preview while signed in as admin.
 
+## History
+
+**History** (below the text, on a phone under **Details**) lists the earlier versions of the language on screen: date, title, word count and how many words more or fewer than the text in the editor. Click one to see a line diff against the editor (red goes away, green comes back, long unchanged stretches are folded). **Restore this version** asks once more (a live text is public on save), puts the version into the editor and saves it. That is an ordinary save, so the text it replaced is in the history too and the restore can be undone the same way. Escape closes the panel. It is admin only.
+
+- Every save that changes the title or text of a language first keeps the text it replaces ([migration 0034](../migrations/0034_text_versions.sql), `text_versions`, [src/text-versions.js](../src/text-versions.js)), in the same D1 batch and only at the revision the editor saw, so a conflict or a taken address leaves nothing behind.
+- To keep D1 writes low a language gets at most one version every five minutes, so a run of autosaves is one step back, not fifty. A restore always keeps the text it replaces. Only the newest 30 per post or text and language are kept, older ones are deleted when a new one is written. A text that was empty is not kept.
+- Versions hold text and title only. Pictures, topics, address, series and status are not versioned, and neither is the summary of a post. A picture a version points to stays stored while the post or text exists.
+- Deleting the post or text deletes its versions. They never reach a feed, a page or a public URL: the list and a single version are read through `/api/blog/admin/versions` behind the admin and Origin checks (`private, no-store`).
+- Size: a version is a full copy of the text (a chapter is at most 150 000 characters), so one text with a long history can hold a few megabytes. The 30-version cap keeps that bounded. Apply migration 0034 before the release that contains it.
+
 ## Addresses
 
 - `/blog/admin` the list
@@ -48,4 +58,4 @@ Press **Image** in the toolbar, paste a picture (Ctrl+V) or drop a file on the t
 
 ## Not here yet
 
-Version history, a distraction-free mode and reordering chapters. Backlinks and a vault view are deliberately not planned.
+A distraction-free mode and reordering chapters. Backlinks and a vault view are deliberately not planned.

@@ -111,3 +111,5 @@ Apply `migrations/0031_chirp_posts.sql` once before the release, after a fresh b
 ## First deployment with pictures in the text
 
 Apply `migrations/0033_content_images.sql` once before the release (additive: one new table and indexes). `scripts/schema-check.sh` verifies the columns before deploying the Worker. The table holds JPEG BLOBs, so it is part of every D1 export (see `docs/BACKUP.md`).
+
+Apply `migrations/0034_text_versions.sql` too (additive: one table `text_versions`, one index). It keeps the text each save replaces, at most 30 per post or text and language, and is read only through the admin editor (`docs/editor.md`, History).

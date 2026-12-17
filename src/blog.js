@@ -16,6 +16,7 @@ import { AV } from "./asset-version.js";
 import { isAdmin, WRITING_BODY_MAX } from "./admin.js";
 import { changeCover, blogCoverPath } from "./blog-cover.js";
 import { putContentImage, serveContentImage } from "./content-image.js";
+import { versionStatements, dropVersions, versionsApi } from "./text-versions.js";
 
 export const CATEGORIES = ["bauen", "server", "musik", "notizen"];
 export const STATUSES = ["draft", "published", "withdrawn"];
@@ -223,7 +224,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const c = cleanPost(r.body); if (c.error) return deny(400, c.error);
     const base = Number(r.body.base);
     if (!Number.isSafeInteger(base)) return deny(400, "base: updated_at expected");
-    const cur = await env.DB.prepare("SELECT status, updated_at, slug, category, title_de, body_de FROM blog_posts WHERE id = ?").bind(id).first();
+    const cur = await env.DB.prepare("SELECT status, updated_at, slug, category, title_de, body_de, title_en, body_en FROM blog_posts WHERE id = ?").bind(id).first();
     if (!cur) return deny(404, "not_found");
     if (cur.updated_at !== base) return json({ error: "conflict", updated_at: cur.updated_at }, 409);
     const p = c.post;
@@ -233,7 +234,10 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const sets = keys.map((k) => `${k} = ?`).concat("updated_at = ?").join(", ");
     const vals = keys.map((k) => (k === "tags" ? JSON.stringify(p[k]) : k.endsWith("_en") && p[k] === "" ? null : p[k]));
     try {
-      const res = await env.DB.prepare(`UPDATE blog_posts SET ${sets} WHERE id = ? AND updated_at = ?`).bind(...vals, t, id, base).run();
+      // The text this save replaces is kept first (history, migration 0034), in the same batch and at the same revision.
+      const kept = versionStatements(env, "post", id, { table: "blog_posts", where: "id = ? AND updated_at = ?", args: [id, base] }, cur, p, t, r.body.snapshot === true);
+      const upd = env.DB.prepare(`UPDATE blog_posts SET ${sets} WHERE id = ? AND updated_at = ?`).bind(...vals, t, id, base);
+      const res = kept.before.length ? (await env.DB.batch([...kept.before, upd, ...kept.after]))[kept.before.length] : await upd.run();
       if (!res?.meta?.changes) { const now2 = await env.DB.prepare("SELECT updated_at FROM blog_posts WHERE id = ?").bind(id).first(); return json({ error: "conflict", updated_at: now2?.updated_at ?? null }, 409); }
     } catch (e) {
       if (/UNIQUE/i.test(String(e?.message || e))) return deny(409, "slug_taken");
@@ -268,6 +272,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       env.DB.prepare(`DELETE FROM blog_reactions WHERE post_id = (SELECT id ${match})`).bind(id, base),
       env.DB.prepare(`DELETE FROM blog_reads WHERE post_id = (SELECT 'blog:' || slug ${match})`).bind(id, base),
       env.DB.prepare(`DELETE ${match}`).bind(id, base),
+      dropVersions(env, "post", id, "blog_posts"),
     ]);
     if (!removed.meta?.changes) {
       const current = await env.DB.prepare("SELECT updated_at FROM blog_posts WHERE id = ?").bind(id).first();
@@ -327,6 +332,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       if (item && !post && /^[1-9][0-9]{0,8}$/.test(item)) return putContentImage(req, env, { item: Number(item) }, json);
       return deny(400, "owner_expected");
     }
+    if (rest === "/versions" || rest.startsWith("/versions/")) return versionsApi(rest, req, env, url, json, deny);
     const m = /^\/posts\/([0-9a-f-]{36})(\/status|\/preview-token|\/cover)?$/.exec(rest);
     if (!m || !ID.test(m[1])) return deny(404, "not_found");
     const [, id, sub] = m;

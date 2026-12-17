@@ -243,6 +243,36 @@ with sync_playwright() as p:
     anon.unroute_all(behavior="ignoreErrors"); anon.close()
     print("PASS editor: picture button, upload, Markdown at the cursor, paste dialog, preview, public post shows it")
 
+    # history (migration 0034): the text the first saves replaced is kept; compare against the editor, restore in two clicks
+    win.locator("[data-history]").click()
+    hist = win.locator("[data-hist]")
+    expect(hist).to_be_visible()
+    items = hist.locator("[data-hist-list] button")
+    expect(items).to_have_count(1)
+    expect(items.first).to_be_focused()
+    assert win.locator(".split").is_hidden() and win.locator("[data-history]").get_attribute("aria-expanded") == "true"
+    items.first.click()
+    expect(hist.locator("[data-hist-diff] .ln[data-t]").first).to_be_visible()
+    assert hist.locator("[data-hist-diff] ins.ln").count() + hist.locator("[data-hist-diff] del.ln").count() >= 1, "the diff marks added and removed lines"
+    kept = pg.evaluate("""async (id) => { const l = await (await fetch('/api/blog/admin/versions?post=' + id)).json(); return (await (await fetch('/api/blog/admin/versions/' + l.versions[0].id)).json()).body; }""", pid)
+    assert "Fenster" in kept, kept
+    shot(pg, "editor-history-1280.png")
+    pg.keyboard.press("Escape")
+    expect(hist).to_be_hidden(); expect(win.locator("[data-history]")).to_be_focused()
+    win.locator("[data-history]").click(); items.first.click()
+    win.locator("[data-hist-restore]").click()
+    expect(win.locator("[data-hist-restore]")).to_contain_text("Ja, wiederherstellen")   # a live post is public on save: asks once more
+    win.locator("[data-hist-restore]").click()
+    expect(hist).to_be_hidden()
+    assert win.locator("[name=body]").input_value() == kept, "the kept text is back in the editor"
+    pg.wait_for_function("() => /Fassung vom .* wiederhergestellt|Automatisch gespeichert|Gespeichert/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
+    pg.wait_for_timeout(600)
+    win.locator("[data-history]").click()
+    expect(hist.locator("[data-hist-list] button")).to_have_count(2)   # the text the restore replaced is in the history too, so it can be undone
+    win.locator("[data-hist-close]").click()
+    expect(win.locator("[name=body]")).to_be_visible()
+    print("PASS editor: history lists the kept versions, diff against the editor, Escape closes, restore asks twice and is itself a save")
+
     # a stale second tab: the other tab saved first, this one gets the conflict banner and writes nothing
     c2 = ctx_for(br, 1280, ADMIN); pg2 = c2.new_page()
     pg2.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")
@@ -518,6 +548,19 @@ with sync_playwright() as p:
                 low = pg.evaluate(CONTRAST, [".win.focus .meta>label", ".win.focus .meta input", ".win.focus .meta select", ".win.focus .tagsin>span", ".win.focus .sum"])
                 assert not low, ("details night contrast", width, low)
             shot(pg, name + "-details.png")
+            # history on a phone: the panel takes the details' place, list above the diff, 44px targets, no sideways scroll
+            win.locator("[data-history]").click()
+            expect(win.locator("[data-hist]")).to_be_visible()
+            win.locator("[data-hist-list] button").first.click()
+            expect(win.locator("[data-hist-diff]")).to_be_visible()
+            assert pg.evaluate("document.documentElement.scrollWidth") <= width
+            small = pg.evaluate(HIT, [".win.focus .edhist button"])
+            assert not small, ("history tap targets below 40px", width, small)
+            if night:
+                low = pg.evaluate(CONTRAST, [".win.focus .edhist .hint", ".win.focus .edhist button", ".win.focus .edhist .edhhead", ".win.focus .edhdiff .tx", ".win.focus .edhdiff .gap"])
+                assert not low, ("history night contrast", width, low)
+            shot(pg, name + "-history.png")
+            win.locator("[data-hist-close]").click()
             win.locator('[data-edv="pv"]').click()
             assert win.locator("[data-pv]").is_visible() and win.locator("[name=body]").is_hidden(), "phone: preview instead of text"
             expect(win.locator("[data-reading-title]")).to_have_text("Editor im Fenster")

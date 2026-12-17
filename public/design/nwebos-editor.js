@@ -140,6 +140,19 @@
               <button type="button" class="lnk" data-undo hidden>${T("Rückgängig","Undo")}</button>
             </div>
           </div>
+          <section class="edhist" data-hist hidden aria-label="${T("Verlauf", "History")}">
+            <div class="edhhead"><b>${T("Verlauf", "History")}</b> <span data-hist-note></span>
+              <button type="button" class="xpbtn" data-hist-close>${T("Schließen", "Close")}</button></div>
+            <div class="edhbody">
+              <ul class="edhlist" data-hist-list aria-label="${T("Frühere Fassungen", "Earlier versions")}"></ul>
+              <div class="edhdetail">
+                <p class="hint" data-hist-hint role="status"></p>
+                <div class="edhdiff" data-hist-diff tabindex="0" role="region" aria-label="${T("Unterschiede zum aktuellen Text", "Differences from the current text")}" hidden></div>
+                <p class="btns"><button type="button" class="xpbtn go" data-hist-restore hidden>${T("Diese Fassung wiederherstellen", "Restore this version")}</button>
+                  <button type="button" class="xpbtn" data-hist-cancel hidden>${T("Abbrechen", "Cancel")}</button></p>
+              </div>
+            </div>
+          </section>
           <div class="split" data-edview="md">
             <textarea class="md" name="body" aria-label="Markdown" spellcheck="true"></textarea>
             <div class="pv post" data-pv tabindex="0" role="region" aria-label="${T("Vorschau","Preview")}">
@@ -151,7 +164,8 @@
             <span class="pill" data-pill></span><button type="button" class="xpbtn" data-savenow aria-label="${T("Entwurf speichern","Save draft")}">${T("Speichern","Save")}</button>
             <button type="button" class="xpbtn go" data-publish disabled>${T("Veröffentlichen","Publish")}</button>
           </div>
-          <p class="edfoot"><span data-wc></span><span><button type="button" class="lnk" hidden data-copy-md title="${T("Diese Sprachfassung als Markdown-Datei speichern", "Download this language as Markdown")}">${T("Kopie als .md", "Save .md copy")}</button>
+          <p class="edfoot"><span data-wc></span><span><button type="button" class="lnk" data-history aria-expanded="false" title="${T("Frühere Fassungen ansehen und wiederherstellen", "See and restore earlier versions")}">${T("Verlauf", "History")}</button>
+            <button type="button" class="lnk" hidden data-copy-md title="${T("Diese Sprachfassung als Markdown-Datei speichern", "Download this language as Markdown")}">${T("Kopie als .md", "Save .md copy")}</button>
             <button type="button" class="lnk" data-status="draft" hidden>${T("Zurück zu Entwurf", "Revert to draft")}</button>
             <button type="button" class="lnk" data-only="blog" data-status="withdrawn" hidden>${T("Zurückziehen","Withdraw")}</button>
             <button type="button" class="lnk" data-only="blog" data-rotate>${T("Vorschau-Link ersetzen","Replace preview link")}</button>
@@ -615,6 +629,32 @@
   }
 
 
+  // Line diff from `a` (the current text) to `b` (a kept version): [{ t: "=" | "-" | "+", s }]. A "-" line is in the current
+  // text only (a restore removes it), a "+" line is in the version only (a restore brings it back).
+  function lineDiff(a, b) {
+    var x = a.split("\n"), y = b.split("\n"), head = 0;
+    while (head < x.length && head < y.length && x[head] === y[head]) head++;
+    var tail = 0;
+    while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+    var xs = x.slice(head, x.length - tail), ys = y.slice(head, y.length - tail), mid = [];
+    if (xs.length * ys.length > 400000) {   // too big for the table: show the middle as one replaced block
+      xs.forEach(function (l) { mid.push({ t: "-", s: l }); }); ys.forEach(function (l) { mid.push({ t: "+", s: l }); });
+    } else {
+      var n = xs.length, m = ys.length, w = m + 1, L = new Uint16Array((n + 1) * w), i, j;
+      for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) L[i * w + j] = xs[i] === ys[j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+      i = 0; j = 0;
+      while (i < n && j < m) {
+        if (xs[i] === ys[j]) { mid.push({ t: "=", s: xs[i] }); i++; j++; }
+        else if (L[(i + 1) * w + j] >= L[i * w + j + 1]) mid.push({ t: "-", s: xs[i++] });
+        else mid.push({ t: "+", s: ys[j++] });
+      }
+      while (i < n) mid.push({ t: "-", s: xs[i++] });
+      while (j < m) mid.push({ t: "+", s: ys[j++] });
+    }
+    return x.slice(0, head).map(function (l) { return { t: "=", s: l }; }).concat(mid, x.slice(x.length - tail).map(function (l) { return { t: "=", s: l }; }));
+  }
+  var wordsOf = function (text) { return (String(text || "").match(/\S+/g) || []).filter(function (word) { return !/^([#*>-]+|\d+\.)$/.test(word); }).length; };
+
   function mount(el, ctx) {
     el.innerHTML = markup();
     var $ = function (s) { return el.querySelector(s); }, $$ = function (s) { return [].slice.call(el.querySelectorAll(s)); };
@@ -694,7 +734,7 @@
     }
     function pane(n) {
       $(".ed").dataset.paneEd = n;
-      if (n === "l") { finder.close(); $("[data-format]").setAttribute("aria-expanded", "false"); }
+      if (n === "l") { hist.close(false); finder.close(); $("[data-format]").setAttribute("aria-expanded", "false"); }
       $$("[data-ep]").forEach(function (b) {
         b.hidden = b.dataset.ep === "w" && !st.post;
         b.classList.toggle("on", b.dataset.ep === n);
@@ -703,7 +743,7 @@
       $$("[data-panel-ed]").forEach(function (s) { s.hidden = s.dataset.panelEd !== n; });
     }
     function setView(view) {
-      finder.close();
+      finder.close(); hist.close(false);
       $("[data-format]").setAttribute("aria-expanded", "false");
       $("[data-wide]").textContent = view === "pv" ? T("Zurück zum Text","Back to text") : T("Große Vorschau","Full preview");
       if (view === "pv") { readingHeader(); $("[data-pv]").scrollTop = 0; }
@@ -795,6 +835,7 @@
       $("[data-prefix]").textContent = st.lang === "en" ? "/en/blog/" : "/blog/";
       $$("[data-lang]").forEach(function (b) { var on = b.dataset.lang === st.lang; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
       wc(); preview();
+      hist.redraw();
     }
     function collect() {
       var p = st.post; p["title_" + st.lang] = field("title").value; p["summary_" + st.lang] = field("summary").value; p["body_" + st.lang] = field("body").value;
@@ -813,6 +854,7 @@
     function writingBody(snap) {
       var o = { version: snap.base, kind: snap.kind, series_id: snap.kind === "story" ? snap.series_id : null, chapter: snap.kind === "story" ? snap.chapter : null,
         slug: snap.slug, tags: snap.tags, title_de: snap.title_de, title_en: snap.title_en || null, body_de: snap.body_de, body_en: snap.body_en || null };
+      if (snap.snapshot) o.snapshot = true;
       return o;
     }
     // Both backends answer {s, ok, base, err, item}: the next base, or why not.
@@ -841,9 +883,12 @@
       st.invalid = problem;
       if (problem) { say(T("Noch nicht gespeichert: ", "Not saved yet: ") + problem); return Promise.resolve(false); }
       st.dirty = false; say(T("Speichert …", "Saving …"));
+      var snap = st.snap; st.snap = false;   // a restore asks the server to keep the text it replaces, whatever the five-minute rule says
       var body = payload(), id = st.id, writing = isW(), wasPublic = st.post.status === "published";
+      if (snap) body.snapshot = true;
       st.inflight = put(id, body).then(function (r) {
         st.inflight = null;
+        if (!r.ok && snap) st.snap = true;   // not stored: the retry still asks for the snapshot
         if (r.ok && wasPublic) notifyPublic(writing);
         if (id !== st.id) return r.ok;   // another post was opened meanwhile: this answer must not touch it (Gatekeeper #119)
         if (r.ok) {
@@ -962,6 +1007,7 @@
         if (!alive() || request !== loadRequest) return;
         if (r.s !== 200) { say(T("Fehler: ", "Error · ") + (r.j.error || r.s)); return; }
         var w = r.j.src === "writing";
+        hist.reset(); st.snap = false;
         st.id = id; st.post = r.j; st.base = w ? r.j.version : r.j.updated_at; st.tags = (r.j.tags || []).slice();
         st.lang = (language || (en ? "en" : "de")) === "en" && r.j.title_en && (!w || r.j.body_en) ? "en" : "de"; st.dirty = false; st.keep = null; st.autoSlug = false; st.invalid = ""; conflict(false);
         field("slug").value = savedSlug = r.j.slug || ""; cover.sync(st.post, savedSlug); fillDetails(); drawTags(); pill(r.j.status); showLang();
@@ -1151,7 +1197,8 @@
       clearTimeout(st.timer); clearTimeout(st.ptimer); clearTimeout(st.ktimer);
       ++previewVersion;
       finder.reset();
-      Object.assign(st, { id:null, post:null, base:null, keep:null, tags:[], dirty:false, autoSlug:false, invalid:"" });
+      hist.reset();
+      Object.assign(st, { id:null, post:null, base:null, keep:null, tags:[], dirty:false, autoSlug:false, invalid:"", snap:false });
       $(".ed").dataset.src = "blog";
       savedSlug = "";
       for (const name of ["title", "body", "summary", "slug"]) field(name).value = "";
@@ -1405,8 +1452,112 @@
       ta.focus();
     }
 
+    /* History (docs/editor.md): the server keeps the text each save replaces (src/text-versions.js). The list shows the
+       versions of the language on screen, a click shows a line diff against the text in the editor, and a restore puts
+       the version into the editor and saves it, so it is one more save and the text it replaced is itself in the history. */
+    var hist = (function () {
+      var panel = $("[data-hist]"), list = $("[data-hist-list]"), note = $("[data-hist-note]"), hint = $("[data-hist-hint]"), diff = $("[data-hist-diff]");
+      var go = $("[data-hist-restore]"), stop = $("[data-hist-cancel]"), toggle = $("[data-history]");
+      var versions = null, chosen = null, picked = 0, loadId = 0, confirming = false;
+      var full = function (ms) { return new Date(ms).toLocaleString(en ? "en-GB" : "de-DE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); };
+      var open = function () { return !panel.hidden; };
+      function clearDetail() {
+        chosen = null; picked = 0; confirming = false; diff.hidden = true; diff.replaceChildren(); go.hidden = true; stop.hidden = true;
+        hint.textContent = list.children.length ? T("Wähle eine Fassung, um sie mit dem aktuellen Text zu vergleichen.", "Choose a version to compare it with the current text.") : "";
+      }
+      function draw() {
+        list.replaceChildren(); clearDetail();
+        var shown = (versions || []).filter(function (v) { return v.lang === st.lang; });
+        var now = wordsOf(field("body").value);
+        shown.forEach(function (v) {
+          var li = document.createElement("li"), b = document.createElement("button"), d = v.words - now;
+          b.type = "button"; b.dataset.vid = v.id; b.setAttribute("aria-pressed", "false");
+          var t = document.createElement("b"); t.textContent = full(v.saved_at);
+          var ti = document.createElement("span"); ti.textContent = v.title || T("(ohne Titel)", "(untitled)");
+          var wd = document.createElement("small"); wd.textContent = v.words + (v.words === 1 ? T(" Wort", " word") : T(" Wörter", " words")) + " · " + (d === 0 ? T("gleich lang", "same length") : (d > 0 ? "+" : "−") + Math.abs(d));
+          b.append(t, ti, wd); li.append(b); list.append(li);
+        });
+        note.textContent = versions === null ? "" : shown.length ? (st.lang === "en" ? "EN" : "DE") + " · " + shown.length : "";
+        hint.textContent = versions === null ? T("Lädt …", "Loading …") : shown.length ? T("Wähle eine Fassung, um sie mit dem aktuellen Text zu vergleichen.", "Choose a version to compare it with the current text.")
+          : T("Noch keine früheren Fassungen in dieser Sprache. Sie entstehen, wenn du gespeicherten Text änderst.", "No earlier versions in this language yet. They appear when you change saved text.");
+      }
+      function fetchList() {
+        if (!st.post) return Promise.resolve();
+        var id = st.id, mine = ++loadId;
+        return call("GET", "/versions?" + (isW() ? "item=" : "post=") + encodeURIComponent(id)).then(function (r) {
+          if (!alive() || mine !== loadId || id !== st.id) return;
+          if (r.s !== 200 || !Array.isArray(r.j.versions)) { versions = null; hint.textContent = T("Verlauf nicht verfügbar.", "History unavailable."); return; }
+          versions = r.j.versions; draw();
+        }, function () { if (alive() && mine === loadId) { versions = null; hint.textContent = T("Verlauf nicht verfügbar (offline?).", "History unavailable. Check your connection."); } });
+      }
+      function show(rows) {   // changed lines with two lines of context, long unchanged runs folded
+        diff.replaceChildren();
+        var keep = rows.map(function (r, i) { return r.t !== "="; }), near = rows.map(function () { return false; });
+        keep.forEach(function (k, i) { if (k) for (var j = Math.max(0, i - 2); j <= Math.min(rows.length - 1, i + 2); j++) near[j] = true; });
+        var changes = rows.filter(function (r) { return r.t !== "="; }).length, pre = null, gap = 0;
+        if (!changes) { var same = document.createElement("p"); same.textContent = T("Diese Fassung ist gleich dem aktuellen Text.", "This version is the same as the current text."); diff.append(same); return changes; }
+        var ol = document.createElement("div"); ol.className = "edhrows";
+        function fold() { if (!gap) return; var f = document.createElement("div"); f.className = "gap"; f.textContent = "… " + gap + (gap === 1 ? T(" Zeile unverändert", " unchanged line") : T(" Zeilen unverändert", " unchanged lines")); ol.append(f); gap = 0; }
+        rows.forEach(function (r, i) {
+          if (!near[i]) { gap++; return; }
+          fold();
+          var line = document.createElement(r.t === "+" ? "ins" : r.t === "-" ? "del" : "div"); line.className = "ln"; if (r.t !== "=") line.dataset.t = r.t;
+          var mark = document.createElement("span"); mark.className = "mk"; mark.setAttribute("aria-hidden", "true"); mark.textContent = r.t === "=" ? " " : r.t === "+" ? "+" : "−";
+          var cap = document.createElement("span"); cap.className = "sr"; cap.textContent = r.t === "+" ? T("Kommt zurück: ", "Comes back: ") : r.t === "-" ? T("Entfällt: ", "Goes away: ") : "";
+          var tx = document.createElement("span"); tx.className = "tx"; tx.textContent = r.s || " ";
+          line.append(mark, cap, tx); ol.append(line);
+        });
+        fold(); diff.append(ol); return changes;
+      }
+      function choose(btn) {
+        var id = +btn.dataset.vid, mine = ++picked;
+        [].forEach.call(list.querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", String(x === btn)); });
+        confirming = false; go.textContent = T("Diese Fassung wiederherstellen", "Restore this version"); stop.hidden = true; go.hidden = true; diff.hidden = true;
+        hint.textContent = T("Lädt …", "Loading …");
+        call("GET", "/versions/" + id).then(function (r) {
+          if (!alive() || mine !== picked) return;
+          if (r.s !== 200 || typeof r.j.body !== "string") { hint.textContent = T("Diese Fassung konnte nicht geladen werden.", "Could not load this version."); return; }
+          chosen = r.j;
+          var changes = show(lineDiff(field("body").value, r.j.body)), titleChanged = (field("title").value || "") !== (r.j.title || "");
+          diff.hidden = false; go.hidden = !changes && !titleChanged;
+          hint.textContent = full(r.j.saved_at) + " · " + (changes ? T("Rot entfällt, grün kommt zurück.", "Red goes away, green comes back.") : titleChanged ? T("Nur der Titel unterscheidet sich.", "Only the title differs.") : "");
+        }, function () { if (alive() && mine === picked) hint.textContent = T("Diese Fassung konnte nicht geladen werden.", "Could not load this version."); });
+      }
+      function restore() {
+        if (!chosen || !st.post) return;
+        if (!confirming) {   // one more click: a live text is public on save
+          confirming = true; stop.hidden = false;
+          go.textContent = isW() && st.post.status === "published" ? T("Ja, wiederherstellen und veröffentlichen", "Yes, restore and publish") : T("Ja, wiederherstellen", "Yes, restore");
+          if (st.dirty) hint.textContent = T("Nicht gespeicherte Änderungen im Editor werden ersetzt.", "Unsaved changes in the editor will be replaced.");
+          stop.focus(); return;
+        }
+        var v = chosen; chosen = null;
+        field("body").value = v.body; field("title").value = v.title || "";
+        st.snap = true; collect(); st.dirty = true; wc(); preview();
+        saveNow().then(function (ok) { if (!alive()) return; if (ok) { say(T("✓ Fassung vom ", "✓ Restored the version from ") + full(v.saved_at) + T(" wiederhergestellt", "")); fetchList(); } });
+        close(true);
+      }
+      function close(focusBack) { panel.hidden = true; toggle.setAttribute("aria-expanded", "false"); if (focusBack) toggle.focus({ preventScroll: true }); }
+      function show_() {
+        finder.close(); versions = null; draw(); panel.hidden = false; toggle.setAttribute("aria-expanded", "true");
+        fetchList().then(function () { if (alive() && open()) { var f = list.querySelector("button") || $("[data-hist-close]"); f.focus({ preventScroll: true }); } });
+      }
+      return {
+        toggle: function () { if (open()) close(true); else if (st.post) show_(); },
+        close: close, choose: choose, restore: restore, open: open,
+        cancel: function () { clearDetail(); go.textContent = T("Diese Fassung wiederherstellen", "Restore this version"); [].forEach.call(list.querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", "false"); }); (list.querySelector("button") || toggle).focus({ preventScroll: true }); },
+        reset: function () { versions = null; loadId++; picked++; if (open()) close(false); list.replaceChildren(); clearDetail(); },
+        redraw: function () { if (open() && versions) draw(); }
+      };
+    })();
+
     el.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || !el.contains(b) || b.closest("[data-ed-cover]")) return;
+      if (b.hasAttribute("data-history")) { hist.toggle(); return; }
+      if (b.hasAttribute("data-hist-close")) { hist.close(true); return; }
+      if (b.hasAttribute("data-hist-restore")) { hist.restore(); return; }
+      if (b.hasAttribute("data-hist-cancel")) { hist.cancel(); return; }
+      if (b.dataset.vid) { hist.choose(b); return; }
       if (b.hasAttribute("data-delete-post")) { deletePost(b.dataset.deletePost || st.id); return; }
       if (b.dataset.lf != null) { $$(".lfil button").forEach(function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); }); drawRows(); return; }
       if (b.dataset.rowStatus) {   // the open post goes through setStatus (flush + base); another one uses its list base
@@ -1515,6 +1666,7 @@
         e.preventDefault(); e.stopPropagation();
         setView("md"); field("body").focus(); return;
       }
+      if (e.key === "Escape" && hist.open() && e.target.closest("[data-hist]")) { e.preventDefault(); e.stopPropagation(); hist.close(true); return; }
       if (e.key === "Escape" && $("[data-format]").getAttribute("aria-expanded") === "true") {
         e.preventDefault(); e.stopPropagation();
         $("[data-format]").setAttribute("aria-expanded", "false");

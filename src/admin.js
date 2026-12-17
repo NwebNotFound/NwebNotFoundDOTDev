@@ -4,6 +4,7 @@
 
 /** Admin = Discord session + verified mc link + rank "admin" on that uuid (same rule as /vip). */
 import { purgeWriting } from "./writing.js";
+import { versionStatements, dropVersions } from "./text-versions.js";
 
 export async function isAdmin(req, env, getUser) {
   const u = await getUser(req, env).catch(() => null);
@@ -300,6 +301,7 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
         // A D1 number bound directly into a concatenation can become "4.0".
         statements.push(env.DB.prepare("DELETE FROM blog_reads WHERE changes() > 0 AND post_id = (SELECT 'writing:' || slug || ':' || ? FROM writing_series WHERE id = ?)").bind(String(cur.chapter), cur.series_id));
       }
+      if (name === "writing") statements.push(dropVersions(env, "writing", id, "writing_items"));
       const [res] = logWrites("admin-" + name, await env.DB.batch(statements));
       if (!res.meta?.changes) {
         if (name === "series" && await env.DB.prepare("SELECT 1 FROM writing_items WHERE series_id = ? LIMIT 1").bind(+id).first()) return out({ error: "not_empty" }, 409);
@@ -332,7 +334,12 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     const extra = guard && !emptyOnly ? [c.val.series_id] : [];
     const upd = env.DB.prepare(`UPDATE ${S.table} SET ${S.cols.map((k) => `${k} = ?`).join(", ")}${S.touch ? ", " + S.touch : ""}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?${guard}`).bind(...S.cols.map((k) => c.val[k]), now, +id, cur.version, ...extra);
     const vis = S.publish && c.val.status !== cur.status ? (c.val.status === "live" ? "publish" : "withdraw") : null;   // going live or offline is logged however it is sent
-    const [res] = logWrites("admin-" + name, await uniq(() => env.DB.batch(vis ? [upd, log(env, who, name, id, vis, cur, now, true)] : [upd])));
+    // A text keeps what this save replaces (history, migration 0034): same batch, same revision. `snapshot` is a restore.
+    const kept = name === "writing" ? versionStatements(env, "writing", id, { table: "writing_items", where: "id = ? AND version = ?", args: [+id, cur.version] }, cur, c.val, now, patch.snapshot === true) : { before: [], after: [] };
+    const [res] = logWrites("admin-" + name, await uniq(async () => {
+      const done = await env.DB.batch([...kept.before, upd, ...(vis ? [log(env, who, name, id, vis, cur, now, true)] : []), ...kept.after]);
+      return done.slice(kept.before.length);
+    }));
     if (res.dup) return res.dup;
     if (!res.meta?.changes) {
       const current = await one(+id);
