@@ -278,8 +278,8 @@
   var ic2 = function (k) { return '<svg class="ic2" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-c-' + k + '"/></svg>'; };
   var icon16 = function (k) { var t = $("#ic-" + k) || (OSS && $("template[id^=ic-]")); return t ? t.innerHTML : ""; };
   /* a window's address; `data-q` keeps the query of the address it was opened on (a draft's ?preview= token) */
-  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : ""; return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
-  var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); return hit; };
+  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
+  var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; p = p.replace(/^(\/chirp)\/@[a-z]+$/, "$1"); var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); return hit; };
   var langHref = function (code) { var b = bare(location.pathname); return "/" + (code === "en" ? "en" : "de") + (b === "/" ? "" : b) + location.search + location.hash; };
   var syncLangLinks = function () { $$(".lang a[hreflang], .qs a[hreflang]").forEach(function (a) { var c = a.getAttribute("hreflang"); if (c === "de" || c === "en") a.setAttribute("href", langHref(c)); }); };
   // Keep deep links, language links and restored windows in sync when an app changes its own view.
@@ -288,6 +288,7 @@
     if (!app || !app.dataset.path || !open.has(d.key)) return;
     var q = new URLSearchParams(d.params).toString();
     app.dataset.q = q ? "?" + q : "";
+    if (typeof d.sub === "string") { if (d.sub) app.dataset.sub = d.sub; else delete app.dataset.sub; }   /* a Chirp profile: /chirp/@blog */
     if (!open.get(d.key).el.classList.contains("focus")) return;
     var path = pathOf(d.key);
     if (path !== location.pathname + location.search) history[d.replace ? "replaceState" : "pushState"]({ k: d.key }, "", path);
@@ -635,7 +636,7 @@
           return;
         }
         // A focused row link or group toggle would lose its place: wait until the reader moves on.
-        if (active && active.closest && active.closest(".ch-tl,.ch-prof") && o.el.contains(active)) {
+        if (active && active.closest && active.closest(".ch-tl,.ch-pp") && o.el.contains(active)) {
           active.addEventListener("blur", function () { queueMicrotask(apply); }, { once: true, signal: signal });
           return;
         }
@@ -668,6 +669,11 @@
       b = "/chirp";
     }
     if (opt.restore && !restoringWindows.has(opt.restore)) return Promise.resolve(null);
+    // A Chirp profile (/chirp/@blog) is the Chirp window showing that profile: no fetch, the window has it.
+    var atProf = /^\/chirp\/@([a-z]+)$/.exec(b);
+    if (atProf && !OSS && APPS.chirp && u.origin === location.origin) {
+      b = "/chirp"; APPS.chirp.dataset.sub = "/@" + atProf[1];
+    } else if (b === "/chirp" && u.search && APPS.chirp) delete APPS.chirp.dataset.sub;   /* a filter or tab leaves the profile */
     var have = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === b) have = k; });
     /* edition (data-os-nav="page"): only the page's own window opens in place; any other address loads its page
        (no fetched copies of other pages: their scripts would not run) */
@@ -1398,7 +1404,7 @@
     var a = e.target.closest("#desk a[href]");
     if (a && a.matches("[data-p3-lang], .rd a[hreflang]")) { save(); return; }
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
-    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-f") && !a.hasAttribute("data-ch-view") && !a.hasAttribute("data-ch-prof-go") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
+    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-f") && !a.hasAttribute("data-ch-view") && !a.hasAttribute("data-ch-prof-go") && !a.hasAttribute("data-ch-back") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
     var cw = e.target.closest("[data-closewin]"); if (cw) { var w = cw.closest(".win"); open.forEach(function (o, k) { if (o.el === w) close(k, true); }); return; }
     var egg = e.target.closest("[data-egg]"); if (egg) { closeStart(); if (eggs[egg.dataset.egg]) eggs[egg.dataset.egg](); }
@@ -2060,7 +2066,9 @@
       return;
     }
     if (k) {
-      APPS[k].dataset.q = location.search; openWin(k, { noPush: true });
+      APPS[k].dataset.q = location.search;
+      if (k === "chirp") { var at = /\/chirp\/@([a-z]+)\/?$/.exec(location.pathname); if (at) APPS.chirp.dataset.sub = "/@" + at[1]; else delete APPS.chirp.dataset.sub; }
+      openWin(k, { noPush: true });
       if (k === "profile") NwebOS.profileTab?.(open.get(k).el);
       syncLangLinks(); return;
     }

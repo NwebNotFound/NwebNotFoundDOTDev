@@ -49,7 +49,8 @@ export const BLOCKS = {
   // One pinned entry per official Chirp profile, by the entry's public id. Empty = nothing pinned.
   "chirp.pins": { langs: ["*"], clean: (d) => {
     const pin = (v, re) => (v == null || v === "" ? "" : typeof v === "string" && v.length <= 160 && re.test(v) ? v : undefined);
-    const o = { website: pin(d.website, /^release-\d{1,9}$/), cardbound: pin(d.cardbound, /^cardbound:[\w:./-]+$/) };
+    const o = { website: pin(d.website, /^release-\d{1,9}$/), cardbound: pin(d.cardbound, /^cardbound:[\w:./-]+$/),
+      blog: pin(d.blog, /^blog-[a-z0-9-]{1,80}$/), music: pin(d.music, /^music-[\w.-]{1,120}$/), stories: pin(d.stories, /^stories-[\w.-]{1,120}$/) };
     return Object.values(o).includes(undefined) ? null : o; } },
 };
 export function cleanBlock(key, lang, data) {

@@ -8,7 +8,7 @@ import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS, owner
 import { SHARE } from "../src/share.js";
 import { cleanBlock } from "../src/admin.js";
 import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text } from "../src/nwebos-apps.js";
-import { chirp, chirpNews, chirpPost, chirpQuery, chirpView, dayLabel, CHIRP_FILTERS, CHIRP_VIEWS } from "../src/chirp.js";
+import { chirp, chirpNews, chirpName, chirpOfficial, chirpPost, chirpQuery, chirpView, dayLabel, profileMeta, profilePath, HANDLE, CHIRP_FILTERS, CHIRP_VIEWS } from "../src/chirp.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
 
@@ -21,6 +21,15 @@ assert.match(nwebosChoice(U("?nwebos=1")).setCookie, /Max-Age=0/);
 // /guestbook and /changelog are permanent redirects to Chirp (worker.js), not OS windows any more.
 assert.deepEqual(OS_PATHS, ["/", "/about", "/portfolio", "/blog", "/music", "/writing", "/chirp", "/trash", "/profile", "/pixelwand"]);
 assert.equal(nwebosApp("/"), ""); assert.equal(nwebosApp("/chirp"), "chirp"); assert.equal(nwebosApp("/guestbook"), null); assert.equal(nwebosApp("/changelog"), null); assert.equal(nwebosApp("/blog"), "blog");
+// Chirp profiles: /chirp/@handle is the Chirp window on that profile; only the five handles are routes
+for (const h of ["nwebos", "music", "blog", "writing", "cardbound"]) { const r = nwebosRoute("/chirp/@" + h); assert.deepEqual([r.k, r.m[1]], ["chirp", h]); }
+for (const p of ["/chirp/@nobody", "/chirp/@Blog", "/chirp/@blog/", "/chirp/@", "/chirp/blog", "/chirp/@blog/x", "/chirp/@constructor"]) assert.equal(nwebosRoute(p), null, p);
+{ const pr = profileMeta("blog", "en"), pg = nwebosPage({ lang: "en", app: "chirp", path: "/chirp/@blog", content: { chirp: "<p>x</p>" }, profile: pr });
+  assert.ok(pg.includes("<title>Blog (@blog) · Chirp · NwebOS</title>") && pg.includes('data-path="/chirp"') && pg.includes('data-sub="/@blog"'), "the window stays /chirp; the profile is its sub-path");
+  assert.ok(pg.includes('<link rel="canonical" href="https://nwebnotfound.dev/en/chirp/@blog">') && pg.includes('hreflang="de" href="https://nwebnotfound.dev/chirp/@blog"'), "canonical and alternates name the profile");
+  assert.ok(pg.includes('content="Nils writes about what he is building') && pg.includes("/design/share/blog-en.jpg") && pg.includes('<link rel="alternate" type="application/rss+xml" title="Blog · Chirp" href="/en/blog/feed.xml">'), "bio, share card and the profile's feed");
+  const plain = nwebosPage({ lang: "en", app: "chirp", path: "/chirp", content: { chirp: "<p>x</p>" } });
+  assert.ok(plain.includes('data-path="/chirp"') && !plain.includes("data-sub=") && !plain.includes("@blog"), "the plain Chirp page has no profile"); }
 // every main-site page is a window: posts and chapters by pattern; the editor, feeds and unknown paths are not
 assert.equal(nwebosRoute("/blog/eine-navigation").k, "blog-post"); assert.equal(nwebosRoute("/blog/eine-navigation").m[1], "eine-navigation");
 for (const p of ["/blog/feed", "/blog/-x", "/blog/a/b", "/blog/admin/x", "/sommerfest", "/writing/x", "/api/blog"]) assert.equal(nwebosRoute(p), null, p);
@@ -286,12 +295,13 @@ console.log("nwebos-unit ok");
   assert.match(n.home, /<li data-f="updates" class="ch-row" data-t="website" data-entry="release-7">/);
   assert.match(n.home, /<audio controls preload="none" src="\/api\/studio\/t1\/0" aria-label="Play: Track 1"><\/audio>/, "a track plays in place and loads nothing before Play");
   assert.ok(!n.home.includes("data-ch-heart"), "no hearts or replies before the social data is there");
-  // Pins: inside the profile head, never a second timeline row; an entry that is gone shows nothing.
+  // Pins: the real row inside the profile header (same look, one set of buttons in the timeline); a gone entry shows nothing.
   const pins = chirpNews("en", now, rows, [...cb, ...music2], { website: "release-7", cardbound: "cardbound:updates:card-3" });
-  assert.match(pins.home, /data-ch-prof="website".*class="ch-pin"><small>Pinned<\/small>.*href="\/en\/chirp\?post=release-7">Start menu fits</s);
-  assert.match(pins.home, /class="ch-pin">.*href="https:\/\/cardbound\.nwebnotfound\.dev\/updates\/card-3"/s);
-  assert.equal((pins.home.match(/data-entry="cardbound:updates:card-3"/g) || []).length, 1);
-  assert.ok(!chirpNews("en", now, rows, [...cb, ...music2], { website: "release-99", cardbound: "" }).home.includes("ch-pin"));
+  assert.match(pins.home, /data-ch-prof="website".*<ul class="ch-pinned"><li class="ch-row is-pinned" data-t="website">.*<p class="ch-pinl">Pinned<\/p>.*Start menu fits.*href="\/en\/chirp\?post=release-7"/s);
+  assert.match(pins.home, /<ul class="ch-pinned">.*href="https:\/\/cardbound\.nwebnotfound\.dev\/updates\/card-3"/s);
+  assert.equal((pins.home.match(/data-entry="cardbound:updates:card-3"/g) || []).length, 1, "the pinned copy has no entry id of its own");
+  assert.ok(!chirpNews("en", now, rows, [...cb, ...music2], { website: "release-99", cardbound: "" }).home.includes("ch-pinned"));
+  assert.ok(chirpNews("en", now, rows, [...cb, ...music2], { music: "music-t2" }).home.match(/p-music".*?<ul class="ch-pinned">.*?Track 2/s), "Music, Blog and Writing can pin too");
   assert.match(n.stamp, /Last updated <time datetime="2026-12-16">16 Dec 2026<\/time>/);
   // Visitors: posts join their day, replies to an official post hang under it, counts are plain numbers.
   const social = {
@@ -317,14 +327,40 @@ console.log("nwebos-unit ok");
   assert.equal(JSON.parse(s.home.match(/data-counts="([^"]+)"/)[1].replace(/&quot;/g, '"')).guestbook, 3, "counts cover visitor posts");
   // The whole window
   const page = chirp("en", { news: n, view: { f: "all", view: "" } });
-  // T-77: a post's picture and name open its source's profile; Music, Blog and Writing have one now.
-  assert.match(page, /<a class="ch-av" href="\/en\/chirp\?f=games#prof-cardbound" data-ch-prof-go="cardbound" tabindex="-1" aria-hidden="true">/, "the picture links the profile");
-  assert.match(page, /<b><a href="\/en\/chirp\?f=games#prof-cardbound" data-ch-prof-go="cardbound" aria-label="Profile: Card Bound">Card Bound<\/a><\/b>/, "the name links the profile, for keyboards and screen readers");
-  { const m = chirp("en", { news: n, view: { f: "music", view: "" } }), d = chirp("de", { news: chirpNews("de", now, rows, [...cb, ...music2]), view: { f: "music", view: "" } });
-    assert.match(m, /<section class="ch-prof p-music" id="prof-music"[^>]*data-f="music" aria-label="Profile: Music">/, "Music has a profile, shown on its filter without JS");
-    assert.match(m, /href="\/en\/music">Media Player<\/a>/, "the profile opens the Media Player inside the desktop");
-    assert.match(d, /aria-label="Profil: Musik"/, "German profile name"); }
-  assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its filter");
+  // Profiles are pages: /chirp/@handle. The picture and the name link there; the filter shows posts only, no cards.
+  assert.match(page, /<a class="ch-av" href="\/en\/chirp\/@cardbound" data-ch-prof-go="cardbound" tabindex="-1" aria-hidden="true">/, "the picture links the profile page");
+  assert.match(page, /<span class="ch-nm"><b><a href="\/en\/chirp\/@cardbound" data-ch-prof-go="cardbound" aria-label="Profile: Card Bound">Card Bound<\/a><\/b><span class="ch-ok" role="img"/, "the name links the profile; the mark sits in the same run, outside the link");
+  assert.ok(!page.includes('class="ch-prof') && !page.includes("#prof-"), "no profile cards in the feed any more");
+  assert.equal((page.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length, 5, "the five profiles wait hidden for the window, shown only on their own page");
+  assert.deepEqual(Object.keys(HANDLE), ["nwebos", "music", "blog", "writing", "cardbound"]);
+  assert.equal(profilePath("de", "stories"), "/chirp/@writing"); assert.equal(profilePath("en", "website"), "/en/chirp/@nwebos");
+  assert.equal(profileMeta("evil", "de"), null); assert.equal(profileMeta("constructor", "de"), null);
+  assert.deepEqual([profileMeta("writing", "en").area, profileMeta("writing", "en").name, profileMeta("writing", "en").card], ["stories", "Writing", "writing"]);
+  { const mf = chirp("en", { news: n, view: { f: "music", view: "" } });
+    assert.ok(!mf.includes("ch-pp p-music\" id=\"prof-music\" data-ch-prof=\"music\" tabindex=\"-1\" aria-labelledby=\"pn-music\">"), "a filter does not open a profile");
+    const m = chirp("en", { news: n, profile: "music" }), d = chirp("de", { news: chirpNews("de", now, rows, [...cb, ...music2]), profile: "music" });
+    assert.match(m, /<article class="ch-pp p-music" id="prof-music" data-ch-prof="music" tabindex="-1" aria-labelledby="pn-music">/, "the open profile is not hidden");
+    assert.equal((m.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length, 4, "the other four wait hidden for the window");
+    assert.match(m, /data-prof="music"/); assert.ok(!/<nav class="ch-tabs"[^>]*>.*aria-current="page".*<span class="ch-tools">/s.test(m.replace(/<span class="ch-tools">.*/s, '<span class="ch-tools">')), "no filter is marked");
+    assert.match(m, /<h2 class="ch-pn" id="pn-music"><span class="ch-nm ch-nm--lg"><b>Music<\/b><span class="ch-ok"/, "name with the mark in the header");
+    assert.match(m, /@music<\/p>/); assert.match(m, /href="\/en\/music">Media Player<\/a>/, "the profile opens the Media Player inside the desktop");
+    assert.match(m, /data-ch-copy="https:\/\/nwebnotfound\.dev\/en\/chirp\/@music"/, "copy link names the page");
+    assert.match(m, /<dt>Posts<\/dt><dd>7<\/dd>/, "posts counted from the loaded timeline");
+    assert.ok(!m.includes("<dt>Hearts</dt>"), "unknown hearts are left out, never 0");
+    assert.match(m, /<li hidden data-f="games" class="ch-grp" data-t="cardbound"/, "other sources are hidden without JS");
+    assert.match(m, /<li data-f="music" class="ch-row" data-t="music"[^>]*>/); assert.match(m, /<p hidden data-f="games" class="hint"/, "the game's note is hidden");
+    assert.match(m, /<p class="hint ch-end" data-ch-end="music">/, "a list end note for the open profile");
+    assert.match(d, /<dt>Beiträge<\/dt>/); assert.match(d, /Zurück zu Chirp/); assert.match(d, /Benutzername <\/span>@music/); }
+  { const cbPage = chirp("en", { news: chirpNews("en", now, rows, []), profile: "cardbound" });
+    assert.match(cbPage, /The articles could not be loaded just now\./, "a Card Bound feed that fails says so, the header stays");
+    assert.match(chirp("de", { news: chirpNews("de", now, rows, []), profile: "blog" }), /Hier ist noch nichts von Blog\./, "an empty profile has its own text"); }
+  { const cap = chirpNews("en", now, rows, [...cb, ...Array.from({ length: 30 }, (_, i) => ({ day: "2026-12-1" + (i % 5), area: "blog", title: "P" + i, text: "", href: "/en/blog/p" + i, id: "blog-p" + i, published_at: now.getTime() - i }))]);
+    assert.match(chirp("en", { news: cap, profile: "blog" }), /<dt>Posts<\/dt><dd>30\+<\/dd>/, "a full feed says 30+, never a made-up total");
+    const hearts = chirpNews("en", now, rows, [...cb, ...music2], null, { ready: true, hearts: { "music-t1": 3, "music-t2": 2 }, replies: {}, entries: [] });
+    assert.match(chirp("en", { news: hearts, profile: "music" }), /<dt>Hearts<\/dt><dd>5<\/dd>/); }
+  // The name and the mark: one helper, the mark outside the link, the seal's box is its visible 12 by 12.
+  assert.match(chirpName("Blog", true, { link: { href: "/chirp/@blog", area: "blog", label: "Profil: Blog" } }), /^<span class="ch-nm"><b><a [^>]*>Blog<\/a><\/b><span class="ch-ok"/);
+  assert.match(chirpName("Nils <b>", false), /<b>Nils &lt;b&gt;<\/b>/); assert.match(chirpOfficial(true), /viewBox="1 1 12 12" width="12" height="12"/);
   assert.match(page, /<nav class="ch-tabs" aria-label="Chirp">/);
   for (const f of CHIRP_FILTERS) assert.match(page, new RegExp(`href="/en/chirp${f === "all" ? "" : "\\?f=" + f}" data-ch-f="${f}"`), "a link per filter: " + f);
   assert.match(page, /data-ch-f="all" aria-current="page"/);
@@ -338,7 +374,7 @@ console.log("nwebos-unit ok");
   assert.match(music, /data-ch-f="music" aria-current="page"/);
   assert.match(music, /<li hidden data-f="updates" class="ch-row" data-t="website"/);
   assert.match(music, /<li data-f="music" class="ch-row" data-t="music" data-entry="music-t1">/);
-  assert.match(music, /<li hidden data-ch-fs="updates">/, "a day without music is hidden");
+  assert.match(music, /<li hidden data-ch-fs="updates" data-ch-ts="[\w ]*">/, "a day without music is hidden");
   // Permalinks open All with the post marked, its group opened.
   const linked = chirp("en", { news: n, view: { f: "guestbook", view: "" }, post: "cardbound:updates:card-3" });
   assert.match(linked, /data-chirp data-f="all" data-view=""/, "a permalink opens the timeline that has the entry");
@@ -385,7 +421,7 @@ console.log("nwebos-unit ok");
   const POST_ID = new RegExp(postId[1]);
   assert.ok(POST_ID.test(longId) && POST_ID.test("music-" + "a".repeat(63)) && !POST_ID.test("music-" + "a".repeat(64)) && !POST_ID.test("music--x") && POST_ID.test("music-t1"), "POST_ID accepts long music ids, no more than 63");
   // (d) the following note is in the HTML for f=following, both languages; other filters leave it empty
-  for (const [lg, text] of [["de", "Folge Card Bound oder NwebOS"], ["en", "Follow Card Bound or NwebOS"]]) {
+  for (const [lg, text] of [["de", "Folge einem Profil"], ["en", "Follow a profile"]]) {
     const fol = chirp(lg, { news: chirpNews(lg, nowR, rows, tracks, null, null), view: { f: "following", view: "" } });
     assert.match(fol, new RegExp(`<p class="ch-none"[^>]*>${text}`), "following note without JS: " + lg);
     assert.match(chirp(lg, { news: chirpNews(lg, nowR, rows, tracks, null, null), view: { f: "all", view: "" } }), /<p class="ch-none"[^>]*><\/p>/, "empty note on other filters: " + lg);

@@ -38,7 +38,7 @@ import { cardBoundNews } from "./cardbound-news.js";
 import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
-import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery } from "./chirp.js";
+import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery, profileMeta, HANDLE } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
 import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, getUserWithPrefs, safeEq, sign, unsign } from "./discord-session.js";
@@ -1159,9 +1159,11 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
-  if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams) });
+  // /chirp/@blog: the profile page. The route only matches the five handles, so an unknown one is a 404 above.
+  const profile = k === "chirp" && route.m ? profileMeta(route.m[1], lang) : null;
+  if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams), profile: profile?.area || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand });
+  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
@@ -1446,6 +1448,17 @@ async function route(req, env, ctx) {
         if (pre.path === "/guestbook") { q.delete("tab"); q.set("tab", "guestbook"); }
         const qs = q.toString();
         return new Response(null, { status: 301, headers: { location: (pre.lang ? "/" + pre.lang : "") + "/chirp" + (qs ? "?" + qs : ""), "cache-control": "public, max-age=3600" } });
+      }
+      // A profile is a page: /chirp/@blog. Case and a trailing slash go to the one address, the old ?area= links to the
+      // profile. A post link (?post=) wins, and ?area=server|pixelwall stays an Updates filter.
+      const at = /^(?:\/(?:de|en))?\/chirp\/@([^/]+?)\/?$/.exec(url.pathname), prefix = pre.lang ? "/" + pre.lang : "";
+      if (at && Object.hasOwn(HANDLE, at[1].toLowerCase()) && url.pathname !== prefix + "/chirp/@" + at[1].toLowerCase()) {
+        return new Response(null, { status: 301, headers: { location: `${prefix}/chirp/@${at[1].toLowerCase()}${url.search}`, "cache-control": "public, max-age=3600" } });
+      }
+      const areaOf = pre.path === "/chirp" && !url.searchParams.has("post") ? { website: "nwebos", music: "music", blog: "blog", stories: "writing", cardbound: "cardbound" }[url.searchParams.get("area")] : "";
+      if (areaOf) {
+        const q = new URLSearchParams(url.search); q.delete("area");
+        return new Response(null, { status: 301, headers: { location: `${prefix}/chirp/@${areaOf}${q.toString() ? "?" + q : ""}`, "cache-control": "public, max-age=3600" } });
       }
       const old = /^\/writing\/(?:series\/)?[a-z0-9-]+$/.test(pre.path) ? osLegacy(pre.path, await writingAll(env, pre.lang || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]))) : null;
       if (old && old.location) return new Response(null, { status: 302, headers: { location: (pre.lang ? "/" + pre.lang : "") + old.location + url.search, "cache-control": "no-store" } });

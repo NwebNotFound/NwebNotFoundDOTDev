@@ -82,7 +82,7 @@
   window.addEventListener("popstate", function () {
     if (/\/blog$/.test(location.pathname)) $$("#wins .bl").forEach(restoreBlog);
     if (/\/changelog$/.test(location.pathname)) $$("#wins .cl2").forEach(restoreChangelog);
-    if (/\/chirp$/.test(location.pathname)) $$("#wins .chirp").forEach(function (root) { chirpSync(root, location.search); });
+    if (/\/chirp(?:\/@[a-z]+)?$/.test(location.pathname)) $$("#wins .chirp").forEach(function (root) { chirpSync(root, location.search); });
     if (/\/portfolio$/.test(location.pathname)) {
       $("#wins .projects")?.dispatchEvent(new CustomEvent("nwebos:locate", { detail: location.search }));
     }
@@ -322,8 +322,19 @@
      through nwebos:query, so the address, reload, back/forward, language links and the saved window all agree. */
   var CHIRP_FILTERS = ["all", "following", "games", "music", "reading", "updates", "guestbook"], CHIRP_VIEWS = ["search", "saved", "rss"];
   var FILTER_OF = { cardbound: "games", music: "music", blog: "reading", stories: "reading", website: "updates", server: "updates", pixelwall: "updates", guestbook: "guestbook" };
+  /* Profile pages (/chirp/@blog): the window shows one profile's header and its sources' posts. Same table as HANDLE and
+     PROFILE_SRC in src/chirp.js. The address is the window's path plus data-sub on #app-chirp. */
+  var PROF_OF = { nwebos: "website", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
+  var HANDLE_OF = { website: "nwebos", music: "music", blog: "blog", stories: "writing", cardbound: "cardbound" };
+  var PROF_SRC = { website: ["website", "server", "pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
+  var CHIRP_AT = /\/chirp(?:\/@[a-z]+)?\/?$/;
+  function chirpProf(root) {
+    var here = CHIRP_AT.test(location.pathname);   // the address is Chirp's: it names the profile (or none)
+    var sub = here ? (/\/chirp\/@([a-z]+)\/?$/.exec(location.pathname) || [])[1] : (($("#app-chirp") || { dataset: {} }).dataset.sub || "").slice(2);
+    return PROF_OF[sub] || "";
+  }
   function chirpQuery(root) {
-    var win = root.closest(".win"), here = /\/chirp$/.test(location.pathname) && win && win.classList.contains("focus");
+    var win = root.closest(".win"), here = CHIRP_AT.test(location.pathname) && win && win.classList.contains("focus");
     return new URLSearchParams(here ? location.search : ($("#app-chirp") && $("#app-chirp").dataset.q) || "");
   }
   // Same rules as chirpView in src/chirp.js: old ?tab=changelog, ?tab=guestbook and ?area= addresses still land.
@@ -342,7 +353,7 @@
   function chirpShow(root, view) {
     if (root.dataset.view !== view && $(".ch-gone", root)) $(".ch-gone", root).remove();   // the note about a missing post has been read
     root.dataset.view = view;
-    $$(".ch-tabs [data-ch-f]", root).forEach(function (a) { if (!view && a.dataset.chF === root.dataset.f) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    $$(".ch-tabs [data-ch-f]", root).forEach(function (a) { if (!view && !root.dataset.prof && a.dataset.chF === root.dataset.f) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     $$(".ch-tabs [data-ch-view]", root).forEach(function (a) { if (a.dataset.chView === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     if (view === "saved") chirpSavedList(root);
     $$("[data-ch-pane]", root).forEach(function (p) { p.hidden = p.dataset.chPane !== (view || "home"); });
@@ -383,8 +394,11 @@
   function chirpFilter(root, f) {
     var feed = $("[data-ch-feed]", root); if (!feed) return "all";
     if (CHIRP_FILTERS.indexOf(f) < 0) f = "all";
-    var mine = follows(), count = 0;
+    var mine = follows(), count = 0, prof = root.dataset.prof || "";
+    if (prof && !PROF_SRC[prof]) prof = "";
+    if (prof) f = "all";   // a profile is not a filter: its own sources, nothing else
     var ok = function (row) {
+      if (prof) return PROF_SRC[prof].indexOf(row.dataset.t) >= 0;
       return f === "all" || (f === "following" ? typeof mine[row.dataset.t] === "string" : row.dataset.f === f);
     };
     $$(".ch-tl > li", feed).forEach(function (day) {
@@ -392,12 +406,13 @@
       $$(":scope > ul > li", day).forEach(function (row) { var on = ok(row); row.hidden = !on; any = any || on; if (on) count++; });
       day.hidden = !any;
     });
-    $$("[data-ch-prof]", feed).forEach(function (p) { p.hidden = p.dataset.f !== f; });
-    $$("p.hint[data-f]", feed).forEach(function (p) { p.hidden = f !== "all" && p.dataset.f !== f; });
-    root.dataset.f = f;
-    chirpFollows(root, f === "following");
+    $$("[data-ch-prof]", feed).forEach(function (p) { p.hidden = p.dataset.chProf !== prof; });
+    $$("[data-ch-end]", feed).forEach(function (p) { p.hidden = p.dataset.chEnd !== prof; });
+    $$("p.hint[data-f]", feed).forEach(function (p) { p.hidden = !!prof || (f !== "all" && p.dataset.f !== f); });
+    if (!prof) root.dataset.f = f;   // the filter before a profile is kept: Back to Chirp returns to it
+    chirpFollows(root, f === "following" && !prof);
     var none = $(".ch-none", feed);
-    if (none) none.textContent = count || !$(".ch-tl", feed) ? "" : f === "following" && !Object.keys(mine).length ? none.dataset.follow : none.dataset.message;
+    if (none) none.textContent = prof || count || !$(".ch-tl", feed) ? "" : f === "following" && !Object.keys(mine).length ? none.dataset.follow : none.dataset.message;
     return f;
   }
   /* ---------- permalinks (?post=), saved posts (this browser only) and search ---------- */
@@ -533,6 +548,15 @@
     var q = new URLSearchParams(search == null ? chirpQuery(root).toString() : search), state = chirpStateOf(q);
     var post = chirpMark(root, q.get("post"));
     if (post) state = { f: "all", view: "" };
+    // An old link (#prof-blog on the filter) opens the profile page: the server cannot see the fragment.
+    var oldProf = /^#prof-(website|music|blog|stories|cardbound)$/.exec(location.hash), prof = chirpProf(root);
+    if (!prof && oldProf && /\/chirp\/?$/.test(location.pathname) && root.closest(".win") && root.closest(".win").classList.contains("focus")) {
+      prof = oldProf[1];
+      history.replaceState(history.state, "", (EN ? "/en" : "") + "/chirp/@" + HANDLE_OF[prof]);
+      if ($("#app-chirp")) $("#app-chirp").dataset.sub = "/@" + HANDLE_OF[prof];
+    }
+    if (prof && !state.view && !post) state = { f: "all", view: "" }; else prof = "";
+    if (prof) root.dataset.prof = prof; else delete root.dataset.prof;
     if (state.view === "search") {
       var field = $("[data-ch-search] [name=q]", root);
       if (field && document.activeElement !== field) field.value = (q.get("q") || "").slice(0, 80);
@@ -540,7 +564,7 @@
     }
     chirpSaves(root);
     // Feed links point at a day (#2026-12-16): show everything, so that day is there.
-    var hashDay = /\/chirp$/.test(location.pathname) && /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : "";
+    var hashDay = CHIRP_AT.test(location.pathname) && /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : "";
     if (hashDay && !q.get("f") && !q.get("tab")) state = { f: "all", view: "" };
     chirpFilter(root, state.f);
     chirpShow(root, state.view);
@@ -552,7 +576,7 @@
   // A feed link's day (#2026-12-16). Its heading gets its id after the page loaded, so the browser never makes it
   // :target; a class marks it instead. Also called after a live refresh replaced the headings.
   function chirpDay(root) {
-    var iso = /\/chirp$/.test(location.pathname) && /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : "";
+    var iso = CHIRP_AT.test(location.pathname) && /^#\d{4}-\d{2}-\d{2}$/.test(location.hash) ? location.hash.slice(1) : "";
     var day = iso ? document.getElementById(iso) : null;
     if (day && (!root.contains(day) || day.closest("[hidden]"))) day = null;
     $$("h3.is-day", root).forEach(function (h) { if (h !== day) h.classList.toggle("is-day", false); });
@@ -636,13 +660,32 @@
     button.closest(".ch-grp").classList.toggle("open", open);
     if (open) chirpPlayers(button.closest(".ch-grp"));
   }
+  // Open (area) or leave ("") a profile in the window: no request, the profile is in the page already.
+  function chirpProfile(root, area, from) {
+    var feed = $("[data-ch-feed]", root), pane = $('[data-ch-pane="home"]', root);
+    if (!feed) return;
+    if (area) {
+      if (root.dataset.prof !== area) root._profFrom = from || null;
+      root.dataset.prof = area;
+    } else delete root.dataset.prof;
+    chirpShow(root, "");
+    chirpFilter(root, root.dataset.f || "all");
+    if (pane) pane.scrollTop = 0;
+    var app = $("#app-chirp"), sub = area ? "/@" + HANDLE_OF[area] : "";
+    if (app) app.dataset.sub = sub;
+    document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", sub: sub, params: area ? {} : chirpParams(root.dataset.f, "") } }));
+    var target = area ? $("#pn-" + area, root) : (root._profFrom && root._profFrom.isConnected && !root._profFrom.closest("[hidden]") ? root._profFrom : $(".ch-tabs [aria-current]", root) || $(".ch-tabs a", root));
+    if (target) { if (area) target.tabIndex = -1; target.focus({ preventScroll: !area }); }
+    if (!area) root._profFrom = null;
+  }
   NwebOS.chirp = {
     ids: chirpIds,
     sync: function (win) { $$(".chirp", win).forEach(function (root) { chirpSync(root); }); },
     // the live refresh keeps the reader's filter and open groups
-    state: function (feed) { var root = feed.closest(".chirp"); return { f: root ? root.dataset.f : "all", open: $$(".ch-grp.open", feed).map(function (g) { return g.dataset.g; }) }; },
+    state: function (feed) { var root = feed.closest(".chirp"); return { f: root ? root.dataset.f : "all", prof: root ? root.dataset.prof || "" : "", open: $$(".ch-grp.open", feed).map(function (g) { return g.dataset.g; }) }; },
     apply: function (feed, state) {
       var root = feed.closest(".chirp"); if (!root) return;
+      if (state.prof) root.dataset.prof = state.prof;
       chirpFilter(root, state.f);
       chirpSaves(root); chirpMark(root, chirpQuery(root).get("post"));
       state.open.forEach(function (g) { var row = $('.ch-grp[data-g="' + g + '"] .ch-gb', feed); if (row) chirpGroup(row, true); });
@@ -753,21 +796,35 @@
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // a new browser tab gets the no-JS page
       e.preventDefault();
       var chirpRoot = b.closest(".chirp"), view = b.dataset.chView || "", f = b.dataset.chF || chirpRoot.dataset.f || "all";
+      delete chirpRoot.dataset.prof;   // a filter or a tool leaves the profile
       if (b.dataset.chF) chirpFilter(chirpRoot, f);
       chirpShow(chirpRoot, view);
       if (view === "search") { var field = $("[data-ch-search] [name=q]", chirpRoot); if (field) field.focus(); }
       var pane = $('[data-ch-pane="home"]', chirpRoot); if (b.dataset.chF && pane) pane.scrollTop = 0;
-      document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: chirpParams(f, view) } }));
+      document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", sub: "", params: chirpParams(f, view) } }));
       return;
     }
-    // A post's picture or name: its source's filter with the profile on top, the same as choosing that tab.
+    // A post's picture or name opens that source's profile in the same window (the address is /chirp/@blog).
     if ((b = t.closest(".chirp a[data-ch-prof-go]"))) {
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      var profRoot = b.closest(".chirp"), tab = profRoot && $('.ch-tabs a[data-ch-f="' + new URL(b.href).searchParams.get("f") + '"]', profRoot);
-      if (!tab) return;
-      e.preventDefault(); tab.click();
-      var prof = $('[data-ch-prof="' + b.dataset.chProfGo + '"]', profRoot);
-      if (prof && !prof.hidden) { prof.scrollIntoView({ block: "start" }); prof.focus({ preventScroll: true }); }
+      var profRoot = b.closest(".chirp");
+      if (!profRoot || !$('[data-ch-prof="' + b.dataset.chProfGo + '"]', profRoot)) return;
+      e.preventDefault(); chirpProfile(profRoot, b.dataset.chProfGo, b);
+      return;
+    }
+    if ((b = t.closest(".chirp a[data-ch-back]"))) {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); chirpProfile(b.closest(".chirp"), "");
+      return;
+    }
+    // Retry on a profile whose articles did not load: ask the page again (its failure is only cached for 20 seconds).
+    if ((b = t.closest(".chirp [data-ch-retry]"))) {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); b.setAttribute("aria-busy", "true"); b.textContent = EN ? "Trying again…" : "Versuche es erneut …"; location.reload();
+      return;
+    }
+    if ((b = t.closest(".chirp [data-ch-copy]"))) {
+      copyText(b.dataset.chCopy).then(function () { tip(b, EN ? "Link copied" : "Link kopiert"); }, function () { location.href = b.dataset.chCopy; });
       return;
     }
     if ((b = t.closest(".chirp .ch-gb"))) { chirpGroup(b); return; }

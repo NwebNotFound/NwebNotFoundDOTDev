@@ -14,8 +14,9 @@ assert.equal(cleanBlock("home.hero", "de", { name: "", lead: "x" }), null, "name
 assert.equal(cleanBlock("home.hero", "*", { name: "Nils", lead: "x" }), null, "hero has no '*' language");
 assert.equal(cleanBlock("home.xp", "*", { value: 1.5 }), null);
 assert.deepEqual(cleanBlock("home.xp", "*", { value: 0.643 }), { value: 0.64 });
-assert.deepEqual(cleanBlock("chirp.pins", "*", { website: "release-7" }), { website: "release-7", cardbound: "" });
-for (const bad of [{ website: "7" }, { website: "release-7\"><b>" }, { cardbound: "release-7" }, { cardbound: 5 }]) assert.equal(cleanBlock("chirp.pins", "*", bad), null);
+assert.deepEqual(cleanBlock("chirp.pins", "*", { website: "release-7" }), { website: "release-7", cardbound: "", blog: "", music: "", stories: "" });
+assert.deepEqual(cleanBlock("chirp.pins", "*", { blog: "blog-my-post", music: "music-t1", stories: "stories-x.1" }), { website: "", cardbound: "", blog: "blog-my-post", music: "music-t1", stories: "stories-x.1" }, "Blog, Music and Writing can pin too");
+for (const bad of [{ website: "7" }, { website: "release-7\"><b>" }, { cardbound: "release-7" }, { cardbound: 5 }, { blog: "music-x" }, { blog: "blog-x\"><b>" }, { stories: "blog-x" }]) assert.equal(cleanBlock("chirp.pins", "*", bad), null);
 assert.equal(cleanBlock("home.facts", "de", { rows: Array(9).fill({ k: "a", v: "b" }) }), null, "max 8 rows");
 assert.deepEqual(cleanBlock("home.facts", "en", { rows: [{ icon: "<x>", k: "Likes", v: "summer" }] }), { rows: [{ icon: "heart", k: "Likes", v: "summer" }] });
 assert.equal(cleanBlock("nope", "de", {}), null);
@@ -48,7 +49,7 @@ for (const lang of ["en", "de"]) {
   assert.ok(html.split('class="progs"')[1].includes(`href="${live.href}" target="_blank"`));
   assert.ok(html.includes('id="ic-cardbound"') && html.includes('"ic":"cardbound"'), "site search shows the shortcut");
   assert.ok(row.includes(`href="${live.href}" target="_blank"`) && row.includes("Playtest") && row.includes("v0.6.0"));
-  assert.ok(row.includes(`href="${lang === "en" ? "/en" : ""}/chirp?area=cardbound"`) && row.includes('data-sub="cardbound"'));
+  assert.ok(row.includes(`href="${lang === "en" ? "/en" : ""}/chirp/@cardbound"`) && row.includes('data-sub="cardbound"'));
   assert.doesNotMatch(row, /project-progress|iframe/);
   for (const projects of [[], [game], [{ ...live, status:"bald" }], [{ ...live, href:live.href+"test" }]]) {
     assert.doesNotMatch(desktop(projects), /ic-cardbound|"ic":"cardbound"|class="game-launch"|card-bound\.png/);
