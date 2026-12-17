@@ -14,6 +14,7 @@ HOST = "nwebnotfound.dev"
 ORIGIN = "https://" + HOST
 SHOTS = os.environ.get("E2E_SCREENS_DIR")
 errors = []
+account_writes = []
 
 
 def context(browser, width=1280, signed=False, night=False):
@@ -32,9 +33,15 @@ def context(browser, width=1280, signed=False, night=False):
         url = urlsplit(route.request.url)
         if url.hostname != HOST:
             return route.abort()
-        if route.request.method != "GET":
+        # Signed in, the first desktop check uploads this device's explicit choices once (the theme and mute set above, the
+        # language of /en) and device-found badges follow after a debounce (docs/profile-sync.md). Those two routes pass
+        # through to the local Worker and are recorded; any other write still fails the run.
+        synced = signed and route.request.method == "POST" and url.path in ("/api/profile/prefs", "/api/profile/sync")
+        if route.request.method != "GET" and not synced:
             errors.append("Unexpected write: " + url.path)
             return route.abort()
+        if synced:
+            account_writes.append((url.path, route.request.post_data or ""))
         if url.path == "/mc-icon/v2/grass_block":
             return route.fulfill(content_type="image/svg+xml",
                                  body='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>')
@@ -286,6 +293,8 @@ def account(browser):
         assert window.locator(".wc").evaluate("el => el.scrollWidth <= el.clientWidth + 1"), width
     page.locator('.win.focus [data-pane="p3-over"]').click()
     expect(page.locator(".win.focus .p3-strip .p3-bdg")).to_have_count(min(count, 3))
+    # What the sync may write is this device's own: settings, and discoveries found here. Never the awards the server gave.
+    assert all("wordsmith" not in body for path, body in account_writes if path.endswith("/sync")), account_writes
     close_routed_context(page.context)
     print("PASS Achievements: signed profile counts, recent badges, no account badges copied to browser storage")
 

@@ -19,7 +19,10 @@ def ctx_for(br, width, cookie="", night=False):
     c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast');%s}catch(e){}" % ("localStorage.setItem('summer-theme','summer-night');" if night else ""))
     if cookie:
         n, v = cookie.split("=", 1)
-        c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True}])
+        c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True},
+                       # a German device: another context of the same account (the English check below) must not turn it English
+                       # through the synced account language (docs/profile-sync.md)
+                       {"name": "nnf_lang", "value": "de", "domain": H, "path": "/", "secure": True}])
 
     def route(r):
         u = urlsplit(r.request.url)

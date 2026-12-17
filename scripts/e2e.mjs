@@ -93,7 +93,15 @@ const phoneSuites = new Set([
 const ONLY = (process.env.E2E_ONLY || "").split(",").map(s => s.trim()).filter(Boolean);
 const enginesFor = script => !BROWSER || (ONLY.length && !ONLY.some(w => script.includes(w))) ? [] :
   process.env.E2E_WEBKIT === "1" && phoneSuites.has(script) ? ["chromium", "webkit"] : ["chromium"];
+// The browser scripts share a few signed-in accounts and a persistent database, and every script starts a fresh browser
+// (no cookies, no localStorage). Since cross-device sync a signed-in browser adopts what the account stored: its language
+// (the cookie nnf_lang, so an unprefixed address opens in English after an earlier script visited /en) and the
+// `user_sync` rows (wallpaper, follows, saved posts, badges). That is the product working as designed, but it makes one
+// script's leftovers decide how the next one renders. A script is a new device, so it starts without them.
+// Settings the profile scripts check on purpose (theme, sound, ...) are left alone.
+const freshDevice = () => { try { sql("DELETE FROM user_sync; UPDATE user_prefs SET lang = NULL;"); } catch { /* the table is created before the first browser script */ } };
 const pyFor = (engine, label, script, ...args) => {
+  freshDevice();
   const env = { ...process.env, PYTHONIOENCODING: "utf-8", NWEBOS_TEST_ENGINE: engine };
   delete env.WEBKIT_EXECUTABLE_PATH;
   if (engine === "webkit") {
@@ -142,11 +150,13 @@ const now = Date.now(), H = 3600, HR0 = Math.floor(now / 1000 / H) * H, RESET = 
 // phone's color scheme during this matrix, then restore the fixture's choice.
 function phoneGuard(label, cookie) {
   if (!BROWSER) return;
-  const theme = sqlRows(`SELECT theme FROM user_prefs WHERE discord_id='${D1}'`)[0]?.theme;
-  const fixed = theme === "night" || theme === "day";
-  if (fixed) sql(`UPDATE user_prefs SET theme='auto' WHERE discord_id='${D1}'`);
+  // No stored theme counts too: since cross-device sync the first browser of the matrix would upload its theme to the
+  // account and every later one (the other scheme) would adopt it. "auto" follows each context's color scheme instead.
+  const row = sqlRows(`SELECT theme FROM user_prefs WHERE discord_id='${D1}'`)[0], theme = row?.theme ?? null;
+  const fixed = theme !== "auto";
+  if (fixed) sql(`INSERT INTO user_prefs (discord_id, theme, updated_at) VALUES ('${D1}', 'auto', 0) ON CONFLICT(discord_id) DO UPDATE SET theme='auto'`);
   try { py(label, "scripts/nwebos-guard-ui.py", BASE, cookie); }
-  finally { if (fixed) sql(`UPDATE user_prefs SET theme='${theme}' WHERE discord_id='${D1}'`); }
+  finally { if (fixed) sql(row ? `UPDATE user_prefs SET theme=${theme === null ? "NULL" : `'${theme}'`} WHERE discord_id='${D1}'` : `DELETE FROM user_prefs WHERE discord_id='${D1}'`); }
 }
 
 // Rang-Badges im hellen Theme: Kontrast >= 4.5:1 gegen Badge-Hintergrund
