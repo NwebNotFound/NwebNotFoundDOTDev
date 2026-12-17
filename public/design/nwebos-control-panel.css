@@ -1060,6 +1060,8 @@
   #wins .ed .edoutline li button,#wins .ed .edohead .xpbtn,#wins .ed .edfocusexit{min-height:44px}
   #wins .ed .edfocusexit{bottom:6px;right:6px}
   #wins .ed[data-focus] .edfocusfmt:not([hidden]){display:inline-block;bottom:6px;left:6px}
+  /* the footer is as tall as the two floating buttons, and the word count sits between them instead of under Format */
+  #wins .ed[data-focus] .edfoot{min-height:56px;padding-left:96px;padding-right:150px;box-sizing:border-box}
 }
 /* chapter order */
 #wins .ed .edorder{margin:0 0 14px;padding:10px;border:1px solid var(--cp-edge);background:var(--pn);color:var(--txt)}

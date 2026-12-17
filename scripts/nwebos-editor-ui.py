@@ -706,6 +706,10 @@ with sync_playwright() as p:
             win.locator("[data-focus-btn]").click()
             expect(win.locator("[data-focus-exit]")).to_be_visible(); assert win.locator(".tool").is_hidden() and win.locator(".edbar").is_hidden()
             small = pg.evaluate(HIT, [".win.focus [data-focus-exit]"]); assert not small, ("focus exit below 40px", small)
+            hit = pg.evaluate("""() => { const w = document.querySelector('.win.focus'), r = (e) => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
+                const t = r(w.querySelector('.edfoot>span')); if (!t) return [];
+                return [...w.querySelectorAll('.edfocusfmt,[data-focus-exit]')].map(r).filter(Boolean).filter((b) => b.left < t.right && t.left < b.right && b.top < t.bottom && t.top < b.bottom).map((b) => [b.left, b.top]); }""")
+            assert not hit, ("focus mode: a floating button covers the word count", width, hit)
             shot(pg, name + "-focus.png")
             win.locator("[data-focus-exit]").click(); assert win.locator(".tool").is_visible()
             win.locator('[data-edv="pv"]').click()
