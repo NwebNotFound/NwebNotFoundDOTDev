@@ -9,7 +9,7 @@ It is one editor with one toolbar, the same shortcuts and the same behaviour. On
 | | |
 |---|---|
 | Toolbar | Bold, italic, headings, link, picture, code, quote, bulleted and numbered list, and a button for the shortcut sheet. Every tool names its shortcut in its tooltip. On a phone behind **Format**. |
-| Shortcuts | **Ctrl+B**, **Ctrl+I**, **Ctrl+K**, **Ctrl+E** and more, **Ctrl+S** save, **Ctrl+F** find, **Ctrl+/** the sheet of all shortcuts. **⌘** on a Mac. See [Paste and shortcuts](#paste-and-shortcuts). |
+| Shortcuts | **Ctrl+B**, **Ctrl+I**, **Ctrl+K**, **Ctrl+E** and more, **Ctrl+S** save, **Ctrl+F** find, **F1** the sheet of all shortcuts. **⌘** on a Mac. See [Paste and shortcuts](#paste-and-shortcuts). |
 | Find and replace | Literal text, previous and next match, replace one or all, with its own **Undo**. The browser's own undo keeps working for typing and toolbar buttons. |
 | Preview | The server's sanitised renderer, side by side or as a full reading view. |
 | Count | Words and reading time (200 words a minute) of the language you are editing. |
@@ -62,18 +62,19 @@ Ctrl on Windows and Linux, ⌘ on a Mac (labels follow the platform).
 |---|---|
 | Ctrl+B / Ctrl+I / Ctrl+E | bold, italic, inline code |
 | Ctrl+K | link |
-| Ctrl+Alt+2 / Ctrl+Alt+3 | heading 2, heading 3 |
-| Ctrl+Alt+0 | back to a paragraph (removes the heading) |
-| Ctrl+Shift+2 / 3 / 0 | the same three, for keyboards where Ctrl+Alt is AltGr (not on a Mac, where ⌘⇧3 is a screenshot) |
+| Ctrl+Shift+2 / 3 | heading 2, heading 3 (the labelled keys on Windows and Linux; on a Mac ⌥⌘2 / ⌥⌘3, since ⌘⇧3 is a screenshot) |
+| Ctrl+Shift+0 | back to a paragraph (removes the heading) |
+| Ctrl+Alt+2 / 3 / 0 | an unlabelled alias of the three above (not where AltGr types a character) |
 | Ctrl+Shift+7 / 8 / 9 | numbered list, bulleted list, quote |
 | Enter on a list or quote line | continues it (`-`, `*`, `+`, `1.`, `>`; a numbered list counts up); in the middle of an item it splits it; on an empty item it ends the list (an indented empty item steps out one level); inside a code fence and with Shift it is a plain Enter |
 | Tab / Shift+Tab | indent / outdent list items (two spaces; the lines selected, or the caret's line) |
 | Ctrl+V / Ctrl+Shift+V | rich paste / plain paste |
-| Ctrl+/ or F1 | the shortcut sheet (Esc or **Close** ends it, the focus returns to where it was) |
+| F1 (Ctrl+/ where it needs no Shift) | the shortcut sheet (Esc or **Close** ends it, the focus returns to where it was) |
 | Ctrl+S, Ctrl+F, Alt+Shift+F | save, find and replace, focus mode (unchanged) |
 
 - **Digits use the physical key** (`event.code`), so Ctrl+Shift+7 works on a German keyboard, where Shift+7 types `/`. Because of that, **Ctrl+/ on a German layout is Ctrl+Shift+7** (numbered list). The sheet opens with **F1** or the keyboard button there.
-- **AltGr** is Ctrl+Alt on Windows and types `{ } [ ] ² ³` on a German keyboard. Ctrl+Alt shortcuts stand aside when AltGr is down or the key produced another character, so typing `}` never turns into a heading. That is why every Ctrl+Alt digit has a Ctrl+Shift twin.
+- **AltGr** is Ctrl+Alt on Windows and types `{ } [ ] ² ³` on a German keyboard. Ctrl+Alt shortcuts stand aside when AltGr is down or the key produced another character, so typing `}` never turns into a heading. That is why the labelled heading keys are the Ctrl+Shift ones. On a Mac only ⌘ counts as the shortcut key, so Ctrl+B, Ctrl+E and Ctrl+K keep their Cocoa text-navigation meaning. An IME commit (keyCode 229, also Safari's Enter after compositionend) never continues a list.
+- **Phone and tablet:** there is no keyboard, so the sheet shows what each toolbar button does instead; bold, italic and code buttons are `aria-pressed` while the selection (or the word at the caret) already has the style.
 - **Tab never traps the keyboard.** It indents only a list item that has another list item above it and stops after one level below the item above (never past three levels). Outside lists, on the first item of a list, and when nothing can be indented, Tab keeps its job and moves the focus on. Shift+Tab outdents an indented item; on an unindented line it moves the focus back.
 - **Not offered:** Ctrl+Shift+X strikethrough (the renderer cannot show it), Ctrl+U (underline does not exist in Markdown; the browser keeps it). Browser keys a page cannot override (Ctrl+T, Ctrl+W, Ctrl+N, Ctrl+Tab, Alt+F4) are not used. **Esc** in the text still closes the editor window like every NwebOS window (the unsent text is kept); an open sheet, find bar, dialog or focus mode takes the Esc first.
 
