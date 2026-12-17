@@ -18,7 +18,10 @@ def ctx_for(br, width, cookie, night=False):
     phone = width < 700
     c = br.new_context(viewport={"width": width, "height": 812 if phone else 800}, device_scale_factor=2 if phone else 1, has_touch=phone, is_mobile=phone)
     n, v = cookie.split("=", 1)
-    c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True}])
+    # nnf_lang: a German device. A visit in English from another context of the same account would otherwise turn its
+    # unprefixed addresses English through the synced account language (docs/profile-sync.md).
+    c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True},
+                   {"name": "nnf_lang", "value": "de", "domain": H, "path": "/", "secure": True}])
     c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','me');%s}catch(e){}" % ("localStorage.setItem('summer-theme','summer-night');" if night else ""))
 
     def route(r):

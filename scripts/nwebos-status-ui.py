@@ -30,7 +30,10 @@ def ctx_for(br, width=1280, height=800, signed=False, touch=False, seen=None):
                           "me" if signed else "gast", "" if seen is None else "localStorage.setItem('nwebos.status-seen', %s);" % json.dumps(seen)))
     if signed:
         n, v = COOKIE.split("=", 1)
-        c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True}])
+        # a German device: an English context of this account in the same script must not turn its unprefixed addresses English
+        # through the synced account language (docs/profile-sync.md)
+        c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True},
+                       {"name": "nnf_lang", "value": "de", "domain": H, "path": "/", "secure": True}])
 
     def route(r):
         u = urlsplit(r.request.url)

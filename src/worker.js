@@ -455,7 +455,7 @@ async function profileDelete(req, env) {
     env.DB.prepare("DELETE FROM blog_reactions WHERE discord_id = ?").bind(String(u.id)),
   ]);
   // profile v3 (migration 0018): settings, game stats, badges — own batch, so the old deletes never depend on it
-  await env.DB.batch(["user_prefs", "game_stats", "user_badges", "post_hearts"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
+  await env.DB.batch(["user_prefs", "game_stats", "user_badges", "post_hearts", "user_sync"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
   return json({ ok: true }, 200, { "set-cookie": sessCookie("", 0) });
 }
 
@@ -1303,7 +1303,10 @@ async function me(req, env) {
   // A failed read is not proof of logout. Let the client retain its session
   // when the session store is unavailable.
   const { user: u, mc_name, prefs } = await getUserWithPrefs(req, env);
-  return json({ available: authReady(env), user: u ? { id: u.id, name: u.name, username: u.username, avatar: u.avatar, mc_name: mc_name || null, prefs: prefs || null } : null }, 200, cors);
+  // `?sync=1` (the desktop's first check only) adds the cross-device rows (docs/profile-sync.md); never for the Minecraft site's cross-origin reads.
+  const wantSync = u && new URL(req.url).searchParams.get("sync") === "1" && origin !== `https://${MCD}`;
+  const sync = wantSync ? await P3().syncRead(env, u.id) : null;
+  return json({ available: authReady(env), user: u ? { id: u.id, name: u.name, username: u.username, avatar: u.avatar, mc_name: mc_name || null, prefs: prefs || null } : null, ...(sync ? { sync } : {}) }, 200, cors);
 }
 
 // Letztes Netz: jeder ungefangene Fehler im Routing wird geloggt und als sauberes 500 beantwortet
@@ -1345,6 +1348,7 @@ async function route(req, env, ctx) {
     if (p === "/api/profile") return profileApi(req, env);
     if (p === "/api/profile/delete") return profileDelete(req, env);
     if (p === "/api/profile/prefs") return P3().prefs(req, env);
+    if (p === "/api/profile/sync") return P3().sync(req, env);
     if (p === "/api/profile/games/five") return P3().five(req, env);
     if (p === "/api/profile/games/run") return P3().run(req, env);
     if (p === "/api/profile/games/merge") return P3().merge(req, env);

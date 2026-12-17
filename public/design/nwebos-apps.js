@@ -359,7 +359,7 @@
      the Following filter; looking at Following clears it. */
   var FOLLOW = "nwebos.chirp.follow";
   function follows() { try { var f = JSON.parse(localStorage.getItem(FOLLOW) || "{}"); return f && typeof f === "object" && !Array.isArray(f) ? f : {}; } catch (e) { return {}; } }
-  function keepFollows(f) { try { localStorage.setItem(FOLLOW, JSON.stringify(f)); } catch (e) {} }
+  function keepFollows(f) { try { localStorage.setItem(FOLLOW, JSON.stringify(f)); } catch (e) { return; } if (window.NwebSync) NwebSync.touch("chirp"); }
   function newestOf(feed, area) { var row = $('.ch-tl .ch-row[data-t="' + area + '"][data-entry]', feed); return row ? row.dataset.entry : ""; }
   function chirpFollows(root, seen) {
     var feed = $("[data-ch-feed]", root); if (!feed) return;
@@ -488,6 +488,7 @@
       list.unshift({ id: id, t: row.dataset.t || "", tag: who ? who.textContent : "", title: title, href: link ? link.getAttribute("href") : $("[data-ch-link]", row) ? $("[data-ch-link]", row).getAttribute("href") : "", day: time ? time.textContent : "" });
     }
     try { localStorage.setItem(SAVED, JSON.stringify(list.slice(0, SAVED_MAX))); } catch (e) { return; }
+    if (window.NwebSync) NwebSync.touch("chirp");
     var inList = button.closest("[data-ch-saved]"), rows = inList && $$("[data-ch-save]", inList), pos = rows ? rows.indexOf(button) : -1;
     chirpSaves(root);
     tip(button, at >= 0 ? (EN ? "Removed" : "Entfernt") : (EN ? "Saved" : "Gemerkt"));
@@ -702,6 +703,11 @@
     }).catch(function () {});
   }
   new MutationObserver(function (ms) { ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.classList && n.classList.contains("win")) initWin(n); }); }); }).observe($("#wins"), { childList: true });
+  /* another device changed follows or saved posts (nwebos-sync.js stored them): repaint the open Chirp windows */
+  document.addEventListener("nwebos:sync", function (e) {
+    if (!e.detail || e.detail.ns !== "chirp") return;
+    $$(".chirp").forEach(function (root) { chirpFollows(root, false); chirpSaves(root); chirpSavedList(root); });
+  });
   document.addEventListener("nwebos:content", function (e) { initWin(e.detail); });   /* a window got new content (another post) */
 
   document.addEventListener("click", function (e) {
