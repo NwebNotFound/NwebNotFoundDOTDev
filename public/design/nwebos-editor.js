@@ -992,7 +992,7 @@
     function keepSoon() { clearTimeout(st.ktimer); st.ktimer = setTimeout(function () { if (alive()) keepDraft(); }, 700); }
     function changed() {
       if (!st.post) return;
-      if (isW() && st.autoSlug && st.lang === "de" && slugify(field("title").value)) field("slug").value = slugify(field("title").value);
+      if (isW() && st.autoSlug && st.post.status === "draft" && st.lang === "de" && slugify(field("title").value)) field("slug").value = slugify(field("title").value);
       collect(); st.dirty = true;
       if (!isW()) { say(T("Ungespeichert …", "Unsaved …")); schedule(); return; }
       seriesNote(); keepSoon(); st.invalid = invalid();
@@ -1333,7 +1333,7 @@
       return (st.inflight || Promise.resolve()).then(function () {
         var body = payload(), was = st.post.status; snap = st.snap;
         st.dirty = false; st.snap = false;
-        return call("PATCH", "/writing/" + id, Object.assign(writingBody(body), { status: WBACK[status] }, st.snap ? { snapshot: true } : {}), ADMIN_API).then(function (r) {
+        return call("PATCH", "/writing/" + id, Object.assign(writingBody(body), { status: WBACK[status] }, snap ? { snapshot: true } : {}), ADMIN_API).then(function (r) {
           var it = r.j && r.j.item, confirmed = r.s === 200 && !!it && it.status === WBACK[status];
           if (confirmed && (was === "published" || status === "published")) notifyPublic(true);
           if (!alive() || id !== st.id) return;
@@ -1459,8 +1459,9 @@
     }
     var firstImage = function (list) { return [].slice.call(list || []).find(function (f) { return /^image\//.test(f.type); }); };
     field("body").addEventListener("paste", function (e) {
-      var f = firstImage(e.clipboardData && e.clipboardData.files);
-      if (f) { e.preventDefault(); openPicture(f); }
+      // Copying from Word, Excel or a web page puts a rendered picture next to the text: text wins, only a bare picture opens the dialog.
+      var cd = e.clipboardData, f = firstImage(cd && cd.files);
+      if (f && !(cd.getData("text/plain") || "").trim()) { e.preventDefault(); openPicture(f); }
     });
     var hasFiles = function (e) { return !!e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0; };
     field("body").addEventListener("dragover", function (e) { if (hasFiles(e)) e.preventDefault(); });

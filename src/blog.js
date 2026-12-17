@@ -196,7 +196,9 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     if (!await access(req, env, row, url.searchParams.get("preview"))) return missing();
     return new Response(head ? null : new Uint8Array(row.jpeg), { headers: { ...headers, "content-type": "image/jpeg" } });
   }
-  const postJson = (row, lang) => { const p = localized(row, lang); const r = renderBody(p.body); delete p.body; return { ...p, html: r.html, toc: r.toc }; };
+  // A draft opened with its preview link: the pictures in the text carry the token too, or they would not load.
+  const tokenImages = (h, tok) => tok && TOKEN.test(tok) ? h.replace(/(src="\/api\/img\/[0-9a-f]{64})"/g, `$1?preview=${tok}"`) : h;
+  const postJson = (row, lang, tok) => { const p = localized(row, lang); const r = renderBody(p.body); delete p.body; return { ...p, html: row.status === "published" ? r.html : tokenImages(r.html, tok), toc: r.toc }; };
 
   // ---- editor writes ----
   const now = () => Date.now();
@@ -299,7 +301,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       }
       const got = await readable(req, env, p.slice("/api/blog/post/".length), url.searchParams.get("preview"));
       if (!got) return deny(404, "not_found");
-      return json(postJson(got.row, lang), 200, got.priv ? { "cache-control": "private, no-store" } : {});
+      return json(postJson(got.row, lang, url.searchParams.get("preview")), 200, got.priv ? { "cache-control": "private, no-store" } : {});
     }
     if (!p.startsWith("/api/blog/admin")) return null;
     const a = await admin(req, env);
@@ -373,7 +375,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   async function postPage(req, env, url, lang, slug) {
     const got = await readable(req, env, slug, url.searchParams.get("preview"));
     if (!got) return notFound(false, req);
-    const p = postJson(got.row, lang), t = T(p.lang);
+    const p = postJson(got.row, lang, url.searchParams.get("preview")), t = T(p.lang);
     const toc = p.toc.length > 1 ? `<nav class="blog-toc" aria-label="${t.toc}"><h2>${t.toc}</h2><ol>${p.toc.map((h) => `<li class="l${h.level}"><a href="#${h.id}">${esc(h.text)}</a></li>`).join("")}</ol></nav>` : "";
     const keep = got.priv && url.searchParams.get("preview") ? "?preview=" + encodeURIComponent(url.searchParams.get("preview")) : "";
     const other = p.has_en ? `<p><a href="${p.lang === "en" ? "/de/blog/" + p.slug : "/en/blog/" + p.slug}${keep}" hreflang="${p.lang === "en" ? "de" : "en"}">${p.lang === "en" ? "Deutsch" : "English"}</a></p>` : "";
@@ -450,7 +452,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const got = await readable(req, env, slug, preview);
       if (!got) return null;
       const u = await getUser(req, env).catch(() => null);
-      const p = postJson(got.row, lang);
+      const p = postJson(got.row, lang, preview);
       const rx = got.priv ? { heart: 0, star: 0, sun: 0, mine: new Set() } : await reactions(env, got.row.id, u && u.id).catch(() => ({ heart: 0, star: 0, sun: 0, mine: new Set() }));
       let older = null, newer = null;
       if (!got.priv && got.row.published_at) {
@@ -512,6 +514,13 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     return json({ ok: true, ...(first ? { unlocked: ["leseratte"] } : {}) });
   }
 
-  const image = async (req, env, key) => serveContentImage(req, env, key, json, async (r, e) => !!(await admin(r, e)).user);
+  const image = async (req, env, key) => serveContentImage(req, env, key, json, async (r, e, k) => {
+    const tok = new URL(r.url).searchParams.get("preview");
+    if (tok && TOKEN.test(tok)) {
+      const { results } = await e.DB.prepare("SELECT p.preview_token AS t FROM content_images AS i JOIN blog_posts AS p ON p.id = i.post_id WHERE i.key = ?").bind(k).all();
+      if ((results || []).some((x) => x.t && safeEq(tok, x.t))) return true;
+    }
+    return !!(await admin(r, e)).user;
+  });
   return { api, page, admin, os, readerApi, image };
 }

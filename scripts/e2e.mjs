@@ -1750,7 +1750,7 @@ try {
     }));
     sql("DELETE FROM blog_posts WHERE slug = 'fixture-blog-cover' AND status = 'withdrawn'");
     ok(true, "Blog: Titelbild hochladen, Vorschau, Veröffentlichung, Zugriff, Versionskonflikte und Entfernen");
-    // Pictures in posts and texts (migration 0033): upload, validation, draft stays private, public gets immutable caching.
+    // Pictures in posts and texts (migration 0033): upload, validation, draft stays private, public gets a one-day cache.
     await checkContentImages((target, { user, ...init }) => fetch(BASE + target, {
       ...init, redirect: "manual", headers: { host: HOST, "x-nnf-test-host": MH, "cf-connecting-ip": "10.0.0.1",
         ...init.headers, ...(user ? { cookie: user === "admin" ? c1 : c2 } : {}) },

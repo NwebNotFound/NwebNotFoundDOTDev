@@ -88,14 +88,27 @@ export async function checkContentImages(send, db) {
   for (const bad of [`/api/img/${key.slice(1)}`, `/api/img/${key.toUpperCase()}`, `/api/img/${key}/x`, `/api/img/${key}?x=1`, `//example.org/api/img/${key}`, `/api/img/../x`])
     assert.ok(!renderMarkdown(`![x](${bad})`).includes("<img"), bad);
 
-  // ---- published: public with immutable cache; withdrawn: private again ----
+  // ---- a draft's preview link: the token opens its pictures (never cached), a wrong token or another post's does not ----
+  assert.ok(post.preview_token, "a new post has a preview token");
+  await db.exec(`UPDATE blog_posts SET body_de = '![x](/api/img/${key})' WHERE id = '${post.id}'`);
+  const viaToken = await get(key + "?preview=" + post.preview_token);
+  assert.equal(viaToken.status, 200);
+  assert.match(viaToken.headers.get("cache-control"), /no-store/);
+  assert.equal((await get(key + "?preview=" + "x".repeat(32))).status, 404);
+  assert.equal((await get(key + "?preview=bad")).status, 404);
+  const other = await editor("/api/blog/admin/posts", { slug: "fixture-content-image-other", title_de: "Anderer", body_de: "Text" }, "POST", 201);
+  assert.equal((await get(key + "?preview=" + other.preview_token)).status, 404, "another draft's token opens nothing here");
+  const draftJson = await (await call("/api/blog/post/fixture-content-image?preview=" + post.preview_token)).json();
+  assert.ok(draftJson.html.includes(`src="/api/img/${key}?preview=${post.preview_token}"`), draftJson.html);
+
+  // ---- published: public, cached for a day (a withdrawn post's pictures fall out soon); withdrawn: private again ----
   await editor("/api/blog/admin/posts/" + post.id + "/status", { base: post.updated_at, status: "published" });
   const pub = await get(key);
   assert.equal(pub.status, 200);
   assert.equal(pub.headers.get("content-type"), "image/jpeg");
   assert.match(pub.headers.get("cache-control"), /public/);
-  assert.match(pub.headers.get("cache-control"), /max-age=31536000/);
-  assert.match(pub.headers.get("cache-control"), /immutable/);
+  assert.match(pub.headers.get("cache-control"), /max-age=86400/);
+  assert.doesNotMatch(pub.headers.get("cache-control"), /immutable/);
   assert.equal(pub.headers.get("etag"), `"${key}"`);
   assert.deepEqual(Buffer.from(await pub.arrayBuffer()), jpeg);
   const headPub = await get(key, { method: "HEAD" });

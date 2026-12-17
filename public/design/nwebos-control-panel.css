@@ -986,6 +986,8 @@
 #wins .ed .meta select[name=series]{min-height:30px;max-width:240px;font:14px var(--f)}
 @media (max-width:700px){
   #wins .ed .edtop [data-savebtn]{display:none}
+  /* focus mode hides the bottom bar, so its Save moves up here: a published text only saves on Save */
+  #wins .ed[data-focus] .edtop [data-savebtn]{display:inline-block;min-height:44px;min-width:44px}
   #wins .ed .meta select[name=series]{width:100%;max-width:none;min-height:44px;font-size:16px}
   #wins .ed .meta [data-chf] input{width:100%;min-height:44px;font-size:16px}
   #wins .ed .meta .seg[data-kind] button{min-height:44px}

@@ -227,12 +227,18 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape")
     expect(dlg).to_be_hidden()
     assert body.input_value() == before, "cancelling inserts nothing"
+    # text copied from Word, Excel or a web page brings a rendered picture along: the text is pasted, no dialog
+    kept = body.evaluate("""t => { const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+        return new Promise(done => c.toBlob(b => { const d = new DataTransfer(); d.items.add(new File([b], 'cells.png', {type: 'image/png'})); d.setData('text/plain', 'Zelle A1');
+        const e = new ClipboardEvent('paste', {clipboardData: d, bubbles: true, cancelable: true}); t.dispatchEvent(e); done(!e.defaultPrevented); }, 'image/png')); }""")
+    assert kept, "a paste with text is left to the browser"
+    pg.wait_for_timeout(200); expect(dlg).to_be_hidden()
     # a non-image file dropped on the text is refused with a message, not opened by the browser
     pg.wait_for_function("() => /✓/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
     pg.wait_for_timeout(2500)
     body.evaluate("""t => { const d = new DataTransfer(); d.items.add(new File(['x'], 'a.txt', {type: 'text/plain'})); t.dispatchEvent(new DragEvent('drop', {dataTransfer: d, bubbles: true, cancelable: true})); }""")
     expect(win.locator("[data-as]")).to_contain_text("kein Bild")
-    # the post is live and autosaves: a visitor sees the picture (immutable cache), a draft's picture stays private
+    # the post is live and autosaves: a visitor sees the picture (cached for a day), a draft's picture stays private
     win.locator(".edtop [data-savebtn]").click()
     pg.wait_for_function("() => /✓/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
     anon = ctx_for(br, 1280); ap = anon.new_page()
@@ -508,6 +514,10 @@ with sync_playwright() as p:
         pp.goto(f"https://{H}/blog/admin/writing/{wid}", wait_until="load")
         pw = pp.locator('.win[aria-label="Editor"]'); pw.locator("[name=body]").wait_for(state="visible", timeout=10000)
         assert pp.evaluate("document.documentElement.scrollWidth") <= width
+        # focus mode hides the bottom bar: Save moves to the top, because a published text only saves on Save
+        pw.locator("[data-focus-btn]").click(); assert pw.locator(".ed").get_attribute("data-focus") is not None
+        sb = pw.locator("[data-savebtn]"); expect(sb).to_be_visible(); bb = sb.bounding_box(); assert bb["height"] >= 44 and bb["width"] >= 44, bb
+        pw.locator("[data-focus-exit]").click(); assert pw.locator(".ed").get_attribute("data-focus") is None
         pw.locator('[data-edv="meta"]').click()
         for sel in ("select[name=series]", "[name=chapter]", "[name=slug]"):
             fb = pw.locator(sel).bounding_box(); assert fb["height"] >= 40 and fb["width"] >= width * 0.4, (sel, fb)

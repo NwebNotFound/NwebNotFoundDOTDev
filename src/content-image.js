@@ -69,8 +69,9 @@ const PUBLIC_OWNER = `(p.status = 'published' OR (w.status IN ('live', 'archived
 const FROM = `content_images AS i LEFT JOIN blog_posts AS p ON p.id = i.post_id
   LEFT JOIN writing_items AS w ON w.id = i.item_id LEFT JOIN writing_series AS s ON s.id = w.series_id`;
 
-/** GET/HEAD /api/img/<key>. `isAdmin(req, env)` resolves to true for a signed-in admin. */
-export async function serveContentImage(req, env, key, json, isAdmin) {
+/** GET/HEAD /api/img/<key>. `mayPreview(req, env, key)` resolves to true for a signed-in admin, or for the secret preview
+    token of a draft post that holds this picture (`?preview=`, like the cover). */
+export async function serveContentImage(req, env, key, json, mayPreview) {
   const base = { "x-content-type-options": "nosniff" };
   const head = req.method === "HEAD";
   const missing = () => head ? new Response(null, { status: 404, headers: { ...base, "cache-control": "private, no-store" } })
@@ -81,11 +82,13 @@ export async function serveContentImage(req, env, key, json, isAdmin) {
   const revalidate = req.headers.get("if-none-match") === `"${key}"`;
   const cols = head || revalidate ? "NULL AS jpeg" : "i.jpeg";
   let row = await env.DB.prepare(`SELECT ${cols} FROM ${FROM} WHERE i.key = ? AND ${PUBLIC_OWNER} LIMIT 1`).bind(key).first();
-  let cache = "public, max-age=31536000, immutable";
+  // One day, not a year: a post that is withdrawn later should not stay in browsers for long. The 304 path above keeps
+  // the daily revalidation cheap (no BLOB read).
+  let cache = "public, max-age=86400";
   if (row && revalidate) return new Response(null, { status: 304, headers: { ...base, "cache-control": cache, etag: `"${key}"` } });
   if (!row) {
-    // Not public anywhere: only the admin may see a draft's picture, and it is never cached.
-    if (!(await isAdmin(req, env))) return missing();
+    // Not public anywhere: only the admin or a draft's preview link may see the picture, and it is never cached.
+    if (!(await mayPreview(req, env, key))) return missing();
     row = await env.DB.prepare(`SELECT ${cols} FROM content_images AS i WHERE i.key = ? LIMIT 1`).bind(key).first();
     if (!row) return missing();
     cache = "private, no-store";

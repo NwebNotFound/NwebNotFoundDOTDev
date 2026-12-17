@@ -370,8 +370,9 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     const extra = guard && !emptyOnly ? [c.val.series_id] : [];
     const upd = env.DB.prepare(`UPDATE ${S.table} SET ${S.cols.map((k) => `${k} = ?`).join(", ")}${S.touch ? ", " + S.touch : ""}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?${guard}`).bind(...S.cols.map((k) => c.val[k]), now, +id, cur.version, ...extra);
     const vis = S.publish && c.val.status !== cur.status ? (c.val.status === "live" ? "publish" : "withdraw") : null;   // going live or offline is logged however it is sent
-    // A text keeps what this save replaces (history, migration 0034): same batch, same revision. `snapshot` is a restore.
-    const kept = name === "writing" ? versionStatements(env, "writing", id, { table: "writing_items", where: "id = ? AND version = ?", args: [+id, cur.version] }, cur, c.val, now, patch.snapshot === true) : { before: [], after: [] };
+    // A text keeps what this save replaces (history, migration 0034): same batch, same revision and the same series guard,
+    // so a save the guard refuses keeps nothing. `snapshot` is a restore.
+    const kept = name === "writing" ? versionStatements(env, "writing", id, { table: "writing_items", where: "id = ? AND version = ?" + guard, args: [+id, cur.version, ...extra] }, cur, c.val, now, patch.snapshot === true) : { before: [], after: [] };
     const [res] = logWrites("admin-" + name, await uniq(async () => {
       const done = await env.DB.batch([...kept.before, upd, ...(vis ? [log(env, who, name, id, vis, cur, now, true)] : []), ...kept.after]);
       return done.slice(kept.before.length);
