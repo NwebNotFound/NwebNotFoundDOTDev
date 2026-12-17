@@ -56,6 +56,8 @@
     const title = T("Titel", "Title"), summary = T("Kurzbeschreibung", "Summary");
     const find = T("Suchen und ersetzen", "Find and replace"), matchCase = T("Groß- und Kleinschreibung beachten","Match case");
     const previous = T("Voriger Treffer", "Previous match"), next = T("Nächster Treffer", "Next match");
+    const outline = T("Gliederung", "Outline"), focus = T("Fokus-Modus", "Focus mode"), live = T("Vorschau neben dem Text", "Preview beside the text");
+    const icon = (d) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges" fill="currentColor">${d}</svg>`;
     const filters = [["", T("Alle", "All")], ["draft", T("Entwürfe", "Drafts")], ["published", ST.published[1]], ["withdrawn", ST.withdrawn[1]]];
     return `<div class="ed" data-pane-ed="l">
       <div class="edtop">
@@ -116,6 +118,9 @@
                 <path fill="#5a8bd0" d="M4 3h5v1h1v5H9v1H4V9H3V4h1z"/><path fill="#d0edff" d="M4 4h4v1H6v1H5v2H4z"/>
               </svg><span>${T("Suchen","Find")}</span>
             </button>
+            <button type="button" class="edaux" data-outline-btn aria-expanded="false" aria-label="${outline}" title="${outline}">${icon('<path d="M1 2h14v2H1zM4 7h11v2H4zM4 12h8v2H4z"/>')}</button>
+            <button type="button" class="edaux" data-focus-btn aria-pressed="false" aria-label="${focus}" aria-keyshortcuts="Alt+Shift+F" title="${focus} (Alt+Shift+F)">${icon('<path d="M1 1h5v2H3v3H1zM10 1h5v5h-2V3h-3zM1 10h2v3h3v2H1zM13 10h2v5h-5v-2h3z"/>')}</button>
+            <button type="button" class="edaux" data-pvtoggle aria-pressed="true" aria-label="${live}" title="${live}">${icon('<path d="M1 2h14v12H1zm2 2v8h4V4zm6 0v8h4V4z" fill-rule="evenodd"/>')}</button>
             <button type="button" data-format aria-expanded="false">Format</button>
             <div class="edtools" role="group" aria-label="${T("Formatieren","Format")}">
               ${TOOLS.map((t, i) => `<button type="button" data-md-ins="${i}" aria-label="${esc(t[1])}" title="${esc(t[1])}">${t[2]}</button>`).join("")}
@@ -153,6 +158,11 @@
               </div>
             </div>
           </section>
+          <div class="edmain" data-ow="1">
+          <nav class="edoutline" data-outline aria-label="${outline}">
+            <p class="edohead"><b>${outline}</b> <button type="button" class="xpbtn" data-outline-close>${T("Schließen", "Close")}</button></p>
+            <ol data-outline-list></ol><p class="hint" data-outline-empty>${T("Noch keine Überschriften. Mit „## Überschrift“ oder der Schaltfläche H2 legst du eine an.", "No headings yet. Add one with “## Heading” or the H2 button.")}</p>
+          </nav>
           <div class="split" data-edview="md">
             <textarea class="md" name="body" aria-label="Markdown" spellcheck="true"></textarea>
             <div class="pv post" data-pv tabindex="0" role="region" aria-label="${T("Vorschau","Preview")}">
@@ -160,6 +170,8 @@
               <div data-rendered></div>
             </div>
           </div>
+          </div>
+          <button type="button" class="xpbtn edfocusexit" data-focus-exit hidden>${T("Fokus beenden", "Leave focus mode")} <small>Esc</small></button>
           <div class="edbar" role="group" aria-label="${T("Status und Veröffentlichen","Status and publishing")}">
             <span class="pill" data-pill></span><button type="button" class="xpbtn" data-savenow aria-label="${T("Entwurf speichern","Save draft")}">${T("Speichern","Save")}</button>
             <button type="button" class="xpbtn go" data-publish disabled>${T("Veröffentlichen","Publish")}</button>
@@ -189,6 +201,16 @@
           <option value="old">${T("Älteste zuerst","Oldest edits")}</option>
           <option value="az">${title} A–Z</option><option value="za">${title} Z–A</option>
         </select></div>
+        <section class="edorder" data-order-pane hidden aria-labelledby="edorder-h">
+          <h3 id="edorder-h">${T("Reihenfolge der Kapitel", "Chapter order")}</h3>
+          <p class="hint">${T("Zieh ein Kapitel an eine neue Stelle oder nutze die Pfeile (auch Alt+↑ / Alt+↓ auf der Zeile). Gespeichert wird erst mit „Reihenfolge speichern“.", "Drag a chapter to a new place or use the arrows (also Alt+↑ / Alt+↓ on the row). Nothing is stored until you press “Save order”.")}</p>
+          <label>${T("Serie", "Series")} <select data-order-series aria-label="${T("Serie", "Series")}"></select></label>
+          <ol class="edorderlist" data-order-list aria-label="${T("Kapitel in Reihenfolge", "Chapters in order")}"></ol>
+          <p class="conflict" data-order-warn hidden>${T("Veröffentlichte Kapitel ändern ihre Nummer und damit ihre Adresse (/writing/serie/nummer). Alte Links zu ihnen zeigen danach auf ein anderes Kapitel. Gespeicherter Lesefortschritt dieser Serie wird zurückgesetzt.", "Published chapters change their number and so their address (/writing/series/number). Old links to them then point to another chapter. Saved reading progress for this series is reset.")}</p>
+          <p class="btns"><button type="button" class="xpbtn go" data-order-save disabled>${T("Reihenfolge speichern", "Save order")}</button>
+            <button type="button" class="xpbtn" data-order-reset disabled>${T("Zurücksetzen", "Reset")}</button>
+            <span role="status" data-order-say></span></p>
+        </section>
         <table class="xtbl"><thead><tr><th>${title}</th><th>Status</th><th>${T("Themen","Topics")}</th><th>${T("Geändert","Updated")}</th><th></th></tr></thead><tbody data-rows></tbody></table>
         <p class="hint">${T("Zieh eine Markdown-Datei hierher. Nur wer den Vorschau-Link hat, kann einen Entwurf lesen.", "Drop a Markdown file here. Only people with a preview link can read a draft.")} ${T("Serien legst du unter Verwaltung › Texte & Kapitel an.", "Create series under Admin › Writing & chapters.")}</p>
       </section>
@@ -214,6 +236,37 @@
     return false;
   }
 
+  // Put the caret at `from` and scroll the textarea so that place is in the middle. The wrapped-line position is measured
+  // with a mirror in the actual writing font and width; the mirror is never inserted into the preview or sent anywhere.
+  function revealAt(ta, from, to) {
+    ta.setSelectionRange(from, to == null ? from : to);
+    if (ta.scrollHeight <= ta.clientHeight) return;
+    var mirror = document.createElement("div"), style = getComputedStyle(ta);
+    mirror.className = "edmeasure";
+    mirror.style.font = style.font;
+    mirror.style.lineHeight = style.lineHeight;
+    mirror.style.width = ta.clientWidth + "px";
+    mirror.style.padding = style.padding;
+    mirror.textContent = ta.value.slice(0, from) + "x";
+    ta.after(mirror);
+    ta.scrollTop = mirror.offsetHeight - ta.clientHeight / 2;
+    mirror.remove();
+  }
+  /* The headings of a Markdown text for the outline: [{ level, text, at }] with `at` the offset of the line. Lines inside a
+     fenced code block are not headings. */
+  function headingsOf(text) {
+    var out = [], fence = "", at = 0;
+    String(text || "").split("\n").forEach(function (line) {
+      var f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = ""; }
+      else if (!fence) {
+        var h = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+        if (h) out.push({ level: h[1].length, text: h[2].replace(/[*_`]|!?\[([^\]]*)\]\([^)]*\)/g, "$1").trim(), at: at });
+      }
+      at += line.length + 1;
+    });
+    return out;
+  }
   function findTools($) {
     var ta = $("[name=body]"), panel = $("[data-find-pane]"), toggle = $("[data-find]");
     var query = $("[data-query]"), sub = $("[data-sub]"), exact = $("[data-case]");
@@ -223,20 +276,7 @@
 
     // Calculate wrapped-line positions from the actual writing font and width.
     // The mirror is never inserted into the preview or sent to the server.
-    function reveal(from, to) {
-      ta.setSelectionRange(from, to);
-      if (ta.scrollHeight <= ta.clientHeight) return;
-      var mirror = document.createElement("div"), style = getComputedStyle(ta);
-      mirror.className = "edmeasure";
-      mirror.style.font = style.font;
-      mirror.style.lineHeight = style.lineHeight;
-      mirror.style.width = ta.clientWidth + "px";
-      mirror.style.padding = style.padding;
-      mirror.textContent = ta.value.slice(0, from) + "x";
-      ta.after(mirror);
-      ta.scrollTop = mirror.offsetHeight - ta.clientHeight / 2;
-      mirror.remove();
-    }
+    var reveal = function (from, to) { revealAt(ta, from, to); };
     function show(select, message) {
       var at = hits[index], count = hits.length, len = query.value.length;
       prev.disabled = next.disabled = one.disabled = all.disabled = !count;
@@ -734,18 +774,20 @@
     }
     function pane(n) {
       $(".ed").dataset.paneEd = n;
-      if (n === "l") { hist.close(false); finder.close(); $("[data-format]").setAttribute("aria-expanded", "false"); }
+      if (n === "l") { hist.close(false); finder.close(); focusMode.set(false); $("[data-format]").setAttribute("aria-expanded", "false"); }
       $$("[data-ep]").forEach(function (b) {
         b.hidden = b.dataset.ep === "w" && !st.post;
         b.classList.toggle("on", b.dataset.ep === n);
         b.setAttribute("aria-pressed", String(b.dataset.ep === n));
       });
       $$("[data-panel-ed]").forEach(function (s) { s.hidden = s.dataset.panelEd !== n; });
+      if (n === "w" && st.post) { preview(); outline.refresh(); }
     }
     function setView(view) {
       finder.close(); hist.close(false);
       $("[data-format]").setAttribute("aria-expanded", "false");
       $("[data-wide]").textContent = view === "pv" ? T("Zurück zum Text","Back to text") : T("Große Vorschau","Full preview");
+      if (view !== "md" && focusMode.on()) focusMode.set(false);
       if (view === "pv") { readingHeader(); $("[data-pv]").scrollTop = 0; }
       $$("[data-edv]").forEach(function (b) {
         b.classList.toggle("on", b.dataset.edv === view);
@@ -753,6 +795,7 @@
       });
       $("[data-form]").dataset.view = view;
       $("[data-edview]").dataset.edview = view === "pv" ? "pv" : "md";
+      if (view === "pv") preview();
     }
     function pill(status) {
       $(".ed").toggleAttribute("data-published", status === "published");
@@ -835,7 +878,7 @@
       $("[data-prefix]").textContent = st.lang === "en" ? "/en/blog/" : "/blog/";
       $$("[data-lang]").forEach(function (b) { var on = b.dataset.lang === st.lang; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
       wc(); preview();
-      hist.redraw();
+      hist.redraw(); outline.redraw();
     }
     function collect() {
       var p = st.post; p["title_" + st.lang] = field("title").value; p["summary_" + st.lang] = field("summary").value; p["body_" + st.lang] = field("body").value;
@@ -976,6 +1019,9 @@
         previewPost = st.id; output.lang = st.lang;
         output.replaceChildren();
       }
+      // Nobody sees it (a phone on the text, the preview beside the text switched off, another tab of the window):
+      // no request. It renders when it is shown again (setView, pane, the toggle).
+      if (!$("[data-pv]").getClientRects().length) return;
       if (!body.trim()) { output.textContent = T("Noch kein Text.", "No text yet."); return; }
       st.ptimer = setTimeout(function () {
         call("POST", "/render", isW() ? { md: body, kind: "writing" } : { md: body }).then(function (r) {
@@ -1101,7 +1147,7 @@
         if (a[1].s === 200 && Array.isArray(a[1].j.items)) st.series = a[1].j.items;
         st.items = a[2].s === 200 && Array.isArray(a[2].j.items) ? a[2].j.items : [];
         st.posts = r.j.posts.concat(st.items.map(fromItem));
-        $("[data-count]").textContent = st.posts.length; drawRows();
+        $("[data-count]").textContent = st.posts.length; drawRows(); order.refresh();
       });
     }
     var kindOf = function (p) { return p.src === "writing" ? p.kind : "post"; };
@@ -1533,7 +1579,7 @@
         }
         var v = chosen; chosen = null;
         field("body").value = v.body; field("title").value = v.title || "";
-        st.snap = true; collect(); st.dirty = true; wc(); preview();
+        st.snap = true; collect(); st.dirty = true; wc(); preview(); outline.redraw();
         saveNow().then(function (ok) { if (!alive()) return; if (ok) { say(T("✓ Fassung vom ", "✓ Restored the version from ") + full(v.saved_at) + T(" wiederhergestellt", "")); fetchList(); } });
         close(true);
       }
@@ -1551,8 +1597,214 @@
       };
     })();
 
+    /* Outline (docs/editor.md): the headings of the text, a click puts the caret there and scrolls the text (and the preview
+       beside it). Beside the text on a wide window, a sheet over it on a narrow one: the two states are remembered apart. */
+    var outline = (function () {
+      var box = $("[data-outline]"), items = $("[data-outline-list]"), none = $("[data-outline-empty]"), btn = $("[data-outline-btn]"), main = $(".edmain");
+      var heads = [], stale = true, timer = 0;
+      var mode = function () { return el.clientWidth >= 900 ? "ow" : "on"; };
+      var open = function () { return main.dataset[mode()] === "1"; };
+      function sync() { btn.setAttribute("aria-expanded", String(open())); }
+      function draw() {
+        stale = false; clearTimeout(timer);
+        heads = headingsOf(field("body").value);
+        items.replaceChildren();
+        heads.forEach(function (h, i) {
+          var li = document.createElement("li"), b = document.createElement("button");
+          li.dataset.level = String(h.level); b.type = "button"; b.dataset.oi = String(i);
+          b.textContent = h.text || T("(ohne Text)", "(empty)");
+          li.append(b); items.append(li);
+        });
+        none.hidden = heads.length > 0;
+      }
+      function soon() { if (!open()) { stale = true; return; } clearTimeout(timer); timer = setTimeout(function () { if (alive()) draw(); }, 300); }
+      function toggle(on) {
+        var next = typeof on === "boolean" ? on : !open();
+        main.dataset[mode()] = next ? "1" : "0"; sync();
+        if (next) { draw(); if (mode() === "on") (items.querySelector("button") || $("[data-outline-close]")).focus({ preventScroll: true }); }
+        else if (mode() === "on") btn.focus({ preventScroll: true });
+      }
+      function jump(i) {
+        var h = heads[i], ta = field("body"); if (!h) return;
+        var end = ta.value.indexOf("\n", h.at); if (end < 0) end = ta.value.length;
+        if (mode() === "on") toggle(false);
+        ta.focus({ preventScroll: true });
+        syncMute = Date.now() + 200;
+        revealAt(ta, end, end);
+        // the same heading in the preview beside the text (matched by order, only if both sides agree on the count)
+        var pv = $("[data-pv]"), hs = pv.querySelectorAll("[data-rendered] :is(h1,h2,h3,h4,h5,h6)");
+        if (pv.getClientRects().length && hs.length === heads.length) pv.scrollTop += hs[i].getBoundingClientRect().top - pv.getBoundingClientRect().top - 8;
+      }
+      return {
+        toggle: toggle, jump: jump, soon: soon, open: open,
+        redraw: function () { stale = true; sync(); if (open()) draw(); },
+        refresh: function () { sync(); if (stale && open()) draw(); }
+      };
+    })();
+    // scroll the preview with the text (only while it stands beside it)
+    var syncMute = 0, syncFrame = 0;
+    field("body").addEventListener("scroll", function () {
+      var pv = $("[data-pv]");
+      if (syncFrame || Date.now() < syncMute || !pv.getClientRects().length) return;
+      syncFrame = requestAnimationFrame(function () {
+        syncFrame = 0; var ta = field("body"), room = ta.scrollHeight - ta.clientHeight;
+        if (room > 0) pv.scrollTop = ta.scrollTop / room * (pv.scrollHeight - pv.clientHeight);
+      });
+    });
+
+    /* Focus mode: only the text, centred; the toolbar comes back on hover or keyboard focus. Esc or the button leaves it. */
+    var focusMode = (function () {
+      var root = $(".ed"), btn = $("[data-focus-btn]"), exit = $("[data-focus-exit]");
+      var on = function () { return root.hasAttribute("data-focus"); };
+      function set(v) {
+        if (v === on() || (v && !st.post)) return;
+        if (v) { finder.close(); hist.close(false); if ($("[data-form]").dataset.view !== "md") setView("md"); $("[data-format]").setAttribute("aria-expanded", "false"); }
+        root.toggleAttribute("data-focus", v); btn.setAttribute("aria-pressed", String(v)); exit.hidden = !v;
+        field("body").focus({ preventScroll: true });
+        say(v ? T("Fokus-Modus · Esc beendet ihn", "Focus mode · Esc leaves it") : "");
+      }
+      return { on: on, set: set, toggle: function () { set(!on()); } };
+    })();
+
+    /* The preview beside the text can be switched off on a wide window (the server renders it, so off also saves requests). */
+    var livePv = (function () {
+      var root = $(".ed"), btn = $("[data-pvtoggle]");
+      function set(v, remember) {
+        root.dataset.livepv = v ? "on" : "off"; btn.setAttribute("aria-pressed", String(v));
+        if (remember) { try { ctx.store.set("ui:livepv", v ? null : "off"); } catch (e) {} }
+        if (v) preview();
+      }
+      var off = false; try { off = ctx.store.get("ui:livepv") === "off"; } catch (e) {}
+      set(!off, false);
+      return { toggle: function () { set(root.dataset.livepv === "off", true); } };
+    })();
+
+    /* Chapter order of a series: drag a chapter or use the arrows, then Save. The server renumbers in one batch. */
+    var order = (function () {
+      var pane = $("[data-order-pane]"), pick = $("[data-order-series]"), listEl = $("[data-order-list]"), warn = $("[data-order-warn]");
+      var saveBtn = $("[data-order-save]"), resetBtn = $("[data-order-reset]"), note = $("[data-order-say]");
+      var sid = null, base = [], cur = [], busy = false, drag = null;
+      var rowOf = function (id) { return (st.items || []).find(function (r) { return r.id === id; }); };
+      var chaptersOf = function (series) { return (st.items || []).filter(function (r) { return r.kind === "story" && r.series_id === series; }).sort(function (a, b) { return a.chapter - b.chapter || a.id - b.id; }); };
+      var titleOf = function (r) { return (en && r.title_en) || r.title_de || T("(ohne Titel)", "(untitled)"); };
+      var dirty = function () { return cur.some(function (id, i) { return id !== base[i]; }); };
+      function sync(focusId, focusKind) {
+        listEl.replaceChildren();
+        cur.forEach(function (id, i) {
+          var r = rowOf(id), li = document.createElement("li"), was = r.chapter;
+          li.draggable = !busy; li.tabIndex = 0; li.dataset.oid = String(id);
+          var title = titleOf(r);
+          li.setAttribute("aria-label", T("Kapitel ", "Chapter ") + (i + 1) + ": " + title + (r.status === "live" ? T(" (veröffentlicht)", " (published)") : ""));
+          var grip = document.createElement("span"); grip.className = "edgrip"; grip.setAttribute("aria-hidden", "true"); grip.textContent = "⋮⋮";
+          var num = document.createElement("span"); num.className = "ednum"; num.textContent = String(i + 1);
+          var name = document.createElement("span"); name.className = "edtt"; name.textContent = title;
+          var meta = document.createElement("small"); meta.className = "edwas";
+          meta.textContent = (r.status === "live" ? T("veröffentlicht", "published") : r.status === "archived" ? T("zurückgezogen", "withdrawn") : T("Entwurf", "draft")) + (was !== i + 1 ? " · " + T("war ", "was ") + was : "");
+          var mv = document.createElement("span"); mv.className = "edmv";
+          [["up", "↑", -1, T("Nach oben", "Move up")], ["down", "↓", 1, T("Nach unten", "Move down")]].forEach(function (d) {
+            var b = document.createElement("button"); b.type = "button"; b.className = "xpbtn"; b.dataset.omove = d[0]; b.textContent = d[1];
+            b.setAttribute("aria-label", d[3] + ": " + title); b.title = d[3];
+            b.disabled = busy || (d[2] < 0 ? i === 0 : i === cur.length - 1); mv.append(b);
+          });
+          li.append(grip, num, name, meta, mv); listEl.append(li);
+        });
+        var moved = cur.filter(function (id, i) { return rowOf(id).chapter !== i + 1; });
+        warn.hidden = !moved.some(function (id) { return rowOf(id).status === "live"; });
+        saveBtn.disabled = busy || !dirty(); resetBtn.disabled = busy || !dirty();
+        if (focusId != null) { var li = listEl.querySelector('[data-oid="' + focusId + '"]'), t = li && (focusKind ? li.querySelector('[data-omove="' + focusKind + '"]:not(:disabled)') || li.querySelector("button:not(:disabled)") : li); if (t) t.focus({ preventScroll: false }); }
+      }
+      /* the server's order is the base; a pending, unsaved arrangement of the same chapters survives a refresh of the list */
+      function refresh() {
+        var usable = (st.series || []).filter(function (s) { return chaptersOf(s.id).length >= 2; });
+        pane.hidden = !usable.length;
+        if (!usable.length) { sid = null; base = cur = []; return; }
+        if (!usable.some(function (s) { return s.id === sid; })) sid = usable[0].id;
+        pick.replaceChildren();
+        usable.forEach(function (s) { var o = document.createElement("option"); o.value = String(s.id); o.textContent = seriesName(s) + " (" + chaptersOf(s.id).length + ")"; if (s.id === sid) o.selected = true; pick.append(o); });
+        var next = chaptersOf(sid).map(function (r) { return r.id; });
+        var same = next.length === base.length && next.every(function (id, i) { return id === base[i]; });
+        base = next;
+        if (!same || cur.length !== next.length || !cur.every(function (id) { return next.indexOf(id) >= 0; })) cur = next.slice();
+        sync();
+      }
+      function move(from, to, focusKind) {
+        if (busy || to < 0 || to >= cur.length || from === to) return;
+        var id = cur.splice(from, 1)[0]; cur.splice(to, 0, id);
+        note.textContent = T("„", "“") + titleOf(rowOf(id)) + T("“ steht jetzt auf Platz ", "” is now at position ") + (to + 1) + T(" von ", " of ") + cur.length + ".";
+        sync(id, focusKind);
+      }
+      function save() {
+        if (busy || !dirty()) return;
+        busy = true; sync(); note.textContent = T("Speichert …", "Saving …");
+        leave().then(function (ok) {
+          if (!ok) { busy = false; sync(); note.textContent = T("Erst den offenen Text speichern.", "Save the open text first."); return; }
+          var series = sid, wanted = cur.slice();
+          return call("POST", "/series/" + series + "/reorder", { from: base, order: wanted }, ADMIN_API).then(function (r) {
+            busy = false;
+            if (!alive()) return;
+            if (r.s === 200 && r.j.ok) {
+              (r.j.items || []).forEach(function (it) {
+                var row = rowOf(it.id); if (row) { row.chapter = it.chapter; if (it.version) row.version = it.version; if (it.updated_at) row.updated_at = it.updated_at; }
+                // the open text keeps working on the new number and revision (its own unsent changes then still save)
+                if (isW() && st.post && String(it.id) === st.id && it.version && st.base !== null) {
+                  st.post.chapter = it.chapter; st.post.version = it.version; st.post.updated_at = it.updated_at; st.base = it.version; field("chapter").value = String(it.chapter);
+                }
+              });
+              base = wanted.slice(); cur = wanted.slice();
+              note.textContent = r.j.unchanged ? T("Schon in dieser Reihenfolge.", "Already in this order.") : T("✓ Reihenfolge gespeichert.", "✓ Order saved.");
+              notifyPublic(true); say(T("✓ Reihenfolge gespeichert · ", "✓ Order saved · ") + hm(new Date()));
+              list();
+            } else if (r.s === 409) { note.textContent = T("Die Serie wurde inzwischen geändert. Die Liste ist neu geladen, bitte ordne noch einmal.", "The series changed in the meantime. The list is reloaded, please arrange it again."); cur = []; list(); }
+            else { note.textContent = T("Nicht gespeichert, bitte nochmal versuchen.", "Not saved, please try again.") + (r.s === 401 || r.s === 403 ? T(" (bitte neu anmelden)", " (sign in again)") : ""); sync(); }
+          }, function () { busy = false; note.textContent = T("Nicht gespeichert (offline?)", "Not saved. Check your connection."); sync(); });
+        });
+      }
+      /* drag and drop (a mouse); the arrows and Alt+↑ / Alt+↓ do the same for keyboard and touch */
+      var clear = function () { [].forEach.call(listEl.children, function (x) { x.classList.remove("dragging", "before", "after"); }); };
+      listEl.addEventListener("dragstart", function (e) {
+        var li = e.target.closest && e.target.closest("li"); if (!li || busy) { e.preventDefault(); return; }
+        drag = +li.dataset.oid; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(drag)); } catch (x) {}
+        li.classList.add("dragging");
+      });
+      listEl.addEventListener("dragover", function (e) {
+        if (drag == null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move";
+        var li = e.target.closest("li"); clear(); if (!li) return;
+        var box = li.getBoundingClientRect(); li.classList.add(e.clientY < box.top + box.height / 2 ? "before" : "after");
+        listEl.querySelector('[data-oid="' + drag + '"]')?.classList.add("dragging");
+      });
+      listEl.addEventListener("drop", function (e) {
+        if (drag == null) return; e.preventDefault();
+        var li = e.target.closest("li"), id = drag; drag = null; clear(); if (!li) return;
+        var box = li.getBoundingClientRect(), target = cur.indexOf(+li.dataset.oid), from = cur.indexOf(id);
+        var at = e.clientY < box.top + box.height / 2 ? target : target + 1;   // the slot before the removal
+        if (from < at) at--;
+        move(from, at);
+      });
+      listEl.addEventListener("dragend", function () { drag = null; clear(); });
+      listEl.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-omove]"); if (!b) return;
+        var i = cur.indexOf(+b.closest("li").dataset.oid); move(i, i + (b.dataset.omove === "up" ? -1 : 1), b.dataset.omove);
+      });
+      listEl.addEventListener("keydown", function (e) {
+        var li = e.target.closest && e.target.closest("li");
+        if (!li || !e.altKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+        e.preventDefault(); e.stopPropagation();
+        var i = cur.indexOf(+li.dataset.oid); move(i, i + (e.key === "ArrowUp" ? -1 : 1));
+      });
+      pick.addEventListener("change", function () { sid = +pick.value; base = []; cur = []; note.textContent = ""; refresh(); });
+      saveBtn.addEventListener("click", save);
+      resetBtn.addEventListener("click", function () { cur = base.slice(); note.textContent = ""; sync(); });
+      return { refresh: refresh };
+    })();
+
     el.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || !el.contains(b) || b.closest("[data-ed-cover]")) return;
+      if (b.hasAttribute("data-outline-btn")) { outline.toggle(); return; }
+      if (b.hasAttribute("data-outline-close")) { outline.toggle(false); return; }
+      if (b.dataset.oi != null) { outline.jump(+b.dataset.oi); return; }
+      if (b.hasAttribute("data-focus-btn")) { focusMode.toggle(); return; }
+      if (b.hasAttribute("data-focus-exit")) { focusMode.set(false); return; }
+      if (b.hasAttribute("data-pvtoggle")) { livePv.toggle(); return; }
       if (b.hasAttribute("data-history")) { hist.toggle(); return; }
       if (b.hasAttribute("data-hist-close")) { hist.close(true); return; }
       if (b.hasAttribute("data-hist-restore")) { hist.restore(); return; }
@@ -1655,7 +1907,7 @@
       if (e.target.closest("[data-ed-cover]")) return;
       if (e.target.matches("[data-ls]")) { drawRows(); return; }
       if (e.target.matches("[data-tagin]")) return;
-      if (e.target.name === "body") { wc(); preview(); }
+      if (e.target.name === "body") { wc(); preview(); outline.soon(); }
       if (e.target.name === "slug") st.autoSlug = false;
       if (e.target.name) changed();
     });
@@ -1665,6 +1917,11 @@
       if (e.key === "Escape" && $("[data-form]").dataset.view === "pv" && $(".ed").dataset.paneEd === "w") {
         e.preventDefault(); e.stopPropagation();
         setView("md"); field("body").focus(); return;
+      }
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyF" && st.post && $(".ed").dataset.paneEd === "w") { e.preventDefault(); focusMode.toggle(); return; }
+      if (e.key === "Escape" && e.target.closest("[data-outline]") && el.clientWidth < 900) { e.preventDefault(); e.stopPropagation(); outline.toggle(false); return; }
+      if (e.key === "Escape" && focusMode.on() && $(".ed").dataset.paneEd === "w" && !e.target.closest("dialog") && !document.querySelector("dialog[open]") && !hist.open()) {
+        e.preventDefault(); e.stopPropagation(); focusMode.set(false); return;
       }
       if (e.key === "Escape" && hist.open() && e.target.closest("[data-hist]")) { e.preventDefault(); e.stopPropagation(); hist.close(true); return; }
       if (e.key === "Escape" && $("[data-format]").getAttribute("aria-expanded") === "true") {

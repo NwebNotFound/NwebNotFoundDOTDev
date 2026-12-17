@@ -50,6 +50,17 @@ Press **Image** in the toolbar, paste a picture (Ctrl+V) or drop a file on the t
 - Deleting the post or text deletes its versions. They never reach a feed, a page or a public URL: the list and a single version are read through `/api/blog/admin/versions` behind the admin and Origin checks (`private, no-store`).
 - Size: a version is a full copy of the text (a chapter is at most 150 000 characters), so one text with a long history can hold a few megabytes. The 30-version cap keeps that bounded. Apply migration 0034 before the release that contains it.
 
+## Writing comfort
+
+- **Outline** (the lines button in the toolbar): the headings of the text. Click one to put the caret there and scroll the text; the preview beside the text goes to the same heading. A `#` inside a code fence is not a heading. In a wide window (900 px and more) it stands beside the text and is open by default; in a narrower one it is a sheet over the text (rows of 44 px) that closes after a jump or with Escape. The two states are remembered apart while the window is open.
+- **Preview beside the text** (the two-column button): live on a wide window, it scrolls with the text. Switch it off and the text gets the full width. The server renders the preview, so a preview nobody can see sends no request: on a phone the text view, with the preview switched off or in another pane, costs nothing; it renders when it is shown. The choice is kept in this browser. A phone has its own **Text / Preview** switch.
+- **Focus mode** (the corners button, **Alt+Shift+F**): only the text, centred in a readable column, in a larger serif. The details, preview, outline and status bar go away; the toolbar is invisible until you hover it or tab into it, and the status text and Save stay. **Esc** or **Leave focus mode** ends it (Esc closes an open find bar or dialog first). On a phone the toolbar is hidden completely in focus mode. Motion is limited to a short fade of the toolbar and is off with reduced motion.
+- **Chapter order**: under **Posts**, a series with at least two chapters gets a **Chapter order** panel. Drag a chapter to a new place, or use the arrows on each row (also **Alt+↑ / Alt+↓** on the row; the arrows are the way on a touch screen). Nothing is stored until **Save order**. A note appears when a published chapter would move: its number is part of its public address (`/writing/<series>/<n>`), so old links to it then point at another chapter, and the saved reading progress of that series is reset.
+
+### How the order is stored
+
+`POST /api/admin/series/<id>/reorder` with `{ from: [ids as the editor saw them], order: [ids as wanted] }` (admin, same-origin, `no-store`). Chapter numbers become 1..n in that order, which also closes gaps. The unique index on (`series_id`, `chapter`) is checked row by row, so the chapters that move first step out of the way (+1000, above the 999 limit) and then take their number, all in one D1 batch (one transaction). Only the chapters whose number changes are written (their `version` goes up, so an open editor on one of them sees a conflict instead of overwriting; an open editor window adopts the new number itself). The last statement of the batch fails on purpose if the result is not exactly the wanted order, which happens when a chapter was added, moved or deleted after the editor looked; that rolls everything back and answers 409 (`conflict`), and the panel reloads. `from` that differs from the stored order is a 409 as well. One `admin_log` row (`reorder`, with the previous order) is written; there are no migrations.
+
 ## Addresses
 
 - `/blog/admin` the list
@@ -58,4 +69,4 @@ Press **Image** in the toolbar, paste a picture (Ctrl+V) or drop a file on the t
 
 ## Not here yet
 
-A distraction-free mode and reordering chapters. Backlinks and a vault view are deliberately not planned.
+Backlinks and a vault view are deliberately not planned. Creating and editing series (title, status) is still done in **Admin › Writing & chapters**.

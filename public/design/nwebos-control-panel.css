@@ -532,7 +532,7 @@
 #wins .ed .tool .edfind-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;margin-right:8px}
 #wins .ed .tool .edfind-btn[aria-expanded=true]{box-shadow:inset 1px 1px 2px #001c5a5c;background:var(--cp-pale)}
 #wins .ed .tool [data-wide]{margin-inline:8px}
-#wins .ed [data-view=pv] :is(.meta,.tool .edtools,.tool .edfind-btn,.split textarea){display:none}
+#wins .ed [data-view=pv] :is(.meta,.tool .edtools,.tool .edfind-btn,.tool .edaux,.edoutline,.split textarea){display:none!important}
 #wins .ed [data-form]:has([data-find-pane]:not([hidden])) .meta{display:none}
 #wins .ed .edfind{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;flex:none;
@@ -584,7 +584,7 @@
 #wins .ed .edreading p{font:1em/1.5 var(--f);color:var(--cp-mark);margin:0 0 1.2em}
 #wins .ed .split .pv:focus-visible{outline:2px solid var(--xp-hot);outline-offset:-3px}
 /* History: the kept versions and a line diff against the text in the editor (docs/editor.md). Open, it takes the place of the text. */
-#wins .ed [data-form]:has(.edhist:not([hidden])) :is(.meta,.split){display:none}
+#wins .ed [data-form]:has(.edhist:not([hidden])) :is(.meta,.edmain){display:none}
 #wins .ed .edhist{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--pn);color:var(--txt);font:13px/1.45 var(--f)}
 #wins .ed .edhhead{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--xp-pane);border-bottom:1px solid var(--cp-edge)}
 #wins .ed .edhhead [data-hist-note]{flex:1;color:var(--cp-mark);font-size:12px}
@@ -700,7 +700,7 @@
   }
   #wins .ed .meta :is(label,.sum){display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:none}
   #wins .ed .meta .ttl:not([type=checkbox],[type=range]){flex:none;padding-inline:9px;min-height:44px;font-size:18px}
-  #wins .ed [data-view=md] .meta>:not(.ttl),#wins .ed [data-view=pv] .meta,#wins .ed [data-view=meta] :is(.meta .ttl,.split){display:none}
+  #wins .ed [data-view=md] .meta>:not(.ttl),#wins .ed [data-view=pv] .meta,#wins .ed [data-view=meta] :is(.meta .ttl,.edmain){display:none}
   #wins .ed .meta .pill,#wins .ed [data-view=meta] .meta .pill{display:none}
   #wins .ed [data-view=meta] .meta{flex:1;min-height:0;overflow:auto}
   #wins .ed [data-view=meta] .meta>:is(label,.tagsin,.seg,.mplink){flex-shrink:0}
@@ -714,7 +714,8 @@
   #wins .ed .meta :is(.slug input,.sum input,.tagsin input){font-size:16px;min-height:44px}
   #wins .ed .meta .sum input{width:100%}
   #wins .ed .meta .seg button{min-height:44px}
-  #wins .ed .split{display:flex;flex:1;min-height:70px}
+  #wins .ed .edmain{min-height:70px}
+  #wins .ed .split{display:flex;flex:1;min-height:0}
   #wins .ed .split textarea.md{font-size:16px;border:0}
   #wins .ed [data-view=md] .split .pv,#wins .ed [data-view=pv] .split textarea{display:none}
   #wins .ed .split .pv{width:100%;height:100%;--fs:16px}
@@ -988,4 +989,97 @@
   #wins .ed .meta select[name=series]{width:100%;max-width:none;min-height:44px;font-size:16px}
   #wins .ed .meta [data-chf] input{width:100%;min-height:44px;font-size:16px}
   #wins .ed .meta .seg[data-kind] button{min-height:44px}
+}
+
+/* Writing comfort (docs/editor.md): outline, focus mode, the preview beside the text, chapter order. */
+#wins .ed [data-form]{position:relative}
+#wins .ed .edmain{display:flex;flex:1;min-height:90px;min-width:0;position:relative}
+#wins .ed .edmain>.split{flex:1;min-width:0;min-height:0}
+#wins .ed .tool .edaux{
+  display:inline-grid;place-items:center;flex:none;width:33px;min-height:29px;margin-right:4px;padding:0;
+  border:1px solid var(--cp-edge);background:var(--xp-face);color:var(--txt);border-radius:2px;box-shadow:var(--cp-raised);cursor:pointer;
+}
+#wins .ed .tool .edaux:is([aria-pressed=true],[aria-expanded=true]){box-shadow:inset 1px 1px 2px #001c5a5c;background:var(--cp-pale)}
+#wins .ed .tool .edaux:focus-visible,#wins .ed .edoutline button:focus-visible,#wins .ed .edorderlist :focus-visible{outline:2px solid var(--xp-hot);outline-offset:1px}
+#wins .ed .edoutline{
+  display:none;flex-direction:column;flex:none;width:210px;min-height:0;overflow:auto;border-right:1px solid var(--cp-edge);
+  background:var(--pn);color:var(--txt);font:13px/1.4 var(--f);
+}
+#wins .ed .edohead{display:flex;align-items:center;gap:6px;margin:0;padding:5px 8px;background:var(--xp-pane);border-bottom:1px solid var(--cp-edge)}
+#wins .ed .edohead b{flex:1}
+#wins .ed .edoutline ol{list-style:none;margin:0;padding:0}
+#wins .ed .edoutline li button{
+  display:block;width:100%;min-height:30px;padding:4px 8px;text-align:left;border:0;border-bottom:1px solid var(--line);
+  background:transparent;color:inherit;font:inherit;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#wins .ed .edoutline li button:hover{background:var(--cp-hover,var(--cp-pale))}
+#wins .ed .edoutline li[data-level="1"] button{font-weight:700}
+#wins .ed .edoutline li[data-level="3"] button{padding-left:20px}
+#wins .ed .edoutline li[data-level="4"] button{padding-left:32px}
+#wins .ed .edoutline li[data-level="5"] button{padding-left:44px}
+#wins .ed .edoutline li[data-level="6"] button{padding-left:56px}
+#wins .ed .edoutline li[data-level="2"] button{padding-left:12px}
+#wins .ed .edoutline .hint{margin:0;padding:8px;color:var(--cp-mark)}
+@container editor (min-width:900px){
+  #wins .ed .edmain[data-ow="1"] .edoutline{display:flex}
+  #wins .ed .edoutline [data-outline-close]{display:none}
+}
+@container editor (max-width:899px){
+  #wins .ed .edmain[data-on="1"] .edoutline{
+    display:flex;position:absolute;z-index:4;inset:auto 0 0 0;width:auto;max-height:70%;
+    border-right:0;border-top:2px solid var(--xp-hot);box-shadow:0 -4px 12px #0003;
+  }
+}
+#wins .ed .edfocusexit{position:absolute;bottom:8px;right:16px;z-index:5;min-height:30px}
+#wins .ed .edfocusexit[hidden]{display:none}
+#wins .ed .edfocusexit small{font-size:11px}
+/* the preview beside the text can be switched off (a wide window; a phone has the Text / Preview switch) */
+#wins .ed[data-livepv=off] [data-view=md] .split{grid-template-columns:minmax(0,1fr)}
+#wins .ed[data-livepv=off] [data-view=md] .split .pv{display:none}
+#wins .ed[data-livepv=off] [data-view=md] .split textarea.md{border-right:0}
+/* focus mode: only the text, centred. The toolbar is there on hover or keyboard focus; Esc or the button leaves. */
+#wins .ed[data-focus] :is(.edtop :is(.tabs,[data-plink],[data-publish]),[data-form] .meta,.edbar,.edoutline,.edfoot>span:last-child,.split .pv,.edlive){display:none!important}
+#wins .ed[data-focus] .split{display:flex}
+#wins .ed[data-focus] .split textarea.md{
+  flex:0 1 auto;width:min(100%,72ch);margin-inline:auto;border:0;padding:clamp(14px,5vh,48px) 14px;
+  font:17px/1.75 Georgia,"Times New Roman",serif;
+}
+#wins .ed[data-focus] .tool{opacity:0}
+#wins .ed[data-focus] .tool:is(:hover,:focus-within){opacity:1}
+@media (prefers-reduced-motion:no-preference){#wins .ed[data-focus] .tool{transition:opacity .2s}}
+@container editor (max-width:700px){
+  #wins .ed[data-focus] .tool{display:none}
+  #wins .ed .tool .edaux{min-width:44px;min-height:44px}
+  #wins .ed .tool .edaux[data-pvtoggle]{display:none}
+  #wins .ed .edoutline li button,#wins .ed .edohead .xpbtn,#wins .ed .edfocusexit{min-height:44px}
+  #wins .ed .edfocusexit{bottom:6px;right:6px}
+}
+/* chapter order */
+#wins .ed .edorder{margin:0 0 14px;padding:10px;border:1px solid var(--cp-edge);background:var(--pn);color:var(--txt)}
+#wins .ed .edorder[hidden]{display:none}
+#wins .ed .edorder h3{margin:0 0 4px;font:700 14px var(--f)}
+#wins .ed .edorder>.hint{margin:0 0 8px}
+#wins .ed .edorder label{display:flex;align-items:center;gap:6px}
+#wins .ed .edorder select{min-height:32px;max-width:100%;font:13px var(--f)}
+#wins .ed .edorderlist{list-style:none;margin:8px 0;padding:0;display:grid;gap:3px}
+#wins .ed .edorderlist li{
+  display:grid;grid-template-columns:auto 2.2em minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:40px;padding:4px 8px;
+  border:1px solid var(--cp-edge);background:var(--pn);color:var(--txt);cursor:grab;font:13px var(--f);
+}
+#wins .ed .edorderlist li.dragging{opacity:.5}
+#wins .ed .edorderlist li.before{box-shadow:0 -3px 0 var(--xp-hot)}
+#wins .ed .edorderlist li.after{box-shadow:0 3px 0 var(--xp-hot)}
+#wins .ed .edgrip{color:var(--cp-mark);user-select:none}
+#wins .ed .ednum{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+#wins .ed .edtt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wins .ed .edwas{color:var(--cp-mark);white-space:nowrap}
+#wins .ed .edmv{display:flex;gap:3px}
+#wins .ed .edmv .xpbtn{min-width:34px;min-height:32px}
+#wins .ed .edorder .btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0}
+@container editor (max-width:700px){
+  #wins .ed .edorderlist li{grid-template-columns:2em minmax(0,1fr) auto;row-gap:0}
+  #wins .ed .edgrip{display:none}
+  #wins .ed .edwas{grid-column:2}
+  #wins .ed .edmv{grid-row:1/3;grid-column:3}
+  #wins .ed .edmv .xpbtn,#wins .ed .edorder .btns .xpbtn{min-width:44px;min-height:44px}
 }

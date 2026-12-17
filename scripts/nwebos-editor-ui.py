@@ -273,6 +273,60 @@ with sync_playwright() as p:
     expect(win.locator("[name=body]")).to_be_visible()
     print("PASS editor: history lists the kept versions, diff against the editor, Escape closes, restore asks twice and is itself a save")
 
+    # writing comfort: outline beside the text (click to jump), preview beside the text with its own switch, focus mode
+    body = win.locator("[name=body]")
+    long_text = "# Titel\n\n" + "\n\n".join(["Absatz %d. " % i + "Wort " * 40 for i in range(30)]) + "\n\n## Zweiter Teil\n\nText davor.\n\n```\n# kein Kapitel\n```\n\n### Unterpunkt\n\n" + "\n\n".join(["Ende %d. " % i + "Wort " * 40 for i in range(10)])
+    body.fill(long_text)
+    outline_btn = win.locator("[data-outline-btn]")
+    expect(win.locator("[data-outline]")).to_be_visible()   # wide window: beside the text
+    assert outline_btn.get_attribute("aria-expanded") == "true"
+    expect(win.locator("[data-outline-list] button")).to_have_text(["Titel", "Zweiter Teil", "Unterpunkt"])   # a # inside a code fence is no heading
+    assert win.locator("[data-outline-close]").is_hidden(), "beside the text there is no close button"
+    pg.wait_for_function("() => document.querySelector('[data-rendered] h2')", timeout=10000)
+    body.evaluate("t => { t.scrollTop = 0; }"); win.locator("[data-pv]").evaluate("e => { e.scrollTop = 0; }"); pg.wait_for_timeout(100)
+    before = body.evaluate("t => t.scrollTop")
+    win.locator("[data-outline-list] button", has_text="Zweiter Teil").click()
+    expect(body).to_be_focused()
+    assert body.evaluate("t => t.scrollTop") > before + 100, "the click scrolled the text"
+    assert body.evaluate("t => t.value.slice(0, t.selectionStart).split('\\n').pop()") == "## Zweiter Teil", "the caret stands at the heading"
+    assert win.locator("[data-pv]").evaluate("e => e.scrollTop") > 50, "the preview beside the text went there too"
+    shot(pg, "editor-outline-1280.png")
+    outline_btn.click(); expect(win.locator("[data-outline]")).to_be_hidden(); assert outline_btn.get_attribute("aria-expanded") == "false"
+    outline_btn.click(); expect(win.locator("[data-outline]")).to_be_visible()
+    # the preview beside the text: switch it off and no render request is made while typing
+    renders = []; pg.on("request", lambda r: renders.append(r.url) if r.url.endswith("/api/blog/admin/render") else None)
+    pvt = win.locator("[data-pvtoggle]"); assert pvt.get_attribute("aria-pressed") == "true"
+    pvt.click(); expect(win.locator("[data-pv]")).to_be_hidden(); assert pvt.get_attribute("aria-pressed") == "false"
+    body.press("End"); body.type(" mehr"); pg.wait_for_timeout(900)
+    assert not renders, ("preview off: no render request", renders)
+    pvt.click(); expect(win.locator("[data-pv]")).to_be_visible()
+    pg.wait_for_function("() => document.querySelector('[data-rendered]').textContent.includes('mehr')", timeout=10000)
+    # focus mode: only the text; Esc leaves; the toolbar is there on keyboard focus
+    win.locator("[data-focus-btn]").click()
+    assert win.locator(".ed").get_attribute("data-focus") is not None and win.locator("[data-focus-btn]").get_attribute("aria-pressed") == "true"
+    expect(win.locator("[data-focus-exit]")).to_be_visible(); expect(body).to_be_focused()
+    for sel in (".meta", "[data-pv]", ".edbar", "[data-outline]", ".edtop [data-publish]"):
+        assert win.locator(sel).first.is_hidden(), ("hidden in focus mode", sel)
+    box = body.bounding_box(); wb = win.locator(".edmain").bounding_box()
+    assert abs((box["x"] + box["width"] / 2) - (wb["x"] + wb["width"] / 2)) < 4 and box["width"] < wb["width"] - 100, ("the text is centred", box, wb)
+    pg.mouse.move(640, 600); body.focus(); pg.wait_for_timeout(350)
+    assert win.locator(".tool").evaluate("e => getComputedStyle(e).opacity") == "0", "the toolbar rests invisible until hover or focus"
+    win.locator(".tool").hover(); pg.wait_for_timeout(350); assert win.locator(".tool").evaluate("e => getComputedStyle(e).opacity") == "1", "and shows on hover"
+    pg.mouse.move(640, 600); body.focus(); pg.wait_for_timeout(350)
+    win.locator("[data-find]").focus(); pg.wait_for_timeout(350); assert win.locator(".tool").evaluate("e => getComputedStyle(e).opacity") == "1", "the toolbar shows on keyboard focus"
+    shot(pg, "editor-focus-1280.png")
+    body.focus(); body.press("Control+f"); expect(win.locator("[data-find-pane]")).to_be_visible()
+    pg.keyboard.press("Escape"); assert win.locator(".ed").get_attribute("data-focus") is not None, "Esc closes the find bar first"
+    body.focus(); pg.keyboard.press("Escape")
+    assert win.locator(".ed").get_attribute("data-focus") is None; expect(body).to_be_focused()
+    body.press("Alt+Shift+F"); assert win.locator(".ed").get_attribute("data-focus") is not None
+    win.locator("[data-focus-exit]").click(); assert win.locator(".ed").get_attribute("data-focus") is None
+    # reduced motion: no transition on the toolbar
+    pg.emulate_media(reduced_motion="reduce"); win.locator("[data-focus-btn]").click()
+    assert win.locator(".tool").evaluate("e => parseFloat(getComputedStyle(e).transitionDuration) === 0")
+    win.locator("[data-focus-exit]").click(); pg.emulate_media(reduced_motion="no-preference")
+    print("PASS editor: outline beside the text (click jumps, code fences ignored), preview switch saves requests, focus mode (centred, toolbar on focus, Esc, reduced motion)")
+
     # a stale second tab: the other tab saved first, this one gets the conflict banner and writes nothing
     c2 = ctx_for(br, 1280, ADMIN); pg2 = c2.new_page()
     pg2.goto(f"https://{H}/blog/admin/{pid}", wait_until="load")
@@ -474,6 +528,66 @@ with sync_playwright() as p:
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS editor: writing in the same window: toolbar, Strg+B/K, find and replace, details (kind, series, chapter), draft autosave, live save with Strg+S, unsent text restore, conflict, list kinds, phone details")
 
+    # ---- chapter order: drag and drop or the arrows, saved once; the unique chapter index never gets in the way ----
+    c = ctx_for(br, 1280, ADMIN); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.goto(f"https://{H}/blog/admin", wait_until="load")
+    api = lambda m, path, body=None: pg.evaluate("([m, p, b]) => fetch(p, { method: m, credentials: 'include', headers: b ? { 'content-type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }).then(r => r.json())", [m, path, body])
+    win = pg.locator('.win[aria-label="Editor"]'); win.locator("[data-new-kind=short]").wait_for(timeout=10000)
+    ser = api("POST", "/api/admin/series", {"slug": "editor-order-reihe", "title_de": "Ordnungsreihe", "status": "live"})["item"]
+    chs = [api("POST", "/api/admin/writing", {"slug": f"editor-order-{n}", "series_id": ser["id"], "chapter": n, "kind": "story", "title_de": f"Kapitel-{n}", "body_de": "x", "status": "live" if n == 1 else "draft"})["item"] for n in (1, 2, 3, 4)]
+    chap = lambda: [x["title_de"] for x in sorted(api("GET", "/api/admin/writing")["items"], key=lambda r: r["chapter"] or 0) if x["series_id"] == ser["id"]]
+    pg.reload(wait_until="load"); win = pg.locator('.win[aria-label="Editor"]'); win.locator("[data-order-pane]").wait_for(state="visible", timeout=10000)
+    items = win.locator("[data-order-list] li")
+    expect(items).to_have_count(4); assert win.locator("[data-order-save]").is_disabled()
+    names = lambda: [t.split(":")[1].split(" (")[0].strip() for t in items.evaluate_all("els => els.map(e => e.getAttribute('aria-label'))")]
+    assert names() == ["Kapitel-1", "Kapitel-2", "Kapitel-3", "Kapitel-4"], names()
+    # arrows: the focus stays on the row, a status line says where it went
+    items.nth(2).locator('[data-omove="up"]').click()
+    assert names() == ["Kapitel-1", "Kapitel-3", "Kapitel-2", "Kapitel-4"]
+    expect(win.locator("[data-order-say]")).to_contain_text("Platz 2 von 4")
+    assert win.locator("[data-order-list] li").nth(1).locator('[data-omove="up"]').evaluate("e => e === document.activeElement")
+    # keyboard: Alt+ArrowDown on the row
+    items.nth(1).focus(); pg.keyboard.press("Alt+ArrowDown"); pg.keyboard.press("Alt+ArrowDown")
+    assert names() == ["Kapitel-1", "Kapitel-2", "Kapitel-4", "Kapitel-3"], names()
+    # drag and drop: the last one goes to the top
+    items.nth(3).drag_to(items.nth(0), target_position={"x": 80, "y": 4})
+    assert names()[0] == "Kapitel-3", names()
+    assert win.locator("[data-order-save]").is_enabled() and win.locator("[data-order-reset]").is_enabled()
+    expect(win.locator("[data-order-warn]")).to_be_visible()   # chapter 1 is published and moves: its address changes
+    win.locator("[data-order-reset]").click(); assert names() == ["Kapitel-1", "Kapitel-2", "Kapitel-3", "Kapitel-4"] and win.locator("[data-order-save]").is_disabled()
+    assert win.locator("[data-order-warn]").is_hidden()
+    items.nth(3).locator('[data-omove="up"]').click(); items.nth(2).locator('[data-omove="up"]').click(); items.nth(1).locator('[data-omove="up"]').click()
+    assert names() == ["Kapitel-4", "Kapitel-1", "Kapitel-2", "Kapitel-3"]
+    win.locator("[data-order-save]").click()
+    expect(win.locator("[data-order-say]")).to_contain_text("Reihenfolge gespeichert")
+    assert chap() == ["Kapitel-4", "Kapitel-1", "Kapitel-2", "Kapitel-3"], chap()
+    nums = sorted(x["chapter"] for x in api("GET", "/api/admin/writing")["items"] if x["series_id"] == ser["id"]); assert nums == [1, 2, 3, 4], nums
+    assert win.locator("[data-order-save]").is_disabled(), "saved: nothing pending"
+    # another tab changed the series meanwhile: a stale arrangement is refused and the list reloads
+    items.nth(0).locator('[data-omove="down"]').click()
+    api("POST", f"/api/admin/series/{ser['id']}/reorder", {"from": [x["id"] for x in sorted([x for x in api("GET", "/api/admin/writing")["items"] if x["series_id"] == ser["id"]], key=lambda r: r["chapter"])], "order": [chs[0]["id"], chs[1]["id"], chs[2]["id"], chs[3]["id"]]})
+    win.locator("[data-order-save]").click()
+    expect(win.locator("[data-order-say]")).to_contain_text("inzwischen geändert")
+    pg.wait_for_function("() => (document.querySelectorAll('[data-order-list] li')[1] || {getAttribute(){}}).getAttribute('aria-label') === 'Kapitel 2: Kapitel-2'", timeout=10000)
+    expect(win.locator("[data-order-save]")).to_be_disabled()
+    assert names() == ["Kapitel-1", "Kapitel-2", "Kapitel-3", "Kapitel-4"], names()
+    shot(pg, "editor-order-1280.png")
+    # phone: the arrows are 44px, nothing scrolls sideways
+    pc = ctx_for(br, 375, ADMIN); pp = pc.new_page(); pp.on("pageerror", lambda e: errs.append(str(e)))
+    pp.goto(f"https://{H}/blog/admin", wait_until="load")
+    pw = pp.locator('.win[aria-label="Editor"]'); pw.locator("[data-order-pane]").wait_for(state="visible", timeout=10000)
+    assert pp.evaluate("document.documentElement.scrollWidth") <= 375
+    small = [b.bounding_box() for b in pw.locator("[data-order-list] button").all() if b.bounding_box()["height"] < 40 or b.bounding_box()["width"] < 40]
+    assert not small, ("order arrows below 40px", small)
+    assert pw.locator("[data-order-list]").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+    shot(pp, "editor-order-375.png")
+    pc.unroute_all(behavior="ignoreErrors"); pc.close()
+    for ch in api("GET", "/api/admin/writing")["items"]:
+        if ch["series_id"] == ser["id"]: api("DELETE", f"/api/admin/writing/{ch['id']}", {"version": ch["version"]})
+    api("DELETE", f"/api/admin/series/{ser['id']}", {"version": api("GET", f"/api/admin/series/{ser['id']}")["item"]["version"]})
+    c.unroute_all(behavior="ignoreErrors"); c.close()
+    print("PASS editor: chapter order by arrows, Alt+arrows and drag and drop, saved once, stale arrangement refused, phone targets")
+
     # effective hit area (an absolute ::after overlay counts, tap rule (c)) and text contrast, as in nwebos-phone-ui.py
     HIT = r"""(sels) => { const out = []; for (const s of sels) for (const el of document.querySelectorAll(s)) { if (!el.offsetParent) continue; const r = el.getBoundingClientRect(); let L = r.left, T = r.top, R = r.right, B = r.bottom;
       const c = getComputedStyle(el, "::after"); if (c.content !== "none" && c.position === "absolute") { L += parseFloat(c.left) || 0; T += parseFloat(c.top) || 0; R -= parseFloat(c.right) || 0; B -= parseFloat(c.bottom) || 0; }
@@ -561,6 +675,29 @@ with sync_playwright() as p:
                 assert not low, ("history night contrast", width, low)
             shot(pg, name + "-history.png")
             win.locator("[data-hist-close]").click()
+            # outline on a phone: a sheet over the text, 44px rows, a jump closes it, Esc closes it too; focus mode is only the text
+            win.locator('[data-edv="md"]').click()
+            win.locator("[name=body]").fill("# Eins\n\nText.\n\n## Zwei\n\nMehr Text.")
+            assert win.locator("[data-outline]").is_hidden() and win.locator("[data-pvtoggle]").is_hidden()
+            win.locator("[data-outline-btn]").click()
+            expect(win.locator("[data-outline]")).to_be_visible(); expect(win.locator("[data-outline-list] button").first).to_be_focused()
+            assert win.locator("[data-outline-btn]").get_attribute("aria-expanded") == "true"
+            small = pg.evaluate(HIT, [".win.focus [data-outline-btn]", ".win.focus [data-focus-btn]", ".win.focus .edoutline button"])
+            assert not small, ("outline tap targets below 40px", width, small)
+            assert pg.evaluate("document.documentElement.scrollWidth") <= width
+            if night:
+                low = pg.evaluate(CONTRAST, [".win.focus .edoutline button", ".win.focus .edohead"])
+                assert not low, ("outline night contrast", width, low)
+            shot(pg, name + "-outline.png")
+            pg.keyboard.press("Escape"); expect(win.locator("[data-outline]")).to_be_hidden(); expect(win.locator("[data-outline-btn]")).to_be_focused()
+            win.locator("[data-outline-btn]").click(); win.locator("[data-outline-list] button", has_text="Zwei").click()
+            expect(win.locator("[data-outline]")).to_be_hidden(); expect(win.locator("[name=body]")).to_be_focused()
+            assert win.locator("[name=body]").evaluate("t => t.value.slice(0, t.selectionStart).endsWith('## Zwei')")
+            win.locator("[data-focus-btn]").click()
+            expect(win.locator("[data-focus-exit]")).to_be_visible(); assert win.locator(".tool").is_hidden() and win.locator(".edbar").is_hidden()
+            small = pg.evaluate(HIT, [".win.focus [data-focus-exit]"]); assert not small, ("focus exit below 40px", small)
+            shot(pg, name + "-focus.png")
+            win.locator("[data-focus-exit]").click(); assert win.locator(".tool").is_visible()
             win.locator('[data-edv="pv"]').click()
             assert win.locator("[data-pv]").is_visible() and win.locator("[name=body]").is_hidden(), "phone: preview instead of text"
             expect(win.locator("[data-reading-title]")).to_have_text("Editor im Fenster")
