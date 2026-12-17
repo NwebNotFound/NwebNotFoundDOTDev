@@ -283,6 +283,8 @@
     background:var(--xp-pane);border-bottom:1px solid var(--xp-well);
   }
   .wc .lib .subb { min-height:var(--read-hit);color:var(--read-link) }
+  /* The shelf's first strip carries its title: title left, Subscribe right (the book pages keep Subscribe alone on the right). */
+  .wc .lib:not(.lib-empty) > div.shelf-top:first-child { justify-content:space-between;padding:6px 14px 6px 16px }
   .wc .lib .fchip { margin:10px 14px;max-width:calc(100% - 28px);border:1px solid var(--xp-well);border-radius:3px;background:var(--read-soft) }
   .wc .lib .fchip a { flex:none;width:44px;height:var(--read-hit) }
   .wc .lib .fchip a::after { content:none }
