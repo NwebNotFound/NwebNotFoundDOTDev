@@ -312,7 +312,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
     link.dataset.live = String(!privateMode && !disconnected && loaded && mode === "public" && !paused);
     let note = "";
     if (!privateMode) {
-      if (!disconnected && loaded && picked && zoom < 8 && canWrite() && !paused && mode === "public")
+      if (!disconnected && loaded && picked && zoom < 8 && matchMedia("(pointer: coarse)").matches && canWrite() && !paused && mode === "public")
         note = T("Zoome näher heran, um genau zu setzen.", "Zoom in to place precisely.");
       else if (disconnected) note = loaded ? T("Verbindung unterbrochen. Letzter Stand.", "Offline. Showing the last update.")
         : T("Die Wand ist nicht erreichbar.", "Cannot reach the wall.");
@@ -827,9 +827,12 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
       const step = { ArrowLeft: [64, 0], ArrowRight: [-64, 0], ArrowUp: [0, 64], ArrowDown: [0, -64] }[event.key];
       if (step) {
         event.preventDefault();
-        fitted = false;
+        const before = [left, top];
         left += step[0]; top += step[1];
-        limitPan(); renderView();
+        limitPan();
+        // A clamped no-op (board fits) must not drop the auto-fit.
+        if (left !== before[0] || top !== before[1]) fitted = false;
+        renderView();
         return;
       }
     }
