@@ -257,7 +257,7 @@ function searchIndex(lang, admin = false, pixelwand = false, game = null) {
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
-export function nwebosPage({ lang = "de", app = "", path: curPath = "", entries = [], sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false } = {}) {
+export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false } = {}) {
   lang = lang === "en" ? "en" : "de";
   const t = T[lang];
   const cur = ALL.find((a) => a.k === app) || null;

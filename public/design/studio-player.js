@@ -86,7 +86,13 @@ export function studioPlayer({ root, signal, update, excerpt }) {
   document.addEventListener("nwebos:audio", e => {
     if (e.detail !== root && active) active.waiting ? stop() : pause();
   }, { signal });
-  signal.addEventListener("abort", () => { stop(); context?.close().catch(() => {}); }, { once: true });
+  // The inline players in Chirp stop this one through NwebOS.musicStop (and the event above).
+  const musicStop = () => { if (active) active.waiting ? stop() : pause(); };
+  if (window.NwebOS) window.NwebOS.musicStop = musicStop;
+  signal.addEventListener("abort", () => {
+    if (window.NwebOS?.musicStop === musicStop) window.NwebOS.musicStop = undefined;
+    stop(); context?.close().catch(() => {});
+  }, { once: true });
 
   function interrupt(p) {
     if (!usable(p) || !p.running) return;

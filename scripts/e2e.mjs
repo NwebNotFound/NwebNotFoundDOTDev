@@ -1577,7 +1577,12 @@ try {
         const ex3 = await req("/api/profile/export", { cookie: cr, testHost: "nwebnotfound.dev" });
         ok(ex3.j?.guestbook?.some((g) => g.about === pid && g.message === "e2e-ueber-beitrag"), "Profil-Export: Antworten auf Beiträge nennen den Beitrag (about)", JSON.stringify(ex3.j?.guestbook));
         sql(`UPDATE entries SET hidden = 1 WHERE id = ${good.j?.id}`); const hiddenFrag = await frag(); sql(`UPDATE entries SET hidden = 0 WHERE id = ${good.j?.id}`);
-        ok(!hiddenFrag.includes("e2e-ueber-beitrag") && !new RegExp(`data-ch-reply="${pid}"[^>]*>(?:(?!</button>).)*<span>1</span>`).test(hiddenFrag), "Chirp: ausgeblendete Antwort verschwindet samt Zähler aus dem Feed", ""); }
+        ok(!hiddenFrag.includes("e2e-ueber-beitrag") && !new RegExp(`data-ch-reply="${pid}"[^>]*>(?:(?!</button>).)*<span>1</span>`).test(hiddenFrag), "Chirp: ausgeblendete Antwort verschwindet samt Zähler aus dem Feed", "");
+        // A reply older than the newest 50 top-level entries still hangs under its post and still counts (local e2e database only).
+        for (let i = 0; i < 55; i++) sql(`INSERT INTO entries (name, message, discord_id) VALUES ('Flut', 'e2e-flut', '${RA}')`);
+        const flood = await frag(), floodUnder = flood.slice(flood.indexOf(`data-entry="${pid}"`)); sql(`DELETE FROM entries WHERE message = 'e2e-flut'`);
+        ok(/<ul class="ch-thread"><li class="ch-row ch-v re"[^>]*data-gb-id="/.test(floodUnder) && floodUnder.includes("e2e-ueber-beitrag") && new RegExp(`data-ch-reply="${pid}"[^>]*>(?:(?!</button>).)*<span>1</span>`).test(flood),
+          "Chirp: Antwort auf einen Beitrag bleibt unter ihrem Beitrag, auch hinter mehr als 50 neueren Einträgen", ""); }
       await heart();
       const del = await req("/api/profile/delete", { ...base, body: { confirm: "delete" } });
       const left = sqlRows(`SELECT (SELECT COUNT(*) FROM entries WHERE discord_id='${RA}') AS e, (SELECT COUNT(*) FROM entry_hearts WHERE discord_id='${RA}') AS h, (SELECT COUNT(*) FROM post_hearts WHERE discord_id='${RA}') AS p`)[0];
@@ -1893,10 +1898,15 @@ try {
   py("NwebOS: Projects-Fenster und Touch-Bedienung fehlgeschlagen", "scripts/nwebos-touch-ui.py", BASE);
   py("NwebOS: isolierte Pixelwand-Vorschau fehlgeschlagen", "scripts/pixelwand-ui.py", BASE);
   if (BROWSER) {
-    const integrated = spawnSync(process.execPath, ["scripts/pixelwand-integration.mjs", BASE], { cwd: ROOT, stdio: "inherit" });
-    ok(integrated.status === 0, "Pixelwand: lokale Browser-/Worker-Integration");
-    const satchel = spawnSync(process.execPath, ["scripts/satchel-editor-preview.mjs", "--check"], { cwd: ROOT, stdio: "inherit" });
-    ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
+    const only = script => !ONLY.length || ONLY.some(w => script.includes(w));   // same predicate as enginesFor
+    if (only("scripts/pixelwand-integration.mjs")) {
+      const integrated = spawnSync(process.execPath, ["scripts/pixelwand-integration.mjs", BASE], { cwd: ROOT, stdio: "inherit" });
+      ok(integrated.status === 0, "Pixelwand: lokale Browser-/Worker-Integration");
+    }
+    if (only("scripts/satchel-editor-preview.mjs")) {
+      const satchel = spawnSync(process.execPath, ["scripts/satchel-editor-preview.mjs", "--check"], { cwd: ROOT, stdio: "inherit" });
+      ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
+    }
   }
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
   py("NwebOS: Abzeichen im Browser fehlgeschlagen", "scripts/nwebos-achievements-ui.py", BASE, await cookieFor("swordimport"));

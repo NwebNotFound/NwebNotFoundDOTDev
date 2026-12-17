@@ -174,7 +174,7 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
     const text = type || x.text ? `<p${en}>${type}${esc(x.text || "")}</p>` : "";
     // The game's own cover art (cardbound-news.js checks the address). Decorative: the title names the article.
     const cover = x.cover ? `<img class="ch-cover" src="${esc(x.cover)}" width="288" height="240" alt="" loading="lazy" decoding="async">` : "";
-    const tune = x.t === "music" && /[?&](track|loop)=([\w-]{1,40})/.exec(x.href || "");
+    const tune = x.t === "music" && /[?&](track|loop)=([\w-]+)/.exec(x.href || "");
     // A native player: works without JS, loads nothing before Play. nwebos-apps.js dresses it in the desktop's style.
     const player = tune ? `<div class="ch-play" data-ch-play><audio controls preload="none"${tune[1] === "loop" ? " loop" : ""} src="/api/studio/${esc(tune[2])}/0" aria-label="${de ? "Abspielen" : "Play"}: ${esc(x.title)}"></audio></div>` : "";
     const answers = under.get(x.id) || [];
@@ -326,7 +326,9 @@ export function chirp(lang, { news = null, view = { f: "all", view: "" }, post =
   const filter = x => `<a href="${base}${x === "all" ? "" : "?f=" + x}" data-ch-f="${x}"${!v && x === f ? ' aria-current="page"' : ""}>${names[x]}</a>`;
   const tool = (x, label) => `<a class="ch-tool" href="${base}?tab=${x}" data-ch-view="${x}" title="${label}" aria-label="${label}"${v === x ? ' aria-current="page"' : ""}>${chirpIcon(x === "saved" ? "save" : x)}</a>`;
   // Day anchors (#2026-12-16, the feed's item links) on the timeline.
-  const home = n.home.replace(/<h3 data-day="([\d-]+)">/g, '<h3 id="$1" data-day="$1">');
+  const home = n.home.replace(/<h3 data-day="([\d-]+)">/g, '<h3 id="$1" data-day="$1">')
+    // Without JS the Following filter has nothing to fill the note with: say how it works.
+    .replace(/(<p class="ch-none"[^>]*data-follow="([^"]*)"[^>]*>)<\/p>/, (m, open, text) => f === "following" ? `${open}${text}</p>` : m);
   const pane = (x, html) => `<section class="ch-pane" data-ch-pane="${x}"${(v || "home") === x ? "" : " hidden"}>${html}</section>`;
   return `<div class="chirp" data-chirp data-f="${f}" data-view="${v}"><header class="ch-head">${ic("chirp", 32)}<div><b>Chirp</b>${n.stamp}</div><span class="ch-tag">${de ? "Neues von Nils" : "News from Nils"}</span></header>
 <nav class="ch-tabs" aria-label="Chirp">${CHIRP_FILTERS.map(filter).join("")}<span class="ch-tools">${tool("search", de ? "Suche" : "Search")}${tool("saved", de ? "Gemerkt" : "Saved")}${tool("rss", de ? "Abonnieren (RSS)" : "Subscribe (RSS)")}</span></nav>

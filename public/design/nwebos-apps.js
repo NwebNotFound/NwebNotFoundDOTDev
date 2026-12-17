@@ -415,8 +415,39 @@
     var copy = row.cloneNode(true), time = rowDay(row), body = $(".ch-body", copy);
     copy.hidden = false; copy.classList.remove("is-post", "re"); copy.removeAttribute("aria-current");
     $$(".ch-thread", copy).forEach(function (t) { t.remove(); });
+    chirpDetach(copy);
     if (time && body && !$(".ch-day", copy) && !copy.dataset.gbId) { var small = document.createElement("small"); small.className = "ch-day"; small.appendChild(time); $(".ch-by", body).appendChild(small); }
     return copy;
+  }
+  // A clone has no handlers. Its player goes back to the server-rendered <audio controls> (chirpPlayers dresses it
+  // again once the list is filled). Its heart, reply and report buttons hand the click to the same button in the
+  // live timeline, so state stays in one place; the live row is looked up at click time because a refresh replaces it.
+  var CH_ACT = "[data-ch-heart], [data-ch-reply], .gb-acts button";
+  function chirpDetach(copy) {
+    $$("[data-ch-play]", copy).forEach(function (box) {
+      var audio = $("audio", box);
+      $$(":scope > :not(audio)", box).forEach(function (n) { n.remove(); });
+      box.classList.remove("err"); delete box.dataset.ready;
+      if (audio) audio.controls = true;
+    });
+    var own = function (r) { return $$(CH_ACT, r).filter(function (b) { return b.closest(".ch-row") === r; }); };
+    own(copy).forEach(function (b, i) {
+      b.removeAttribute("data-armed");
+      b.onclick = function (ev) {
+        var root = copy.closest(".chirp"), live = root && entryRow(root, copy.dataset.entry), l = live && own(live)[i];
+        if (!l || l.className !== b.className || (l.matches("[data-ch-heart], [data-ch-reply]") && !l.dataset.armed)) return;   // signed out: the shared sign-in hint answers
+        ev.stopPropagation();
+        var mirror = function () {
+          if (!l.isConnected) return;
+          ["aria-pressed", "aria-label", "data-hearts"].forEach(function (a) { if (l.hasAttribute(a)) b.setAttribute(a, l.getAttribute(a)); });
+          var n = $("span", l), m = $("span", b); if (n && m) m.textContent = n.textContent;
+        };
+        var watch = new MutationObserver(mirror);
+        watch.observe(l, { attributes: true, childList: true, subtree: true, characterData: true });
+        setTimeout(function () { watch.disconnect(); }, 4000);
+        l.click(); mirror();
+      };
+    });
   }
   function chirpSaves(root) {
     var ids = savedItems().map(function (x) { return x.id; });
@@ -444,7 +475,7 @@
       return li;
     }));
     $("[data-ch-saved-empty]", root).hidden = items.length > 0;
-    chirpSaves(ul);
+    chirpSaves(ul); chirpPlayers(ul);
   }
   function chirpSave(button) {
     var root = button.closest(".chirp"), id = button.dataset.chSave, list = savedItems(), at = list.findIndex(function (x) { return x.id === id; });
@@ -483,7 +514,7 @@
     var dayOf = function (r) { var t = rowDay(r); return t ? t.getAttribute("datetime") : ""; };
     hits = hits.map(function (r) { return { r: r, d: dayOf(r) }; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
     out.replaceChildren.apply(out, hits.slice(0, 60).map(function (h) { return listRow(h.r); }));
-    chirpSaves(out);
+    chirpSaves(out); chirpPlayers(out);
     status.textContent = !words.length ? (EN ? "Searches every post." : "Durchsucht alle Beiträge.")
       : !hits.length ? (EN ? "Nothing found. Try a shorter word." : "Nichts gefunden. Versuch es mit einem kürzeren Wort.")
       : EN ? hits.length + (hits.length === 1 ? " result" : " results") : hits.length + " Treffer";
@@ -535,6 +566,15 @@
   }
   /* ---------- the inline player: the native <audio> works without JS; this dresses it like the desktop ----------
      One tune at a time across Chirp. Nothing loads before Play (preload="none"). */
+  // Chirp tunes join the same one-at-a-time rule as the Music app and the studio: starting any of them (also with the
+  // native controls) announces itself, and every other Chirp tune stops.
+  document.addEventListener("play", function (e) {
+    var box = e.target && e.target.closest && e.target.closest("[data-ch-play]");
+    if (box && e.target.tagName === "AUDIO") document.dispatchEvent(new CustomEvent("nwebos:audio", { detail: box }));
+  }, true);
+  document.addEventListener("nwebos:audio", function (e) {
+    document.querySelectorAll("[data-ch-play] audio").forEach(function (a) { if (!a.paused && !(e.detail && e.detail.contains && e.detail.contains(a))) a.pause(); });
+  });
   function fmtClock(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
   function chirpPlayers(root) {
     $$("[data-ch-play]:not([data-ready])", root).forEach(function (box) {

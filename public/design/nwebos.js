@@ -1793,7 +1793,7 @@
       if (!row.classList.contains("re")) {
         var r = document.createElement("button");
         r.type = "button"; r.className = "ch-a"; r.innerHTML = gbIcon("reply"); r.setAttribute("aria-label", (en ? "Reply" : "Antworten") + ": " + name);
-        r.onclick = function () { reply({ id: id, name: name, from: r }); };
+        r.onclick = function () { reply({ id: id, name: name, from: r, key: { k: "g", id: String(id) } }); };
         acts.append(r);
       }
       acts.append(heart, reportButton(id, name));
@@ -1804,7 +1804,7 @@
     });
     $$("[data-ch-reply]:not([data-armed])", feed).forEach(function (b) {
       b.dataset.armed = "1";
-      b.onclick = function () { reply({ post: b.dataset.chReply, name: b.getAttribute("aria-label").replace(/^[^:]*:\s*/, ""), from: b }); };
+      b.onclick = function () { reply({ post: b.dataset.chReply, name: b.getAttribute("aria-label").replace(/^[^:]*:\s*/, ""), from: b, key: { k: "p", id: b.dataset.chReply } }); };
     });
   }
   // Runs when the timeline is shown (or the account changes while it is): a hidden pane renders nothing.
@@ -1835,14 +1835,21 @@
       // Replying uses the same composer: a line above the text names the post, Cancel or Escape goes back to a new post.
       var to = null, toBar = $(".gb-to", form);
       function replyTo(next) {
-        var from = to && to.from;
+        var from = to && to.from, key = to && to.key;
         to = next;
         toBar.hidden = !to;
         $("span", toBar).textContent = to ? (de ? "Antwort auf " : "Replying to ") + to.name : "";
         send.textContent = to ? (de ? "Antworten" : "Reply") : (de ? "Posten" : "Post");
         ta.placeholder = to ? (de ? "Deine Antwort …" : "Your reply…") : ask;
         if (to) { ta.setAttribute("aria-describedby", toBar.id = msgId + "-to"); box.scrollIntoView({ block: "nearest" }); ta.focus({ preventScroll: true }); }
-        else { ta.removeAttribute("aria-describedby"); return from; }
+        else {
+          ta.removeAttribute("aria-describedby");
+          // A live refresh replaces the feed: find the reply button again by its key, else stay in the composer.
+          if (from && from.isConnected) return from;
+          var live = key && (key.k === "p" ? $$("[data-ch-feed] [data-ch-reply]", win).filter(function (b) { return b.dataset.chReply === key.id; })[0]
+            : $$("[data-ch-feed] .ch-row[data-gb-id]", win).filter(function (r) { return r.dataset.gbId === key.id; }).map(function (r) { return $(":scope > .ch-body > .ch-act > .gb-acts > button:not(.gb-heart):not(.gb-rep)", r); })[0]);
+          return live || ta;
+        }
       }
       box.gbReply = function (next) { if (!sending) replyTo(next); };
       $("button", toBar).onclick = function () { if (!sending) replyTo(null)?.focus(); };

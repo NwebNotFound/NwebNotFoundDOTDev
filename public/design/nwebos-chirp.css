@@ -145,11 +145,11 @@
 .ch-gb[aria-expanded=true] small{display:none}
 .ch-sub{margin:0 0 8px;border:1px solid var(--ch-rule)}
 .ch-sub>.ch-row{--ch-av:0px;display:block;padding:8px 10px 2px}
-.ch-sub>.ch-row>.ch-av,.ch-sub .ch-by{display:none}
+.ch-sub>.ch-row>.ch-av,.ch-sub>.ch-row>.ch-body>.ch-by{display:none}
 .ch-sub>.ch-row+.ch-row{border-top:1px solid var(--ch-rule)}
 .ch-sub .ch-ti{font-size:14px}
 .js .ch-grp:not(.open) .ch-sub{display:none}
-.no-js .ch-chev{display:none}
+.no-js .ch-chev,.no-js .ch-gb{display:none}
 @media (prefers-reduced-motion:reduce){.ch-chev{transition:none}.ch-row.new{animation:none}}
 
 .ch-empty,.ch-none:not(:empty),.chirp .hint{margin:0;padding:12px 14px;background:var(--ch-soft);color:var(--txt);font:13px/1.5 var(--f)}
@@ -213,7 +213,7 @@
 
 /* narrow windows and phones */
 @container chirp (max-width:440px){
- .chirp{--ch-av:36px}
+ .ch-pane{--ch-av:36px}
  .ch-tag{display:none}
  .ch-tabs a{padding-inline:7px}
  .ch-tools{padding-left:2px}

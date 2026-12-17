@@ -312,6 +312,36 @@ console.log("nwebos-unit ok");
   assert.match(de, /next=https%3A%2F%2Fnwebnotfound\.dev%2Fchirp"/);
   assert.match(de, /href="\/chirp\?f=guestbook" data-ch-f="guestbook">Gästebuch</);
 }
+// Review fixes: social not ready, long music ids, reply to an old post, following note without JS, hidden toggle without JS.
+{
+  const nowR = new Date("2026-12-16T12:00:00Z");
+  const rows = [{ id: 7, day: "2026-12-16", area: "website", title_de: "Startmenü passt", title_en: "Start menu fits", text_de: "", text_en: "", pr_url: "", change_type: "fixed", status: "live" }];
+  const longId = "music-" + "a1".repeat(24) + "b";   // 49 characters after the prefix
+  const tracks = [{ day: "2026-12-16", area: "music", title: "Long", text: "Track", href: `/en/music?track=${longId.slice(6)}`, id: longId, published_at: nowR.getTime() - 100 }];
+  // (a) not ready: no heart or reply buttons, visitor posts still render
+  const notReady = chirpNews("en", nowR, rows, tracks, null, { ready: false, hearts: {}, replies: {}, entries: [{ id: 7, name: "Eve", message: "still here", created_at: "2026-12-16 09:00:00", avatar: null, hearts: 0 }] });
+  assert.ok(!notReady.home.includes("data-ch-heart") && !notReady.home.includes("data-ch-reply"), "no social buttons when the social data is not ready");
+  assert.ok(notReady.home.includes("still here") && notReady.home.includes('data-entry="gb-7"'), "visitor posts render without the social data");
+  // (b) a reply to an official post that is not among the newest top-level rows still hangs under its post, count from replies
+  const oldReply = chirpNews("en", nowR, rows, tracks, null, { ready: true, hearts: {}, replies: { [longId]: 1 }, entries: [{ id: 3, name: "Old", message: "late answer", created_at: "2026-11-01 09:00:00", avatar: null, hearts: 0, about: longId }] });
+  assert.match(oldReply.home, new RegExp(`data-entry="${longId}".*<ul class="ch-thread"><li class="ch-row ch-v re"[^>]*data-entry="gb-3".*late answer`, "s"), "old reply stays under its post");
+  assert.equal((oldReply.home.match(/late answer/g) || []).length, 1, "and is not a post of its own");
+  assert.match(oldReply.home, new RegExp(`data-ch-reply="${longId}"[^>]*>.*?<span>1</span>`, "s"), "reply count matches");
+  // (c) a long music id keeps its full id in the player, and the server's id pattern accepts it
+  assert.ok(oldReply.home.includes(`src="/api/studio/${longId.slice(6)}/0"`), "player keeps the full track id");
+  const postId = /const POST_ID = \/(.*)\/;/.exec(fs.readFileSync(new URL("../src/worker.js", import.meta.url), "utf8"));
+  assert.ok(postId, "POST_ID found in worker.js");
+  const POST_ID = new RegExp(postId[1]);
+  assert.ok(POST_ID.test(longId) && POST_ID.test("music-" + "a".repeat(63)) && !POST_ID.test("music-" + "a".repeat(64)) && !POST_ID.test("music--x") && POST_ID.test("music-t1"), "POST_ID accepts long music ids, no more than 63");
+  // (d) the following note is in the HTML for f=following, both languages; other filters leave it empty
+  for (const [lg, text] of [["de", "Folge Card Bound oder NwebOS"], ["en", "Follow Card Bound or NwebOS"]]) {
+    const fol = chirp(lg, { news: chirpNews(lg, nowR, rows, tracks, null, null), view: { f: "following", view: "" } });
+    assert.match(fol, new RegExp(`<p class="ch-none"[^>]*>${text}`), "following note without JS: " + lg);
+    assert.match(chirp(lg, { news: chirpNews(lg, nowR, rows, tracks, null, null), view: { f: "all", view: "" } }), /<p class="ch-none"[^>]*><\/p>/, "empty note on other filters: " + lg);
+  }
+  // (e) without JS the group toggle is hidden (the list is open)
+  assert.match(fs.readFileSync(new URL("../public/design/nwebos-chirp.css", import.meta.url), "utf8"), /\.no-js \.ch-chev,\.no-js \.ch-gb\{display:none\}/, ".no-js hides .ch-gb");
+}
 console.log("chirp unit ok");
 // phone polish 3: no text glyphs in the player (iOS draws them as emoji), pixel icons, no made-up tracks
 { const m = music("de"); assert.match(m, /Noch keine Tracks/); assert.doesNotMatch(m, /<button|<input|Sommerloop|Hitzefrei/); }
