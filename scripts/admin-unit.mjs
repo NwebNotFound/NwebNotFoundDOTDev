@@ -273,6 +273,51 @@ if (sqlite) {
     assert.equal((await list()).length, 1);
     assert.doesNotMatch(await rss(), /Abfahrt/);
   }
+  // Chapter order of a series (drag and drop in the editor): renumbered in one batch under the unique (series_id, chapter) index.
+  {
+    const mk = async (path, body) => call("POST", "/api/admin/" + path, { body });
+    const sid = (await mk("series", { slug: "order-book", title_de: "Reihenfolge", status: "live" })).j.item.id;
+    const ids = [];
+    for (const n of [1, 2, 3, 5]) ids.push((await mk("writing", { slug: "order-" + n, series_id: sid, chapter: n, title_de: "K" + n, body_de: "x", status: "draft" })).j.item.id);
+    const [a, b, c, d] = ids;
+    const chapters = () => db.prepare("SELECT id, chapter, version FROM writing_items WHERE series_id = ? ORDER BY chapter").all(sid).map((r) => ({ ...r }));
+    const path = `/api/admin/series/${sid}/reorder`;
+    db.prepare("INSERT INTO blog_reads (discord_id, post_id, pct, updated_at) VALUES ('2','writing:order-book:2',50,1),('2','writing:other:2',50,1)").run();
+    const before = logN();
+    // a swap would break the unique index row by row; the result is also compacted (1,2,3,5 -> 1..4)
+    const r = await call("POST", path, { body: { from: [a, b, c, d], order: [c, a, d, b] } });
+    assert.equal(r.s, 200); assert.equal(r.j.moved, 4);
+    assert.deepEqual(chapters().map((x) => x.id), [c, a, d, b]); assert.deepEqual(chapters().map((x) => x.chapter), [1, 2, 3, 4]);
+    assert.ok(chapters().every((x) => x.version === 2), "a moved chapter gets a new version, so an open editor sees a conflict");
+    assert.equal(logN(), before + 1, "one admin_log row");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM blog_reads WHERE post_id LIKE 'writing:order-book:%'").get().n, 0, "reading progress of that series is dropped");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM blog_reads WHERE post_id = 'writing:other:2'").get().n, 1, "other series are untouched");
+    // the unchanged ones are not written
+    const v = chapters().map((x) => x.version);
+    const same = await call("POST", path, { body: { from: [c, a, d, b], order: [c, a, d, b] } });
+    assert.equal(same.s, 200); assert.ok(same.j.unchanged); assert.deepEqual(chapters().map((x) => x.version), v);
+    const one = await call("POST", path, { body: { from: [c, a, d, b], order: [a, c, d, b] } });
+    assert.equal(one.j.moved, 2, "swapping two moves two");
+    // stale / wrong input: nothing changes
+    assert.equal((await call("POST", path, { body: { from: [c, a, d, b], order: [b, a, c, d] } })).s, 409, "from is out of date");
+    assert.equal((await call("POST", path, { body: { from: [a, c, d, b], order: [a, c, d] } })).s, 400, "length mismatch");
+    assert.equal((await call("POST", path, { body: { from: [a, c, d], order: [a, c, d] } })).s, 409, "a chapter is missing");
+    assert.equal((await call("POST", path, { body: { from: [a, c, d, b], order: [a, c, d, d] } })).s, 400, "duplicate");
+    assert.equal((await call("POST", path, { body: { from: [a, c, d, b], order: [a, c, d, 99999] } })).s, 409, "foreign id");
+    assert.equal((await call("POST", path, { body: { order: [a] } })).s, 400);
+    assert.deepEqual(chapters().map((x) => x.id), [a, c, d, b]);
+    assert.equal((await call("POST", path, { u: "v", body: { from: [a, c, d, b], order: [b, a, c, d] } })).s, 404, "admin only");
+    assert.equal((await call("POST", path, { origin: "https://evil.example", body: { from: [a, c, d, b], order: [b, a, c, d] } })).s, 403);
+    assert.equal((await call("GET", path)).s, 405);
+    assert.equal((await call("POST", `/api/admin/writing/${a}/reorder`, { body: { from: [a], order: [a] } })).s, 405, "only a series reorders");
+    // a chapter added after the editor looked: the last statement of the batch fails and everything is rolled back
+    const e = (await mk("writing", { slug: "order-new", series_id: sid, chapter: 9, title_de: "Neu", body_de: "x" })).j.item.id;
+    assert.equal((await call("POST", path, { body: { from: [a, c, d, b], order: [b, a, c, d] } })).s, 409);
+    assert.deepEqual(chapters().map((x) => x.chapter), [1, 2, 3, 4, 9]);
+    assert.equal((await call("POST", path, { body: { from: [a, c, d, b, e], order: [e, b, a, c, d] } })).s, 200);
+    assert.deepEqual(chapters().map((x) => x.id), [e, b, a, c, d]);
+    db.exec(`DELETE FROM writing_items WHERE series_id = ${sid}; DELETE FROM writing_series WHERE id = ${sid}`);
+  }
   // runaway guard: more than ADMIN_RATE.max writes a minute -> 429 (reads are not counted)
   assert.equal((await call("DELETE", `/api/admin/projects/${c1.j.item.id}`, { body:{ version:2 } })).s, 200);
   assert.deepEqual(await publicProjects(env), [], "removing the final project must not revive the starter cards");

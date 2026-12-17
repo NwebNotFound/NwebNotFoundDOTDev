@@ -400,3 +400,42 @@ CREATE TABLE IF NOT EXISTS post_hearts (
   PRIMARY KEY (post_id, discord_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS post_hearts_owner ON post_hearts (discord_id);
+
+-- Pictures inside blog posts, short texts and chapters. Additive only.
+-- Same rule as blog_covers (0028): the browser recompresses to JPEG, the Worker validates the container and size,
+-- the bytes live in their own table so post and text queries never read them.
+-- `key` is the SHA-256 of the JPEG (64 hex characters): the same bytes under one owner are stored once, and the key
+-- is a safe immutable cache key. A picture is public only while its owner is public (post published, text live or
+-- archived in a live or missing series); the key never grants access to a draft. Deleting the owner deletes its pictures.
+CREATE TABLE IF NOT EXISTS content_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL CHECK (length(key) = 64),
+  post_id TEXT REFERENCES blog_posts(id) ON DELETE CASCADE,
+  item_id INTEGER REFERENCES writing_items(id) ON DELETE CASCADE,
+  alt TEXT NOT NULL DEFAULT '' CHECK (length(alt) <= 160),
+  width INTEGER NOT NULL CHECK (width BETWEEN 1 AND 1600),
+  height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 2400),
+  jpeg BLOB NOT NULL CHECK (typeof(jpeg) = 'blob' AND length(jpeg) BETWEEN 1 AND 393216),
+  created_at INTEGER NOT NULL,
+  CHECK ((post_id IS NULL) <> (item_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS content_images_post ON content_images (post_id, key) WHERE post_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS content_images_item ON content_images (item_id, key) WHERE item_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS content_images_key ON content_images (key);
+
+-- Version history for blog posts, short texts and chapters. Additive only.
+-- Every save that changes the title or text of a language first keeps the text it replaces (src/text-versions.js),
+-- at most one snapshot per item and language every five minutes, and only the newest 30 per item and language.
+-- `kind` is 'post' (item_id = blog_posts.id) or 'writing' (item_id = writing_items.id as text). There is no foreign
+-- key because the owner is in one of two tables; deleting a post or a text deletes its versions in the same batch.
+-- Versions are only ever read by an admin (GET /api/blog/admin/versions). A restore is an ordinary save.
+CREATE TABLE IF NOT EXISTS text_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK (kind IN ('post', 'writing')),
+  item_id TEXT NOT NULL,
+  lang TEXT NOT NULL CHECK (lang IN ('de', 'en')),
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  saved_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS text_versions_item ON text_versions (kind, item_id, lang, id);
