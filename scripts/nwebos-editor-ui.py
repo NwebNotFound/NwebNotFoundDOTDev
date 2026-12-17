@@ -121,7 +121,7 @@ def shortcuts_check(pg, win, c, br):
     # toolbar: every button names its shortcut; 10 buttons, one more for the shortcut sheet
     tips = [win.locator(f'[data-md-ins="{i}"]').get_attribute("title") for i in range(10)]
     assert win.locator("[data-md-ins]").count() == 10
-    for i, key in ((0, "Strg+B"), (1, "Strg+I"), (2, "Strg+Alt+2"), (4, "Strg+K"), (6, "Strg+E"), (7, "Strg+Umschalt+9"), (8, "Strg+Umschalt+8"), (9, "Strg+Umschalt+7")):
+    for i, key in ((0, "Strg+B"), (1, "Strg+I"), (2, "Strg+Umschalt+2"), (4, "Strg+K"), (6, "Strg+E"), (7, "Strg+Umschalt+9"), (8, "Strg+Umschalt+8"), (9, "Strg+Umschalt+7")):
         assert key in tips[i] and key.split("+")[-1] in (win.locator(f'[data-md-ins="{i}"]').get_attribute("aria-label") or ""), (i, tips[i])
     assert win.locator("[data-keys-btn]").get_attribute("aria-label") == "Tastenkürzel"
     # A. plain Ctrl+V: text at the caret with newlines and tabs, one Ctrl+Z removes it
@@ -244,18 +244,35 @@ def shortcuts_check(pg, win, c, br):
     put(body, "")
     pg.keyboard.type("Ein "); body.press("Control+b"); pg.keyboard.type("Fett"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowRight"); pg.keyboard.type(" Ende")
     assert body.input_value() == "Ein **Fett** Ende", body.input_value()
+    # German keyboard: "/" is Shift+7, so Ctrl+"/" arrives as Ctrl+Shift+Digit7 and must stay the numbered list
+    put(body, "eins"); body.focus()
+    body.evaluate("t => t.dispatchEvent(new KeyboardEvent('keydown', {key: '/', code: 'Digit7', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true}))")
+    assert body.input_value() == "1. eins" and not win.locator("[data-keys-dialog]").is_visible(), body.input_value()
+    # AltGr on a German Windows keyboard is Ctrl+Alt: it types the character, it is not a heading key
+    put(body, "x"); body.focus()
+    assert body.evaluate("t => t.dispatchEvent(new KeyboardEvent('keydown', {key: '\u00b2', code: 'Digit2', ctrlKey: true, altKey: true, bubbles: true, cancelable: true}))") is True
+    assert body.input_value() == "x"
+    # an IME commit (Safari: Enter with keyCode 229 after compositionend) never continues a list
+    put(body, "- a"); body.evaluate("t => { t.setSelectionRange(3, 3); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', keyCode: 229, bubbles: true, cancelable: true})); }")
+    assert body.input_value() == "- a", body.input_value()
+    # the toolbar shows the state: bold on the word at the caret is "pressed", plain text is not
+    put(body, "ein **Wort** hier"); body.evaluate("t => { t.focus(); t.setSelectionRange(7, 7); }"); pg.wait_for_timeout(120)
+    assert win.locator('[data-md-ins="0"]').get_attribute("aria-pressed") == "true" and win.locator('[data-md-ins="1"]').get_attribute("aria-pressed") == "false"
+    body.evaluate("t => t.setSelectionRange(1, 1)"); pg.wait_for_timeout(120)
+    assert win.locator('[data-md-ins="0"]').get_attribute("aria-pressed") == "false"
     # the shortcut sheet: Ctrl+/ and F1 open it, Escape closes only it, the focus returns, the window stays
     sheet = win.locator("[data-keys-dialog]")
     body.focus(); pg.keyboard.press("Control+/")
     expect(sheet).to_be_visible()
     assert pg.evaluate("document.activeElement.closest('[data-keys-dialog]') !== null")
     assert sheet.locator("kbd").count() >= 20 and "Strg+Umschalt+7" in sheet.inner_text() and "Nur Text einfügen" in sheet.inner_text()
+    assert "Strg+Alt+2" not in sheet.inner_text() and "Strg+Umschalt+2" in sheet.inner_text() and "Rückgängig" not in sheet.inner_text(), sheet.inner_text()
     shot(pg, "editor-keys-1280.png")
     pg.keyboard.press("Escape")
     expect(sheet).to_be_hidden(); expect(body).to_be_focused()
     assert pg.locator('.win[aria-label="Editor"]').count() == 1 and win.locator("[name=title]").is_visible(), "Escape closed only the sheet"
     pg.keyboard.press("F1"); expect(sheet).to_be_visible()
-    sheet.locator("[data-keys-close]").click(); expect(sheet).to_be_hidden(); expect(body).to_be_focused()
+    sheet.locator(".xpbtn[data-keys-close]").click(); expect(sheet).to_be_hidden(); expect(body).to_be_focused()
     win.locator("[data-keys-btn]").click(); expect(sheet).to_be_visible()
     pg.keyboard.press("Escape"); expect(sheet).to_be_hidden(); expect(win.locator("[data-keys-btn]")).to_be_focused()
     # the old ones keep working
@@ -283,7 +300,7 @@ def shortcuts_check(pg, win, c, br):
         assert sh2.evaluate("d => d.scrollWidth <= d.clientWidth + 1"), "no sideways scroll in the sheet"
         assert p2.evaluate("document.documentElement.scrollWidth") <= width
         if width < 700:
-            assert sh2.locator("[data-keys-close]").bounding_box()["height"] >= 40
+            assert sh2.locator(".xpbtn[data-keys-close]").bounding_box()["height"] >= 40
             assert p2.evaluate("(() => { const d = document.querySelector('[data-keys-dialog]'); return [...d.querySelectorAll('dt,dd,p,h3')].every(e => e.getBoundingClientRect().right <= d.getBoundingClientRect().right + 0.5); })()")
         if night:
             low = p2.evaluate("""() => { const lum = (c) => { const [r, g, b] = c.match(/[0-9.]+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };

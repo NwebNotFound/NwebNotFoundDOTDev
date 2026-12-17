@@ -36,12 +36,14 @@
     return MAC ? (mods.indexOf("s") >= 0 ? "⇧" : "") + (mods.indexOf("a") >= 0 ? "⌥" : "") + "⌘" + key
       : T("Strg", "Ctrl") + (mods.indexOf("a") >= 0 ? "+Alt" : "") + (mods.indexOf("s") >= 0 ? "+" + T("Umschalt", "Shift") : "") + "+" + key;
   };
+  // Headings: Ctrl+Shift+2/3/0 (works on every keyboard, AltGr on a German Windows keyboard is Ctrl+Alt and types ² ³); Cmd+Option on a Mac.
+  var hchord = function (d) { return MAC ? chord("ca", d) : chord("cs", d); };
   // kind (what editor-text.js does), label, button face, shortcut label, aria-keyshortcuts
   var TOOLS = [
     ["bold", T("Fett", "Bold"), "<b>B</b>", chord("c", "B"), "Control+B Meta+B"],
     ["italic", T("Kursiv", "Italic"), "<i>I</i>", chord("c", "I"), "Control+I Meta+I"],
-    ["h2", T("Überschrift", "Heading"), "H2", chord("ca", "2"), "Control+Alt+2 Control+Shift+2 Meta+Alt+2"],
-    ["h3", T("Zwischenüberschrift", "Subheading"), "H3", chord("ca", "3"), "Control+Alt+3 Control+Shift+3 Meta+Alt+3"],
+    ["h2", T("Überschrift", "Heading"), "H2", hchord("2"), "Control+Shift+2 Meta+Alt+2"],
+    ["h3", T("Zwischenüberschrift", "Subheading"), "H3", hchord("3"), "Control+Shift+3 Meta+Alt+3"],
     ["link", "Link", "Link", chord("c", "K"), "Control+K Meta+K"],
     ["image", T("Bild einfügen …", "Insert picture…"), T("Bild", "Image"), "", ""],
     ["code", "Code", "&lt;/&gt;", chord("c", "E"), "Control+E Meta+E"],
@@ -133,11 +135,11 @@
             </button>
             <button type="button" class="edaux" data-outline-btn aria-expanded="false" aria-label="${outline}" title="${outline}">${icon('<path d="M1 2h14v2H1zM4 7h11v2H4zM4 12h8v2H4z"/>')}</button>
             <button type="button" class="edaux" data-focus-btn aria-pressed="false" aria-label="${focus}" aria-keyshortcuts="Alt+Shift+F" title="${focus} (Alt+Shift+F)">${icon('<path d="M1 1h5v2H3v3H1zM10 1h5v5h-2V3h-3zM1 10h2v3h3v2H1zM13 10h2v5h-5v-2h3z"/>')}</button>
-            <button type="button" class="edaux" data-keys-btn aria-haspopup="dialog" aria-label="${keys}" aria-keyshortcuts="Control+/ F1" title="${keys} (${chord("c", "/")})">${icon('<path d="M1 3h14v10H1zm2 2v2h2V5zm3 0v2h2V5zm3 0v2h2V5zm3 0v2h1V5zM3 8v2h2V8zm3 0v2h4V8zm5 0v2h2V8z" fill-rule="evenodd"/>')}</button>
+            <button type="button" class="edaux" data-keys-btn aria-haspopup="dialog" aria-label="${keys}" aria-keyshortcuts="F1" title="${keys} (F1)">${icon('<path d="M1 3h14v10H1zm2 2v2h2V5zm3 0v2h2V5zm3 0v2h2V5zm3 0v2h1V5zM3 8v2h2V8zm3 0v2h4V8zm5 0v2h2V8z" fill-rule="evenodd"/>')}</button>
             <button type="button" class="edaux" data-pvtoggle aria-pressed="true" aria-label="${live}" title="${live}">${icon('<path d="M1 2h14v12H1zm2 2v8h4V4zm6 0v8h4V4z" fill-rule="evenodd"/>')}</button>
             <button type="button" data-format aria-expanded="false">Format</button>
             <div class="edtools" role="group" aria-label="${T("Formatieren","Format")}">
-              ${TOOLS.map((t, i) => `<button type="button" data-md-ins="${i}" aria-label="${esc(toolTitle(t))}" title="${esc(toolTitle(t))}"${t[4] ? ` aria-keyshortcuts="${t[4]}"` : ""}>${t[2]}</button>`).join("")}
+              ${TOOLS.map((t, i) => `<button type="button" data-md-ins="${i}" aria-label="${esc(toolTitle(t))}" title="${esc(toolTitle(t))}"${/^(bold|italic|code)$/.test(t[0]) ? ' aria-pressed="false"' : ""}${t[4] ? ` aria-keyshortcuts="${t[4]}"` : ""}>${t[2]}</button>`).join("")}
             </div>
             <span class="edpvlabel" aria-hidden="true">${T("Vorschau","Preview")}</span>
             <button type="button" data-wide>${T("Große Vorschau","Full preview")}</button>
@@ -559,52 +561,58 @@
     var k = function () { return [].slice.call(arguments).map(function (c) { return "<kbd>" + esc(c) + "</kbd>"; }).join(" " + T("oder", "or") + " "); };
     var hd = function (d, e) { return "<h3>" + T(d, e) + "</h3>"; };
     var row = function (label, keys) { return "<div class=\"krow\"><dt>" + label + "</dt><dd>" + keys + "</dd></div>"; };
-    var tab = "Tab";
-    dialog.innerHTML = `<div class="picture-title" id="keys-title" tabindex="-1">${T("Tastenkürzel", "Keyboard shortcuts")}</div>
+    var shiftTab = T("Umschalt", "Shift") + "+Tab";
+    // What the toolbar buttons do, for a phone or tablet where there is no keyboard to press shortcuts on.
+    var touch = TOOLS.map(function (t) { return t[0] === "image" ? row("<span class=\"kface\">" + t[2] + "</span>", T("Bild aus dem Gerät oder per Adresse einsetzen", "Insert a picture from the device or by address")) : row("<span class=\"kface\">" + t[2].replace(/<span class="edlw">.*?<\/span>/, "") + "</span>", esc(t[1])); }).join("");
+    dialog.innerHTML = `<div class="picture-title keys-title"><span id="keys-title" tabindex="-1">${T("Tastenkürzel", "Keyboard shortcuts")}</span><button type="button" class="kx" data-keys-x aria-label="${T("Schließen", "Close")}">×</button></div>
       <div class="picture-body keys-body">
-        <p class="kintro">${T("Formatierung gilt für die markierte Auswahl und lässt sich mit demselben Kürzel wieder aufheben. Ohne Auswahl wirkt sie auf das Wort am Cursor. Alles im Textfeld; Strg heißt auf dem Mac ⌘.", "Formatting applies to the selection and the same shortcut takes it off again. Without a selection it acts on the word at the caret. All of it works in the text field; Ctrl is ⌘ on a Mac.")}</p>
-        <div class="kgrid">
-          <dl>${hd("Formatieren", "Format")}
-            ${row(T("Fett", "Bold"), k(chord("c", "B")))}
-            ${row(T("Kursiv", "Italic"), k(chord("c", "I")))}
-            ${row("Code", k(chord("c", "E")))}
-            ${row("Link", k(chord("c", "K")))}
-          </dl>
-          <dl>${hd("Absätze", "Blocks")}
-            ${row(T("Überschrift 2", "Heading 2"), k(chord("ca", "2")))}
-            ${row(T("Überschrift 3", "Heading 3"), k(chord("ca", "3")))}
-            ${row(T("Normaler Absatz", "Plain paragraph"), k(chord("ca", "0")))}
-            ${row(T("Zitat", "Quote"), k(chord("cs", "9")))}
-            ${row(T("Liste", "List"), k(chord("cs", "8")))}
-            ${row(T("Nummerierte Liste", "Numbered list"), k(chord("cs", "7")))}
-            <p class="kalt">${T("Überschriften auch mit", "Headings also with")} ${k(chord("cs", "2"), chord("cs", "3"), chord("cs", "0"))}${T(" (AltGr tippt auf deutschen Tastaturen { } ² ³).", " (AltGr types { } ² ³ on German keyboards).")}</p>
-          </dl>
-          <dl>${hd("Listen und Zitate", "Lists and quotes")}
-            ${row(T("Nächster Punkt", "Next item"), k("Enter"))}
-            ${row(T("Liste beenden (leerer Punkt)", "End the list (empty item)"), k("Enter"))}
-            ${row(T("Einrücken", "Indent"), k(tab))}
-            ${row(T("Ausrücken", "Outdent"), k("Shift+" + tab))}
-          </dl>
-          <dl>${hd("Einfügen", "Paste")}
-            ${row(T("Einfügen, Formatierung als Markdown", "Paste, formatting as Markdown"), k(chord("c", "V")))}
-            ${row(T("Nur Text einfügen", "Paste as plain text"), k(chord("cs", "V")))}
-            ${row(T("Adresse über Auswahl einfügen", "Paste an address over a selection"), T("wird zum Link", "becomes a link"))}
-          </dl>
-          <dl>${hd("Editor", "Editor")}
-            ${row(T("Speichern", "Save"), k(chord("c", "S")))}
-            ${row(T("Suchen und ersetzen", "Find and replace"), k(chord("c", "F")))}
-            ${row(T("Fokus-Modus", "Focus mode"), k(MAC ? "⌥⇧F" : "Alt+Shift+F"))}
-            ${row(T("Diese Liste", "This list"), k(chord("c", "/"), "F1"))}
-            ${row(T("Rückgängig", "Undo"), k(chord("c", "Z")))}
-          </dl>
+        <div class="keys-kb">
+          <p class="kintro">${T("Formatierung gilt für die markierte Auswahl; dasselbe Kürzel hebt sie wieder auf. Ohne Auswahl wirkt sie auf das Wort am Cursor.", "Formatting applies to the selection, and the same shortcut takes it off again. Without a selection it acts on the word at the caret.")}${MAC ? T(" Strg heißt auf dem Mac ⌘.", " Ctrl is ⌘ on a Mac.") : ""}</p>
+          <div class="kgrid">
+            <dl>${hd("Formatieren", "Format")}
+              ${row(T("Fett", "Bold"), k(chord("c", "B")))}
+              ${row(T("Kursiv", "Italic"), k(chord("c", "I")))}
+              ${row("Code", k(chord("c", "E")))}
+              ${row("Link", k(chord("c", "K")))}
+            </dl>
+            <dl>${hd("Absätze", "Blocks")}
+              ${row(T("Überschrift 2", "Heading 2"), k(hchord("2")))}
+              ${row(T("Überschrift 3", "Heading 3"), k(hchord("3")))}
+              ${row(T("Normaler Absatz", "Plain paragraph"), k(hchord("0")))}
+              ${row(T("Zitat", "Quote"), k(chord("cs", "9")))}
+              ${row(T("Liste", "List"), k(chord("cs", "8")))}
+              ${row(T("Nummerierte Liste", "Numbered list"), k(chord("cs", "7")))}
+            </dl>
+            <dl>${hd("Listen und Zitate", "Lists and quotes")}
+              ${row(T("Nächster Punkt", "Next item"), k("Enter"))}
+              ${row(T("Liste beenden (leerer Punkt)", "End the list (empty item)"), k("Enter"))}
+              ${row(T("Einrücken", "Indent"), k("Tab"))}
+              ${row(T("Ausrücken", "Outdent"), k(shiftTab))}
+            </dl>
+            <dl>${hd("Einfügen", "Paste")}
+              ${row(T("Einfügen, Formatierung als Markdown", "Paste, formatting as Markdown"), k(chord("c", "V")))}
+              ${row(T("Nur Text einfügen", "Paste as plain text"), k(chord("cs", "V")))}
+              ${row(T("Adresse über Auswahl = Link", "Address over selection = link"), k(chord("c", "V")))}
+            </dl>
+            <dl>${hd("Editor", "Editor")}
+              ${row(T("Speichern", "Save"), k(chord("c", "S")))}
+              ${row(T("Suchen und ersetzen", "Find and replace"), k(chord("c", "F")))}
+              ${row(T("Fokus-Modus", "Focus mode"), k(MAC ? "⌥⇧F" : "Alt+Shift+F"))}
+              ${row(T("Diese Liste", "This list"), k("F1"))}
+            </dl>
+          </div>
+          <p class="knote">${T("Tab rückt nur in Listen ein. Wo das nicht geht (erster Punkt, dritte Ebene), springt der Fokus wie gewohnt weiter.", "Tab only indents in lists. Where it cannot (first item, third level), focus moves on as usual.")}</p>
         </div>
-        <p class="knote">${T("Tab bleibt eine normale Taste für den Fokus, außer in Listen: dort rückt er einen Punkt ein, der unter einem anderen steht (bis drei Ebenen). Beim ersten Punkt, ab der dritten Ebene und mit Umschalt+Tab am linken Rand wandert der Fokus weiter.", "Tab still moves the focus, except in lists: there it indents an item that has another above it (up to three levels). On the first item, from the third level on, and with Shift+Tab at the left edge the focus moves on.")}</p>
-        <div class="picture-actions"><span class="sp"></span><button type="button" class="xpbtn prim" data-keys-close>${T("Schließen", "Close")}</button></div>
+        <div class="keys-touch">
+          <p class="kintro">${T("Text markieren, dann einen Knopf der Werkzeugleiste tippen. Derselbe Knopf hebt die Formatierung wieder auf. Die Leiste öffnest du mit „Format“.", "Select text, then tap a button on the toolbar. The same button takes the formatting off again. Open the toolbar with “Format”.")}</p>
+          <dl>${touch}</dl>
+        </div>
+        <div class="picture-actions keys-foot"><span class="sp"></span><button type="button" class="xpbtn prim" data-keys-close>${T("Schließen", "Close")}</button></div>
       </div>`;
     $(".ed").appendChild(dialog);
     var from = null;
     dialog.onkeydown = function (e) { e.stopPropagation(); };
-    dialog.querySelector("[data-keys-close]").onclick = function () { dialog.close(); };
+    [].forEach.call(dialog.querySelectorAll("[data-keys-close],[data-keys-x]"), function (b) { b.onclick = function () { dialog.close(); }; });
     dialog.onclose = function () {
       var back = from && document.contains(from) && !from.disabled && from.offsetParent !== null ? from : $("[data-keys-btn]");
       from = null;
@@ -1549,6 +1557,24 @@
       insertText(ta, e.from, e.to, e.text);
       ta.setSelectionRange(edit.sel[0], edit.sel[1]);
     }
+    // Bold, italic and code buttons show whether the selection (or the word at the caret) already has that style: the
+    // toggle would take it off, which is exactly when it removes characters.
+    var pressSync = 0;
+    function syncTools() {
+      pressSync = 0;
+      var ta = field("body"); if (!TX || !ta) return;
+      ["bold", "italic", "code"].forEach(function (kind) {
+        var b = $('[data-md-ins="' + KIND_INDEX[kind] + '"]'); if (!b) return;
+        var on = false;
+        try { var ed = TX.toggleInline(ta.value, ta.selectionStart, ta.selectionEnd, kind, ""); on = !!ed && ed.text.length < ed.to - ed.from; } catch (err) { on = false; }
+        b.setAttribute("aria-pressed", String(on));
+      });
+    }
+    var soonTools = function () { if (!pressSync) pressSync = requestAnimationFrame(syncTools); };
+    ["keyup", "mouseup", "touchend", "input", "focus", "select"].forEach(function (n) { field("body").addEventListener(n, soonTools); });
+    st.onsel = function () { if (document.activeElement === field("body")) soonTools(); };
+    document.addEventListener("selectionchange", st.onsel);
+    txLoad.then(soonTools);
     field("body").addEventListener("paste", function (e) {
       var ta = e.target, cd = e.clipboardData;
       if (!cd) return;
@@ -1603,10 +1629,11 @@
     var KIND_INDEX = {}; TOOLS.forEach(function (t, i) { KIND_INDEX[t[0]] = i; });
     // Keys in the text field. Returns true when it handled the key. Ctrl on Windows and Linux, Cmd on a Mac. Digits are
     // read from e.code so a German keyboard (Shift+7 is "/") works. AltGr is Ctrl+Alt on Windows and types { } [ ] ² ³,
-    // so Ctrl+Alt combos stand aside when it is down; every Ctrl+Alt+digit has a Ctrl+Shift twin for that reason.
+    // so Ctrl+Alt combos stand aside when it is down; the advertised heading keys are the Ctrl+Shift twins for that reason.
     function editorKey(e) {
       if (!TX || e.target !== field("body")) return false;
-      var mod = e.ctrlKey || e.metaKey, ta = e.target, v = ta.value, s = ta.selectionStart, en2 = ta.selectionEnd, edit;
+      if (e.isComposing || e.keyCode === 229) return false;   // an IME candidate is being committed (Safari reports the Enter after compositionend)
+      var mod = MAC ? e.metaKey : e.ctrlKey, ta = e.target, v = ta.value, s = ta.selectionStart, en2 = ta.selectionEnd, edit;
       if (!mod && !e.altKey) {
         if (e.key === "Tab") edit = TX.onTab(v, s, en2, e.shiftKey);
         else if (e.key === "Enter" && !e.shiftKey) edit = TX.onEnter(v, s, en2);
@@ -1618,7 +1645,7 @@
       if (!e.altKey && !e.shiftKey) {
         var k = e.key.toLowerCase();
         if (k === "b" || k === "i" || k === "k" || k === "e") kind = { b: "bold", i: "italic", k: "link", e: "code" }[k];
-        else if (k === "/" || e.code === "Slash") { e.preventDefault(); keysDlg.open(); return true; }
+        else if (k === "/") { e.preventDefault(); keysDlg.open(); return true; }   // an unadvertised alias of F1; with Shift it is Ctrl+Shift+7 (numbered list) on a German keyboard
       } else if (e.shiftKey && !e.altKey) {
         if (e.code === "KeyV") { plainAt = Date.now(); return false; }   // the browser pastes plain text; the paste handler stays out of it
         if (d === "7") kind = "ol"; else if (d === "8") kind = "ul"; else if (d === "9") kind = "quote";
@@ -2105,6 +2132,7 @@
     clearTimeout(st.timer); clearTimeout(st.ptimer); clearTimeout(st.ktimer);
     if (st.dirty || st.base === null) { st.keepDraft(); st.save(); }   // closing: try to send it; whatever isn't stored stays as a draft for the next open
     document.removeEventListener("keydown", st.onfind, true);
+    document.removeEventListener("selectionchange", st.onsel);
     window.removeEventListener("beforeunload", st.onunload);
   }
   NwebOS.register("blog-edit", { mount: mount, unmount: unmount });
