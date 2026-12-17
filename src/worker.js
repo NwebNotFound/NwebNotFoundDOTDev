@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, NEWS_TOPICS, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -1018,6 +1018,39 @@ async function newsResponse(req, env, lang, rss = false, view = "") {
   return new Response(req.method === "HEAD" ? null : bytes, { headers });
 }
 
+// /chirp/feed.xml?f=blog,music and /chirp/atom.xml?f=...: what a visitor follows in Chirp, as one feed. The browser builds
+// the address from its own follows (nothing is stored here). Only the canonical address is served, so a selection is
+// one cache entry: a repeated, unsorted or decorated query redirects, an unknown source is a 400. Same rows, GUIDs and
+// dates as the other news feeds; drafts, future posts and visitor posts are never in them (newsBody).
+const FOLLOW_TTL = 120;
+async function followFeed(req, env, ctx, url, p) {
+  if (!["GET", "HEAD"].includes(req.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+  const m = /^(?:\/(de|en))?\/chirp\/(feed|atom)\.xml$/.exec(p), lang = m[1] === "en" ? "en" : "de", atom = m[2] === "atom";
+  const areas = followParam(url.searchParams.get("f"));
+  const plain = (s, msg) => new Response(msg, { status: s, headers: { ...SEC_HEADERS, "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+  if (!areas) return plain(400, lang === "en" ? "Unknown or missing source in f. Use a comma list of: " + FOLLOW_AREAS.join(", ") + ".\n"
+    : "Unbekannte oder fehlende Quelle in f. Erlaubt ist eine Komma-Liste aus: " + FOLLOW_AREAS.join(", ") + ".\n");
+  const canonical = OS_FEED_URL.follow(lang, areas, atom);
+  // One address per selection: /de/ and extra or reordered parameters go to the canonical one (commas stay literal).
+  if (m[1] === "de" || url.pathname + url.search !== canonical) return new Response(null, { status: 301, headers: { location: canonical, "cache-control": "public, max-age=3600" } });
+  const cache = typeof caches !== "undefined" ? caches.default : null, key = new Request("https://nwebnotfound.dev" + canonical);
+  let res = cache ? await cache.match(key).catch(() => null) : null;
+  if (!res) {
+    const body = await newsBody(req, env, lang, (l, day, rows, extra) => osChangelogFeed(l, day, rows, extra, areas, atom ? "atom" : "rss"));
+    const bytes = new TextEncoder().encode(body);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    res = new Response(bytes, { headers: { etag: '"' + Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") + '"',
+      "content-type": `${atom ? "application/atom+xml" : "application/rss+xml"}; charset=utf-8`,
+      // Readers poll; a withdrawn post may stay in this feed for the length of this cache.
+      "cache-control": `public, max-age=${FOLLOW_TTL}, s-maxage=${FOLLOW_TTL}`, "x-robots-tag": "noindex", ...FEED_HEADERS } });
+    if (cache) { const put = cache.put(key, res.clone()).catch(() => {}); ctx?.waitUntil ? ctx.waitUntil(put) : await put; }
+  }
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(SEC_HEADERS)) headers.set(k, v);
+  if (matchesEtag(req.headers.get("if-none-match"), headers.get("etag"))) return new Response(null, { status: 304, headers });
+  return new Response(req.method === "HEAD" ? null : res.body, { status: 200, headers });
+}
+
 function feedResponse(req, feed, dynamic) {
   const headers = {
     "content-type": `${feed.format === "atom" ? "application/atom+xml" : "application/rss+xml"}; charset=utf-8`,
@@ -1429,6 +1462,8 @@ async function route(req, env, ctx) {
     if (/^\/(?:de\/|en\/)?changelog\/feed\.xml$/.test(p)) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true);
     // the same timeline, one source at a time (listed on Chirp's RSS tab)
     { const m = /^\/(?:de\/|en\/)?changelog\/([a-z]+)\/feed\.xml$/.exec(p); if (siteHost === MAIN && m && Object.hasOwn(NEWS_TOPICS, m[1])) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true, m[1]); }
+    // what a visitor follows in Chirp, one feed per selection (browser builds the address, see followFeed)
+    if (siteHost === MAIN && /^\/(?:de\/|en\/)?chirp\/(?:feed|atom)\.xml$/.test(p)) return followFeed(req, env, ctx, url, p);
     // ---- Creative Hub (nwebnotfound.dev) ----
     // Sprachpfade `/de/…` und `/en/…` plus die sprachlosen Pfade. `/` selbst rendert die gewählte
     // Sprache (Cookie → Accept-Language → Deutsch), statt umzuleiten: so kann kein Redirect-Loop

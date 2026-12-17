@@ -29,6 +29,8 @@ export const FEED_URL = {
   changelog: lang => (lang === "en" ? "/en" : "") + "/changelog/feed.xml",
   cardbound: () => CARD_BOUND_FEED,
   topic: (lang, topic) => `${lang === "en" ? "/en" : ""}/changelog/${topic}/feed.xml`,
+  // Everything a visitor follows in Chirp, in one feed. `areas` is the sorted list (followParam); the address is the whole selection.
+  follow: (lang, areas, atom = false) => `${lang === "en" ? "/en" : ""}/chirp/${atom ? "atom" : "feed"}.xml?f=${areas.join(",")}`,
 };
 // One source of the public timeline as its own feed. The key is part of the address, so it never changes.
 export const NEWS_TOPICS = {
@@ -154,6 +156,20 @@ const SITE_LOG = [
   ["2026-11-06", "website", "Eine Navigation für alles", "One navigation for everything", "Hauptseite und Server-Seite teilen sich dieselbe Leiste.", "The main site and the server site share the same bar."],
 ];
 export const TN = { website: ["Website", "Website"], server: ["Server", "Server"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Texte", "Writing"], pixelwall: ["Pixelwand", "Pixel Wall"], cardbound: ["Card Bound", "Card Bound"] };
+
+/** Sources a visitor can follow into one feed: every source of the public timeline, in sorted order. Visitor posts (the guestbook) never enter a feed. */
+export const FOLLOW_AREAS = Object.keys(TN).sort();
+/**
+ * The ?f= of the followed-sources feed: a comma list of areas. Returns the canonical (sorted, no repeats) list, or
+ * null when nothing is named or a name is not a source. The canonical address is the only one the Worker serves,
+ * so one selection is one cache entry.
+ */
+export function followParam(raw) {
+  if (typeof raw !== "string" || !raw || raw.length > 120) return null;
+  const parts = raw.split(",");
+  if (!parts.every(a => FOLLOW_AREAS.includes(a))) return null;
+  return FOLLOW_AREAS.filter(a => parts.includes(a));
+}
 export const TYPES = { new: ["Neu", "New"], improved: ["Verbessert", "Improved"], fixed: ["Behoben", "Fixed"] };
 export function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
@@ -228,33 +244,63 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
 <p class="hint">${de ? "Alle Beiträge findest du bei" : "Browse all updates from"} <a href="https://cardbound.nwebnotfound.dev/updates">Card Bound</a> ${de ? "und auf" : "and"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p></div>`;
 }
 
-// A14: the changelog as RSS (/changelog/feed.xml, /en/changelog/feed.xml): the same rows as the window, newest 30
-export function changelogFeed(lang, today = new Date(), rows = null, extra = [], topic = "") {
-  const only = Object.hasOwn(NEWS_TOPICS, topic) ? NEWS_TOPICS[topic] : null;
+// A14: the changelog as RSS (/changelog/feed.xml, /en/changelog/feed.xml): the same rows as the window, newest 30.
+// topic: "" (everything), a key of NEWS_TOPICS (one source) or an array of areas (a visitor's followed sources,
+// /chirp/feed.xml?f=). format: "rss" or "atom" (the followed-sources feed has both). Every variant walks the same rows
+// with the same identifiers, so an entry has the same GUID in each of them.
+const FEED_EPOCH = "2026-01-01T00:00:00Z";
+export function changelogFeed(lang, today = new Date(), rows = null, extra = [], topic = "", format = "rss") {
+  const follow = Array.isArray(topic) ? topic : null;
+  const only = !follow && Object.hasOwn(NEWS_TOPICS, topic) ? NEWS_TOPICS[topic] : null;
+  const keep = follow ? new Set(follow) : only ? new Set([only.area]) : null;
   const de = lang !== "en", { groups } = changelogDays(lang, today, rows, extra), SITE = "https://nwebnotfound.dev", page = SITE + (de ? "" : "/en") + "/changelog";
+  const atom = format === "atom";
   const x = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
   const items = [];
   for (const iso of [...groups.keys()].sort().reverse()) for (const e of groups.get(iso)) items.push({ iso, ...e });
-  const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
-    `<title>${only ? x(only.title[de ? 0 : 1]) : de ? "Neuigkeiten" : "What's new"} – NwebNotFound</title>`, `<link>${only ? `${SITE}${de ? "" : "/en"}/chirp?area=${only.area}` : page}</link>`, `<description>${x(only ? only.about[de ? 0 : 1] : de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.")}</description>`, `<language>${de ? "de" : "en"}</language>`,
-    `<atom:link href="${SITE}${only ? FEED_URL.topic(lang, topic) : FEED_URL.changelog(lang)}" rel="self" type="application/rss+xml"/>`];
+  const title = x(follow ? (de ? "Dein Feed" : "Your feed") : only ? only.title[de ? 0 : 1] : de ? "Neuigkeiten" : "What's new").replace("&apos;", "'");
+  const link = follow ? `${SITE}${de ? "" : "/en"}/chirp` : only ? `${SITE}${de ? "" : "/en"}/chirp?area=${only.area}` : page;
+  const about = follow ? (de ? "Neues aus den Quellen, denen du in Chirp folgst: " : "New things from the sources you follow in Chirp: ") + follow.map(a => TN[a][de ? 0 : 1]).join(", ") + "."
+    : only ? only.about[de ? 0 : 1] : de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.";
+  const self = SITE + (follow ? FEED_URL.follow(lang, follow, atom) : only ? FEED_URL.topic(lang, topic) : FEED_URL.changelog(lang));
   const seen = new Set();
-  let written = 0;
-  // A topic feed walks the whole timeline, so an entry has the same GUID here as in the combined feed.
-  for (const e of only ? items : items.slice(0, 30)) {
+  const entries = [];
+  // A filtered feed walks the whole timeline, so an entry has the same GUID here as in the combined feed.
+  for (const e of keep ? items : items.slice(0, 30)) {
     // Keep pre-upgrade subscribers' identifiers. Resolve old title collisions
     // without re-announcing the entire feed, even when titles exceed 60 chars.
     const slug = e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
     let id = e.id && !e.legacy ? e.id : slug;
     if (seen.has(id)) id = e.id || slug + "-" + seen.size;
     seen.add(id);
-    if (only && e.t !== only.area) continue;
-    if (++written > 30) break;
+    if (keep && !keep.has(e.t)) continue;
+    if (entries.length >= 30) break;
     // Website and server notes live on Chirp's Changelog tab: link there directly, so the day opens on the right tab
     // even without JavaScript (the fragment never reaches the server). GUIDs stay the same.
     const url = e.game ? e.href : e.href ? SITE + e.href : (e.t === "website" || e.t === "server" ? SITE + (de ? "" : "/en") + "/chirp?tab=changelog" : page) + "#" + encodeURIComponent(e.iso);
-    out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${x(url)}</link>`, `<guid isPermaLink="false">${x(e.game ? id : "changelog:" + id)}</guid>`,
-      `<pubDate>${new Date(e.published_at || e.iso + "T12:00:00Z").toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
+    entries.push({ e, url, guid: e.game ? id : "changelog:" + id, date: new Date(e.published_at || e.iso + "T12:00:00Z") });
+  }
+  if (atom) {
+    const stamp = (d) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+    const out = ['<?xml version="1.0" encoding="utf-8"?>', `<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${de ? "de" : "en"}">`,
+      `<title>${title} – NwebNotFound</title>`, `<subtitle>${x(about)}</subtitle>`, `<id>${x(self)}</id>`,
+      `<link rel="alternate" type="text/html" href="${x(link)}"/>`, `<link rel="self" type="application/atom+xml" href="${x(self)}"/>`,
+      `<updated>${entries.length ? stamp(new Date(Math.max(...entries.map(n => n.date.getTime())))) : FEED_EPOCH}</updated>`];
+    for (const { e, url, guid, date } of entries) {
+      // An Atom id is an IRI; the RSS GUID is it when it has a scheme (changelog:…), and gets a urn: prefix otherwise.
+      out.push("<entry>", `<title>${x(e.title)}</title>`, `<link rel="alternate" type="text/html" href="${x(url)}"/>`,
+        `<id>${x(/^[a-z][a-z0-9+.-]*:/i.test(guid) ? guid : "urn:nwebnotfound:" + guid)}</id>`, `<published>${stamp(date)}</published>`, `<updated>${stamp(date)}</updated>`,
+        `<summary type="text">${x(e.text || "")}</summary>`, `<category term="${x(TN[e.t][de ? 0 : 1])}"/>`, "</entry>");
+    }
+    out.push("</feed>");
+    return out.join("\n") + "\n";
+  }
+  const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
+    `<title>${title} – NwebNotFound</title>`, `<link>${x(link)}</link>`, `<description>${x(about)}</description>`, `<language>${de ? "de" : "en"}</language>`,
+    `<atom:link href="${x(self)}" rel="self" type="application/rss+xml"/>`];
+  for (const { e, url, guid, date } of entries) {
+    out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${x(url)}</link>`, `<guid isPermaLink="false">${x(guid)}</guid>`,
+      `<pubDate>${date.toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
   }
   out.push("</channel>", "</rss>");
   return out.join("\n") + "\n";

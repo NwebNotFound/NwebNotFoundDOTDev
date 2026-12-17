@@ -12,6 +12,7 @@ import "./content-unit.mjs";
 import "./markdown-unit.mjs";
 import "./feed-unit.mjs";
 import "./topic-feed-unit.mjs";
+import "./follow-feed-unit.mjs";
 import "./epub-unit.mjs";
 import "./worker-robust-unit.mjs";
 import "./dos-unit.mjs";
@@ -957,6 +958,31 @@ try {
       ok(urls.length === 15 && urls.includes("https://nwebnotfound.dev/en/changelog/nwebos/feed.xml") && urls.includes("https://nwebnotfound.dev/en/changelog/feed.xml") && urls.includes("https://cardbound.nwebnotfound.dev/feeds/patch-notes.xml") && !urls.some((u) => /guestbook/.test(u)), "Chirp RSS: 15 bestehende Feeds, keiner fürs Gästebuch", urls.join(" "));
       for (const u of urls.filter((u) => u.startsWith("https://nwebnotfound.dev/"))) { const f = await hub(u.slice("https://nwebnotfound.dev".length)); ok(f.s === 200 && /application\/rss\+xml/.test(f.h.get("content-type") || "") && checkWellFormed(f.t).ok && f.t.includes(`<atom:link href="${u}" rel="self"`), `Chirp RSS: ${u} existiert, ist wohlgeformt und nennt sich selbst`, f.s); }
       ok((await hub("/changelog/guestbook/feed.xml")).s === 404 && (await hub("/changelog/constructor/feed.xml")).s === 404 && !(await req("/changelog/music/feed.xml")).t.includes("<rss"), "Themen-Feeds: nur bekannte Themen, nur auf der Hauptdomain"); }
+    // Your feed (T-86): what a visitor follows in Chirp as one feed. One canonical address per selection, the other feeds' rows.
+    { const items = (t) => t.split("<item>").slice(1), fld = (i, n) => new RegExp(`<${n}[^>]*>([^<]*)</${n}>`).exec(i)?.[1];
+      const ids = (t) => items(t).map((i) => fld(i, "guid") + "|" + fld(i, "pubDate") + "|" + fld(i, "title"));
+      const mine = await hub("/chirp/feed.xml?f=music,pixelwall"), cond = await hub("/chirp/feed.xml?f=music,pixelwall", { headers: { "if-none-match": mine.h.get("etag") || "x" } });
+      // the site's own rows exist in the local database (music and pixel wall may be empty here)
+      const rows2 = await hub("/chirp/feed.xml?f=pixelwall,website"), topicW = await hub("/changelog/nwebos/feed.xml"), topicP = await hub("/changelog/pixelwall/feed.xml");
+      const union = new Set([...ids(topicW.t), ...ids(topicP.t)]);
+      ok(items(rows2.t).length > 0 && items(rows2.t).length === Math.min(30, union.size) && ids(rows2.t).every((k) => union.has(k)) && new Set(ids(rows2.t)).size === items(rows2.t).length, "Dein Feed: dieselben Einträge, GUIDs und Daten wie die Themen-Feeds NwebOS und Pixelwand", `${items(rows2.t).length} vs ${union.size}`);
+      ok(mine.s === 200 && /^application\/rss\+xml; charset=utf-8$/.test(mine.h.get("content-type") || "") && checkWellFormed(mine.t).ok && /max-age=\d+/.test(mine.h.get("cache-control") || "") && !/no-store|private/.test(mine.h.get("cache-control") || "")
+        && !!mine.h.get("etag") && mine.t.includes('<atom:link href="https://nwebnotfound.dev/chirp/feed.xml?f=music,pixelwall" rel="self" type="application/rss+xml"/>') && mine.t.includes("<title>Dein Feed – NwebNotFound</title>") && cond.s === 304,
+        "Dein Feed: RSS, wohlgeformt, Selbstlink, ETag (304), Cache-Control", `${mine.s} ${mine.h.get("content-type")} ${mine.h.get("cache-control")} ${cond.s}`);
+      const en = await hub("/en/chirp/feed.xml?f=music"), atom = await hub("/chirp/atom.xml?f=pixelwall,website"), atomEn = await hub("/en/chirp/atom.xml?f=music");
+      ok(en.s === 200 && en.t.includes("<language>en</language>") && en.t.includes("<title>Your feed – NwebNotFound</title>") && en.t.includes("https://nwebnotfound.dev/en/chirp/feed.xml?f=music") && /<link>https:\/\/nwebnotfound\.dev\/en\/chirp<\/link>/.test(en.t), "Dein Feed: englische Fassung unter /en/", en.s);
+      ok(atom.s === 200 && /^application\/atom\+xml; charset=utf-8$/.test(atom.h.get("content-type") || "") && checkWellFormed(atom.t).ok && atom.t.includes('<link rel="self" type="application/atom+xml" href="https://nwebnotfound.dev/chirp/atom.xml?f=pixelwall,website"/>')
+        && atom.t.split("<entry>").length - 1 === items(rows2.t).length && atom.t.split("<entry>").length > 1 && atomEn.s === 200 && atomEn.t.includes('xml:lang="en"'), "Dein Feed: Atom mit denselben Einträgen, wohlgeformt (DE/EN)", `${atom.s} ${atom.h.get("content-type")}`);
+      const canon = async (path, to) => { const r = await hub(path); return r.s === 301 && r.h.get("location") === to; };
+      ok(await canon("/chirp/feed.xml?f=pixelwall,music", "/chirp/feed.xml?f=music,pixelwall") && await canon("/chirp/feed.xml?f=music,music", "/chirp/feed.xml?f=music") && await canon("/chirp/feed.xml?f=music%2Cpixelwall", "/chirp/feed.xml?f=music,pixelwall")
+        && await canon("/chirp/feed.xml?f=music&utm_source=x", "/chirp/feed.xml?f=music") && await canon("/de/chirp/feed.xml?f=music", "/chirp/feed.xml?f=music") && await canon("/en/chirp/atom.xml?f=music,blog,music", "/en/chirp/atom.xml?f=blog,music"),
+        "Dein Feed: nur die kanonische Adresse (sortiert, ohne Wiederholung, ohne Zusatzparameter, ohne /de/) wird ausgeliefert, alles andere 301");
+      const bad = await Promise.all(["/chirp/feed.xml", "/chirp/feed.xml?f=", "/chirp/feed.xml?f=guestbook", "/chirp/feed.xml?f=music,guestbook", "/chirp/feed.xml?f=constructor", "/chirp/feed.xml?f=Music", "/en/chirp/atom.xml?f=%3Cscript%3E", "/chirp/feed.xml?f=" + "music,".repeat(60)].map((u) => hub(u)));
+      ok(bad.every((r) => r.s === 400 && /text\/plain/.test(r.h.get("content-type") || "") && /no-store/.test(r.h.get("cache-control") || "")), "Dein Feed: unbekannte Quelle, Gästebuch und leere Auswahl → 400 ohne Cache", bad.map((r) => r.s).join());
+      const head = await hub("/chirp/feed.xml?f=music", { method: "HEAD" }), post = await hub("/chirp/feed.xml?f=music", { method: "POST" }), mc = await req("/chirp/feed.xml?f=music");
+      ok(head.s === 200 && head.t === "" && post.s === 405 && mc.s !== 200, "Dein Feed: HEAD ohne Inhalt, POST 405, nicht auf mc.", `${head.s} ${post.s} ${mc.s}`);
+      const all = await hub("/chirp/feed.xml?f=blog,cardbound,music,pixelwall,server,stories,website");
+      ok(all.s === 200 && items(all.t).length <= 30 && !/<category>(?:G[aä]stebuch|Guestbook)</.test(all.t) && !all.t.includes("e2e-ausblenden"), "Dein Feed: höchstens 30 Einträge, nie Gästebuch", `${items(all.t).length}`); }
     const mcHome = await req("/");
     ok(mcHome.s === 200 && mcHome.t.includes("Kein offizielles Minecraft-Produkt") && !mcHome.t.includes("sm-root") && mcHome.t.includes('data-app="status"'), "mc.nwebnotfound.dev / = Block Edition, Status-Fenster mit Rechtshinweis (kein Hub-Theme, Regression)");
   }
@@ -1581,9 +1607,13 @@ try {
     ok(stale.s === 409 && noOrig.s === 403, "Verwaltung: alte Version 409, ohne Origin 403", `${stale.s} ${noOrig.s}`);
     const nw = await AP("POST", "/api/admin/changelog", { day: "2026-11-08", area: "website", title_de: "E2E-Neuigkeit", text_de: "Ein Satz." });
     const draftWin = await req("/chirp", { testHost: "nwebnotfound.dev", os: true });
+    const draftMine = await req("/chirp/feed.xml?f=website", { testHost: "nwebnotfound.dev" });
     const pub = await AP("POST", `/api/admin/changelog/${nw.j?.item?.id}/publish`, { version: 1 });
     const liveWin = await req("/chirp", { testHost: "nwebnotfound.dev", os: true }), feed = await req("/changelog/feed.xml", { testHost: "nwebnotfound.dev" });
     ok(nw.s === 201 && !draftWin.t.includes("E2E-Neuigkeit") && pub.s === 200 && liveWin.t.includes("E2E-Neuigkeit") && feed.t.includes("E2E-Neuigkeit"), "Verwaltung: Neuigkeit erst nach Veröffentlichen im Fenster und im RSS", `${nw.s} ${pub.s}`);
+    // Your feed is cached for a short time per selection: the draft was read under one address, the published row under another.
+    { const liveMine = await req("/chirp/feed.xml?f=server,website", { testHost: "nwebnotfound.dev" });
+      ok(draftMine.s === 200 && !draftMine.t.includes("E2E-Neuigkeit") && liveMine.s === 200 && liveMine.t.includes("E2E-Neuigkeit"), "Dein Feed: Neuigkeit als Entwurf nicht im Feed, veröffentlicht schon", `${draftMine.s} ${liveMine.s}`); }
     const hb = await AP("PATCH", "/api/admin/home/home.hero", { lang: "de", version: 0, data: { name: "Nils", lead: "E2E-Lead aus D1" } });
     const ab = await req("/about", { testHost: "nwebnotfound.dev", os: true });
     ok(hb.s === 200 && ab.t.includes("E2E-Lead aus D1"), "Verwaltung: Über-mich-Text aus D1", hb.s);
