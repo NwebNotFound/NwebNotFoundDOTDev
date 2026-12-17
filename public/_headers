@@ -23,7 +23,7 @@
   Cache-Control: public, max-age=31536000, immutable
 
 # SVGs: the icon sprite and favicon are linked with ?v=<AV>, but the wallpaper, sky and reading-desk SVGs are plain url()s in
-# CSS and summer-preview.html links the sprites unversioned, so no immutable here: one hour, then revalidate.
+# CSS and summer-preview.html links the sprites unversioned, so they are cached for one hour, then revalidated.
 /design/*.svg
   Cache-Control: public, max-age=3600
 
