@@ -1,18 +1,18 @@
 /* Cross-device sync for signed-in visitors (docs/profile-sync.md). Guests never reach this file's network code.
    What travels: badges found on this device (+ their progress and the Studio B bits), Chirp follows and saved posts,
-   the wallpaper. What never does: windows and their layout (screen sizes differ), drafts, admin keys, sketches.
+   the wallpaper, the unfinished round of Five and Pixel Mines. What never does: windows and their layout (screen sizes differ), drafts, admin keys, sketches.
    Requests: none on load (the rows come with the first /api/me?sync=1); writes are debounced (5 s), skipped when
    nothing changed, and flushed once with keepalive when the page is hidden. The rules below are pure and are
    unit-tested in scripts/nwebos-unit.mjs (the same rules, as the server's shape checks, live in src/sync.js). */
 (function () {
   "use strict";
-  var NS = ["badges", "chirp", "desk"];
+  var NS = ["badges", "chirp", "desk", "games"];
   var AREAS = ["cardbound", "music", "blog", "stories", "website", "server", "pixelwall", "guestbook"];
   var PAPERS = ["meadow", "studio", "solid"];
   var GOALS = { pixel: 10, fuenf5: 5 };
   var SAVED_CAP = 200, DEAD_CAP = 40, MAX_BYTES = 7600;        // the server allows 8192; keep a margin
   var ID = /^[\w.:-]{1,80}$/, CTRL = /[\u0000-\u001f\u007f]/;
-  var META = "nwebos.sync.v1", FOLLOW = "nwebos.chirp.follow", SAVED = "nwebos.chirp.saved", WALL = "nwebos.wallpaper", STUDIO = "nwebos.studio-b.v1";
+  var META = "nwebos.sync.v1", FOLLOW = "nwebos.chirp.follow", SAVED = "nwebos.chirp.saved", WALL = "nwebos.wallpaper", STUDIO = "nwebos.studio-b.v1", RESUME = "nwebos.games.resume";
 
   /* ---------- pure rules ---------- */
   function stable(v) {
@@ -21,6 +21,30 @@
     return JSON.stringify(v === undefined ? null : v);
   }
   var own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+  var isInt = function (v, lo, hi) { return typeof v === "number" && Math.floor(v) === v && v >= lo && v <= hi && Math.abs(v) <= 9007199254740991; };
+  /* an unfinished round, the same shape rules as src/sync.js GAME_STATES (unit-tested against each other): a round the
+     server would refuse never leaves this device, so one odd save cannot stop sync for the page */
+  function okGame(k, s) {
+    if (!s || typeof s !== "object" || Array.isArray(s) || !isInt(s.n, 1, 2147483647)) return false;
+    var keys = Object.keys(s).sort().join();
+    if (k === "five") {
+      var word = s.v === "de" ? /^[A-ZÄÖÜ]{5}$/ : /^[A-Z]{5}$/;
+      return keys === "g,n,v,w" && (s.v === "de" || s.v === "en") && typeof s.w === "string" && /^[0-9a-f]{10}$/.test(s.w) &&
+        Array.isArray(s.g) && s.g.length >= 1 && s.g.length <= 5 && s.g.every(function (w) { return typeof w === "string" && word.test(w); });
+    }
+    if (k === "mines") return keys === "b,n,s,v" && s.v === "9x9" && typeof s.b === "string" && /^[0-9a-f]{81}$/.test(s.b) && isInt(s.s, 0, 999);
+    return false;
+  }
+  /* the games cells of a stored object: { five: [state | null, at], mines: [...] }, anything else dropped */
+  function gameCells(o) {
+    var out = {};
+    if (!o || typeof o !== "object" || Array.isArray(o)) return out;
+    ["five", "mines"].forEach(function (k) {
+      var c = o[k];
+      if (Array.isArray(c) && c.length === 2 && isInt(c[1], 0, 8.64e15) && (c[0] === null || okGame(k, c[0]))) out[k] = [c[0], c[1]];
+    });
+    return out;
+  }
   /* badges: the earliest date wins (a date beats the dateless -1), progress takes the larger value, Studio B bits add up */
   function mergeBadges(a, b) {
     a = a || {}; b = b || {};
@@ -56,7 +80,7 @@
   function bytes(t) { try { return new TextEncoder().encode(t).length; } catch (e) { return t.length * 3; } }   // the server counts bytes, not characters
   /* what is pushed: tombstones and saved posts are capped, then the oldest go until the text fits */
   function trim(ns, p) {
-    if (ns === "badges") return p;
+    if (ns === "badges" || ns === "games") return p;     // games: two small cells, far below the limit
     var c = p.c, keys = Object.keys(c), dead = [], live = [];
     keys.forEach(function (k) { if (k.slice(0, 2) === "s:") (c[k][0] === null ? dead : live).push(k); });
     var oldest = function (x, y) { return c[y][1] - c[x][1] || (x < y ? -1 : 1); };      // newest first
@@ -90,7 +114,7 @@
     return out;
   }
 
-  var core = { stable: stable, mergeBadges: mergeBadges, mergeCells: mergeCells, merge: merge, trim: trim, stamp: stamp, isEmpty: isEmpty };
+  var core = { okGame: okGame, gameCells: gameCells, stable: stable, mergeBadges: mergeBadges, mergeCells: mergeCells, merge: merge, trim: trim, stamp: stamp, isEmpty: isEmpty };
   var api = { core: core, touch: function () {}, session: function () {} };   // no-ops until the real ones below (guest, Minecraft edition)
   window.NwebSync = api;
   if (typeof document === "undefined" || (document.documentElement.dataset || {}).osStore) return;   // the Minecraft edition has no sync
@@ -110,6 +134,7 @@
       var o = window.NwebOS && window.NwebOS.syncBadges ? window.NwebOS.syncBadges() : { b: {}, p: {} };
       return { b: o.b, p: o.p, s: (Number(rd(STUDIO)) || 0) & 15 };
     }
+    if (ns === "games") return gameCells(json(RESUME, {}));
     var cur = {};
     if (ns === "desk") { var w = rd(WALL); if (PAPERS.indexOf(w) >= 0) cur.w = w; return cur; }
     var f = json(FOLLOW, {}); if (Array.isArray(f)) f = {};
@@ -126,6 +151,7 @@
   function collect(ns, m, now) {
     var cur = readLocal(ns);
     if (ns === "badges") return cur;
+    if (ns === "games") return { c: cur };            // the games stamp their own cells (the time of the move)
     var marks = m.at[ns] || (m.at[ns] = {});
     return { c: stamp(cur, m.cells[ns], marks, now) };
   }
@@ -138,6 +164,11 @@
       return changed;
     }
     var c = merged.c;
+    if (ns === "games") {
+      var had = gameCells(json(RESUME, {}));
+      if (stable(had) !== stable(c)) { wr(RESUME, JSON.stringify(c)); changed = true; }
+      return changed;
+    }
     if (ns === "desk") {
       if (c.w && c.w[0] && c.w[0] !== rd(WALL)) { wr(WALL, c.w[0]); changed = true; }
       return changed;

@@ -519,6 +519,33 @@ console.log("chirp unit ok");
   same(S.trim("desk", { c: { w: ["solid", 1] } }), { c: { w: ["solid", 1] } });
   assert.ok(S.isEmpty("badges", { b: {}, p: {}, s: 0 }) && !S.isEmpty("badges", { b: {}, p: {}, s: 1 }) && S.isEmpty("chirp", { c: {} }) && !S.isEmpty("desk", { c: { w: ["solid", 0] } }));
 
+  // games (unfinished Five / Pixel Mines rounds): strict shapes, canonical key order, the client's check equals the server's
+  {
+    const F = { w: "0a1b2c3d4e", v: "de", n: 7, g: ["SONNE", "BLÄTT"] }, Mn = { v: "9x9", s: 42, n: 9, b: "0123456789abcdef".repeat(6).slice(0, 81) };
+    const ok = cleanSync("games", { c: { mines: [Mn, 5], five: [F, 6] } });
+    assert.equal(canonical(ok), '{"c":{"five":[{"g":["SONNE","BLÄTT"],"n":7,"v":"de","w":"0a1b2c3d4e"},6],"mines":[{"b":"' + Mn.b + '","n":9,"s":42,"v":"9x9"},5]}}', "games: sorted keys, canonical text");
+    assert.deepEqual(cleanSync("games", { c: { five: [null, 9] } }), { c: { five: [null, 9] } }, "a finished round is an empty cell");
+    assert.deepEqual(cleanSync("games", {}), { c: {} });
+    const badFive = [{ ...F, v: "fr" }, { ...F, n: 0 }, { ...F, n: 2 ** 31 }, { ...F, n: 1.5 }, { ...F, w: "0A1B2C3D4E" }, { ...F, w: "0a1b2c3d4" }, { ...F, g: [] }, { ...F, g: ["SONNE", "SONNE", "SONNE", "SONNE", "SONNE", "SONNE"] },
+      { ...F, g: ["sonne"] }, { ...F, g: ["SONN"] }, { ...F, v: "en", g: ["BLÄTT"] }, { ...F, g: "SONNE" }, { ...F, x: 1 }, (({ w, ...r }) => r)(F), [F]];
+    const badMines = [{ ...Mn, v: "16x16" }, { ...Mn, s: 1000 }, { ...Mn, s: -1 }, { ...Mn, b: Mn.b.slice(1) }, { ...Mn, b: Mn.b.slice(1) + "g" }, { ...Mn, b: Mn.b.toUpperCase() }, { ...Mn, n: "9" }, { ...Mn, extra: 1 }];
+    for (const bad of badFive) { assert.equal(cleanSync("games", { c: { five: [bad, 1] } }), null, "five " + JSON.stringify(bad)); assert.equal(S.okGame("five", bad), false, "client five " + JSON.stringify(bad)); }
+    for (const bad of badMines) { assert.equal(cleanSync("games", { c: { mines: [bad, 1] } }), null, "mines " + JSON.stringify(bad)); assert.equal(S.okGame("mines", bad), false, "client mines " + JSON.stringify(bad)); }
+    assert.ok(S.okGame("five", F) && S.okGame("mines", Mn) && S.okGame("five", { ...F, v: "en", g: ["CLOUD"] }), "the client accepts what the server accepts");
+    for (const bad of [{ c: { chess: [null, 1] } }, { c: { __proto__: null, five: [F, -1] } }, { c: { five: [F] } }, { c: { five: [F, 1, 2] } }, { c: [] }, { x: {} }, { c: { five: ["F", 1] } }])
+      assert.equal(cleanSync("games", bad), null, JSON.stringify(bad));
+    assert.equal(cleanSync("games", JSON.parse('{"c":{"__proto__":[null,1]}}')), null, "no prototype keys");
+    // merge: the newest move wins per game; a finished round (null) newer than a save clears it on the other device; ties: the account
+    const G = (f, m) => ({ c: { ...(f ? { five: f } : {}), ...(m ? { mines: m } : {}) } });
+    same(S.merge("games", G([F, 10], [Mn, 4]), G([null, 12], [Mn, 3])), G([null, 12], [Mn, 4]), "finished elsewhere later: cleared; the newer Mines board stays");
+    same(S.merge("games", G([F, 20]), G([null, 12])), G([F, 20]), "a round started after the other device finished survives");
+    same(S.merge("games", G([F, 5]), G([{ ...F, g: ["SONNE"] }, 5])), G([{ ...F, g: ["SONNE"] }, 5]), "tie: the account's round wins");
+    same(S.merge("games", G(null, [Mn, 1]), G([F, 2])), G([F, 2], [Mn, 1]), "each game on its own");
+    assert.ok(cleanSync("games", S.merge("games", G([F, 10], [Mn, 4]), G([null, 12]))), "the merge result passes the server");
+    same(S.gameCells({ five: [F, 3], mines: [{ ...Mn, s: 5000 }, 3], chess: [null, 1], x: 1 }), { five: [F, 3] }, "a stored round the server would refuse never leaves the device");
+    same(S.trim("games", G([F, 1])), G([F, 1])); assert.ok(S.isEmpty("games", { c: {} }) && !S.isEmpty("games", G([null, 1])));
+  }
+
   // Two devices and one account, end to end: the real client file, the real handler (src/profile-v3.js), a fake D1 table.
   {
     const { makeProfile } = await import("../src/profile-v3.js");
@@ -583,11 +610,31 @@ console.log("chirp unit ok");
     // a new wallpaper on A reaches B at the next load
     A.ls.set("nwebos.wallpaper", "meadow"); await new Promise((r) => setTimeout(r, 2)); A.S.touch("desk"); await A.ready();
     B.S.session({ id: uid }, await pull()); assert.equal(B.ls.get("nwebos.wallpaper"), "meadow");
+    // an unfinished round follows the account; finishing it on one device clears it on the other; the newest move wins
+    {
+      const R = "nwebos.games.resume", F1 = { g: ["SONNE"], n: 5, v: "de", w: "0a0b0c0d0e" }, F2 = { ...F1, g: ["SONNE", "BLATT"] }, M1 = { b: "0".repeat(81), n: 3, s: 12, v: "9x9" };
+      const now = Date.now(), res = (d) => JSON.parse(d.ls.get(R) || "{}");
+      A.ls.set(R, JSON.stringify({ five: [F1, now], mines: [M1, now] })); A.S.touch("games"); await A.ready();
+      assert.equal(JSON.parse(rows.get("games").json).c.five[0].g[0], "SONNE", "A's round is on the account");
+      B.S.session({ id: uid }, await pull());
+      assert.deepEqual(res(B).five, [F1, now], "device B gets A's round"); assert.ok(B.events.includes("games"), "the game windows are told");
+      B.ls.set(R, JSON.stringify({ ...res(B), five: [null, now + 50] })); B.S.touch("games"); await B.ready();   // B finishes Five
+      A.ls.set(R, JSON.stringify({ ...res(A), five: [F2, now + 20] }));                                          // A's older move, never sent
+      A.S.session({ id: uid }, await pull());
+      assert.deepEqual(res(A).five, [null, now + 50], "a round finished on B is cleared on A, even with an older unsent move there");
+      assert.deepEqual(res(A).mines, [M1, now], "Pixel Mines is untouched");
+      await A.ready();
+      A.ls.set(R, JSON.stringify({ ...res(A), mines: [{ ...M1, s: 30 }, now + 90] })); A.S.touch("games"); await A.ready();
+      B.ls.set(R, JSON.stringify({ ...res(B), mines: [{ ...M1, s: 20 }, now + 60] }));
+      B.S.session({ id: uid }, await pull());
+      assert.equal(res(B).mines[0].s, 30, "the newest board wins");
+      assert.ok(cleanSync("games", JSON.parse(rows.get("games").json)), "the stored row is valid");
+    }
     // the stored text is canonical and within the limit; a different account on the same device starts as a new device
     for (const r of rows.values()) assert.ok(byteLength(r.json) <= SYNC_MAX);
     const before = rows.size; uid = "43"; rows.clear();
     A.S.session({ id: "43" }, {}); await A.ready();
-    assert.equal(before, 3); assert.ok(rows.has("badges"), "another account on the same device uploads this device's discoveries as a new device");
+    assert.equal(before, 4); assert.ok(rows.has("badges"), "another account on the same device uploads this device's discoveries as a new device");
     uid = "42";
   }
 

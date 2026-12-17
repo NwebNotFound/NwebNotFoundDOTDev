@@ -3,7 +3,7 @@
 // strict pattern, every value is bounded, and the stored text is the canonical re-serialisation, never the request body.
 // The client's merge rules live in public/design/nwebos-sync.js (kept in step by the same unit test).
 
-export const SYNC_NS = ["badges", "chirp", "desk"];
+export const SYNC_NS = ["badges", "chirp", "desk", "games"];
 export const SYNC_MAX = 8192;                       // bytes of JSON per namespace
 /** Every badge id of the album (src/nwebos-apps.js BADGE_SET). The unit test keeps the two lists equal. */
 export const BADGE_IDS = ["boot", "manager", "manual", "leseratte", "gruss", "wordsmith", "fuenf5", "minen", "pixel", "crate", "ohrwurm", "producer", "rabbit", "cake", "spin", "rainbow", "signal", "proof", "hope", "nacht"];
@@ -26,7 +26,24 @@ function cell(c, okValue) {
   return okValue(c[0]) ? [c[0], c[1]] : null;
 }
 
-/** The three namespaces. Returns the canonical object or null when anything is off. */
+/** An unfinished round of a desktop game (namespace "games", docs/profile-sync.md). `n` scrambles the hidden parts
+ *  (the Five word, the mine layout) so they are not readable at a glance; the client (public/design/nwebos-games.js)
+ *  unscrambles and checks them again before it restores a board. Returns the state with sorted keys, or null. */
+const NONCE = (v) => isInt(v, 1, 2147483647);
+export const GAME_STATES = {
+  five(s) {
+    if (!plain(s) || Object.keys(s).sort().join() !== "g,n,v,w" || !["de", "en"].includes(s.v) || !NONCE(s.n) || typeof s.w !== "string" || !/^[0-9a-f]{10}$/.test(s.w)) return null;
+    const word = s.v === "de" ? /^[A-ZÄÖÜ]{5}$/ : /^[A-Z]{5}$/;
+    if (!Array.isArray(s.g) || s.g.length < 1 || s.g.length > 5 || !s.g.every((w) => typeof w === "string" && word.test(w))) return null;
+    return { g: s.g.slice(), n: s.n, v: s.v, w: s.w };
+  },
+  mines(s) {
+    if (!plain(s) || Object.keys(s).sort().join() !== "b,n,s,v" || s.v !== "9x9" || !NONCE(s.n) || typeof s.b !== "string" || !/^[0-9a-f]{81}$/.test(s.b) || !isInt(s.s, 0, 999)) return null;
+    return { b: s.b, n: s.n, s: s.s, v: s.v };
+  },
+};
+
+/** The four namespaces. Returns the canonical object or null when anything is off. */
 export function cleanSync(ns, j) {
   if (!plain(j)) return null;
   if (ns === "badges") {
@@ -65,6 +82,20 @@ export function cleanSync(ns, j) {
       out.c[k] = v;
     }
     if (live > SAVED_CAP || dead > TOMBSTONE_CAP) return null;
+    return out;
+  }
+  if (ns === "games") {
+    // { c: { five: [state | null, at], mines: [...] } }: the newest `at` wins per game; null = the round ended (cleared everywhere)
+    if (Object.keys(j).some((k) => k !== "c")) return null;
+    const c = j.c ?? {};
+    if (!plain(c)) return null;
+    const out = { c: {} };
+    for (const k of Object.keys(c).sort()) {
+      if (!Object.hasOwn(GAME_STATES, k)) return null;
+      const v = cell(c[k], (x) => x === null || GAME_STATES[k](x) !== null);
+      if (!v) return null;
+      out.c[k] = v[0] === null ? v : [GAME_STATES[k](v[0]), v[1]];
+    }
     return out;
   }
   return null;

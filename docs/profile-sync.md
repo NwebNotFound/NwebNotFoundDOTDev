@@ -14,8 +14,17 @@ Signed in with Discord, these follow you to every device you sign in on:
 | Badges found on a device (Terminal secrets, Studio B, Music, "First boot", ...), and their progress | `user_sync`, namespace `badges` | Union. The earliest date wins, progress takes the larger value, the Studio B bits add up. |
 | Chirp follows and saved posts | `user_sync`, namespace `chirp` | The newer change wins per source or post. Unfollowing and unsaving travel too. |
 | Wallpaper | `user_sync`, namespace `desk` | The newer choice wins. |
+| An unfinished round of Five or Pixel Mines | `user_sync`, namespace `games` | The newest move wins per game. A round finished (or abandoned with New game) on one device is cleared on the others. |
 
 **Not synced, on purpose:** the window layout (which windows are open, where, how big). Screens differ between a phone and a desktop, so each device keeps its own. Also never synced: drafts, admin keys, `nwebos.user`, `nwebos.loggedout`, Pixel Wand sketches, anything from the private reader or admin.
+
+## Unfinished game rounds
+
+Five and Pixel Mines keep the round in progress in `localStorage` (`nwebos.games.resume`) for everyone, guests included, so closing the window or reloading the page picks up where it stopped, with the note "Weiter, wo du aufgehört hast." / "Picking up where you left off." and New game still at hand.
+- **What is kept.** Five: the word list language, the submitted guesses (letters typed but not entered stay in the tab) and the scrambled word. Pixel Mines: the size, the scrambled board (mines, open squares, flags) and the elapsed seconds. Five saves after each entered guess, Pixel Mines 0.4 s after the last move and when the window closes or the tab is hidden.
+- **Shape.** `{ c: { five: [state | null, at], mines: [state | null, at] } }`. `at` is the time of the move; `null` means the round ended. `five` = `{ g: [1-5 guesses], n, v: "de" | "en", w }`, `mines` = `{ b: 81 hex digits, n, s: 0-999, v: "9x9" }`. `n` is a number from 1 to 2^31-1 that scrambles `w` and `b`. That is not encryption (the code is public), only a guard against reading the answer at a glance in devtools or storage. The server checks the shape strictly (`src/sync.js` `GAME_STATES`), and the client applies the same check before it uploads anything, so a damaged save can never stop sync for the page. Restoring checks again: 10 mines, no open mine, no flag on an open square; otherwise the save is dropped.
+- **Fair play.** The mine layout only rebuilds the board; no mine is shown. A finished round is cleared at once (before its score is sent), so it can neither be reopened nor counted twice on this device. The empty cell travels, so a round finished on device B is cleared on device A at A's next load (a game window that is already open then switches too). Two devices playing the same round at the same moment before either syncs could each finish it; the server's stats count what each device sends.
+- **Requests.** No request per move: a move only marks the namespace for the usual debounced write (5 s, plus the `keepalive` flush when the tab is hidden). A session typically writes the `games` row a few times.
 
 **Guests** keep everything in this browser only, exactly as before. Nothing is sent. When a guest signs in, what the device has is merged into the account once (below).
 
@@ -32,8 +41,8 @@ For each setting the account has not stored (no row at all, or an empty field), 
 
 ## How it works
 
-- **No extra request on page load.** The first `/api/me` of a page is asked as `/api/me?sync=1`; the answer carries `sync: { badges: { rev, json }, chirp: {...}, desk: {...} }`. Later checks (every foreground, at most once a minute) are plain `/api/me`. Only an account change in a running tab asks once more.
-- **Writes** are `POST /api/profile/sync` with `{ ns, rev, json }`. Same-origin owner guard as the other profile writes (foreign `Origin`: 403, no session: 401). The server accepts only the three namespaces, only keys from fixed lists (badge ids, Chirp sources, wallpapers, `s:<post id>`), and at most 8 KB per namespace (413). It stores its own canonical re-serialisation, never the request text.
+- **No extra request on page load.** The first `/api/me` of a page is asked as `/api/me?sync=1`; the answer carries `sync: { badges: { rev, json }, chirp: {...}, desk: {...}, games: {...} }`. Later checks (every foreground, at most once a minute) are plain `/api/me`. Only an account change in a running tab asks once more.
+- **Writes** are `POST /api/profile/sync` with `{ ns, rev, json }`. Same-origin owner guard as the other profile writes (foreign `Origin`: 403, no session: 401). The server accepts only the four namespaces, only keys from fixed lists (badge ids, Chirp sources, wallpapers, `s:<post id>`, `five`, `mines`), and at most 8 KB per namespace (413). It stores its own canonical re-serialisation, never the request text.
 - **Debounced.** A change is sent about 5 seconds later, and once more with `keepalive` when the page is hidden or closed. There is no polling. A payload that equals what the server already has is not sent; the server also skips the write when the stored text is identical.
 - **Conflicts.** `rev` is a counter. A write with an old `rev` gets `409` with the current row; the client merges (rules above) and retries once, without another read. Two tabs or a lost response therefore cannot double-apply: every merge rule is idempotent (union, earliest date, maximum, newest stamp), so applying the same data twice changes nothing.
 - **First sign-in on a device.** A device that has never synced a namespace merges what it has with the account's row. For "newest wins" values the device's stamp is 0, so the account's value wins a clash; values only the device has are added and uploaded once. An account without a row for a namespace gets one only if the device has something to put in it. Signing in with a different account on the same device starts over as a new device (the device's discoveries are then added to that account too).
@@ -45,7 +54,7 @@ For each setting the account has not stored (no row at all, or an empty field), 
 ## Cost per signed-in session
 
 Cloudflare free tier in mind (workers, D1 rows read and written):
-- Load: 0 extra requests. `/api/me?sync=1` reads at most 3 more rows (one query on the primary key prefix).
+- Load: 0 extra requests. `/api/me?sync=1` reads at most 4 more rows (one query on the primary key prefix).
 - Writes: one `POST /api/profile/sync` per namespace that changed, each 1 read and at most 1 row written (0 when nothing changed). A typical session writes 0 to 3 rows. A conflict adds one request.
 - Pages that stay open do not poll.
 
