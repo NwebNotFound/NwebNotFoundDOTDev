@@ -760,6 +760,16 @@
       document.dispatchEvent(new CustomEvent("nwebos:query", { detail: { key: "chirp", params: chirpParams(f, view) } }));
       return;
     }
+    // A post's picture or name: its source's filter with the profile on top, the same as choosing that tab.
+    if ((b = t.closest(".chirp a[data-ch-prof-go]"))) {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var profRoot = b.closest(".chirp"), tab = profRoot && $('.ch-tabs a[data-ch-f="' + new URL(b.href).searchParams.get("f") + '"]', profRoot);
+      if (!tab) return;
+      e.preventDefault(); tab.click();
+      var prof = $('[data-ch-prof="' + b.dataset.chProfGo + '"]', profRoot);
+      if (prof && !prof.hidden) { prof.scrollIntoView({ block: "start" }); prof.focus({ preventScroll: true }); }
+      return;
+    }
     if ((b = t.closest(".chirp .ch-gb"))) { chirpGroup(b); return; }
     if ((b = t.closest(".chirp [data-ch-follow]"))) {
       var followed = follows(), source = b.dataset.chFollow, home = b.closest("[data-ch-feed]");
