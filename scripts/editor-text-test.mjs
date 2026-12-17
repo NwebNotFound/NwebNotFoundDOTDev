@@ -28,7 +28,7 @@ const conv = (h) => X.htmlToMarkdown(parseHtml(h));
 assert.equal(conv("<h1>Titel</h1><p>Ein <b>fetter</b> und <i>schiefer</i> Satz.</p>"), "## Titel\n\nEin **fetter** und _schiefer_ Satz.");
 assert.equal(conv("<h3>A</h3><h4>B</h4>"), "### A\n\n#### B");
 assert.equal(conv('<p><a href="https://x.de/a_(b)">Link</a> <a href="javascript:alert(1)">weg</a> <a href="/rel">rel</a> <a href="#toc">anker</a> <a href="//evil.com">p</a> <a href="data:text/html,x">d</a></p>'),
-  "[Link](https://x.de/a_%28b%29) weg [rel](/rel) anker p d");
+  "[Link](https://x.de/a%5F%28b%29) weg [rel](/rel) anker p d");
 assert.equal(conv("<p>a<script>alert(1)</script><style>p{}</style><!-- c -->b</p>"), "ab");
 assert.equal(conv('<p>Bild <img src="https://evil/x.png" alt="x"> hier</p>'), "Bild hier");
 assert.equal(conv("<ul><li>Eins<ul><li>Zwei</li></ul></li><li>Drei</li></ul><ol start=3><li>a</li><li>b</li></ol>"), "- Eins\n  - Zwei\n- Drei\n\n3. a\n4. b");
@@ -58,8 +58,14 @@ assert.equal(X.pasteMarkdown("<p>" + "a".repeat(1600000) + "</p>", "a", parse), 
 // every output renders as intended
 assert.equal(renderMarkdown(conv("<p>x <b>y</b> <i>z</i> <b><i>w</i></b></p>")), "<p>x <strong>y</strong> <em>z</em> <strong><em>w</em></strong></p>");
 
+// a crafted Word list level cannot blow up the indent
+assert.ok(conv('<p style="mso-list:l0 level200000000 lfo1">x</p>').length < 40);
+
 // ---- URL
-assert.equal(X.asUrl(" https://a.de/x_(1) "), "https://a.de/x_%281%29");
+assert.equal(X.asUrl(" https://a.de/x_(1) "), "https://a.de/x%5F%281%29");
+assert.equal(X.asUrl("https://x.com/*a*/_b_"), "https://x.com/%2Aa%2A/%5Fb%5F");
+assert.equal(conv('<p><a href="https://x.com/*a*/-_b_">t</a></p>'), "[t](https://x.com/%2Aa%2A/-%5Fb%5F)");
+assert.ok(!renderMarkdown("[t](https://x.com/%2Aa%2A/%5Fb%5F)").includes("<em>"));
 assert.equal(X.asUrl("javascript:alert(1)"), null);
 assert.equal(X.asUrl("https://a.de mehr"), null);
 const T1 = (v, s, e, u) => { const ed = X.pasteUrlOverSelection(v, s, e, u); return ed && X.applyEdit(v, ed); };
@@ -84,6 +90,13 @@ assert.deepEqual(I("ein **Wort**", 6, 10), ["ein **_Wort_**", "Wort"]);   // nes
 assert.deepEqual(B("ein *Wort*", 5, 9), ["ein *__Wort__*", "Wort"]);
 assert.deepEqual(I("**_Wort_**", 3, 7), ["**Wort**", "Wort"]);
 assert.deepEqual(B("**_Wort_**", 3, 7), ["_Wort_", "Wort"]);
+// two separate bold spans are not one: the outer markers stay, the selection is wrapped like plain text
+assert.deepEqual(B("**a** und **b**", 0, 15), ["__**a** und **b**__", "**a** und **b**"]);
+{ const r = B("*a **b** c*", 3, 10); assert.equal(r[0].replace(/[^*_]/g, "").length % 2, 0, "balanced markers"); assert.ok(!/\*\*__b\*\*/.test(r[0]), r[0]); }
+assert.deepEqual(B("**a **n** b**", 0, 13), ["a **n** b", "a **n** b"]);   // really one span with a nested one
+// literal markers are not a style
+assert.deepEqual(I("2*3*4", 2, 3), ["2*_3_*4", "3"]);   // the asterisks are text, not an italic to remove
+assert.equal(I("snake_case here", 0, 15), null);
 assert.deepEqual(C("ein Wort", 4, 8), ["ein `Wort`", "Wort"]);
 assert.deepEqual(C("ein `Wort`", 5, 9), ["ein Wort", "Wort"]);
 assert.deepEqual(C("a`b", 0, 3), ["`` a`b ``", "a`b"]);

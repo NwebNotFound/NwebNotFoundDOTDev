@@ -97,18 +97,38 @@ export function toggleInline(value, s, e, style, placeholder) {
   if (s >= e) return null;
   // A selection that includes the markers counts as being inside them.
   const inner0 = value.slice(s, e), ml = /^[*_`]*/.exec(inner0)[0].length, mr = /[*_`]*$/.exec(inner0)[0].length;
-  if (ml + mr < inner0.length) { s += ml; e -= mr; }
+  if (ml + mr < inner0.length && balancedInside(inner0, ml, mr)) { s += ml; e -= mr; }
   let ls = s, re = e;
   while (ls > 0 && MARK.test(value[ls - 1])) ls--;
   while (re < value.length && MARK.test(value[re])) re++;
   const L = value.slice(ls, s), R = value.slice(e, re), inner = value.slice(s, e);
-  const has = presence(style, L, R);
+  // Markers glued to letters ("2*3*4", "snake_case") are literal characters, not a style.
+  const has = style !== "code" && (isLetter(value[ls - 1]) || isLetter(value[re])) ? null : presence(style, L, R);
   if (has) {
     const [l2, r2] = peel(L, R, has, takes(style));
     return { from: ls, to: re, text: l2 + inner + r2, sel: [ls + l2.length, ls + l2.length + inner.length] };
   }
-  const [open, close] = style === "code" ? codeWrap(inner) : [markerFor(style, L, R), markerFor(style, L, R)];
+  // The renderer reads no italic with a * or _ inside, so there is nothing valid to write: leave the text alone.
+  if (style === "italic" && /[*_]/.test(inner)) return null;
+  const [open, close] = style === "code" ? codeWrap(inner) : [markerFor(style, L, R + inner), markerFor(style, L, R + inner)];
   return { from: s, to: e, text: open + inner + close, sel: [s + open.length, s + open.length + inner.length] };
+}
+
+// The markers at both ends of a selection only belong to one styled span when the text between them keeps its own
+// markers in pairs: "**a** and **b**" has a closer after the first "a", so its outer pairs are two spans, not one.
+function balancedInside(text, ml, mr) {
+  const inner = text.slice(ml, text.length - mr);
+  for (const c of new Set(text.slice(0, ml) + text.slice(text.length - mr))) {
+    let depth = 0;
+    for (const m of inner.matchAll(new RegExp("\\" + c + "+", "g"))) {
+      const before = inner[m.index - 1], after = inner[m.index + m[0].length];
+      const open = (!before || /\s/.test(before)) && after && !/\s/.test(after);
+      const close = before && !/\s/.test(before) && (!after || /\s/.test(after));
+      if (open) depth++; else if (close && --depth < 0) return false;
+    }
+    if (depth !== 0) return false;
+  }
+  return true;
 }
 
 const LEADING = /^(\s*(?:>\s?)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?:#{1,6}[ \t]+)?)/;
@@ -147,13 +167,17 @@ function multiLine(value, s, e, style) {
 
 /* ---- link ---------------------------------------------------------------------------------------------------- */
 
+// Characters of an address that Markdown would read as syntax (the renderer runs its emphasis rules over the whole
+// line, href included) are written as %XX, which every browser treats as the same address.
+const URL_ESC = /[ ()<>"\\*_`\[\]]/g;
+const pct = (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0");
 const URL_ONLY = /^(?:https?:\/\/[^\s<>"]+|mailto:[^\s<>"]+)$/i;
 
 /** A clipboard text that is exactly one web or mail address, made safe for a Markdown link; else null. */
 export function asUrl(text) {
   const t = String(text ?? "").trim();
   if (!t || t.length > 2000 || !URL_ONLY.test(t) || /[\u0000-\u001f\u007f-\u009f]/.test(t)) return null;
-  return t.replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"));
+  return t.replace(URL_ESC, pct);
 }
 
 /** Ctrl+K: [text](https://) with the address selected. Without text: the word under the caret, else a placeholder. */
@@ -346,7 +370,7 @@ export function safeUrl(raw) {
   if (!u || u.length > 2000 || /[\u0000-\u001f\u007f-\u009f]/.test(u)) return null;
   if (!/^(?:https?:\/\/|mailto:)/i.test(u) && (/^[a-z][a-z0-9+.-]*:/i.test(u) || !u.startsWith("/") || u.startsWith("//"))) return null;
   if (/^https?:\/\/$/i.test(u)) return null;
-  return u.replace(/[ ()<>"\\]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+  return u.replace(URL_ESC, pct);
 }
 
 const SKIP = new Set(["SCRIPT", "STYLE", "HEAD", "TITLE", "META", "LINK", "NOSCRIPT", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "SVG",
@@ -462,7 +486,7 @@ function splitBreaks(runs) {
 const oneLine = (runs, noBold) => splitBreaks(runs).map((g) => renderRuns(g, noBold)).filter(Boolean).join(" ");
 
 const LIST_PARA = /mso-list\s*:\s*(?!none)[^;]*?level(\d+)/i;
-const msoLevel = (n) => { const m = LIST_PARA.exec(styleOf(n)); return m ? parseInt(m[1], 10) : 0; };
+const msoLevel = (n) => { const m = LIST_PARA.exec(styleOf(n)); return m ? Math.min(parseInt(m[1], 10), 6) : 0; };
 const msoOrdered = (n) => {
   let mark = "";
   const walk = (x) => { for (const c of kids(x)) { if (c.nodeType !== 1) continue; if (/mso-list\s*:\s*ignore/.test(styleOf(c))) { mark = mark || rawText(c); } else walk(c); } };
@@ -482,7 +506,7 @@ function listLines(listNode, f, depth) {
       if (node.nodeType !== 1) { inlineInto(node, runs, h); return; }
       const t = tagOf(node);
       if (SKIP.has(t) || hidden(node)) return;
-      if (t === "UL" || t === "OL") { nested.push(...listLines(node, h, depth + 1)); return; }
+      if (t === "UL" || t === "OL") { nested.push(...listLines(node, h, Math.min(depth + 1, 5))); return; }
       const h2 = fmtFor(node, h);
       if (BLOCK.has(t) || hasBlock(node)) { runs.push({ br: true }); for (const c of kids(node)) take(c, h2); runs.push({ br: true }); return; }
       inlineInto(node, runs, h);
