@@ -1708,9 +1708,9 @@
     }, 75);
   }
   var meP = readSession();
-  document.addEventListener("visibilitychange", () => queueSessionCheck(true));
-  window.addEventListener("focus", () => queueSessionCheck(true));
-  window.addEventListener("pageshow", e => { if (e.persisted) queueSessionCheck(true); });
+  document.addEventListener("visibilitychange", () => queueSessionCheck());
+  window.addEventListener("focus", () => queueSessionCheck());
+  window.addEventListener("pageshow", e => { if (e.persisted) queueSessionCheck(); });
   window.NwebOS.session = function () { return meP; };
   window.NwebOS.guestbook = function (win) { guestbook(win); };
   $("[data-login-link]").href = L.login + encodeURIComponent(location.href);

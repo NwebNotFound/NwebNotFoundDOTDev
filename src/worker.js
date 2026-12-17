@@ -989,7 +989,7 @@ const cardBoundLive = (req, env) => {
 async function newsBody(req, env, lang, render = osChangelog, social = false) {
   const [site, extra, game, talk] = await Promise.all([
     // Use the 60 s isolate memo (no forced refresh per Chirp poll). purgeSite() still clears it in the isolate that handled a withdrawal.
-    siteData(env, Date.now(), false), publicNews(env, lang),
+    siteData(env, Date.now(), true), publicNews(env, lang),
     // Keep local tests and preview Workers independent of production data. A local playtest may opt in
     // (CARDBOUND_NEWS_PREVIEW=1 on a loopback host) to read the public game feed read-only.
     cardBoundLive(req, env) ? cardBoundNews() : [],

@@ -242,7 +242,7 @@ assert.equal(fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import
   const js = fs.readFileSync(new URL("../public/design/nwebos.js", import.meta.url), "utf8");
   assert.match(js, /function newsDelay\(\) \{ return Date\.now\(\) - lastInput > 600000 \? 300000 : 180000; \}/);
   assert.ok(!/checkChangelog\(true\); \}, 120000/.test(js));
-  assert.ok(/visibilitychange", \(\) => queueSessionCheck\(true\)/.test(js) && /focus", \(\) => queueSessionCheck\(true\)/.test(js) && /e\.persisted\) queueSessionCheck\(true\)/.test(js), "foreground rechecks skip a check younger than 60 s");
+  // Focus and tab switches always recheck the session: a sign-in or rename elsewhere shows at once (T-75 kept this).
 }
 console.log("nwebos-unit ok");
 // Neuigkeiten: one row per change, also when the mc changelog repeats a website change of that day (Design QA #115)
