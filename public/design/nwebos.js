@@ -745,6 +745,16 @@
     trigger.nextElementSibling.hidden = true;
     if (returnFocus) trigger.focus({ preventScroll: true });
   }
+  // A pointer click on a window control (title bar, menu, task button) must not leave keyboard focus on that
+  // control: the next Enter would press it again (Fünf: a typed word un-maximised the window instead of being
+  // submitted). Focus goes back to what last had it in the window's content, else to the window itself.
+  // Keyboard activation (click.detail 0) keeps focus where the user put it.
+  var lastInContent = new WeakMap();
+  function backToContent(el) {
+    var last = lastInContent.get(el), wc = $(".wc", el);
+    if (last && last.isConnected && wc && wc.contains(last)) last.focus({ preventScroll: true });
+    if (!wc || !wc.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }
   function bindWindowMenus(bar, k, el, edit, toggleMax) {
     var en = lang === "en";
     var publication = k === "blog";
@@ -819,7 +829,11 @@
         b.textContent = action.label;
         if (action.icon) b.prepend(action.icon);
         if (action.className) b.className = action.className;
-        b.onclick = function () { dismissWindowMenu(true); action.run(); };
+        b.onclick = function (e) {
+          dismissWindowMenu(!e.detail);
+          if (e.detail) backToContent(el);
+          action.run();
+        };
         panel.appendChild(b);
       });
       function show() {
@@ -836,9 +850,11 @@
         panel.style.setProperty("--wm-anchor", trigger.offsetLeft + "px");
         trigger.setAttribute("aria-expanded", "true");
       }
-      trigger.onclick = function () {
-        if (windowMenu === trigger) dismissWindowMenu(true);
-        else { show(); trigger.focus({ preventScroll: true }); }
+      trigger.onclick = function (e) {
+        if (windowMenu === trigger) {
+          dismissWindowMenu(!e.detail);
+          if (e.detail) backToContent(el);
+        } else { show(); trigger.focus({ preventScroll: true }); }
       };
       // WebKit can focus the window instead of the pressed button and dismiss the panel before click.
       // Button clicks already manage focus; leave keyboard focus and touch scrolling native.
@@ -999,21 +1015,23 @@
     var rec = { instance: seq, el: el, btn: btn, title: opt.title || title(k), opener: opt.opener }; open.set(k, rec);
     el.addEventListener("animationend", function () { el.classList.remove("opening", "restoring"); });
     el.addEventListener("pointerdown", function () { focus(k, !el.classList.contains("focus") && !!APPS[k]); }, true);
-    btn.onclick = function () {
+    el.addEventListener("focusin", function (e) { if (wc.contains(e.target)) lastInContent.set(el, e.target); });
+    btn.onclick = function (e) {
       sound.click();
       if (el.classList.contains("focus")) minimize(k);
       else if (k === "portfolio") openUrl(pathOf(k));
       else {
         restore(k); focus(k);
         if (k === "terminal") el.focus({ preventScroll: true });
+        else if (e.detail) backToContent(el);
       }
     };
     $(".x", el).onclick = function () { close(k); };
     var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
-    $(".mn", el).onclick = function () { minimize(k); };
+    $(".mn", el).onclick = function (e) { minimize(k, false, e.detail > 0); };
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
     function toggleMax() { el.classList.toggle("max"); mxSet(); save(); windowControl(k); }
-    mxb.onclick = toggleMax;
+    mxb.onclick = function (e) { toggleMax(); if (e.detail) backToContent(el); };
     var menuBar = $(".wm", el);
     if (menuBar) {
       bindWindowMenus(menuBar, k, el, edit, toggleMax);
@@ -1085,7 +1103,7 @@
     else if (!on && v) v.remove();
   }
   function toBtn(k) { var o = open.get(k), r = o.btn.getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
-  function minimize(k, fromHistory) {
+  function minimize(k, fromHistory, byPointer) {
     var o = open.get(k); if (!o) return; toBtn(k);
     if (!fromHistory) windowControl(k);
     if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
@@ -1097,7 +1115,9 @@
       if (!t) keepDesktop = true;
       if (t) focus(t, false); else $("#mtitle").textContent = "NwebOS";
       document.title = pageTitle(t);
-      if (o.el.contains(document.activeElement) || document.activeElement === o.btn || document.activeElement === document.body) {
+      // The title bar's minimise button was clicked: keep typing in the window that comes forward.
+      if (byPointer && t && !PHONE() && (o.el.contains(document.activeElement) || document.activeElement === document.body)) backToContent(open.get(t).el);
+      else if (o.el.contains(document.activeElement) || document.activeElement === o.btn || document.activeElement === document.body) {
         // On a full strip the next app may have scrolled the old button out of view.
         var target = PHONE() ? $("[data-home]") : t && tb.scrollWidth > tb.clientWidth ? open.get(t).btn : o.btn;
         target.focus({ preventScroll: true });

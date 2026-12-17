@@ -431,9 +431,13 @@
       return res;
     }
     function onkey(e) {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea,.wm")) return;
-      var k = e.key.toUpperCase(), onBtn = e.target.closest && e.target.closest("button");
-      if ((k === "ENTER" || e.key === " ") && onBtn) return;   // a focused button keeps its own Enter/Space
+      if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || e.target.closest("input,textarea,select,[contenteditable],.wm")) return;
+      var k = e.key.toUpperCase(), onBtn = e.target.closest("button");
+      // A focused button keeps its own Enter/Space. Exception: letters typed in the current row make Enter the
+      // word's, even on a title-bar button, so a typed word never un-maximises or closes the window. With an
+      // empty row (or a finished game) a keyboard user's Enter still presses Close or Maximise; Space always does.
+      var typing = !done && col > 0 && onBtn && onBtn.closest(".wt");
+      if ((k === "ENTER" || e.key === " ") && onBtn && !(typing && k === "ENTER")) return;
       if (/^[A-ZÄÖÜ]$/.test(k) || k === "ENTER" || k === "BACKSPACE") { e.preventDefault(); key(k); }
     }
     K.addEventListener("click", function (e) { var b = e.target.closest("[data-k]"); if (b) { key(b.dataset.k); win.focus({ preventScroll: true }); } });

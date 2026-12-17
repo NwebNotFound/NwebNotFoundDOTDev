@@ -125,7 +125,8 @@ def desktop(browser, night):
     view.click()
     command(win, "Restore").click()
     expect(win).not_to_have_class(re.compile(r"\bmax\b"))
-    expect(view).to_be_focused()
+    # A command chosen with the mouse hands focus back to the window, so the next Enter is not the menu's.
+    expect(win).to_be_focused()
     view.click()
     page.keyboard.press("Tab")
     expect(command(win, "Minimise")).to_be_focused()

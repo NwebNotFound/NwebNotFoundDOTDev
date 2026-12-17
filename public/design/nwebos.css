@@ -80,6 +80,10 @@ button.dicon{font:inherit}
 /* ---------- windows ---------- */
 #wins{position:absolute;inset:0 0 36px 0;pointer-events:none}
 .win{position:absolute;left:0;top:0;display:flex;flex-direction:column;min-width:min(260px,100%);min-height:min(160px,100%);max-width:100%;max-height:100%;border:3px solid var(--frame);border-top:0;border-radius:8px 8px 3px 3px;background:var(--win);box-shadow:2px 3px 0 rgba(0,0,0,.22);pointer-events:auto;transform:translate(var(--x),var(--y));will-change:transform}
+/* Caret browsing (F7 in Chrome, Edge and Firefox) paints a text caret wherever you click. In an app window that is a
+   stray cursor on tiles and labels (Fünf, 17 Dec). Fields and reading text (article) keep theirs. */
+.win{caret-color:transparent}
+.win :where(input,textarea,select,[contenteditable],article){caret-color:auto}
 .win.opening{animation:wopen .22s cubic-bezier(.2,.9,.25,1.1)}
 @keyframes wopen{from{opacity:0;transform:translate(var(--x),var(--y)) scale(.9)}}
 .win.closing{animation:wclose .16s ease-in forwards}
