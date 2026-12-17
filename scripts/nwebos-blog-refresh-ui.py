@@ -329,14 +329,14 @@ def changelog(browser):
     live = Blog(browser, "channel")
     p = live.page("/en/chirp?area=website", clock=True)
     view = p.locator(".win.focus .chirp")
-    log = view.locator('[data-ch-feed="changelog"]')
-    home = view.locator('[data-ch-feed="home"]')
-    website = log.locator('[data-chf="website"]')
-    updates = log.locator(".ch-tl")
+    # One timeline: ?area=website lands on the Updates filter; music and blog rows are in the same feed, hidden by it.
+    feed = view.locator('[data-ch-feed="home"]')
+    website = view.locator('.ch-tabs [data-ch-f="updates"]')
+    updates = feed.locator(".ch-tl")
     p.wait_for_function("document.querySelector('#app-chirp').dataset.etag")
     assert "/api/changelog?lang=en&view=chirp" in live.requests
-    expect(view.locator('[data-ch-tab="changelog"]')).to_have_attribute("aria-selected", "true")
-    expect(website).to_have_attribute("aria-pressed", "true")
+    expect(view).to_have_attribute("data-f", "updates")
+    expect(website).to_have_attribute("aria-current", "page")
     website.focus()
     p.clock.fast_forward(120001)
     p.wait_for_function("newsResponses.length >= 2")
@@ -347,10 +347,10 @@ def changelog(browser):
     p.clock.fast_forward(120001)
     expect(updates).to_contain_text("Update 2")
     expect(website).to_be_focused()
-    # Publications of the same day land on Home, never in the technical Changelog, and Home shows no PR numbers.
-    expect(home.locator('a[href="/en/music?track=abc"]')).to_have_count(1)
-    expect(updates.locator('[data-t="music"]')).to_have_count(0)
-    expect(home.locator('a[href*="/pull/"]')).to_have_count(0)
+    # Publications of the same day sit in the same timeline, but the Updates filter hides them; release notes keep their PR link.
+    expect(feed.locator('a[href="/en/music?track=abc"]')).to_have_count(1)
+    expect(feed.locator('.ch-row[data-t="music"]')).to_be_hidden()
+    expect(updates.locator('.ch-row[data-t="website"] a.release-link').first).to_be_visible()
     # Let the shell process the click, then intercept it at window level. No outbound tab.
     external = updates.locator('a[href$="/pull/302"]')
     expect(external).to_have_attribute("target", "_blank")
@@ -370,9 +370,10 @@ def changelog(browser):
     live.version = 3
     p.clock.fast_forward(120001)
     expect(updates).to_contain_text("Update 3")
-    expect(home.locator('a[href="/en/music?track=abc"]')).to_have_count(0)
+    expect(feed.locator('a[href="/en/music?track=abc"]')).to_have_count(0)
     expect(p.locator(".win .wm-panel:not([hidden])")).to_be_visible()
-    expect(website).to_have_attribute("aria-pressed", "true")
+    expect(website).to_have_attribute("aria-current", "page")
+    expect(view).to_have_attribute("data-f", "updates")
     assert abs(marker.bounding_box()["y"] - y) < 2
     assert p.evaluate("[location.href, history.length]") == history
     p.keyboard.press("Escape")
@@ -420,9 +421,11 @@ def changelog(browser):
     live.version = 2
     live.publish(p, "added")
     expect(updates).to_contain_text("Update 2")
-    view.locator('[data-ch-tab="home"]').click()
-    home.locator('[data-chf="blog"]').click()
-    home.locator('a[href="/en/blog/one"]').click()
+    view.locator('.ch-tabs [data-ch-f="reading"]').click()
+    expect(view).to_have_attribute("data-f", "reading")
+    expect(feed.locator('.ch-row[data-t="blog"]')).to_be_visible()
+    assert p.url.endswith("/en/chirp?f=reading"), p.url
+    feed.locator('a[href="/en/blog/one"]').click()
     expect(p.locator(".win.focus .rd .post h1")).to_have_text("Harmonica 1")
     expect(p.locator(".win .chirp")).to_have_count(1)
     live.close()
@@ -430,40 +433,48 @@ def changelog(browser):
 
 
 def changing_areas(browser):
+    # A source's filter always exists. ?area=stories opens Reading; with nothing to read it says so, a new chapter
+    # appears in place without touching the address or the history, and a later refresh that removes it says so again.
     for phone in (False, True):
         live = Blog(browser, "channel", touch=phone)
         p = live.page("/en/chirp?area=stories", phone=phone, clock=True)
         view = p.locator(".win.focus .chirp")
         home = view.locator('[data-ch-feed="home"]')
+        none = home.locator(".ch-none")
         p.wait_for_function("document.querySelector('#app-chirp').dataset.etag")
-        # A stale shared URL should show All and copy the real, current URL.
-        p.wait_for_function("!location.search && !document.querySelector('#app-chirp').dataset.q")
+        expect(view).to_have_attribute("data-f", "reading")
         before = p.evaluate("history.length")
-        expect(home.locator(".ch-chips")).to_have_count(0)
-        expect(home.locator(".ch-empty")).to_be_visible()
+        expect(home.locator(".ch-row:visible")).to_have_count(0)
+        expect(none).to_have_text("Nothing here right now.")
         live.version = 2
         live.publish(p, "added")
-        stories = home.locator('[data-chf="stories"]')
-        expect(stories).to_be_visible()
-        expect(home.locator('[data-chf=""]')).to_have_attribute("data-count", "3")
+        expect(home.locator(".ch-row:visible")).to_have_count(2)
+        expect(home.locator(".ch-row:visible")).to_contain_text(["Harmonica 1", "The new chapter"])
+        expect(none).to_have_text("")
+        assert p.url.endswith("?area=stories") and p.evaluate("history.length") == before
+        # Another filter and back, by tap or keyboard: the address follows the filter.
+        links = view.locator(".ch-tabs")
+        updates = links.locator('[data-ch-f="updates"]')
         if phone:
-            stories.tap()
+            updates.tap()
         else:
-            stories.focus()
+            updates.focus()
             p.keyboard.press("Enter")
-        expect(home.locator(".ch-row:visible")).to_have_count(1)
-        expect(home.locator(".ch-row:visible")).to_contain_text("The new chapter")
-        assert p.url.endswith("?area=stories")
+        expect(view).to_have_attribute("data-f", "updates")
+        expect(home.locator('.ch-row[data-t="stories"]')).to_be_hidden()
+        assert p.url.endswith("/en/chirp?f=updates"), p.url
+        reading = links.locator('[data-ch-f="reading"]')
+        reading.tap() if phone else reading.click()
+        expect(home.locator('.ch-row[data-t="stories"]')).to_be_visible()
         assert view.evaluate("e => e.scrollWidth <= e.clientWidth+1")
         live.version = 3
         live.publish(p, "edited")
-        expect(home.locator(".ch-chips")).to_have_count(0)
-        expect(home.locator(".ch-empty")).to_be_visible()
-        assert p.evaluate("!location.search && !document.querySelector('#app-chirp').dataset.q")
-        assert p.evaluate("history.length") == before + 1
-        assert p.evaluate("!document.querySelector('[hreflang][href*=stories]')")
+        expect(view).to_have_attribute("data-f", "reading")
+        expect(home.locator(".ch-row:visible")).to_have_count(0)
+        expect(none).to_have_text("Nothing here right now.")
+        assert p.url.endswith("/en/chirp?f=reading"), p.url
         live.close()
-    print("PASS Chirp Home shows only available sources and clears stale shared filters in place")
+    print("PASS Chirp filters keep their place through a refresh, say so when empty and write ?f= into the address")
 
 
 def session_restore(browser):
@@ -481,7 +492,7 @@ def session_restore(browser):
     p = fixture.page("/en/chirp?area=website#2027-01-05")
     p.wait_for_function("held.length === 3", timeout=5000)
     assert p.evaluate("JSON.parse(localStorage.getItem('nwebos.wins')).length") == 5
-    menu = p.locator('.win.focus [data-chf="website"]')
+    menu = p.locator('.win.focus .ch-tabs [data-ch-f="updates"]')
     menu.focus()
     snapshot = "() => [location.href, history.length, document.title, document.querySelector('#mtitle').textContent]"
     before = p.evaluate(snapshot)

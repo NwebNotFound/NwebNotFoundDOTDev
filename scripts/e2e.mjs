@@ -89,7 +89,9 @@ const phoneSuites = new Set([
   "scripts/nwebos-admin-mobile-ui.py", "scripts/nwebos-startup-ui.py", "scripts/nwebos-touch-ui.py",
   "scripts/studio-ui.py", "scripts/fuenf-ui.py", "scripts/draft-import-ui.py",
 ]);
-const enginesFor = script => !BROWSER ? [] :
+// E2E_ONLY=chirp,phone runs only the browser scripts whose path contains one of the words (every HTTP check still runs).
+const ONLY = (process.env.E2E_ONLY || "").split(",").map(s => s.trim()).filter(Boolean);
+const enginesFor = script => !BROWSER || (ONLY.length && !ONLY.some(w => script.includes(w))) ? [] :
   process.env.E2E_WEBKIT === "1" && phoneSuites.has(script) ? ["chromium", "webkit"] : ["chromium"];
 const pyFor = (engine, label, script, ...args) => {
   const env = { ...process.env, PYTHONIOENCODING: "utf-8", NWEBOS_TEST_ENGINE: engine };
@@ -851,7 +853,7 @@ try {
     ok(!/>[^<]*(undefined|\{[a-z_]+\})[^<]*</.test(deAbout.t) && !/>[^<]*(undefined|\{[a-z_]+\})[^<]*</.test(soon.t), "keine Rohkeys oder {Platzhalter} im sichtbaren Text");
     const port = await hub("/portfolio");
     ok(port.s === 200 && port.t.includes('data-app="portfolio"') && !port.t.includes('id="projekte"'), "/portfolio → 200, Projekte-Fenster (keine alte Seite)");
-    { const gb = await hub("/chirp?tab=guestbook"); ok(gb.s === 200 && gb.t.includes('data-app="chirp"') && /<section class="ch-pane" id="ch-p-guestbook"[^>]*data-ch-pane="guestbook">/.test(gb.t) && !gb.t.includes("u-bar"), "/chirp?tab=guestbook → 200, Chirp mit Gästebuch-Tab (keine alte Seite)"); }
+    { const gb = await hub("/chirp?tab=guestbook"); ok(gb.s === 200 && gb.t.includes('data-app="chirp"') && gb.t.includes('<div class="chirp" data-chirp data-f="guestbook" data-view="">') && /<a href="\/chirp\?f=guestbook" data-ch-f="guestbook" aria-current="page">/.test(gb.t) && !gb.t.includes("u-bar"), "/chirp?tab=guestbook → 200, Chirp mit Gästebuch-Filter (keine alte Seite)"); }
     // Chirp: every old address lands on the right tab with one permanent redirect; query and language stay.
     for (const [from, to] of [["/changelog", "/chirp"], ["/de/changelog", "/de/chirp"], ["/en/changelog", "/en/chirp"], ["/changelog?area=cardbound", "/chirp?area=cardbound"],
       ["/en/changelog?area=server", "/en/chirp?area=server"], ["/guestbook", "/chirp?tab=guestbook"], ["/de/guestbook", "/de/chirp?tab=guestbook"], ["/en/guestbook", "/en/chirp?tab=guestbook"],
@@ -859,10 +861,30 @@ try {
       const r = await hub(from);
       ok(r.s === 301 && r.h.get("location") === to, `Chirp: ${from} → 301 ${to}`, `${r.s} ${r.h.get("location")}`);
     }
-    for (const [path, tab] of [["/chirp", "home"], ["/en/chirp?tab=changelog", "changelog"], ["/chirp?area=website", "changelog"], ["/chirp?area=cardbound", "home"], ["/de/chirp?tab=guestbook", "guestbook"], ["/en/chirp?tab=rss", "rss"]]) {
-      const r = await hub(path), sel = r.t.match(/<a role="tab" id="ch-t-(\w+)"[^>]*aria-selected="true"/);
-      ok(r.s === 200 && sel?.[1] === tab && new RegExp(`id="ch-p-${tab}"[^>]*data-ch-pane="${tab}">`).test(r.t), `Chirp: ${path} → Tab ${tab} ohne JavaScript`, `${r.s} ${sel?.[1]}`);
+    // One timeline: the address picks the filter (links, aria-current) or a tool view; the server hides the rest without JavaScript.
+    for (const [path, f, view] of [["/chirp", "all", ""], ["/en/chirp?tab=changelog", "updates", ""], ["/chirp?area=website", "updates", ""], ["/chirp?area=cardbound", "games", ""], ["/chirp?area=blog", "reading", ""], ["/chirp?area=stories", "reading", ""],
+      ["/chirp?f=music", "music", ""], ["/de/chirp?tab=guestbook", "guestbook", ""], ["/chirp?f=following", "following", ""], ["/chirp?f=nope", "all", ""], ["/en/chirp?tab=rss", "all", "rss"], ["/chirp?tab=search&q=blog", "all", "search"], ["/en/chirp?tab=saved", "all", "saved"]]) {
+      const r = await hub(path), lang = path.startsWith("/en") ? "/en" : path.startsWith("/de") ? "/de" : "";
+      const cur = [...r.t.matchAll(/<a [^>]*data-ch-f="(\w+)"[^>]*aria-current="page"/g)].map((m) => m[1]), tools = [...r.t.matchAll(/<a class="ch-tool"[^>]*data-ch-view="(\w+)"[^>]*aria-current="page"/g)].map((m) => m[1]);
+      const open = [...r.t.matchAll(/<section class="ch-pane" data-ch-pane="(\w+)">/g)].map((m) => m[1]), shut = [...r.t.matchAll(/<section class="ch-pane" data-ch-pane="(\w+)" hidden>/g)].map((m) => m[1]);
+      const want = view || "home";
+      ok(r.s === 200 && r.t.includes(`<div class="chirp" data-chirp data-f="${f}" data-view="${view}">`) && (view ? cur.length === 0 && tools.join() === view : cur.join() === f && tools.length === 0) && open.join() === want && shut.length === 3 && !shut.includes(want),
+        `Chirp: ${path} → ${view ? "Ansicht " + view : "Filter " + f} ohne JavaScript`, `${r.s} filter=${cur} tool=${tools} open=${open} shut=${shut}`);
     }
+    { const r = await hub("/en/chirp?f=games"), nav = r.t.match(/<nav class="ch-tabs" aria-label="Chirp">([\s\S]*?)<\/nav>/)?.[1] || "";
+      const links = [...nav.matchAll(/<a href="([^"]*)" data-ch-f="(\w+)"/g)].map((m) => m[2] + "=" + m[1]), tools = [...nav.matchAll(/<a class="ch-tool" href="([^"]*)"[^>]*data-ch-view="(\w+)"[^>]*aria-label="([^"]+)"/g)].map((m) => m[2] + "=" + m[1] + "|" + m[3]);
+      ok(links.join() === "all=/en/chirp,following=/en/chirp?f=following,games=/en/chirp?f=games,music=/en/chirp?f=music,reading=/en/chirp?f=reading,updates=/en/chirp?f=updates,guestbook=/en/chirp?f=guestbook" && tools.join() === "search=/en/chirp?tab=search|Search,saved=/en/chirp?tab=saved|Saved,rss=/en/chirp?tab=rss|Subscribe (RSS)" && !/role="tab"|data-ch-tab|aria-selected/.test(r.t),
+        "Chirp: Filter und Werkzeuge sind gewöhnliche Links (Sprache bleibt), keine Tab-Rollen mehr", links.join() + " " + tools.join()); }
+    // The server applies the filter: other rows and empty days get the hidden attribute, the chosen ones stay.
+    { const shown = (t, f) => [...t.matchAll(/<li data-f="(\w+)"/g)].map((m) => m[1]).filter((x) => !f || x === f).length, cut = (t) => [...t.matchAll(/<li hidden data-f="(\w+)"/g)].map((m) => m[1]);
+      const all = await hub("/chirp"), upd = await hub("/chirp?f=updates"), gb = await hub("/chirp?f=guestbook"), fol = await hub("/chirp?f=following");
+      ok(shown(all.t) > 0 && cut(all.t).length === 0 && shown(upd.t) > 0 && shown(upd.t) === shown(upd.t, "updates") && cut(upd.t).every((x) => x !== "updates") && shown(gb.t) === shown(gb.t, "guestbook") && cut(gb.t).length > 0 && shown(fol.t) === 0 && cut(fol.t).length === cut(all.t).length + shown(all.t),
+        "Chirp: der Filter gilt auch ohne JavaScript (andere Zeilen hidden, Gefolgt leer bis JS)", `all=${shown(all.t)}/${cut(all.t).length} upd=${shown(upd.t)} gb=${shown(gb.t)} fol=${shown(fol.t)}`);
+      const dayHidden = (t) => [...t.matchAll(/<li hidden data-ch-fs="([\w ]*)">/g)].length;
+      ok(dayHidden(all.t) === 0 && dayHidden(gb.t) > 0, "Chirp: Tage ohne Zeile des Filters sind ohne JavaScript ausgeblendet", `${dayHidden(all.t)} ${dayHidden(gb.t)}`); }
+    // A permalink shows the row on All, marked, whatever the filter says.
+    { const r = await hub("/chirp?f=music&post=gb-9999999");
+      ok(r.s === 200 && r.t.includes("ch-gone") && r.t.includes('data-f="music"'), "Chirp: Permalink auf einen fehlenden Beitrag → 200 mit Hinweis statt Fehler", r.s); }
     { const rss = await hub("/en/chirp?tab=rss"), urls = [...rss.t.matchAll(/data-copy-feed="([^"]+)"/g)].map((m) => m[1]);
       ok(urls.length === 15 && urls.includes("https://nwebnotfound.dev/en/changelog/nwebos/feed.xml") && urls.includes("https://nwebnotfound.dev/en/changelog/feed.xml") && urls.includes("https://cardbound.nwebnotfound.dev/feeds/patch-notes.xml") && !urls.some((u) => /guestbook/.test(u)), "Chirp RSS: 15 bestehende Feeds, keiner fürs Gästebuch", urls.join(" "));
       for (const u of urls.filter((u) => u.startsWith("https://nwebnotfound.dev/"))) { const f = await hub(u.slice("https://nwebnotfound.dev".length)); ok(f.s === 200 && /application\/rss\+xml/.test(f.h.get("content-type") || "") && checkWellFormed(f.t).ok && f.t.includes(`<atom:link href="${u}" rel="self"`), `Chirp RSS: ${u} existiert, ist wohlgeformt und nennt sich selbst`, f.s); }
@@ -1528,10 +1550,43 @@ try {
       const away = JSON.stringify(await list()), late = await say(sid), lateHeart = await heart({}, true, rid);
       sql(`UPDATE entries SET hidden = 0 WHERE id = ${sid}`);
       ok(ex.j?.guestbook_hearts?.length === 1 && !away.includes("e2e-antwort") && late.s === 404 && lateHeart.s === 404, "Gästebuch: mit dem Eintrag verschwinden seine Antworten, Herzen stehen im Export", `${late.s} ${lateHeart.s}`);
+      // Hearts and replies on official posts (migration 0031): same rules, their own table, listed under `posts`.
+      { const pid = (await req("/api/changelog?lang=en&view=chirp", { testHost: "nwebnotfound.dev" })).t.match(/data-entry="(release-\d+)"/)?.[1];
+        const ph = (o, on = true, post = pid) => req("/api/guestbook/heart", { ...base, body: { post, on }, ...o }), frag = async () => (await req("/api/changelog?lang=en&view=chirp", { testHost: "nwebnotfound.dev" })).t;
+        const cnt = (t, id, attr) => new RegExp(`data-ch-heart="${id}" data-hearts="(\\d+)"`).exec(t)?.[1];
+        const anon = await ph({ cookie: "" }), foreign = await ph({ origin: "https://evil.example" }), junk = await ph({}, true, "x y"), inj = await ph({}, true, "release-1 OR 1"), long = await ph({}, true, "blog-" + "a".repeat(81)), str = await ph({}, "ja"), none = await req("/api/guestbook/heart", { ...base, body: { post: pid } });
+        ok(!!pid && anon.s === 401 && foreign.s === 403 && junk.s === 400 && inj.s === 400 && long.s === 400 && str.s === 400 && none.s === 400, "Chirp-Herzen: nur angemeldet, gleiche Herkunft, gültige Beitrags-ID und Wert", `${pid} ${anon.s} ${foreign.s} ${junk.s} ${inj.s} ${long.s} ${str.s} ${none.s}`);
+        const on = await ph(), twice = await ph(), mine = await req("/api/guestbook/heart", { cookie: cr, testHost: "nwebnotfound.dev" }), shown = await frag(), other = await ph({}, true, "blog-nicht-da");
+        ok(on.s === 200 && on.j?.hearts === 1 && twice.j?.hearts === 1 && /private/.test(on.h.get("cache-control") || "") && mine.j?.posts?.includes(pid) && Array.isArray(mine.j?.mine) && /private/.test(mine.h.get("cache-control") || "") && cnt(shown, pid) === "1" && other.j?.hearts === 1,
+          "Chirp-Herzen: ein Herz je Konto und Beitrag, GET nennt posts, Zähler im Feed", `${on.s} ${on.j?.hearts} ${twice.j?.hearts} ${JSON.stringify(mine.j)} ${cnt(shown, pid)}`);
+        const ex2 = await req("/api/profile/export", { cookie: cr, testHost: "nwebnotfound.dev" });
+        ok(ex2.j?.chirp_hearts?.some((r) => r.post_id === pid && r.created_at > 0) && ex2.j.chirp_hearts.length === 2 && !ex2.t.includes("sdel") && !("discord_id" in (ex2.j.chirp_hearts[0] || {})), "Profil-Export: chirp_hearts mit Beitrags-ID und Zeit, ohne Konto-ID", JSON.stringify(ex2.j?.chirp_hearts));
+        const off = await ph({}, false), after = await frag(), offAgain = await ph({}, false);
+        ok(off.s === 200 && off.j?.hearts === 0 && offAgain.j?.hearts === 0 && cnt(after, pid) === "0", "Chirp-Herzen: zurücknehmbar, Zähler im Feed wieder 0", `${off.j?.hearts} ${cnt(after, pid)}`);
+        await ph();
+        // Replies to official posts: POST /api/guestbook with `about`, validated like the rest, never together with reply_to.
+        const postAbout = (about, extra = {}) => req("/api/guestbook", { ...base, body: { message: "e2e-ueber-beitrag", token: "XXXX.DUMMY.TOKEN.XXXX", about, ...extra } });
+        const badId = await postAbout("nicht gültig"), injA = await postAbout("release-1' OR '1"), num = await postAbout(5), obj = await postAbout({ a: 1 }), both = await postAbout(pid, { reply_to: sid }), nul = await postAbout(null);
+        const bad = sqlRows(`SELECT COUNT(*) AS n FROM entries WHERE discord_id='${RA}' AND message='e2e-ueber-beitrag' AND about IS NULL`)[0].n;
+        ok(badId.s === 400 && injA.s === 400 && num.s === 400 && obj.s === 400 && both.s === 400 && nul.s === 201 && bad === 1, "Gästebuch: about nur als gültige Beitrags-ID, nie zusammen mit reply_to", `${badId.s} ${injA.s} ${num.s} ${obj.s} ${both.s} ${nul.s} ${bad}`);
+        sql(`DELETE FROM entries WHERE discord_id='${RA}' AND message='e2e-ueber-beitrag'`);
+        const good = await postAbout(pid), row = sqlRows(`SELECT id, about, parent_id FROM entries WHERE id = ${good.j?.id ?? 0}`)[0], pub = (await list()).find((e) => e.id === good.j?.id), f1 = await frag();
+        const under = f1.slice(f1.indexOf(`data-entry="${pid}"`));
+        ok(good.s === 201 && row?.about === pid && row.parent_id === null && pub?.about === pid && /<ul class="ch-thread"><li class="ch-row ch-v re"[^>]*data-gb-id="/.test(under) && under.includes("e2e-ueber-beitrag") && new RegExp(`data-ch-reply="${pid}"[^>]*>(?:(?!</button>).)*<span>1</span>`).test(f1) && (f1.match(/e2e-ueber-beitrag/g) || []).length === 1,
+          "Chirp: Antwort auf einen Beitrag steht unter dem Beitrag, mit Zähler, nicht als eigene Zeile", `${good.s} ${JSON.stringify(row)} ${pub?.about}`);
+        const ex3 = await req("/api/profile/export", { cookie: cr, testHost: "nwebnotfound.dev" });
+        ok(ex3.j?.guestbook?.some((g) => g.about === pid && g.message === "e2e-ueber-beitrag"), "Profil-Export: Antworten auf Beiträge nennen den Beitrag (about)", JSON.stringify(ex3.j?.guestbook));
+        sql(`UPDATE entries SET hidden = 1 WHERE id = ${good.j?.id}`); const hiddenFrag = await frag(); sql(`UPDATE entries SET hidden = 0 WHERE id = ${good.j?.id}`);
+        ok(!hiddenFrag.includes("e2e-ueber-beitrag") && !new RegExp(`data-ch-reply="${pid}"[^>]*>(?:(?!</button>).)*<span>1</span>`).test(hiddenFrag), "Chirp: ausgeblendete Antwort verschwindet samt Zähler aus dem Feed", "");
+        // A reply older than the newest 50 top-level entries still hangs under its post and still counts (local e2e database only).
+        for (let i = 0; i < 55; i++) sql(`INSERT INTO entries (name, message, discord_id) VALUES ('Flut', 'e2e-flut', '${RA}')`);
+        const flood = await frag(), floodUnder = flood.slice(flood.indexOf(`data-entry="${pid}"`)); sql(`DELETE FROM entries WHERE message = 'e2e-flut'`);
+        ok(/<ul class="ch-thread"><li class="ch-row ch-v re"[^>]*data-gb-id="/.test(floodUnder) && floodUnder.includes("e2e-ueber-beitrag") && new RegExp(`data-ch-reply="${pid}"[^>]*>(?:(?!</button>).)*<span>1</span>`).test(flood),
+          "Chirp: Antwort auf einen Beitrag bleibt unter ihrem Beitrag, auch hinter mehr als 50 neueren Einträgen", ""); }
       await heart();
       const del = await req("/api/profile/delete", { ...base, body: { confirm: "delete" } });
-      const left = sqlRows(`SELECT (SELECT COUNT(*) FROM entries WHERE discord_id='${RA}') AS e, (SELECT COUNT(*) FROM entry_hearts WHERE discord_id='${RA}') AS h`)[0];
-      ok(del.s === 200 && left.e === 0 && left.h === 0, "Gästebuch: Profil löschen entfernt eigene Antworten und Herzen", JSON.stringify(left)); }
+      const left = sqlRows(`SELECT (SELECT COUNT(*) FROM entries WHERE discord_id='${RA}') AS e, (SELECT COUNT(*) FROM entry_hearts WHERE discord_id='${RA}') AS h, (SELECT COUNT(*) FROM post_hearts WHERE discord_id='${RA}') AS p`)[0];
+      ok(del.s === 200 && left.e === 0 && left.h === 0 && left.p === 0, "Gästebuch: Profil löschen entfernt eigene Antworten und Herzen, auch die auf Chirp-Beiträge", JSON.stringify(left)); }
     const hide = await AP("POST", `/api/admin/guestbook/${sid}/hide`, {});
     const gbPub = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }), gbAdm = await AP("GET", "/api/admin/guestbook?filter=hidden");
     ok(hide.s === 200 && !JSON.stringify(gbPub.j).includes("e2e-ausblenden") && JSON.stringify(gbAdm.j).includes("e2e-ausblenden"), "Verwaltung: ausgeblendeter Gästebucheintrag nicht öffentlich, in der Moderation sichtbar", hide.s);
@@ -1639,8 +1694,11 @@ try {
     const win = await req("/chirp?tab=changelog", { testHost: "nwebnotfound.dev", os: true }), winEn = await req("/en/chirp?tab=changelog", { testHost: "nwebnotfound.dev", os: true }), mcPage = await req("/changelog");
     ok(win.t.includes("E2E-Automatik") && win.t.includes("E2E-Serverneuigkeit") && winEn.t.includes("E2E automation") && mcPage.t.includes("E2E-Serverneuigkeit") && mcPage.t.includes("Automatisch aus den Änderungen") && !mcPage.t.includes("E2E-Automatik"),
       "Changelog-Automatik: Chirp (DE/EN) und mc-/changelog (nur Server-Einträge) zeigen sie", mcPage.s);
-    { const home = win.t.slice(win.t.indexOf('data-ch-feed="home"'), win.t.indexOf('data-ch-feed="changelog"')), log = win.t.slice(win.t.indexOf('data-ch-feed="changelog"'));
-      ok(!/\/pull\/\d+|#9001/.test(home) && log.includes('href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"'), "Chirp: PR-Links nur im Changelog-Tab, Home ohne PR-Nummern"); }
+    // Release notes share the timeline: the PR link sits in the row of the Updates filter and is hidden (not removed) under other filters without JS.
+    { const row = (t) => { const at = t.indexOf("/pull/9001"); return at < 0 ? "" : t.slice(t.lastIndexOf("<li", at), at); }, games = await req("/chirp?f=games", { testHost: "nwebnotfound.dev", os: true });
+      ok(win.t.includes("#9001 ↗") && win.t.includes('class="release-link" href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"') && /^<li data-f="updates"/.test(row(win.t)) && row(win.t).includes('data-entry="release-'),
+        "Chirp: PR-Link im Updates-Eintrag der Zeitleiste sichtbar, unter anderem Filter ausgeblendet", row(win.t).slice(0, 120));
+      ok(/<li hidden data-f="updates"|<li[^>]*\bhidden\b[^>]*data-f="updates"/.test(row(games.t)) && games.t.includes("/pull/9001"), "Chirp: unter ?f=games ist derselbe Eintrag ohne JavaScript ausgeblendet", row(games.t).slice(0, 120)); }
     const fragment = (lang, etag) => req("/api/changelog?lang=" + lang, { testHost:"nwebnotfound.dev",
       headers: etag ? { "if-none-match":etag } : {} });
     const newsEnglish = await fragment("en"), newsTag = newsEnglish.h.get("etag");
@@ -1649,9 +1707,16 @@ try {
       && !newsEnglish.t.includes("<script") && newsEnglish.t.includes('href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"')
       && newsTag && newsEnglish.h.get("x-news-revision") === newsTag && fresh.s === 304 && !fresh.t && german.s === 200 && german.t.includes("E2E-Automatik"),
       "What’s New shares public entries and release links with the app, with language-specific 304 refreshes", newsEnglish.s);
-    { const view = await req("/api/changelog?lang=en&view=chirp", { testHost: "nwebnotfound.dev" }), tag = view.h.get("etag"), again = await req("/api/changelog?lang=en&view=chirp", { testHost: "nwebnotfound.dev", headers: { "if-none-match": tag } });
-      ok(view.s === 200 && view.t.startsWith('<div class="ch-fresh">') && view.t.includes('data-ch-feed="home"') && view.t.includes('data-ch-feed="changelog"') && view.t.includes("E2E automation") && !view.t.includes("<script") && !view.t.includes('class="msgs"') && tag && again.s === 304,
-        "Chirp live refresh: /api/changelog?view=chirp liefert Home + Changelog (ohne Gästebuch) und 304 bei gleichem ETag", `${view.s} ${again.s}`); }
+    { const vq = (etag) => req("/api/changelog?lang=en&view=chirp", { testHost: "nwebnotfound.dev", headers: etag ? { "if-none-match": etag } : {} });
+      const view = await vq(), tag = view.h.get("etag"), again = await vq(tag);
+      ok(view.s === 200 && view.t.startsWith('<div class="ch-fresh">') && (view.t.match(/data-ch-feed="/g) || []).length === 1 && view.t.includes('data-ch-feed="home"') && !view.t.includes('data-ch-feed="changelog"') && view.t.includes("E2E automation") && view.t.includes('href="https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/9001"') && !view.t.includes("<script") && !view.t.includes('class="msgs"') && tag && again.s === 304,
+        "Chirp live refresh: /api/changelog?view=chirp liefert ein Feed (Home mit Release-Notizen) und 304 bei gleichem ETag", `${view.s} ${again.s}`);
+      // The guestbook is in the same feed now: a new visitor post changes the ETag and shows up, and goes away again.
+      sql("INSERT INTO entries (id, name, message, discord_id) VALUES (900101, 'Frisch', 'e2e-fragment-post', '804')");
+      try { const fresh = await vq(tag);
+        ok(fresh.s === 200 && fresh.h.get("etag") !== tag && fresh.t.includes('data-gb-id="900101"') && fresh.t.includes("e2e-fragment-post") && fresh.t.includes('data-entry="gb-900101"') && (fresh.t.match(/data-ch-feed="/g) || []).length === 1 && (await vq(fresh.h.get("etag"))).s === 304,
+          "Chirp live refresh: Gästebuchbeiträge stehen im selben Feed, ein neuer ändert den ETag", `${fresh.s}`); }
+      finally { sql("DELETE FROM entries WHERE id = 900101"); } }
     const again = await CI(ev(9001, "## Changelog\narea: site\nde: E2E-Automatik – aus dem PR\nen: E2E automation – from the PR"));
     const rowId = sqlRows("SELECT id, version FROM changelog WHERE source = 'NwebNotFound/NwebNotFoundDOTDev#9001'")[0];
     const edit = await req(`/api/admin/changelog/${rowId.id}`, { method: "PATCH", cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { title_de: "Von Nils geändert", version: rowId.version } });
@@ -1833,10 +1898,15 @@ try {
   py("NwebOS: Projects-Fenster und Touch-Bedienung fehlgeschlagen", "scripts/nwebos-touch-ui.py", BASE);
   py("NwebOS: isolierte Pixelwand-Vorschau fehlgeschlagen", "scripts/pixelwand-ui.py", BASE);
   if (BROWSER) {
-    const integrated = spawnSync(process.execPath, ["scripts/pixelwand-integration.mjs", BASE], { cwd: ROOT, stdio: "inherit" });
-    ok(integrated.status === 0, "Pixelwand: lokale Browser-/Worker-Integration");
-    const satchel = spawnSync(process.execPath, ["scripts/satchel-editor-preview.mjs", "--check"], { cwd: ROOT, stdio: "inherit" });
-    ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
+    const only = script => !ONLY.length || ONLY.some(w => script.includes(w));   // same predicate as enginesFor
+    if (only("scripts/pixelwand-integration.mjs")) {
+      const integrated = spawnSync(process.execPath, ["scripts/pixelwand-integration.mjs", BASE], { cwd: ROOT, stdio: "inherit" });
+      ok(integrated.status === 0, "Pixelwand: lokale Browser-/Worker-Integration");
+    }
+    if (only("scripts/satchel-editor-preview.mjs")) {
+      const satchel = spawnSync(process.execPath, ["scripts/satchel-editor-preview.mjs", "--check"], { cwd: ROOT, stdio: "inherit" });
+      ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
+    }
   }
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
   py("NwebOS: Abzeichen im Browser fehlgeschlagen", "scripts/nwebos-achievements-ui.py", BASE, await cookieFor("swordimport"));

@@ -155,7 +155,7 @@ with sync_playwright() as p:
     pg.locator("#hq").fill("gäste")
     pg.locator("#hres button", has_text="Gästebuch").click()
     # The guestbook lives in Chirp: the search hit opens it on its tab.
-    pg.locator('.win.focus[aria-label="Chirp"] [data-ch-tab="guestbook"][aria-selected="true"]').wait_for()
+    pg.locator('.win.focus[aria-label="Chirp"] [data-ch-f="guestbook"][aria-current="page"]').wait_for()
     assert urlsplit(pg.url).path == "/chirp" and urlsplit(pg.url).query == "tab=guestbook", pg.url
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS search: start menu (blog post opens, wiki new tab, no hit) and phone home")
@@ -203,7 +203,7 @@ with sync_playwright() as p:
     pg.goto(f"https://{H}/profile", wait_until="load")
     assert "Mit Discord anmelden" in pg.locator(".win.focus").inner_text() and pg.locator(".win.focus .bmk").count() == 0
     pg.goto(f"https://{H}/chirp?tab=guestbook", wait_until="load")
-    assert pg.locator(".win.focus .say input").count() == 0 and pg.locator(".win.focus .say a.xpbtn").get_attribute("href").startswith("/auth/discord/login"), "guest guestbook footer: one Discord button (phone polish 8)"
+    assert pg.locator(".win.focus .ch-signin input").count() == 0 and pg.locator(".win.focus .ch-signin a.xpbtn").count() == 1 and pg.locator(".win.focus .ch-signin a.xpbtn").get_attribute("href").startswith("/auth/discord/login"), "guest composer: one Discord button, no input (phone polish 8)"
     shot(pg, "x-guestbook-guest-1280.png")
     c.unroute_all(behavior="ignoreErrors"); c.close()
     assert not errs, errs

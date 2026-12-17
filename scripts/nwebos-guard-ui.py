@@ -125,7 +125,7 @@ READY = {
     "/blog/eine-navigation-fuer-zwei-seiten": ".rd", "/blog/admin": "[data-replace-post]",
     "/music": ".beatmaker [data-step]", "/writing": CHAPTER,
     "/trash": "[data-trash-file]", "/profile": "#p3-over-tab", "/chirp": "[data-ch-pane=home]:not([hidden])",
-    "/chirp?tab=changelog": "[data-ch-pane=changelog]:not([hidden])", "/chirp?tab=rss": "[data-copy-feed]",
+    "/chirp?tab=changelog": ".chirp[data-f=updates] [data-ch-pane=home]:not([hidden])", "/chirp?tab=rss": "[data-copy-feed]",
     "/pixelwand": ".soonw", "/writing/series/test-fixture-serie": ".fchip ~ .book-entry " + CHAPTER,
     "/writing/test-fixture-serie/2": ".rbook h1", "/writing?tag=fiction": ".fchip ~ .book-entry " + CHAPTER,
     "/admin": ".admin-tiles", "/admin/home": "[name=name]", "/admin/studio": "[data-sa=track]",
@@ -166,7 +166,7 @@ def open_route(pg, path, who, night):
     target = ".nf" if denied else READY.get(path, ":scope > *")
     if path.startswith("/chirp?tab=guestbook"):
         # A confirmed session replaces the guest prompt with the composer.
-        target = ".chat [data-gb-compose] textarea[name=message]" if signed else ".chat .say"
+        target = ".ch-compose[data-gb-compose] textarea[name=message]" if signed else ".ch-compose .ch-signin"
     window.locator(".wc").locator(target).first.wait_for(timeout=10000)
     if path == "/admin":
         window.locator("[data-admin-recent] [role=status]").wait_for(state="hidden", timeout=10000)
