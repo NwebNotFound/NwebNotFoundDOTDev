@@ -20,6 +20,8 @@ A source that does not answer, times out, is too large or returns something malf
 
 External HTML is never trusted. Haru Markdown goes through the sanitiser in `src/markdown.js` on the server; Card Bound paragraphs are escaped plain text. Card Bound cover and link URLs must match the game's host and a strict pattern, otherwise the book gets a blank cover or no link.
 
+HaruReader writes markup for its own reader into the files. `cleanHaruBody` in `src/library.js` removes it before rendering, so the text starts with the story: the `<!-- ambient: ... -->` mood cues, the leading `# Title` (this reader shows the title itself) and the leading `> **Content warning:** ...` quote (shown in the warning box instead; its text is the last fallback after the frontmatter and the manifest). Scene breaks (`* * *`) stay and render as a divider. The files on HaruReader are not changed.
+
 ## Covers
 
 - A real cover (400x600 JPEG) is used when one is registered. Otherwise the book gets a blank cloth cover drawn in SVG with the title and author as real text. The cloth colour (one of three) is chosen by a hash of the slug (`clothIndex`), so a book keeps its colour.

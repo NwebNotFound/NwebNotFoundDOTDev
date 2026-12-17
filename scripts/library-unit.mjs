@@ -56,6 +56,17 @@ const ok = parseHaruText("---\ntitle: T\ncontentWarning: own warning\n---\nHello
 assert.equal(ok.hidden, false); assert.equal(ok.body, "Hello"); assert.equal(ok.contentWarning, "own warning");
 assert.equal(parseHaruText("---\ntitle: T\n---\nHello", items[0], now).contentWarning, "graphic violence", "falls back to manifest warning");
 assert.equal(parseHaruText("---\npublished: false\n---\nHello", items[0], now).hidden, true);
+// HaruReader's own markup: ambient cues, the leading title and the warning quote are not part of the story text
+{
+  const real = "---\ntitle: Last Stop\n---\n\n# Last Stop\n\n> **Content warning:** graphic violence and threat.\n\n<!-- ambient: night, neon -->\n\n\u201cSo,\u201d Jinji says.\n\n<!-- ambient: dark,\n  suspense -->\n\n* * *\n\nEnd.";
+  const r = parseHaruText(real, { contentWarning: null }, now);
+  assert.equal(r.body, "\u201cSo,\u201d Jinji says.\n\n* * *\n\nEnd.", r.body);
+  assert.equal(r.contentWarning, "graphic violence and threat.", "the quote's warning is used when nothing else names one");
+  assert.equal(parseHaruText(real, items[0], now).contentWarning, "graphic violence", "the manifest warning wins over the quote");
+  const plain = parseHaruText("---\ntitle: T\n---\n# T\n\n> A quote the story starts with.\n\nText", items[0], now);
+  assert.ok(plain.body.startsWith("> A quote"), "an ordinary opening quote stays");
+  assert.equal(parseHaruText("---\ntitle: T\n---\n# T\n\n<!-- ambient: x -->\n", items[0], now).hidden, true, "nothing left to read counts as missing");
+}
 assert.equal(parseHaruText("---\nlisted: false\n---\nHello", items[0], now).hidden, true);
 assert.equal(parseHaruText("---\nreleaseAt: 2099-01-01\n---\nHello", items[0], now).hidden, true);
 assert.equal(parseHaruText("x".repeat(LIMITS.haruText + 1), items[0], now).hidden, true);

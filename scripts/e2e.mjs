@@ -1028,6 +1028,7 @@ try {
     const iw = hr.t.indexOf("FIXTURE warning"), it = hr.t.indexOf("FIXTURE-TEXT-ONE");
     ok(hr.s === 200 && iw > 0 && it > iw && hr.t.includes('data-read="haru:src-stories-last-stop-md"'), "Haru-Leser: Inhaltshinweis steht vor dem Text, Lesefortschritt-Schlüssel", `${hr.s} ${iw} ${it}`);
     ok(!hr.t.includes("alert(\"haru-xss\")") && !hr.t.includes("<script>alert") && !/href="javascript:/i.test(hr.t) && (hr.t.match(/<h1>Last Stop<\/h1>/g) || []).length === 1, "Haru-Text läuft durch den Sanitizer (kein Skript, kein javascript:-Link, Titel nur einmal)");
+    ok(!/ambient:/.test(hr.t) && !hr.t.includes("FIXTURE quote warning") && !/&lt;!--/.test(hr.t), "Haru-Text: HaruReaders Ambient-Hinweise und das zweite Warnungs-Zitat fallen weg");
     const hrEn = await hub("/en/writing/haru/src-stories-last-stop-md/read");
     ok(hrEn.s === 200 && hrEn.t.includes("Content warning") && hrEn.t.includes("This text is in English") && hrEn.t.includes('href="/en/writing/haru/src-stories-last-stop-md"'), "Haru-Leser (EN)");
     ok((await hub("/writing/haru/src-stories-secret-md")).s === 404 && (await hub("/writing/haru/src-stories-secret-md/read")).s === 404 && (await hub("/writing/haru/gibt-es-nicht")).s === 404, "Haru: versteckte und unbekannte Texte → 404-Fenster");

@@ -171,13 +171,35 @@ export function guardMarkdown(md) {
   return out.join("\n");
 }
 
+/** HaruReader's files carry markup for its own reader. Our reader shows the title and the warning itself, so the
+ *  text starts at the story: `<!-- ambient: ... -->` cues (HaruReader's background mood) go, and so do a leading
+ *  `# Title` and a leading `> **Content warning:** ...` quote. Returns { body, warning } (the quote's text, if any). */
+export function cleanHaruBody(body) {
+  const lines = String(body ?? "").replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  let i = 0, warning = null;
+  const skipBlank = () => { while (i < lines.length && !lines[i].trim()) i++; };
+  skipBlank();
+  if (i < lines.length && /^ {0,3}# /.test(lines[i])) { i++; skipBlank(); }
+  if (i < lines.length && /^ {0,3}>\s*\*\*\s*content warning\s*:?\s*\*\*/i.test(lines[i])) {
+    const quote = [];
+    while (i < lines.length && /^ {0,3}>/.test(lines[i])) quote.push(lines[i++].replace(/^ {0,3}>\s?/, ""));
+    warning = quote.join(" ").replace(/^\s*\*\*\s*content warning\s*:?\s*\*\*\s*:?\s*/i, "").replace(/\s+/g, " ").trim() || null;
+    skipBlank();
+  }
+  // a cue on its own line leaves an empty line behind: collapse runs of blank lines
+  const rest = lines.slice(i).join("\n").replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").trim();
+  return { body: rest, warning };
+}
+
 /** One Haru text: frontmatter checked again (the manifest can lag the file). `hidden: true` -> treat as missing. */
 export function parseHaruText(text, item, now = Date.now()) {
   if (typeof text !== "string" || text.length > LIMITS.haruText) return { hidden: true, meta: {}, body: "" };
   const { meta, body } = parseFrontmatter(text);
   if (haruHidden(meta, now) || !body) return { hidden: true, meta: {}, body: "" };
-  const warning = str(meta.contentwarning ?? meta["content-warning"], LIMITS.warning) || item?.contentWarning || null;
-  return { hidden: false, meta, body: guardMarkdown(body), contentWarning: warning };
+  const clean = cleanHaruBody(body);
+  if (!clean.body) return { hidden: true, meta: {}, body: "" };
+  const warning = str(meta.contentwarning ?? meta["content-warning"], LIMITS.warning) || item?.contentWarning || str(clean.warning, LIMITS.warning) || null;
+  return { hidden: false, meta, body: guardMarkdown(clean.body), contentWarning: warning };
 }
 
 /* ---- Card Bound library.json ---- */
