@@ -156,7 +156,8 @@ export function siteData(env, now = Date.now(), refresh = false, clock = Date.no
     // the owner empties it, do not bring those releases back as a fallback.
     const managed = live.length || await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = 'changelog' AND action IN ('withdraw', 'delete') LIMIT 1").first();
     return { blocks, changelog: managed ? news : null };
-  }).catch(() => ({ blocks: {}, changelog: null }));
+  // A failed read is not remembered: the next request tries again instead of serving the fallback for a minute.
+  }).catch(() => { if (SITE?.p === p) SITE = null; return { blocks: {}, changelog: null }; });
   SITE = { at: now, p };
   return p;
 }

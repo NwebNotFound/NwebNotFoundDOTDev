@@ -5,9 +5,10 @@
 // (<html data-os-nav="page">): opening another app loads its page; nothing is fetched into inert windows. German only.
 // The boot/login "seen" state is shared with the main site through the nnf_os cookie (data-os-store, core #138).
 import { AV } from "./asset-version.js";
+import { iconSrc } from "./mc-icon.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const tex = (id, size, cls = "") => `<img class="tx${cls ? " " + cls : ""}" src="/mc-icon/v2/${esc(id)}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`;
+const tex = (id, size, cls = "") => `<img class="tx${cls ? " " + cls : ""}" src="${esc(iconSrc(id))}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">`;
 
 /** The mc apps (notes.md "Apps -> paths"): key, path, title, texture, search words. Order = desktop order. */
 export const MC_APPS = [

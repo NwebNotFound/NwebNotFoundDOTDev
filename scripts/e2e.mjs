@@ -1080,7 +1080,7 @@ try {
     ok(/immutable/.test((await fetch(BASE + `/mc/common.js?v=${AV}`, { headers: { host: HOST } })).headers.get("cache-control") || ""), "versioniertes JS: immutable");
     { const pv = await fetch(BASE + "/design/summer-preview", { headers: { host: "nwebnotfound.dev" } }); const t = await pv.text(); const links = [...t.matchAll(/(?:src|href)="(\/design\/[^"]+\.(?:css|js)[^"]*)"/g)].map((m) => m[1]);
       ok(pv.status === 200 && links.length >= 3 && links.every((l) => l.endsWith(`?v=${AV}`)) && !/immutable/.test(pv.headers.get("cache-control") || ""), "Design-Vorschau: statisches HTML bekommt ?v=AV, HTML selbst revalidiert", links.join(" ")); }
-    ok(/loading="lazy"/.test(html.match(/<img[^>]*\/mc-icon\/v2\/grass_block[^>]*>/)?.[0] || ""), "Nav-Icons laden lazy");
+    ok(/loading="lazy"/.test(html.match(/<img[^>]*textures\/block\/grass_block_side\.png[^>]*>/)?.[0] || "") && !/<img[^>]*\/mc-icon\/v2\/grass_block/.test(html), "Nav-Icons laden lazy, direkt von der Textur (kein /mc-icon-Umweg)");
   }
   { const r = await fetch(BASE + "/", { headers: { host: HOST } }); const c = r.headers.get("content-security-policy") || ""; ok(/challenges\.cloudflare\.com/.test(c) && /mc-heads\.net/.test(c) && /cdn\.discordapp\.com/.test(c) && /form-action 'self' https:\/\/nwebnotfound\.dev (https:\/\/mc\.nwebnotfound\.dev|http:\/\/127\.0\.0\.1:\d+) /.test(c) && !r.headers.get("content-security-policy-report-only"), "CSP wird erzwungen (inkl. form-action für den Logout-POST)", c);
     ok(r.headers.get("strict-transport-security") === "max-age=31536000; includeSubDomains", "HSTS gesetzt", r.headers.get("strict-transport-security")); }

@@ -4,7 +4,7 @@ import { cleanRanks, rankStatements } from "./mc-ranks.js";
 import { cleanPvp, pvpStatements, pvpApi, pvpPlayerApi, pvpBody } from "./mc-pvp.js";
 import { vipApi, vipBody } from "./mc-vip.js";
 import { makeVip } from "./mc-vip-cmd.js";
-import { resolveIcon, TEX_BASE, ICON_ID_RE } from "./mc-icon.js";
+import { resolveIcon, iconSrc, TEX_BASE, ICON_ID_RE } from "./mc-icon.js";
 import { mobIcon } from "./mc-mob.js";
 import { headResponse, skinResponse, validSkinUrl } from "./mc-head.js";
 import { mainNav, mainItems, UNAV_HEAD, UNAV_JS } from "./unav.js";
@@ -41,7 +41,7 @@ import { nwebosMcPage } from "./nwebos-mc.js";
 import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
-import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, safeEq, sign, unsign } from "./discord-session.js";
+import { COOKIE, authReady, avatarUrl, b64u, cookies, getUser, getUserWithPrefs, safeEq, sign, unsign } from "./discord-session.js";
 import { verifyTurnstile } from "./turnstile.js";
 import { purge } from "./purge.js";
 // nwebnotfound.dev – Portfolio (nwebnotfound.dev) + Minecraft-Bereich (mc.nwebnotfound.dev) + Discord-Login
@@ -355,12 +355,12 @@ const O=document.getElementById('out');
 if(tab==='pvp'){document.getElementById('upd').textContent='';
 if(PV===null){O.innerHTML='<div class="dc" style="margin-top:1.6rem;text-align:center;padding:2rem"><p class="mut" style="margin:0">Lade PvP…</p></div>';return}
 const L=PV.map(p=>({name:p.name,wins:+p.wins||0,line:NF(p.wins)+' Siege',quote:WR(p)}));
-if(!L.length){O.innerHTML='<div class="dc" style="margin-top:1.6rem;text-align:center;padding:3rem 1.5rem"><div style="font-size:2.4rem"><img loading="lazy" alt="" width="48" height="48" style="image-rendering:pixelated;margin:0 auto" src="/mc-icon/v2/iron_sword"></div><h3 style="justify-content:center;margin:.6rem 0 .3rem">Noch niemand auf dem Treppchen</h3><p class="mut" style="margin:0">Für die PvP-Arena gibt es noch keine Kämpfe.</p></div>';return}
+if(!L.length){O.innerHTML='<div class="dc" style="margin-top:1.6rem;text-align:center;padding:3rem 1.5rem"><div style="font-size:2.4rem"><img loading="lazy" alt="" width="48" height="48" style="image-rendering:pixelated;margin:0 auto" src="${iconSrc('iron_sword')}"></div><h3 style="justify-content:center;margin:.6rem 0 .3rem">Noch niemand auf dem Treppchen</h3><p class="mut" style="margin:0">Für die PvP-Arena gibt es noch keine Kämpfe.</p></div>';return}
 const pd=[L[1],L[0],L[2]];O.innerHTML='<div class="pod">'+pd.map((x,i)=>x?'<div class="'+(i===1?'p1':'')+'"><div class="r">#'+(i===1?1:i===0?2:3)+'</div>'+MC3D.html(x.name,'pod-model',i===1?72:56)+'<b><a href="/spieler/'+encodeURIComponent(x.name)+'" style="color:inherit">'+E(x.name)+'</a></b><span>'+E(x.line)+'<br>'+E(x.quote)+'</span></div>':'<div style="opacity:0"></div>').join('')+'</div>'+
 (L.length>3?'<div class="dc">'+L.slice(3).map((x,i)=>'<div class="lbr"><span class="px">'+(i+4)+'</span><img alt="" src="'+av(x.name).replace('/72','/30')+'"><span class="n">'+E(x.name)+'</span><b>'+E(x.line+' · '+x.quote)+'</b></div>').join('')+'</div>':'');if(window.MC3D)MC3D.scan(O);return}
 const hit=T.find(t=>t[0]===tab)||T[0],lbl=hit[1],f=hit[2],P=D[per],L=(P&&P.lists&&P.lists[tab])||[];
 document.getElementById('upd').textContent=P&&P.updated_at?'Stand: '+new Date(P.updated_at).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'}):'';
-if(!L.length){O.innerHTML='<div class="dc" style="margin-top:1.6rem;text-align:center;padding:3rem 1.5rem"><div style="font-size:2.4rem"><img loading="lazy" alt="" width="48" height="48" style="image-rendering:pixelated;margin:0 auto" src="/mc-icon/v2/diamond"></div><h3 style="justify-content:center;margin:.6rem 0 .3rem">Noch niemand auf dem Treppchen</h3><p class="mut" style="margin:0">'+(per==='weekly'?'Diese Woche gibt es noch keine Werte für '+lbl+'.':'Für '+lbl+' gibt es noch keine Werte.')+' Spiel auf Survival und hol dir Platz 1.</p></div>';return}
+if(!L.length){O.innerHTML='<div class="dc" style="margin-top:1.6rem;text-align:center;padding:3rem 1.5rem"><div style="font-size:2.4rem"><img loading="lazy" alt="" width="48" height="48" style="image-rendering:pixelated;margin:0 auto" src="${iconSrc('diamond')}"></div><h3 style="justify-content:center;margin:.6rem 0 .3rem">Noch niemand auf dem Treppchen</h3><p class="mut" style="margin:0">'+(per==='weekly'?'Diese Woche gibt es noch keine Werte für '+lbl+'.':'Für '+lbl+' gibt es noch keine Werte.')+' Spiel auf Survival und hol dir Platz 1.</p></div>';return}
 const pd=[L[1],L[0],L[2]];O.innerHTML='<div class="pod">'+pd.map((x,i)=>x?'<div class="'+(i===1?'p1':'')+'"><div class="r">#'+(i===1?1:i===0?2:3)+'</div>'+MC3D.html(x.name,'pod-model',i===1?72:56)+'<b><a href="/spieler/'+encodeURIComponent(x.name)+'" style="color:inherit">'+E(x.name)+'</a></b><span>'+E(f(x.value))+'</span></div>':'<div style="opacity:0"></div>').join('')+'</div>'+
 (L.length>3?'<div class="dc">'+L.slice(3).map((x,i)=>'<div class="lbr"><span class="px">'+(i+4)+'</span><img alt="" src="'+av(x.name).replace('/72','/30')+'"><span class="n">'+E(x.name)+'</span><b>'+E(f(x.value))+'</b></div>').join('')+'</div>':'');if(window.MC3D)MC3D.scan(O);}
 document.getElementById('tabs').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;tab=b.dataset.k;history.replaceState(null,'','#'+tab);draw()};
@@ -418,7 +418,7 @@ const u=d.user;const mcName=d.minecraft&&d.minecraft.mc_name;const pic=${mc ? "(
 let h='';const m=d.minecraft;
 if(m&&m.visible){const st=m.stats||{};const ks=Object.keys(st).filter(k=>k!=='inventory'&&k!=='pickup');
 const SK=['playtime','kills','deaths','blocks_mined'].concat(ks.filter(k=>!LBL[k]&&k!=='money'));const bal=st.money!=null&&st.money!=='';const id=encodeURIComponent(m.mc_uuid||m.mc_name);
-const PBAL='<section class="pblk" id="pbal" aria-labelledby="pbal-h"><header><h2 id="pbal-h">Kontostand</h2><span class="mut" style="font-size:.8rem">'+(m.updated_at?'Stand '+E(new Date(m.updated_at).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})):'')+'</span></header><div class="pbal"><img loading="lazy" alt="" width="40" height="40" class="mi" src="/mc-icon/v2/gold_ingot" style="image-rendering:pixelated"><span class="v tnum">'+(bal?E(LBL.money[1](st.money)):'–')+'</span><div class="acts"><a class="btn sm sec" href="${mc ? "" : "https://mc." + MAIN}/markt">Markt & Bank</a><a class="btn sm sec" href="${mc ? "" : "https://mc." + MAIN}/bestellungen">Bestellungen</a></div></div></section>';
+const PBAL='<section class="pblk" id="pbal" aria-labelledby="pbal-h"><header><h2 id="pbal-h">Kontostand</h2><span class="mut" style="font-size:.8rem">'+(m.updated_at?'Stand '+E(new Date(m.updated_at).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})):'')+'</span></header><div class="pbal"><img loading="lazy" alt="" width="40" height="40" class="mi" src="${iconSrc('gold_ingot')}" style="image-rendering:pixelated"><span class="v tnum">'+(bal?E(LBL.money[1](st.money)):'–')+'</span><div class="acts"><a class="btn sm sec" href="${mc ? "" : "https://mc." + MAIN}/markt">Markt & Bank</a><a class="btn sm sec" href="${mc ? "" : "https://mc." + MAIN}/bestellungen">Bestellungen</a></div></div></section>';
 const PORD='<section class="pblk" id="pord" aria-labelledby="pord-h"><header><h2 id="pord-h">Bestellungen</h2><a href="${mc ? "" : "https://mc." + MAIN}/bestellungen">Alle ansehen ›</a></header><div id="pordl"><p class="mut">Lade …</p></div></section>';
 const inv=(st.inventory||[]).length&&typeof window.MCInv==='function'?window.MCInv(st.inventory):'';
 const G=await MCP.games(m.mc_name).catch(()=>({}));const NFm=v=>(+v).toLocaleString('de-DE');const KMm=v=>v>=1000?(v/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' km':NFm(Math.round(v))+' m';const num=k=>st[k]!=null&&st[k]!==''&&Number.isFinite(+st[k])?+st[k]:null;
@@ -988,6 +988,7 @@ const cardBoundLive = (req, env) => {
 };
 async function newsBody(req, env, lang, render = osChangelog, social = false) {
   const [site, extra, game, talk] = await Promise.all([
+    // Use the 60 s isolate memo (no forced refresh per Chirp poll). purgeSite() still clears it in the isolate that handled a withdrawal.
     siteData(env, Date.now(), true), publicNews(env, lang),
     // Keep local tests and preview Workers independent of production data. A local playtest may opt in
     // (CARDBOUND_NEWS_PREVIEW=1 on a loopback host) to read the public game feed read-only.
@@ -1301,10 +1302,8 @@ async function me(req, env) {
   const cors = origin === `https://${MCD}` || origin === `https://${MAIN}` ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", vary: "origin" } : {};
   // A failed read is not proof of logout. Let the client retain its session
   // when the session store is unavailable.
-  const u = await getUser(req, env);
-  const l = u ? await env.DB.prepare("SELECT mc_name FROM mc_links WHERE discord_id = ? AND verified = 1").bind(String(u.id)).first().catch(() => null) : null;
-  const prefs = u ? await env.DB.prepare("SELECT lang, theme, sound, boot, reduced_motion FROM user_prefs WHERE discord_id = ?").bind(String(u.id)).first().catch(() => null) : null;
-  return json({ available: authReady(env), user: u ? { id: u.id, name: u.name, username: u.username, avatar: u.avatar, mc_name: l?.mc_name || null, prefs: prefs || null } : null }, 200, cors);
+  const { user: u, mc_name, prefs } = await getUserWithPrefs(req, env);
+  return json({ available: authReady(env), user: u ? { id: u.id, name: u.name, username: u.username, avatar: u.avatar, mc_name: mc_name || null, prefs: prefs || null } : null }, 200, cors);
 }
 
 // Letztes Netz: jeder ungefangene Fehler im Routing wird geloggt und als sauberes 500 beantwortet

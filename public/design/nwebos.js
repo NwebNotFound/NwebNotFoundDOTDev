@@ -568,6 +568,12 @@
     });
   }
   var newsWindow = null, newsTimer, newsRequest;
+  // Live refresh: every 3 minutes, every 5 minutes after 10 minutes without pointer or key input. Focus and
+  // visibility still check at once (see the listeners below).
+  var lastInput = Date.now();
+  function noteInput() { lastInput = Date.now(); }
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach(function (t) { window.addEventListener(t, noteInput, { passive: true, capture: true }); });
+  function newsDelay() { return Date.now() - lastInput > 600000 ? 300000 : 180000; }
   async function checkChangelog(force) {
     var o = open.get("chirp");
     if (document.hidden || !o || !o.el.classList.contains("focus")) o = null;
@@ -576,7 +582,7 @@
     clearTimeout(newsTimer);
     if (newsRequest) newsRequest.abort();
     if (!o) return;
-    newsTimer = setTimeout(function () { checkChangelog(true); }, 120000);
+    newsTimer = setTimeout(function () { checkChangelog(true); }, newsDelay());
     newsRequest = new AbortController();
     var signal = newsRequest.signal, source = APPS.chirp;
     try {
@@ -1334,7 +1340,7 @@
     var a = e.target.closest("#desk a[href]");
     if (a && a.matches("[data-p3-lang], .rd a[hreflang]")) { save(); return; }
     if (a && a.closest(".lang") && a.getAttribute("hreflang")) { a.setAttribute("href", langHref(a.getAttribute("hreflang"))); save(); return; }
-    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-f") && !a.hasAttribute("data-ch-view") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
+    if (a && !OSNAV && !a.classList.contains("dicon") && !a.hasAttribute("data-close") && !a.hasAttribute("data-ch-f") && !a.hasAttribute("data-ch-view") && !a.hasAttribute("data-ch-prof-go") && !a.target && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { var lu = new URL(a.href, location.href); if (osPath(lu) && !a.closest(".lang")) { e.preventDefault(); closeStart(); openUrl(lu.href, a.hasAttribute("data-fresh") ? { fresh: true } : null); return; } }
     var cl = e.target.closest("[data-close]"); if (cl && cl.closest(".win")) { e.preventDefault(); var w0 = cl.closest(".win"); open.forEach(function (o, k) { if (o.el === w0) close(k); }); return; }
     var cw = e.target.closest("[data-closewin]"); if (cw) { var w = cw.closest(".win"); open.forEach(function (o, k) { if (o.el === w) close(k, true); }); return; }
     var egg = e.target.closest("[data-egg]"); if (egg) { closeStart(); if (eggs[egg.dataset.egg]) eggs[egg.dataset.egg](); }

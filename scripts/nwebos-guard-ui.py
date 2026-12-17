@@ -76,8 +76,11 @@ PROBE = r"""(min) => {
     targets.push([el, hit(el)]);
   }
   const gap = (a, b) => Math.max(0, Math.max(a.left - b.right, b.left - a.right)) + Math.max(0, Math.max(a.top - b.bottom, b.top - a.bottom)) === 0 ? 0 : Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+  const big = (h) => Math.round(h.w) >= min && Math.round(h.h) >= min;
   for (const [el, h] of targets) {
-    if (Math.round(h.w) >= min && Math.round(h.h) >= min) continue;
+    if (big(h)) continue;
+    // WCAG 2.5.8 "equivalent": a full-size target to the same address right beside it (Chirp: the name next to the 44px picture)
+    if (el.href && targets.some(([o, oh]) => o !== el && o.href === el.href && big(oh) && gap(h, oh) <= 24)) continue;
     // dense rows (chips, segmented controls): >= 40 if 8px or more from every other target's hit area
     if (Math.round(h.w) >= 40 && Math.round(h.h) >= 40 && targets.every(([o, oh]) => o === el || gap(h, oh) >= 8)) continue;
     const sel = el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "");

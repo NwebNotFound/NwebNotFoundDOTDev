@@ -65,14 +65,23 @@ const PROFILES = {
     link: CARD_BOUND, open: ["Spielen", "Play"], feed: () => CARD_BOUND_FEED },
   website: { f: "updates", name: "NwebOS", bio: ["Der Desktop, auf dem du gerade bist. Hier steht, was sich daran ändert.", "The desktop you are on right now. This is what changes on it."],
     link: "https://github.com/NwebNotFound/NwebNotFoundDOTDev", open: ["GitHub", "GitHub"], feed: lang => FEED_URL.topic(lang, "nwebos") },
+  music: { f: "music", name: ["Musik", "Music"], bio: ["Tracks und Loops von Nils. Hier abspielen oder im Media Player öffnen.", "Tracks and loops by Nils. Play them here or open the Media Player."],
+    link: "/music", open: ["Media Player", "Media Player"], feed: lang => FEED_URL.topic(lang, "music") },
+  blog: { f: "reading", name: "Blog", bio: ["Nils schreibt über das, woran er gerade baut und was ihn beschäftigt.", "Nils writes about what he is building and what is on his mind."],
+    link: "/blog", open: ["Zum Blog", "Open blog"], feed: lang => FEED_URL.blog(lang) },
+  stories: { f: "reading", name: ["Texte", "Writing"], bio: ["Geschichten und längere Texte von Nils.", "Stories and longer pieces by Nils."],
+    link: "/writing", open: ["Lesen", "Read"], feed: () => FEED_URL.writing() },
 };
+const profileName = (p, L) => Array.isArray(p.name) ? p.name[L] : p.name;
+const PROFILE_AV = { cardbound: null, website: "cat", music: "music", blog: "blog", stories: "writing" };
 /** pin = the entry Nils pinned in the Verwaltung, or undefined. Not a .ch-row: the timeline below keeps the one real row. */
 function profileHead(area, lang, pin, shown) {
   const p = PROFILES[area], L = lang === "en" ? 1 : 0;
-  const avatar = area === "cardbound" ? `<img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async">` : ic("cat", 48);
-  return `<section class="ch-prof p-${area}" data-ch-prof="${area}" data-f="${p.f}" aria-label="${L ? "Profile" : "Profil"}: ${p.name}"${shown ? "" : " hidden"}><span class="ch-ban" aria-hidden="true"></span><span class="ch-pav">${avatar}</span>
-<div class="ch-who"><b>${p.name}</b> ${chirpOfficial(!L)}<p>${p.bio[L]}</p></div>
-<div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(p.link)}" target="_blank" rel="noopener">${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a></div>${pin ? `<div class="ch-pin"><small>${L ? "Pinned" : "Angeheftet"}</small><div${pin.game ? ' lang="en"' : ""}><b><a href="${esc(pin.game ? pin.href : `${href(lang, "/chirp")}?post=${encodeURIComponent(pin.id)}`)}"${pin.game ? ' target="_blank" rel="noopener"' : ""}>${esc(pin.title)}</a></b>${pin.text ? `<p>${esc(pin.text)}</p>` : ""}</div></div>` : ""}</section>`;
+  const avatar = area === "cardbound" ? `<img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async">` : ic(PROFILE_AV[area], 48);
+  const name = profileName(p, L), inside = p.link.startsWith("/");
+  return `<section class="ch-prof p-${area}" id="prof-${area}" tabindex="-1" data-ch-prof="${area}" data-f="${p.f}" aria-label="${L ? "Profile" : "Profil"}: ${name}"${shown ? "" : " hidden"}><span class="ch-ban" aria-hidden="true"></span><span class="ch-pav">${avatar}</span>
+<div class="ch-who"><b>${name}</b> ${chirpOfficial(!L)}<p>${p.bio[L]}</p></div>
+<div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(inside ? href(lang, p.link) : p.link)}"${inside ? "" : ' target="_blank" rel="noopener"'}>${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a></div>${pin ? `<div class="ch-pin"><small>${L ? "Pinned" : "Angeheftet"}</small><div${pin.game ? ' lang="en"' : ""}><b><a href="${esc(pin.game ? pin.href : `${href(lang, "/chirp")}?post=${encodeURIComponent(pin.id)}`)}"${pin.game ? ' target="_blank" rel="noopener"' : ""}>${esc(pin.title)}</a></b>${pin.text ? `<p>${esc(pin.text)}</p>` : ""}</div></div>` : ""}</section>`;
 }
 
 /** "16.12.2026" in German, "16 Dec 2026" in English (the old window showed German dates in both). */
@@ -147,8 +156,11 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
   // A withdrawn or forgotten entry is not in the timeline, so its pin simply does not show.
   const pinned = t => pins?.[t] && official.find(x => x.t === t && x.id === pins[t]);
   const permalink = id => `${href(lang, "/chirp")}?post=${esc(encodeURIComponent(id))}`;
-  const who = (t, title) => `<span class="ch-av" aria-hidden="true">${SOURCE[t].av()}</span>`;
-  const by = t => `<p class="ch-by"><b>${esc(sourceName(t, L))}</b> ${chirpOfficial(de)}</p>`;
+  // The picture and the name open the source's profile (its filter, with the profile on top). Sources without a
+  // profile keep a plain picture. A real link, so it works without JS and opens in a new tab with a modifier.
+  const profileLink = t => `${href(lang, "/chirp")}?f=${PROFILES[t].f}#prof-${t}`;
+  const who = t => PROFILES[t] ? `<a class="ch-av" href="${profileLink(t)}" data-ch-prof-go="${t}" tabindex="-1" aria-hidden="true">${SOURCE[t].av()}</a>` : `<span class="ch-av" aria-hidden="true">${SOURCE[t].av()}</span>`;
+  const by = t => `<p class="ch-by"><b>${PROFILES[t] ? `<a href="${profileLink(t)}" data-ch-prof-go="${t}" aria-label="${de ? "Profil" : "Profile"}: ${esc(sourceName(t, L))}">${esc(sourceName(t, L))}</a>` : esc(sourceName(t, L))}</b> ${chirpOfficial(de)}</p>`;
   // Heart and reply need an account and the browser; without JS the counts are plain text.
   const acts = (x, label) => {
     if (!x.id) return "";

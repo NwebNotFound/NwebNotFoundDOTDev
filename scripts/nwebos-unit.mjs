@@ -203,6 +203,47 @@ assert.equal(nwebosRoute("/terminal"), null, "Terminal has no HTTP route");
 const sprite = buildSprite(JSON.parse(fs.readFileSync(new URL("./nwebos-icons.json", import.meta.url), "utf8")));
 assert.equal(fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import.meta.url), "utf8").replace(/\r\n/g, "\n"), sprite,   // a Windows checkout may have CRLF
   "public/design/nwebos-icons.svg is out of date: node scripts/build-nwebos-icons.mjs");
+// Server rendered Minecraft icons point straight at the texture (no /mc-icon redirect = no Worker request per icon).
+{
+  const { iconSrc, TEX_BASE } = await import("../src/mc-icon.js");
+  const { nwebosMcPage } = await import("../src/nwebos-mc.js");
+  assert.match(iconSrc("iron_sword"), /^https:\/\/cdn\.jsdelivr\.net\/.+\/item\/iron_sword\.png$/);
+  assert.ok(iconSrc("iron_sword").startsWith(TEX_BASE));
+  assert.equal(iconSrc("minecraft:diamond"), iconSrc("diamond"));
+  assert.match(iconSrc("player_head"), /^https:\/\/mc-heads\.net\/head\//);
+  assert.equal(iconSrc("not valid!"), "/mc-icon/v2/not%20valid!", "invalid ids keep the route (it answers 404)");
+  assert.equal(iconSrc("air"), "/mc-icon/v2/air", "air keeps the route (SVG fallback)");
+  const page = nwebosMcPage({ title: "t", body: "<p>x</p>" });
+  assert.ok(!/<img class="tx[^>]*src="\/mc-icon\//.test(page), "shell icons no longer use /mc-icon");
+  assert.ok(/<img class="tx[^>]*src="https:\/\/cdn\.jsdelivr\.net\//.test(page), "shell icons use the texture URL");
+}
+// /api/me: one joined query, same shape; the old three-query path stays as a fallback.
+{
+  const { getUserWithPrefs, ME_SQL, sign } = await import("../src/discord-session.js");
+  assert.match(ME_SQL, /FROM sessions s LEFT JOIN mc_links l .* LEFT JOIN user_prefs p /);
+  const row = { discord_id: "123", username: "nils", global_name: "Nils", avatar: null, mc_name: "NilsMC", pref_id: "123", lang: "de", theme: "dark", sound: 1, boot: 0, reduced_motion: 0 };
+  const sqls = [];
+  const env = { DISCORD_CLIENT_ID: "a", DISCORD_CLIENT_SECRET: "b", SESSION_SECRET: "s", DB: { prepare: (q) => { sqls.push(q); return { bind: () => ({ first: async () => row }) }; } } };
+  const req = new Request("https://x/api/me", { headers: { cookie: "nnf_session=" + encodeURIComponent(await sign(env, "sid1")) } });
+  const got = await getUserWithPrefs(req, env);
+  assert.equal(sqls.length, 1, "one D1 query");
+  assert.deepEqual([got.user.id, got.user.name, got.mc_name, got.prefs], ["123", "Nils", "NilsMC", { lang: "de", theme: "dark", sound: 1, boot: 0, reduced_motion: 0 }]);
+  row.pref_id = null; row.mc_name = null;
+  assert.deepEqual([(await getUserWithPrefs(req, env)).mc_name, (await getUserWithPrefs(req, env)).prefs], [null, null], "no link, no prefs row");
+  // Join fails (a table is missing on an old local DB): the sequential path answers.
+  const calls = [];
+  const env2 = { ...env, DB: { prepare: (q) => ({ bind: () => ({ first: async () => { calls.push(q); if (q.includes("LEFT JOIN")) throw new Error("no such table: user_prefs"); if (q.includes("FROM sessions")) return row; if (q.includes("mc_links")) return { mc_name: "Old" }; throw new Error("no such table"); } }) }) } };
+  const fb = await getUserWithPrefs(req, env2);
+  assert.deepEqual([fb.user.id, fb.mc_name, fb.prefs], ["123", "Old", null], "fallback path");
+  assert.equal((await getUserWithPrefs(new Request("https://x/"), env)).user, null, "no cookie, no query");
+}
+// Chirp live refresh and the foreground session check use the throttled values.
+{
+  const js = fs.readFileSync(new URL("../public/design/nwebos.js", import.meta.url), "utf8");
+  assert.match(js, /function newsDelay\(\) \{ return Date\.now\(\) - lastInput > 600000 \? 300000 : 180000; \}/);
+  assert.ok(!/checkChangelog\(true\); \}, 120000/.test(js));
+  // Focus and tab switches always recheck the session: a sign-in or rename elsewhere shows at once (T-75 kept this).
+}
 console.log("nwebos-unit ok");
 // Neuigkeiten: one row per change, also when the mc changelog repeats a website change of that day (Design QA #115)
 { const titles = [...changelog("de").matchAll(/<li data-t="[^"]+">.*?<b>([^<]+)<\/b>/g)].map((m) => m[1]); assert.ok(titles.length > 0 && new Set(titles).size === titles.length, "changelog rows unique: " + titles.join(" | ")); }
@@ -235,7 +276,7 @@ console.log("nwebos-unit ok");
   const music2 = [1, 2].map((i) => ({ day: "2026-12-16", area: "music", title: "Track " + i, text: "Track", href: "/en/music?track=t" + i, id: "music-t" + i, published_at: now.getTime() - 100 - i }));
   const music5 = [1, 2, 3, 4, 5].map((i) => ({ day: "2026-12-14", area: "music", title: "Song " + i, text: "Track", href: "/en/music?track=s" + i, id: "music-s" + i, published_at: now.getTime() - 2 * 864e5 - i }));
   const n = chirpNews("en", now, rows, [...cb, ...music2, ...music5]);
-  assert.match(n.home, /data-g="2026-12-16\/cardbound">.*?<b>Card Bound<\/b>.*?<b class="ch-ti">16 updates<\/b>/, "16 Card Bound posts of one day become one post");
+  assert.match(n.home, /data-g="2026-12-16\/cardbound">.*?<b>(?:<a[^>]*>)?Card Bound(?:<\/a>)?<\/b>.*?<b class="ch-ti">16 updates<\/b>/, "16 Card Bound posts of one day become one post");
   assert.match(n.home, /data-g="2026-12-14\/music">.*?<b class="ch-ti">5 new tracks<\/b>/);
   assert.equal((n.home.match(/class="ch-gb" aria-expanded="false" aria-controls="chg-en-[^"]+-(?:cardbound|music)"/g) || []).length, 2, "two group toggles for the publications");
   assert.equal((n.home.match(/data-entry="cardbound:updates:card-/g) || []).length, 16, "every item is still in the group");
@@ -276,6 +317,13 @@ console.log("nwebos-unit ok");
   assert.equal(JSON.parse(s.home.match(/data-counts="([^"]+)"/)[1].replace(/&quot;/g, '"')).guestbook, 3, "counts cover visitor posts");
   // The whole window
   const page = chirp("en", { news: n, view: { f: "all", view: "" } });
+  // T-77: a post's picture and name open its source's profile; Music, Blog and Writing have one now.
+  assert.match(page, /<a class="ch-av" href="\/en\/chirp\?f=games#prof-cardbound" data-ch-prof-go="cardbound" tabindex="-1" aria-hidden="true">/, "the picture links the profile");
+  assert.match(page, /<b><a href="\/en\/chirp\?f=games#prof-cardbound" data-ch-prof-go="cardbound" aria-label="Profile: Card Bound">Card Bound<\/a><\/b>/, "the name links the profile, for keyboards and screen readers");
+  { const m = chirp("en", { news: n, view: { f: "music", view: "" } }), d = chirp("de", { news: chirpNews("de", now, rows, [...cb, ...music2]), view: { f: "music", view: "" } });
+    assert.match(m, /<section class="ch-prof p-music" id="prof-music"[^>]*data-f="music" aria-label="Profile: Music">/, "Music has a profile, shown on its filter without JS");
+    assert.match(m, /href="\/en\/music">Media Player<\/a>/, "the profile opens the Media Player inside the desktop");
+    assert.match(d, /aria-label="Profil: Musik"/, "German profile name"); }
   assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its filter");
   assert.match(page, /<nav class="ch-tabs" aria-label="Chirp">/);
   for (const f of CHIRP_FILTERS) assert.match(page, new RegExp(`href="/en/chirp${f === "all" ? "" : "\\?f=" + f}" data-ch-f="${f}"`), "a link per filter: " + f);
