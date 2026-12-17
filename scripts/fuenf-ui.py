@@ -4,6 +4,7 @@ only when Fünf needs it; only listed words count; a word that is not in the lis
 "Kein gültiges Wort" / "Not in word list"; Ä Ö Ü keys in German (screen and keyboard); DE/EN switch starts a new word.
 Also verify guest and account scores. 1280 and 375. Args: BASE [COOKIE] [SHOTS_DIR]."""
 import os
+import re
 import sys
 from urllib.parse import urlsplit
 from browser_routes import launch_browser
@@ -108,7 +109,7 @@ def check_scores(br, errs):
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.route(lookup, words)
     if not COOKIE:
-        page.route("**/api/me", lambda r: r.fulfill(json={"available": True, "user": {"id": "test", "name": "Player"}}))
+        page.route(re.compile(r"/api/me(\?|$)"), lambda r: r.fulfill(json={"available": True, "user": {"id": "test", "name": "Player"}}))
     # No account data may be read from, or written to, the guest bucket.
     games = {
         "five:en": dict(played=1, won=1, streak=1, best_streak=1, dist=[1, 0, 0, 0, 0, 0]),
@@ -197,6 +198,69 @@ def check_scores(br, errs):
     print("PASS Five: guest reload, separate account totals across languages, profile updates and safe refresh")
 
 
+def check_window_controls(br, errs):
+    """Nils, 17 Dec: maximise, type a word, Enter un-maximised the window instead of submitting, and a text caret
+    sat on tiles. A clicked title-bar or menu control hands focus back to the game; Enter on a focused title-bar
+    button submits a word in progress; no caret or I-beam on the board. Day and night, DE and EN."""
+    def word(route):
+        route.fulfill(content_type="text/plain", body="[solutions]\nCLOUD\n[allowed]\nTRAIN\nABOUT\nHABEN\nWOLKE\n")
+
+    for night, lang, guess in [(False, "", "haben"), (True, "en", "about")]:
+        c = ctx_for(br, 1280, [])
+        c.add_init_script("localStorage.setItem('summer-theme','%s')" % ("summer-night" if night else "summer-day"))
+        pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.route("**/design/fuenf-words-*.txt*", word)
+        pg.goto(f"https://{H}/{lang}", wait_until="load")
+        pg.locator("#startb").click(); pg.locator('#startm [data-open="five"]').click()
+        win = pg.locator(".win.focus:has(.g-five)")
+        expect(win.locator(".fvgrid .ft")).to_have_count(30)
+        pg.wait_for_function("() => performance.getEntriesByType('resource').some(e => e.name.includes('/design/fuenf-words-'))", timeout=10000)
+        mx = win.locator(".wb.mx")
+        mx.click()
+        expect(win).to_have_class(re.compile(r"\bmax\b"))
+        assert pg.evaluate("document.activeElement === document.querySelector('.win.focus')"), "a clicked maximise button gives focus back to the window"
+        for ch in guess:
+            pg.keyboard.type(ch)
+        pg.keyboard.press("Enter")
+        expect(row(pg, 0).locator(".t, .o, .s")).to_have_count(5)
+        expect(win).to_have_class(re.compile(r"\bmax\b"))
+        assert not mx.evaluate("e => e.matches(':focus-visible')"), "no focus ring left on the maximise button"
+        board = pg.evaluate("""() => { const t = document.querySelector('.win.focus .g-five .ft'), w = document.querySelector('.win.focus');
+            return [getComputedStyle(t).caretColor, getComputedStyle(t).cursor, getComputedStyle(w.querySelector('.fvcount')).caretColor,
+                    getComputedStyle(w.querySelector('.fvgrid')).userSelect]; }""")
+        assert board == ["rgba(0, 0, 0, 0)", "default", "rgba(0, 0, 0, 0)", "none"], ("no caret or I-beam on the board", board)
+        shot(pg, f"fuenf-max-enter-{lang or 'de'}-{'night' if night else 'day'}-1280.png")
+        # View → Restore by mouse: typing goes to the game, not the menu trigger
+        view = win.locator(".wm-trigger").nth(1)
+        view.click(); win.locator(".wm-size").click()
+        expect(win).not_to_have_class(re.compile(r"\bmax\b"))
+        assert not view.evaluate("e => e === document.activeElement"), "a clicked menu command leaves the menu bar"
+        pg.keyboard.type("w")
+        expect(row(pg, 1)).to_have_text("W")
+        # Keyboard on a title-bar button: with letters in the row Enter is the word's; with an empty row it
+        # presses the button again (keyboard users can still maximise or close); Space always presses it.
+        mx.focus()
+        for ch in "olke":
+            pg.keyboard.type(ch)
+        pg.keyboard.press("Enter")
+        expect(row(pg, 1).locator(".t, .o, .s")).to_have_count(5)
+        expect(win).not_to_have_class(re.compile(r"\bmax\b"))
+        expect(mx).to_be_focused()
+        pg.keyboard.press("Enter")
+        expect(win).to_have_class(re.compile(r"\bmax\b"))
+        pg.keyboard.press("Space")
+        expect(win).not_to_have_class(re.compile(r"\bmax\b"))
+        # Minimise from the title bar, restore from the taskbar: typing still reaches the game
+        win.locator(".wb.mn").click()
+        expect(pg.locator(".win.min:has(.g-five)")).to_have_count(1)
+        pg.locator("#tbtns .tbb").filter(has_text="Five" if lang else "Fünf").click()
+        expect(pg.locator(".win.focus:has(.g-five)")).to_have_count(1)
+        pg.keyboard.type("t")
+        expect(row(pg, 2)).to_have_text("T")
+        c.unroute_all(behavior="ignoreErrors"); c.close()
+    print("PASS Five window controls: maximise + Enter submits and stays maximised, menu and taskbar return focus, Enter on a title-bar button submits a typed word, no caret on the board (DE day, EN night)")
+
+
 with sync_playwright() as p:
     chrome = "/usr/bin/google-chrome"
     br = launch_browser(p, chrome)
@@ -264,5 +328,6 @@ with sync_playwright() as p:
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print("PASS 375 DE: invalid word from the screen keyboard, 11-key rows fit, keys tappable")
     check_scores(br, errs)
+    check_window_controls(br, errs)
     assert not errs, errs
     br.close()

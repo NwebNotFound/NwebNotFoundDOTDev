@@ -131,6 +131,44 @@
     if (me) fetch("/api/profile/prefs", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(pr) }).catch(function () {});
   }
   window.NwebOS.prefs = prefsNow; window.NwebOS.setPref = function (pr) { applyPrefs(pr, true); };
+  /* Sign-in on a device: what the account has not stored yet (a null field, or no row at all) is filled from this device's
+     explicit choices; where the account has a value it wins, as before. Language is the cookie nnf_lang (set by an explicit
+     visit to /de or /en): a device that switched language since it last agreed with the account uploads it, any other
+     device adopts the account's language for its next visit (no redirect, no reload). No request unless something is uploaded. */
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest && e.target.closest("a[hreflang], [data-p3-lang]");
+    var c = a && (a.getAttribute("hreflang") || a.getAttribute("data-p3-lang"));
+    if (c === "de" || c === "en") store.set("langpick", c);
+  }, true);
+  function cookieLang() { var m = /(?:^|;\s*)nnf_lang=(de|en)(?:;|$)/.exec(document.cookie); return m ? m[1] : null; }
+  function syncPrefs(pr) {
+    pr = pr || {};
+    var up = {}, theme = null, rmv = null;
+    try { theme = localStorage.getItem("summer-theme"); rmv = localStorage.getItem(PFX + "rm"); } catch (e) {}
+    if (pr.theme == null && (theme === "summer-night" || theme === "summer-day")) up.theme = theme === "summer-night" ? "night" : "day";
+    if (pr.sound == null && store.get("mute") === "1") up.sound = false;
+    if (pr.boot == null && store.get("noboot") === "1") up.boot = false;
+    if (pr.reduced_motion == null && (rmv === "1" || rmv === "0")) up.reduced_motion = rmv === "1";
+    /* Only a language picked on this device (a Deutsch/English switch) counts as its own choice. Opening an /en or /de
+       address, e.g. a shared link, sets the cookie too, but must not change the account's language for every device. */
+    var here = cookieLang(), mark = store.get("synclang"), own = here && store.get("langpick") === here ? here : null;
+    if (pr.lang == null) { if (own) up.lang = own; }
+    else if (here === pr.lang) { if (mark !== pr.lang) store.set("synclang", pr.lang); }
+    else if (own && mark === pr.lang) up.lang = own;
+    else if (!own) { try { document.cookie = "nnf_lang=" + pr.lang + "; Path=/; Max-Age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); } catch (e) {} store.set("synclang", pr.lang); }
+    if (up.lang) store.set("synclang", up.lang);
+    if (Object.keys(up).length) savePref(up);
+  }
+  /* The first check after loading (or a different account): prefs above, then the cross-device rows (nwebos-sync.js). They arrive with
+     /api/me?sync=1, so no extra request; only an account change in a running tab asks once more. */
+  function syncAccount(data) {
+    syncPrefs(me.prefs);
+    if (!window.NwebSync) return;
+    if (data) { NwebSync.session(me, data); return; }
+    var uid = String(me.id);
+    fetch("/api/me?sync=1", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer" }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.user && String(j.user.id) === uid && j.sync) NwebSync.session(j.user, j.sync); }).catch(function () {});
+  }
 
   /* RSS links (a[data-sub]) open one subscribe sheet.
      iOS has no RSS handler, so copying the URL is the first and biggest action. */
@@ -713,6 +751,16 @@
     trigger.nextElementSibling.hidden = true;
     if (returnFocus) trigger.focus({ preventScroll: true });
   }
+  // A pointer click on a window control (title bar, menu, task button) must not leave keyboard focus on that
+  // control: the next Enter would press it again (Fünf: a typed word un-maximised the window instead of being
+  // submitted). Focus goes back to what last had it in the window's content, else to the window itself.
+  // Keyboard activation (click.detail 0) keeps focus where the user put it.
+  var lastInContent = new WeakMap();
+  function backToContent(el) {
+    var last = lastInContent.get(el), wc = $(".wc", el);
+    if (last && last.isConnected && wc && wc.contains(last)) last.focus({ preventScroll: true });
+    if (!wc || !wc.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }
   function bindWindowMenus(bar, k, el, edit, toggleMax) {
     var en = lang === "en";
     var publication = k === "blog";
@@ -787,7 +835,11 @@
         b.textContent = action.label;
         if (action.icon) b.prepend(action.icon);
         if (action.className) b.className = action.className;
-        b.onclick = function () { dismissWindowMenu(true); action.run(); };
+        b.onclick = function (e) {
+          dismissWindowMenu(!e.detail);
+          if (e.detail) backToContent(el);
+          action.run();
+        };
         panel.appendChild(b);
       });
       function show() {
@@ -804,9 +856,11 @@
         panel.style.setProperty("--wm-anchor", trigger.offsetLeft + "px");
         trigger.setAttribute("aria-expanded", "true");
       }
-      trigger.onclick = function () {
-        if (windowMenu === trigger) dismissWindowMenu(true);
-        else { show(); trigger.focus({ preventScroll: true }); }
+      trigger.onclick = function (e) {
+        if (windowMenu === trigger) {
+          dismissWindowMenu(!e.detail);
+          if (e.detail) backToContent(el);
+        } else { show(); trigger.focus({ preventScroll: true }); }
       };
       // WebKit can focus the window instead of the pressed button and dismiss the panel before click.
       // Button clicks already manage focus; leave keyboard focus and touch scrolling native.
@@ -967,21 +1021,23 @@
     var rec = { instance: seq, el: el, btn: btn, title: opt.title || title(k), opener: opt.opener }; open.set(k, rec);
     el.addEventListener("animationend", function () { el.classList.remove("opening", "restoring"); });
     el.addEventListener("pointerdown", function () { focus(k, !el.classList.contains("focus") && !!APPS[k]); }, true);
-    btn.onclick = function () {
+    el.addEventListener("focusin", function (e) { if (wc.contains(e.target)) lastInContent.set(el, e.target); });
+    btn.onclick = function (e) {
       sound.click();
       if (el.classList.contains("focus")) minimize(k);
       else if (k === "portfolio") openUrl(pathOf(k));
       else {
         restore(k); focus(k);
         if (k === "terminal") el.focus({ preventScroll: true });
+        else if (e.detail) backToContent(el);
       }
     };
     $(".x", el).onclick = function () { close(k); };
     var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
-    $(".mn", el).onclick = function () { minimize(k); };
+    $(".mn", el).onclick = function (e) { minimize(k, false, e.detail > 0); };
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
     function toggleMax() { el.classList.toggle("max"); mxSet(); save(); windowControl(k); }
-    mxb.onclick = toggleMax;
+    mxb.onclick = function (e) { toggleMax(); if (e.detail) backToContent(el); };
     var menuBar = $(".wm", el);
     if (menuBar) {
       bindWindowMenus(menuBar, k, el, edit, toggleMax);
@@ -1053,7 +1109,7 @@
     else if (!on && v) v.remove();
   }
   function toBtn(k) { var o = open.get(k), r = o.btn.getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
-  function minimize(k, fromHistory) {
+  function minimize(k, fromHistory, byPointer) {
     var o = open.get(k); if (!o) return; toBtn(k);
     if (!fromHistory) windowControl(k);
     if (windowMenu && o.el.contains(windowMenu)) dismissWindowMenu();
@@ -1065,7 +1121,9 @@
       if (!t) keepDesktop = true;
       if (t) focus(t, false); else $("#mtitle").textContent = "NwebOS";
       document.title = pageTitle(t);
-      if (o.el.contains(document.activeElement) || document.activeElement === o.btn || document.activeElement === document.body) {
+      // The title bar's minimise button was clicked: keep typing in the window that comes forward.
+      if (byPointer && t && !PHONE() && (o.el.contains(document.activeElement) || document.activeElement === document.body)) backToContent(open.get(t).el);
+      else if (o.el.contains(document.activeElement) || document.activeElement === o.btn || document.activeElement === document.body) {
         // On a full strip the next app may have scrolled the old button out of view.
         var target = PHONE() ? $("[data-home]") : t && tb.scrollWidth > tb.clientWidth ? open.get(t).btn : o.btn;
         target.focus({ preventScroll: true });
@@ -1447,6 +1505,7 @@
     box.querySelector("[data-save-paper]").onclick=()=>{
       scene.dataset.paper=box.querySelector("input:checked").value;
       store.set("wallpaper",scene.dataset.paper);
+      window.NwebSync?.touch("desk");
       closeSheet();
       fitCat();
     };
@@ -1454,6 +1513,11 @@
   if (scene && !OSS && pet) {
     const stored=store.get("wallpaper");
     scene.dataset.paper=Object.hasOwn(papers,stored) ? stored : "meadow";
+    // Another device chose a wallpaper (nwebos-sync.js stored it).
+    document.addEventListener("nwebos:sync", e=>{
+      const next=store.get("wallpaper");
+      if (e.detail?.ns === "desk" && Object.hasOwn(papers,next) && next !== scene.dataset.paper) { scene.dataset.paper=next; fitCat(); }
+    });
     const watch=new ResizeObserver(fitCat);
     watch.observe(scene);
     watch.observe($(".dicons", scene));
@@ -1658,7 +1722,7 @@
   async function readSession() {
     checking = true;
     try {
-      const r = await fetch("/api/me", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
+      const r = await fetch(checkedSession ? "/api/me" : "/api/me?sync=1", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
         signal: window.AbortSignal?.timeout?.(10000) });
       if (!r.ok) return me;
       const d = await r.json();
@@ -1672,6 +1736,8 @@
       me = next;
       window.__me = d;
       if ((first || changed) && me?.prefs) applyPrefs(me.prefs, false);
+      if (!me && window.NwebSync && NwebSync.signout) NwebSync.signout();
+      if ((first || changed) && me && !OSS) syncAccount(d.sync);
       const li = $("[data-login-me]"), dl = $("[data-login-discord]");
       if (li) li.hidden = !me;
       if (dl) dl.hidden = !!me || !d.available;

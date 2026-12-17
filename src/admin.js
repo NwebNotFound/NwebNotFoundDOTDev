@@ -4,6 +4,7 @@
 
 /** Admin = Discord session + verified mc link + rank "admin" on that uuid (same rule as /vip). */
 import { purgeWriting } from "./writing.js";
+import { versionStatements, dropVersions } from "./text-versions.js";
 
 export async function isAdmin(req, env, getUser) {
   const u = await getUser(req, env).catch(() => null);
@@ -185,7 +186,7 @@ const SECTIONS = {
     order: "series_id, chapter, id", max: 2 * WRITING_BODY_MAX + 8000, stamp: (v, now) => { if (v.status !== "draft" && !v.published_at) v.published_at = now; } },
   changelog: { publish: true, touch: "edited = 1", table: "changelog", cols: ["day", "area", "change_type", "title_de", "title_en", "text_de", "text_en", "status", "sort"], clean: cleanNews, order: "day DESC, sort, id" },
 };
-const ROUTE = /^\/api\/admin\/(overview|home|projects|changelog|guestbook|series|writing)(?:\/([a-z0-9.]{1,40}))?(?:\/(publish|withdraw|hide|unhide|keep))?$/;
+const ROUTE = /^\/api\/admin\/(overview|home|projects|changelog|guestbook|series|writing)(?:\/([a-z0-9.]{1,40}))?(?:\/(publish|withdraw|hide|unhide|keep|reorder))?$/;
 export const ADMIN_RATE = { max: 120, windowMs: 60000 };
 const MAX_BODY = 32000;
 
@@ -249,13 +250,50 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     return null;
   };
 
+  /* Chapter order of one series (the editor's drag and drop). { from: [ids as the editor saw them], order: [ids as wanted] }:
+     chapter numbers become 1..n in that order. The unique (series_id, chapter) index is checked row by row, so the chapters that
+     move first step out of the way (+1000, above the 999 limit) and then take their number, all in ONE batch (a D1
+     transaction). The last statement fails on purpose when the result is not exactly the wanted order (a chapter was added,
+     moved or deleted after the editor looked), which rolls the whole batch back: 409, nothing half done. A reorder renumbers
+     the public addresses (/writing/<series>/<n>) of the chapters it moves and forgets the reading progress of the series. */
+  async function reorder(req, env, who, series, now) {
+    const r = await body(req); if (r.err) return r.err;
+    const ids = (a) => Array.isArray(a) && a.length >= 2 && a.length <= 999 && a.every((n) => Number.isInteger(n) && n > 0) && new Set(a).size === a.length;
+    const { order, from } = r.b;
+    if (!ids(order) || !ids(from) || order.length !== from.length) return out({ error: "invalid", fields: ["order"] }, 400);
+    const { results } = await env.DB.prepare("SELECT id, chapter FROM writing_items WHERE series_id = ? ORDER BY chapter, id").bind(series.id).all();
+    const have = results || [];
+    if (have.length !== from.length || have.some((x, i) => x.id !== from[i]) || !order.every((x) => from.includes(x))) return out({ error: "conflict" }, 409);
+    const moved = order.filter((id, i) => have.find((x) => x.id === id).chapter !== i + 1);
+    if (!moved.length) return out({ ok: true, unchanged: true, items: have.map((x) => ({ id: x.id, chapter: x.chapter })) });
+    const all = JSON.stringify(order), some = JSON.stringify(moved);
+    const num = "(SELECT j.key + 1 FROM json_each(?) AS j WHERE j.value = writing_items.id)";
+    const statements = [
+      env.DB.prepare("UPDATE writing_items SET chapter = chapter + 1000 WHERE series_id = ? AND id IN (SELECT value FROM json_each(?))").bind(series.id, some),
+      env.DB.prepare(`UPDATE writing_items SET chapter = ${num}, version = version + 1, updated_at = ? WHERE series_id = ? AND id IN (SELECT value FROM json_each(?))`).bind(all, now, series.id, some),
+      env.DB.prepare("DELETE FROM blog_reads WHERE post_id LIKE ?").bind(`writing:${series.slug}:%`),
+      log(env, who, "series", series.id, "reorder", have, now),
+      env.DB.prepare("SELECT json(CASE WHEN EXISTS (SELECT 1 FROM json_each(?) AS j LEFT JOIN writing_items AS w ON w.id = j.value AND w.series_id = ? WHERE w.id IS NULL OR w.chapter <> j.key + 1) OR (SELECT COUNT(*) FROM writing_items WHERE series_id = ?) <> ? THEN 'x' ELSE '{}' END)").bind(all, series.id, series.id, order.length),
+    ];
+    try { logWrites("admin-writing", await env.DB.batch(statements)); } catch (e) {
+      if (/malformed JSON|UNIQUE constraint failed/i.test(String(e?.message || ""))) return out({ error: "conflict" }, 409);
+      throw e;
+    }
+    purgeSite("writing");
+    const rows = await env.DB.prepare("SELECT id, chapter, version, updated_at FROM writing_items WHERE series_id = ? ORDER BY chapter").bind(series.id).all();
+    return out({ ok: true, moved: moved.length, items: rows.results || [] });
+  }
+
   async function table(req, env, who, name, id, action, now) {
     const S = SECTIONS[name];
     const one = (x) => env.DB.prepare(`SELECT * FROM ${S.table} WHERE id = ?`).bind(x).first();
     if (id && !/^\d{1,9}$/.test(id)) return out({ error: "not_found" }, 404);
     if (req.method === "GET") {
+      if (action) return out({ error: "method_not_allowed" }, 405);
       if (id) { const row = await one(+id); return row ? out({ item: row }) : out({ error: "not_found" }, 404); }
-      const { results } = await env.DB.prepare(`SELECT * FROM ${S.table} ORDER BY ${S.order} LIMIT 500`).all();
+      // ?brief=1 (the editor's list): a text's rows without their bodies, so a long book costs no payload
+      const cols = name === "writing" && new URL(req.url).searchParams.get("brief") === "1" ? "id, series_id, kind, chapter, slug, title_de, title_en, tags, status, published_at, version, updated_at" : "*";
+      const { results } = await env.DB.prepare(`SELECT ${cols} FROM ${S.table} ORDER BY ${S.order} LIMIT 500`).all();
       if (!results?.length && (name === "changelog" || name === "projects")) {
         const managed = await env.DB.prepare("SELECT 1 FROM admin_log WHERE section = ? AND action = 'delete' LIMIT 1").bind(name).first();
         return out({ items: [], configured: !!managed });
@@ -285,6 +323,7 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     if (!id) return out({ error: "method_not_allowed" }, 405);
     const cur = await one(+id);
     if (!cur) return out({ error: "not_found" }, 404);
+    if (action === "reorder") return name === "series" && req.method === "POST" ? reorder(req, env, who, cur, now) : out({ error: "method_not_allowed" }, 405);
     if (req.method === "DELETE" && !action) {
       const r = await body(req); if (r.err) return r.err;
       if (!Number.isInteger(r.b.version)) return out({ error: "version_required" }, 400);
@@ -300,6 +339,7 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
         // A D1 number bound directly into a concatenation can become "4.0".
         statements.push(env.DB.prepare("DELETE FROM blog_reads WHERE changes() > 0 AND post_id = (SELECT 'writing:' || slug || ':' || ? FROM writing_series WHERE id = ?)").bind(String(cur.chapter), cur.series_id));
       }
+      if (name === "writing") statements.push(dropVersions(env, "writing", id, "writing_items"));
       const [res] = logWrites("admin-" + name, await env.DB.batch(statements));
       if (!res.meta?.changes) {
         if (name === "series" && await env.DB.prepare("SELECT 1 FROM writing_items WHERE series_id = ? LIMIT 1").bind(+id).first()) return out({ error: "not_empty" }, 409);
@@ -332,7 +372,13 @@ export function makeAdmin({ json, getUser, MAIN, defaults = {}, logWrites = (src
     const extra = guard && !emptyOnly ? [c.val.series_id] : [];
     const upd = env.DB.prepare(`UPDATE ${S.table} SET ${S.cols.map((k) => `${k} = ?`).join(", ")}${S.touch ? ", " + S.touch : ""}, version = version + 1, updated_at = ? WHERE id = ? AND version = ?${guard}`).bind(...S.cols.map((k) => c.val[k]), now, +id, cur.version, ...extra);
     const vis = S.publish && c.val.status !== cur.status ? (c.val.status === "live" ? "publish" : "withdraw") : null;   // going live or offline is logged however it is sent
-    const [res] = logWrites("admin-" + name, await uniq(() => env.DB.batch(vis ? [upd, log(env, who, name, id, vis, cur, now, true)] : [upd])));
+    // A text keeps what this save replaces (history, migration 0034): same batch, same revision and the same series guard,
+    // so a save the guard refuses keeps nothing. `snapshot` is a restore.
+    const kept = name === "writing" ? versionStatements(env, "writing", id, { table: "writing_items", where: "id = ? AND version = ?" + guard, args: [+id, cur.version, ...extra] }, cur, c.val, now, patch.snapshot === true) : { before: [], after: [] };
+    const [res] = logWrites("admin-" + name, await uniq(async () => {
+      const done = await env.DB.batch([...kept.before, upd, ...(vis ? [log(env, who, name, id, vis, cur, now, true)] : []), ...kept.after]);
+      return done.slice(kept.before.length);
+    }));
     if (res.dup) return res.dup;
     if (!res.meta?.changes) {
       const current = await one(+id);

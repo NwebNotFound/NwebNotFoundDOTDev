@@ -151,6 +151,23 @@ with sync_playwright() as p:
     c.unroute_all(behavior="ignoreErrors"); c.close()
     print(f"PASS guest stats: merge card with the count, Verwerfen removes them, Übernehmen ({st}) clears them and the card stays away after a reload")
 
+    # Opening an /en address (a shared link) is not a language choice: the account keeps no language. A switch is one.
+    c = ctx_for(br, 375)
+    pg = c.new_page()
+    pg.set_default_timeout(12000)
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    acct = lambda: pg.evaluate("fetch('/api/me').then(r => r.json()).then(j => (j.user && j.user.prefs || {}).lang || null)")
+    pg.goto(f"https://{H}/en/profile?tab=settings")
+    pg.locator(".win.focus #p3-set").wait_for()
+    pg.wait_for_timeout(1500)
+    assert acct() is None, ("an /en visit must not set the account language", acct())
+    pg.locator(".win.focus [data-p3-lang=de]").tap()
+    pg.wait_for_url(f"https://{H}/de/profile?tab=settings")
+    pg.locator(".win.focus #p3-set").wait_for()
+    pg.wait_for_function("() => fetch('/api/me').then(r => r.json()).then(j => (j.user && j.user.prefs || {}).lang === 'de')", polling=300)
+    c.close()
+    print("PASS language sync: an /en link leaves the account alone, the Deutsch switch saves Deutsch")
+
     # Settings keep the selected tab across language changes. Each feed opens its own sheet.
     c = ctx_for(br, 375)
     pg = c.new_page()

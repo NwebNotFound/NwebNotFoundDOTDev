@@ -128,6 +128,8 @@
 /* Five. Keep each active row legible at a glance and distinguish all three
    outcomes by both a high-contrast color and a small symbol. */
 #wins .g-five{container:five / size}
+#wins .g-five .fv{cursor:default}   /* a game board, not text: no I-beam over tiles and labels */
+#wins .g-five :is(.fvgrid,.kb){-webkit-user-select:none;user-select:none}
 #wins .g-five .fv{
   --g-keyheight:35px;--g-tile:clamp(28px,min(16cqi,(100cqh - 309px) / 6),58px);
   --g-good:#137353;--g-close:#f3be47;--g-miss:#566279;

@@ -1,6 +1,6 @@
 # Backups and restore
 
-The site keeps its data in one D1 database (`nwebnotfound-guestbook`, binding `DB`): guestbook entries, sessions, profiles, blog posts, projects, the changelog, the editable page blocks and the Minecraft tables. Studio audio lives in the `StudioMedia` Durable Object and is not part of the SQL export. Everything else (code, writing, icons) is in Git.
+The site keeps its data in one D1 database (`nwebnotfound-guestbook`, binding `DB`): guestbook entries, sessions, profiles, blog posts, blog covers, the pictures inside posts and texts (`content_images`, JPEG BLOBs, at most 384 KiB each), the version history of posts and texts (`text_versions`, at most 30 text copies per item and language), short texts and chapters, projects, the changelog, the editable page blocks and the Minecraft tables. Studio audio lives in the `StudioMedia` Durable Object and is not part of the SQL export. Everything else (code, icons, the built-in texts) is in Git.
 
 Both safety nets below are free on the Workers Free plan. Every command that touches production (`--remote`, `time-travel restore`) needs Nils' go-ahead in the current conversation.
 
