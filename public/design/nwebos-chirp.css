@@ -65,8 +65,20 @@
 .ch-by{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;margin:0;color:var(--ch-mut);font:12.5px/1.45 var(--f)}
 .ch-by b{color:var(--txt);font:700 14px/1.4 var(--f)}
 .ch-by small{font:12px var(--f)}
-.ch-by b a{color:inherit;text-decoration:none}.ch-by b a:hover,.ch-by b a:focus-visible{text-decoration:underline}a.ch-av{text-decoration:none;cursor:pointer}a.ch-av:hover img,a.ch-av:hover svg{filter:brightness(1.08)}
-.ch-ok{display:inline-block;width:14px;height:14px;margin-left:2px;vertical-align:-2px;line-height:0}.ch-ok svg{width:14px;height:14px;shape-rendering:crispEdges}.ch-ok .s{fill:var(--ch-link)}.ch-ok .c{fill:var(--pn)}
+/* The name and its official mark are one inline run (chirpName in src/chirp.js), so the mark follows the name's font.
+   (The mark used to be a flex item of the line, where vertical-align does nothing, and sat too high.) */
+.ch-nm{min-width:0}
+.ch-by b a{padding-block:.15em;color:inherit;text-decoration:none}
+.ch-by b a:focus-visible{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em;outline:2px solid var(--xp-hot,#e39729);outline-offset:2px}
+.ch-by b a:active{color:var(--xp-selection,#316ac5);text-decoration:none}
+@media (hover:hover){.ch-by b a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}}
+a.ch-av{text-decoration:none;cursor:pointer}a.ch-av:hover img,a.ch-av:hover svg{filter:brightness(1.08)}
+/* The seal's box is its visible 12 by 12. Its centre sits between the lowercase and the capital centre of the name's
+   own font (1ex and 1cap are that font's metrics), so it follows any size, zoom or fallback font. */
+.ch-ok{display:inline-block;width:.86em;height:.86em;margin-inline-start:.25em;line-height:0;vertical-align:-.11em}
+@supports (height:1cap){.ch-ok{width:1.2cap;height:1.2cap;vertical-align:calc((1ex + 1cap)/4 - .6cap)}}
+.ch-ok svg{display:block;width:100%;height:100%;shape-rendering:crispEdges}.ch-ok .s{fill:var(--ch-link)}.ch-ok .c{fill:var(--pn)}
+.ch-nm--lg .ch-ok{width:24px;height:24px;margin-inline-start:6px;vertical-align:calc((1ex + 1cap)/4 - 12px)}
 .ch-by time{font-variant-numeric:tabular-nums}
 .ch-to{margin:0;color:var(--ch-mut);font:12.5px/1.4 var(--f)}
 .ch-ti{display:block;margin:1px 0 2px;font:700 15px/1.35 var(--f)}
@@ -102,6 +114,7 @@
 .ch-a[data-tip]{position:relative}
 .ch-a[data-tip]::after{content:attr(data-tip);position:absolute;bottom:calc(100% - 2px);left:50%;transform:translateX(-50%);padding:1px 6px;border:1px solid var(--xp-well);background:#ffffe1;color:#000;font:12px/18px var(--f);white-space:nowrap;pointer-events:none}
 .no-js .ch-act button{display:none}
+.ch-ref{color:var(--ch-link);font-size:12.5px}.ch-ref:hover{text-decoration:underline;text-underline-offset:.2em}
 
 /* Replies hang under their post on a thin line from the picture, like a 2005 forum thread. */
 .ch-thread{margin:2px 0 6px calc(-1 * (var(--ch-av) / 2 + 13px));padding-left:calc(var(--ch-av) / 2 + 1px);border-left:2px solid var(--ch-rule)}
@@ -160,26 +173,45 @@
 .chirp .hint{border-top:1px solid var(--ch-rule)}
 .chirp p.hint[hidden]{display:none}
 
-/* An official profile above its posts (Games, Updates …): banner, picture, follow, links, the pinned post. */
-.ch-prof{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:0 12px;align-items:start;padding:0 14px 12px;border-bottom:1px solid var(--xp-well)}
-.ch-prof[hidden]{display:none}
-.ch-ban{grid-column:1/-1;height:64px;margin:0 -14px;background:#3d83dc url(/design/desktop/meadow.webp) center 62%/cover}
-.p-cardbound .ch-ban{background:#14182f url(/design/desktop/card-bound.png) right 14%/192px auto no-repeat;image-rendering:pixelated}
-.ch-pav{display:grid;place-items:center;width:64px;height:64px;margin-top:-26px;border:1px solid var(--xp-well);background:var(--pn);box-shadow:inset 0 0 0 3px var(--pn)}
-.ch-pav img{width:58px;height:58px;object-fit:cover;object-position:50% 12%;image-rendering:pixelated}
-.ch-who{padding-top:7px}
-.ch-who b{font:700 15px/1.3 var(--f)}
-.ch-who small{color:var(--ch-mut);font:12px var(--f)}
-.ch-who p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
-.ch-pa{display:flex;flex-wrap:wrap;gap:4px;padding-top:8px}
-.ch-pa .xpbtn{min-height:var(--ch-hit);text-decoration:none}
-.ch-pa [aria-pressed=true]{font-weight:700}
-.ch-pin{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:baseline;margin-top:10px;padding:6px 10px;border:1px solid var(--ch-rule);border-inline-start:4px solid #e39729;background:var(--ch-over)}
-.ch-pin small{color:var(--ch-mut);font:12px/1.4 var(--f)}
-.ch-pin b{font:700 13.5px/1.4 var(--f)}
-.ch-pin a{color:var(--ch-link);text-decoration:underline;text-underline-offset:2px}
-.ch-pin a:hover{color:var(--txt)}
-.ch-pin p{margin:1px 0 0;color:var(--ch-mut);font-size:12.5px}
+/* A profile page (/chirp/@blog): one profile's header above its own posts. Banner and emblem come from existing art
+   (the meadow wallpaper cropped differently per profile, the app icon at 4x) until the banners of A-9 are drawn. */
+.ch-pp{border-bottom:1px solid var(--xp-well)}
+.ch-pp[hidden]{display:none}
+.ch-pp:focus{outline:none}
+.ch-back{display:flex;align-items:center;gap:4px;min-height:var(--ch-hit);padding:0 14px;color:var(--ch-link);font:13px var(--f);text-decoration:none}
+.ch-back:hover{text-decoration:underline;text-underline-offset:.2em}
+.ch-ban{position:relative;height:128px;border-block:1px solid var(--xp-well);background:#3d83dc url(/design/desktop/meadow.webp) var(--bx,50%) var(--by,62%)/260% auto no-repeat}
+[data-theme=summer-night] .ch-ban{background-color:#16224a;background-image:url(/design/desktop/meadow-night.webp)}
+.p-website .ch-ban{--bx:88%;--by:12%}.p-music .ch-ban{--bx:25%;--by:74%}.p-blog .ch-ban{--bx:80%;--by:70%}.p-stories .ch-ban{--bx:55%;--by:38%}
+.p-cardbound .ch-ban{background:#14182f url(/design/desktop/card-bound.png) right 14%/224px auto no-repeat;image-rendering:pixelated}
+.ch-emb{position:absolute;right:14px;bottom:10px;display:block;width:64px;height:64px;color:#fff}
+.ch-emb .ic{width:64px;height:64px;image-rendering:pixelated;shape-rendering:crispEdges}
+.ch-top{display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-areas:"av pa" "who who";column-gap:12px;padding:0 14px}
+.ch-pav{grid-area:av}.ch-who{grid-area:who}.ch-pa{grid-area:pa}
+.ch-pav{position:relative;z-index:1;display:grid;place-items:center;width:72px;height:72px;margin-top:-36px;border:1px solid var(--xp-well);background:var(--pn);box-shadow:inset 0 0 0 3px var(--pn)}
+.ch-pav>:is(img,svg){width:48px;height:48px;image-rendering:pixelated}
+.ch-pa{display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:flex-start;gap:6px;padding-top:8px}
+.ch-pa .xpbtn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:2px 12px;font-size:13px;text-decoration:none}
+.ch-pa .xpbtn:focus-visible{outline:2px solid var(--xp-hot,#e39729);outline-offset:2px}
+.ch-pa [aria-pressed=true]{background:var(--xp-selection,#316ac5);color:#fff;font-weight:700}
+.ch-who{padding:6px 0 12px}
+.ch-pn{margin:0;font:700 20px/1.25 var(--f)}
+.ch-pn b{font:inherit}
+.ch-hd{margin:0;color:var(--ch-mut);font:12.5px/1.4 var(--f)}
+.ch-bio{max-width:56ch;margin:8px 0 0;font:14px/1.5 var(--f)}
+.ch-st{display:flex;flex-wrap:wrap;gap:2px 16px;margin:10px 0 0;padding:0;font:12.5px/1.4 var(--f);font-variant-numeric:tabular-nums}
+.ch-st div{display:flex;gap:5px;white-space:nowrap}
+.ch-st dt{color:var(--ch-mut)}
+.ch-st dd{margin:0;font-weight:700}
+.ch-pinned{list-style:none;margin:0;padding:0;border-top:1px solid var(--ch-rule);border-inline-start:4px solid #e39729;background:var(--ch-over)}
+.ch-pinned .ch-row{padding-bottom:8px}
+.ch-pinl{margin:0 0 1px;color:var(--ch-mut);font:700 12px/1.4 var(--f)}
+.ch-pempty{border-top:1px solid var(--ch-rule)}
+.ch-pempty a{color:var(--ch-link)}
+.ch-end{margin:0}
+.chirp[data-prof] .ch-compose{display:none}
+.chirp[data-prof] .ch-pane>.ch-feed>.ch-tl>li>h3{top:0}
+.no-js .ch-pp [data-ch-follow],.no-js .ch-pp [data-ch-copy]{display:none}
 
 /* RSS center */
 .ch-rss{padding:0 0 4px}
@@ -221,12 +253,23 @@
  .ch-tools{padding-left:2px}
  .ch-tools a{padding-inline:4px}
  .ch-row,.ch-grp{gap:0 10px;padding:10px 10px 2px}
+ .ch-pp .ch-pa{gap:6px}
  .ch-act{gap:0 6px}
  .ch-ti{font-size:14.5px}
  .ch-feeds>li{gap:0 8px;padding-inline:10px}
  .ch-copy{min-width:58px;padding-inline:8px!important}
 }
-@container chirp (max-width:540px){.ch-pa{grid-column:1/-1}.ch-pin{grid-template-columns:minmax(0,1fr)}.ch-pin a{display:inline-flex;align-items:center;min-height:var(--ch-hit)}}
+@container chirp (max-width:540px){
+ .ch-ban{height:96px}
+ .ch-emb{right:10px;bottom:8px;width:48px;height:48px}.ch-emb .ic{width:48px;height:48px}
+ .ch-top{grid-template-columns:minmax(0,1fr);grid-template-areas:"av" "who" "pa";padding:0 12px}
+ .ch-pav{width:64px;height:64px;margin-top:-32px}
+ .ch-pa{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 0 12px}
+ .ch-pa .xpbtn{min-height:44px}
+ .no-js .ch-pa{grid-template-columns:1fr 1fr}
+ .ch-who{padding:8px 0 12px}
+ .ch-pinned .ch-row{padding-inline:12px}
+}
 /* touch: every link and action is a full 44px target */
 @media (any-pointer:coarse),(max-width:700px){
  .ch-tabs a{min-width:44px;min-height:44px}

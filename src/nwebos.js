@@ -52,7 +52,7 @@ export const APPS = [
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
   // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
   // redirect to it (worker.js), so old links, feeds and bookmarks land on the matching tab.
-  { k: "chirp", path: "/chirp", de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
+  { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", short: "Minecraft", href: `https://${MC_HOST}/` },
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 340, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
@@ -222,7 +222,7 @@ function portfolio(lang, site, pixelwand) {
       return `${start}<div class="game-lead">${gameIcon(80)}<div><h2><b>${esc(t)}</b></h2>
 <p class="game-state"><em class="st live">Playtest</em><span>v0.6.0</span></p><p>${esc(d)}</p></div>
 <div class="game-links"><a class="xpbtn go game-launch" href="${CARD_BOUND.href}" target="_blank" rel="noopener noreferrer" title="${de ? "Öffnet in einem neuen Tab" : "Opens in a new tab"}">${ic("c-play", 16)}${de ? "Spielen" : "Play"}</a>
-<a class="xpbtn" href="${href(lang, "/chirp")}?area=cardbound" data-open="chirp">${de ? "Neuigkeiten" : "What’s new"}</a><a class="xpbtn" href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a>
+<a class="xpbtn" href="${href(lang, "/chirp")}/@cardbound" data-open="chirp">${de ? "Neuigkeiten" : "What’s new"}</a><a class="xpbtn" href="${FEED_URL.cardbound()}" data-sub="cardbound" aria-label="Card Bound RSS">RSS</a>
 <span class="game-detail">${de ? "Zum Spielen mit Discord anmelden." : "Sign in with Discord to play."}</span></div></div></li>`;
     }
     const state = `<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
@@ -257,12 +257,12 @@ function searchIndex(lang, admin = false, pixelwand = false, game = null) {
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
-export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false } = {}) {
+export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null } = {}) {
   lang = lang === "en" ? "en" : "de";
   const t = T[lang];
   const cur = ALL.find((a) => a.k === app) || null;
   const curTitle = winTitle || (cur ? cur[lang] : "");
-  const title = cur ? `${curTitle} · NwebOS` : `NwebOS · ${lang === "en" ? "Nils' corner of the internet" : "Nils' Ecke im Internet"}`;
+  const title = profile ? `${profile.name} (@${profile.handle}) · Chirp · NwebOS` : cur ? `${curTitle} · NwebOS` : `NwebOS · ${lang === "en" ? "Nils' corner of the internet" : "Nils' Ecke im Internet"}`;
   const path = cur ? curPath || cur.path || "/" : "/";
   // Light windows are always in the page; heavier or dynamic ones only when they are the current window (the shell
   // fetches the others from their address when opened). The current window's section comes first.
@@ -276,11 +276,11 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
     terminal: game("Terminal: eine Browser-Simulation mit erfundenen Dateien. Sie braucht JavaScript.", "Terminal: a browser simulation with fictional files. It needs JavaScript."), ...extra };
   const inl = ALL.filter((a) => a.inline && content[a.k] !== undefined);
   const ordered = cur ? [cur, ...inl.filter((a) => a !== cur)] : inl;
-  const sec = (a) => { const isCur = a === cur; const p = isCur ? path : a.path || ""; const tt = isCur ? curTitle : a[lang];
+  const sec = (a) => { const isCur = a === cur; const p = isCur ? (profile ? "/chirp" : path) : a.path || ""; const tt = isCur ? curTitle : a[lang];
     const edit = admin && EDIT_AT[a.k];
     const { module, w, h, x, y } = pixelwand && a.k === "soon"
       ? { module: "/design/nwebos-pixelwand-mount.js", w: 1000, h: 640, x: 140, y: 40 } : a;
-    return `<section class="app"${a.k === "admin" && owner ? " data-owner" + (pixelwand === "public" ? " data-pixel-admin" : "") : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}">${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
+    return `<section class="app"${isCur && profile ? ` data-sub="/@${profile.handle}"` : ""}${a.k === "admin" && owner ? " data-owner" + (pixelwand === "public" ? " data-pixel-admin" : "") : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}">${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
   const sections = ordered.filter((a) => content[a.k] !== undefined).map(sec).join("\n");
   // routes the shell may open without a full page load (fetches their section from the address)
   const routes = ALL.filter((a) => a.path).map((a) => [a.k, a.path]);
@@ -309,9 +309,9 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
   // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
   const post = app === "blog-post" && article?.status === "published" ? article : null;
-  const cardKey = status === 200 && Object.hasOwn(SHARE, app) ? app : "home", card = SHARE[cardKey][lang];
+  const cardKey = status === 200 && profile ? profile.card : status === 200 && Object.hasOwn(SHARE, app) ? app : "home", card = SHARE[cardKey][lang];
   const story = (app === "chapter" || app === "text") && status === 200 && winTitle;
-  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : card.desc;
+  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : profile ? profile.bio : card.desc;
   const share = story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
 <meta property="og:url" content="https://${MAIN_HOST}/${lang === "en" ? "en" : "de"}${esc(path)}">` :
     app !== "blog-post" ? `<meta property="og:type" content="website"><meta property="og:url" content="${alt(lang)}">
@@ -339,7 +339,7 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
-<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What’s new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
+${profile ? `<link rel="alternate" type="application/rss+xml" title="${esc(profile.name)} · Chirp" href="${esc(profile.feed)}">` : ""}<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What’s new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
 <meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : story || title)}"><meta property="og:description" content="${esc(desc)}">

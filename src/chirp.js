@@ -18,6 +18,13 @@ export const CHIRP_FILTERS = ["all", "following", "games", "music", "reading", "
 export const CHIRP_VIEWS = ["search", "saved", "rss"];
 /** Which filter a source belongs to. */
 export const FILTER_OF = { cardbound: "games", music: "music", blog: "reading", stories: "reading", website: "updates", server: "updates", pixelwall: "updates", guestbook: "guestbook" };
+/** Profile pages: /chirp/@handle. A fixed table, never taken from the visitor. */
+export const HANDLE = { nwebos: "website", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
+const HANDLE_OF = Object.fromEntries(Object.entries(HANDLE).map(([h, a]) => [a, h]));
+/** The sources a profile shows: NwebOS is the site, the Minecraft server and the pixel wall (they are releases, not own accounts). */
+const PROFILE_SRC = { website: ["website", "server", "pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
+/** Each source's own feed shows at most this many entries, so a count of this many means "at least". */
+const FEED_CAP = 30;
 const MAIN = "https://nwebnotfound.dev";
 const CARD_BOUND = "https://cardbound.nwebnotfound.dev";
 const href = (lang, p) => (lang === "en" ? "/en" + p : p);
@@ -74,14 +81,34 @@ const PROFILES = {
 };
 const profileName = (p, L) => Array.isArray(p.name) ? p.name[L] : p.name;
 const PROFILE_AV = { cardbound: null, website: "cat", music: "music", blog: "blog", stories: "writing" };
-/** pin = the entry Nils pinned in the Verwaltung, or undefined. Not a .ch-row: the timeline below keeps the one real row. */
-function profileHead(area, lang, pin, shown) {
+/** The profile's page address: /chirp/@blog, /en/chirp/@blog. */
+export const profilePath = (lang, area) => href(lang, "/chirp") + "/@" + HANDLE_OF[area];
+/** Head data for a profile page (title, description, share card, own feed), or null for an unknown handle. */
+export function profileMeta(handle, lang) {
+  const area = Object.hasOwn(HANDLE, handle) ? HANDLE[handle] : "";
+  if (!area) return null;
   const p = PROFILES[area], L = lang === "en" ? 1 : 0;
+  return { area, handle, name: profileName(p, L), bio: p.bio[L], card: { website: "chirp", cardbound: "chirp", music: "music", blog: "blog", stories: "writing" }[area], feed: p.feed(lang) };
+}
+
+/**
+ * One profile, the open one or hidden for the window to show. The header is a real profile: banner, picture, name with
+ * the mark, handle, bio, numbers, actions and the pinned post. The posts are the timeline below it, not part of this.
+ * pin = the pinned row's HTML or "", st = { posts, more, hearts, latest } from chirpNews.
+ */
+function profileArticle(area, lang, pin, st, shown) {
+  const p = PROFILES[area], de = lang !== "en", L = de ? 0 : 1, name = profileName(p, L), handle = HANDLE_OF[area];
   const avatar = area === "cardbound" ? `<img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async">` : ic(PROFILE_AV[area], 48);
-  const name = profileName(p, L), inside = p.link.startsWith("/");
-  return `<section class="ch-prof p-${area}" id="prof-${area}" tabindex="-1" data-ch-prof="${area}" data-f="${p.f}" aria-label="${L ? "Profile" : "Profil"}: ${name}"${shown ? "" : " hidden"}><span class="ch-ban" aria-hidden="true"></span><span class="ch-pav">${avatar}</span>
-<div class="ch-who"><b>${name}</b> ${chirpOfficial(!L)}<p>${p.bio[L]}</p></div>
-<div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(inside ? href(lang, p.link) : p.link)}"${inside ? "" : ' target="_blank" rel="noopener"'}>${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a></div>${pin ? `<div class="ch-pin"><small>${L ? "Pinned" : "Angeheftet"}</small><div${pin.game ? ' lang="en"' : ""}><b><a href="${esc(pin.game ? pin.href : `${href(lang, "/chirp")}?post=${encodeURIComponent(pin.id)}`)}"${pin.game ? ' target="_blank" rel="noopener"' : ""}>${esc(pin.title)}</a></b>${pin.text ? `<p>${esc(pin.text)}</p>` : ""}</div></div>` : ""}</section>`;
+  const inside = p.link.startsWith("/");
+  const stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const stats = `<dl class="ch-st">${stat(de ? "Beiträge" : "Posts", st.posts ? `${st.posts}${st.more ? "+" : ""}` : "0")}${st.hearts ? stat(de ? "Herzen" : "Hearts", st.hearts) : ""}${st.latest ? stat(de ? "Zuletzt" : "Latest", `<time datetime="${st.latest}">${dayLabel(st.latest, lang)}</time>`) : ""}</dl>`;
+  const empty = st.posts ? "" : area === "cardbound"
+    ? `<p class="ch-empty ch-pempty">${de ? "Die Artikel konnten gerade nicht geladen werden." : "The articles could not be loaded just now."} <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Zum Card-Bound-Archiv" : "Open the Card Bound updates page"}</a></p>`
+    : `<p class="ch-empty ch-pempty">${de ? `Hier ist noch nichts von ${esc(name)}. Bald zwitschert’s.` : `Nothing from ${esc(name)} here yet. The bird is warming up.`}</p>`;
+  return `<article class="ch-pp p-${area}" id="prof-${area}" data-ch-prof="${area}" tabindex="-1" aria-labelledby="pn-${area}"${shown ? "" : " hidden"}>
+<a class="ch-back" href="${href(lang, "/chirp")}" data-ch-back>‹ ${de ? "Zurück zu Chirp" : "Back to Chirp"}</a>
+<div class="ch-ban" aria-hidden="true">${area === "cardbound" ? "" : `<span class="ch-emb">${ic(PROFILE_AV[area], 64)}</span>`}</div>
+<div class="ch-top"><span class="ch-pav">${avatar}</span><div class="ch-who"><h2 class="ch-pn" id="pn-${area}">${chirpName(name, de, { lg: true })}</h2><p class="ch-hd"><span class="sr">${de ? "Benutzername " : "Handle "}</span>@${handle}</p><p class="ch-bio">${p.bio[L]}</p>${stats}</div><div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(inside ? href(lang, p.link) : p.link)}"${inside ? "" : ' target="_blank" rel="noopener"'}>${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a><button type="button" class="xpbtn" data-ch-copy="${MAIN}${profilePath(lang, area)}">${de ? "Link kopieren" : "Copy link"}</button></div></div>${pin}${empty}</article>`;
 }
 
 /** "16.12.2026" in German, "16 Dec 2026" in English (the old window showed German dates in both). */
@@ -117,7 +144,15 @@ const ICON = {
 };
 // The official mark: a pixel seal with a check, instead of the word "official". Screen readers hear the word.
 const OK_SEAL = "M4 1h6v1h1v1h1v1h1v6h-1v1h-1v1h-1v1H4v-1H3v-1H2v-1H1V4h1V3h1V2h1z", OK_CHECK = "M10 4h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM3 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM5 10h1v1h-1z";
-export const chirpOfficial = de => `<span class="ch-ok" role="img" aria-label="${de ? "offiziell" : "official"}" title="${de ? "Offiziell" : "Official"}"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path class="s" d="${OK_SEAL}"/><path class="c" d="${OK_CHECK}"/></svg></span>`;
+// The seal fills 1..13 of its 14 grid, so the viewBox is cropped to that: the box is the visible mark and CSS can size it
+// from the font (public/design/nwebos-chirp.css, .ch-ok).
+export const chirpOfficial = de => `<span class="ch-ok" role="img" aria-label="${de ? "offiziell" : "official"}" title="${de ? "Offiziell" : "Official"}"><svg viewBox="1 1 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path class="s" d="${OK_SEAL}"/><path class="c" d="${OK_CHECK}"/></svg></span>`;
+/**
+ * A name with its official mark: the only place the two are put together (feed rows, grouped posts, search, the profile
+ * header). One inline run, so the mark follows the name's font. `link` = { href, label, area } or null for plain text.
+ */
+export const chirpName = (name, de, { link = null, lg = false } = {}) =>
+  `<span class="ch-nm${lg ? " ch-nm--lg" : ""}"><b>${link ? `<a href="${esc(link.href)}" data-ch-prof-go="${link.area}" aria-label="${esc(link.label)}">${esc(name)}</a>` : esc(name)}</b>${chirpOfficial(de)}</span>`;
 export const chirpIcon = k => `<svg class="ch-i" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path${k === "search" ? ' fill-rule="evenodd"' : ""} d="${ICON[k]}"/></svg>`;
 
 // Berlin day of a visitor post (stored as UTC "2026-12-16 21:04:05").
@@ -156,11 +191,10 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
   // A withdrawn or forgotten entry is not in the timeline, so its pin simply does not show.
   const pinned = t => pins?.[t] && official.find(x => x.t === t && x.id === pins[t]);
   const permalink = id => `${href(lang, "/chirp")}?post=${esc(encodeURIComponent(id))}`;
-  // The picture and the name open the source's profile (its filter, with the profile on top). Sources without a
-  // profile keep a plain picture. A real link, so it works without JS and opens in a new tab with a modifier.
-  const profileLink = t => `${href(lang, "/chirp")}?f=${PROFILES[t].f}#prof-${t}`;
-  const who = t => PROFILES[t] ? `<a class="ch-av" href="${profileLink(t)}" data-ch-prof-go="${t}" tabindex="-1" aria-hidden="true">${SOURCE[t].av()}</a>` : `<span class="ch-av" aria-hidden="true">${SOURCE[t].av()}</span>`;
-  const by = t => `<p class="ch-by"><b>${PROFILES[t] ? `<a href="${profileLink(t)}" data-ch-prof-go="${t}" aria-label="${de ? "Profil" : "Profile"}: ${esc(sourceName(t, L))}">${esc(sourceName(t, L))}</a>` : esc(sourceName(t, L))}</b> ${chirpOfficial(de)}</p>`;
+  // The picture and the name open the source's profile page (/chirp/@blog). Sources without a profile keep a plain
+  // picture. A real link, so it works without JS and opens in a new tab with a modifier.
+  const who = (t, plain = false) => PROFILES[t] && !plain ? `<a class="ch-av" href="${profilePath(lang, t)}" data-ch-prof-go="${t}" tabindex="-1" aria-hidden="true">${SOURCE[t].av()}</a>` : `<span class="ch-av" aria-hidden="true">${SOURCE[t].av()}</span>`;
+  const by = (t, plain = false) => `<p class="ch-by">${chirpName(sourceName(t, L), de, { link: PROFILES[t] && !plain ? { href: profilePath(lang, t), area: t, label: `${de ? "Profil" : "Profile"}: ${sourceName(t, L)}` } : null })}</p>`;
   // Heart and reply need an account and the browser; without JS the counts are plain text.
   const acts = (x, label) => {
     if (!x.id) return "";
@@ -190,7 +224,7 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
     return `<li${re ? "" : ' data-f="guestbook"'} class="ch-row ch-v${re ? " re" : ""}" data-t="guestbook" data-entry="gb-${e.id}" data-gb-id="${e.id}"><span class="ch-av">${av}</span><div class="ch-body"><p class="ch-by"><b>${esc(e.name)}</b> ${time}</p>${to}<p class="ch-msg">${esc(e.message)}</p><div class="ch-act"><span class="gb-acts" data-hearts="${h}">${h ? `<span class="ch-a gb-count" role="img" aria-label="${count(h, de ? "Herz" : "heart", de ? "Herzen" : "hearts")}">${chirpIcon("heart")}<span>${h}</span></span>` : ""}</span>${re ? "" : `<button type="button" class="ch-a" data-ch-save="gb-${e.id}" aria-pressed="false" aria-label="${de ? "Merken" : "Save"}: ${esc(e.name)}">${chirpIcon("save")}</button><a class="ch-a" href="${permalink("gb-" + e.id)}" data-ch-link aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(e.name)}">${chirpIcon("link")}</a>`}</div>${thread}</div></li>`;
   };
   // An official post. Music plays in place; Card Bound shows its cover at three times its native size.
-  const row = (x, iso = "") => {
+  const row = (x, iso = "", pin = false) => {
     const title = x.href ? `<a href="${esc(x.href)}"${x.game ? ' target="_blank" rel="noopener"' : ""}>${esc(x.title)}</a>` : esc(x.title);
     const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
     const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
@@ -203,19 +237,35 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
     const tune = x.t === "music" && /[?&](track|loop)=([\w-]+)/.exec(x.href || "");
     // A native player: works without JS, loads nothing before Play. nwebos-apps.js dresses it in the desktop's style.
     const player = tune ? `<div class="ch-play" data-ch-play><audio controls preload="none"${tune[1] === "loop" ? " loop" : ""} src="/api/studio/${esc(tune[2])}/0" aria-label="${de ? "Abspielen" : "Play"}: ${esc(x.title)}"></audio></div>` : "";
-    const answers = under.get(x.id) || [];
+    const answers = pin ? [] : under.get(x.id) || [];
     const thread = answers.length ? `<ul class="ch-thread">${answers.slice().reverse().map(e => visitor(e, true)).join("")}</ul>` : "";
     const day = iso ? `<small class="ch-day"><time datetime="${esc(iso)}">${dayLabel(iso, lang)}</time></small>` : "";
+    // The pinned copy sits in the profile header: same look, but its hearts and replies live on the row in the timeline
+    // (one set of buttons per post), so it only points there.
+    if (pin) return `<li class="ch-row is-pinned" data-t="${x.t}">${who(x.t, true)}<div class="ch-body"><p class="ch-pinl">${de ? "Angeheftet" : "Pinned"}</p>${by(x.t, true)}<b class="ch-ti"${en}>${title}${link}</b>${text}${day}${cover}${player}${x.id ? `<div class="ch-act"><a class="ch-a ch-ref" href="${permalink(x.id)}" aria-label="${de ? "Im Feed ansehen" : "See in the feed"}: ${esc(x.title)}">${de ? "Im Feed ansehen" : "See in the feed"}</a></div>` : ""}</div></li>`;
     return `<li data-f="${FILTER_OF[x.t]}" class="ch-row" data-t="${x.t}"${x.id ? ` data-entry="${esc(x.id)}"` : ""}>${who(x.t)}<div class="ch-body">${by(x.t)}<b class="ch-ti"${en}>${title}${link}</b>${text}${day}${cover}${player}${acts(x, x.title)}${thread}</div></li>`;
   };
   const counts = { all: 0 };
+  // Numbers for the profile headers, from what is already loaded. Each source stops at its newest entries, so a full
+  // count says "at least". Hearts are left out until the heart data is there: unknown is never shown as 0.
+  const stats = Object.fromEntries(Object.keys(PROFILES).map(a => [a, { posts: 0, more: false, hearts: 0, latest: "" }]));
+  const isoOf = new Map();
+  for (const iso of days) for (const x of groups.get(iso)) {
+    if (x.visitor) continue;
+    if (x.id) isoOf.set(x.id, iso);
+    for (const a of Object.keys(PROFILES)) if (PROFILE_SRC[a].includes(x.t)) {
+      const st = stats[a]; st.posts++; if (!st.latest) st.latest = iso;
+      if (talk && x.id) st.hearts += hearts[x.id] || 0;
+    }
+  }
+  for (const a of Object.keys(PROFILES)) stats[a].more = stats[a].posts >= FEED_CAP;
   const list = days.map(iso => {
     const items = groups.get(iso);
     const per = new Map();
     for (const x of items) if (!x.visitor) per.set(x.t, (per.get(x.t) || 0) + 1);
-    const done = new Set(), out = [], fs = new Set();
+    const done = new Set(), out = [], fs = new Set(), ts = new Set();
     for (const x of items) {
-      const f = FILTER_OF[x.t]; fs.add(f); counts.all++; counts[f] = (counts[f] || 0) + 1;
+      const f = FILTER_OF[x.t]; fs.add(f); ts.add(x.t); counts.all++; counts[f] = (counts[f] || 0) + 1;
       if (x.visitor) { out.push(visitor(x.visitor)); continue; }
       if (per.get(x.t) < 3) { out.push(row(x)); continue; }
       if (done.has(x.t)) continue;
@@ -224,12 +274,17 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
       const peek = same.slice(0, 3).map(y => y.title).join(" · ") + (same.length > 3 ? " …" : "");
       out.push(`<li data-f="${f}" class="ch-grp" data-t="${x.t}" data-g="${iso}/${x.t}">${who(x.t)}<div class="ch-body">${by(x.t)}<b class="ch-ti">${groupLabel(x.t, same, de)}</b><button type="button" class="ch-gb" aria-expanded="false" aria-controls="${id}"><span>${de ? `Alle ${same.length} zeigen` : `Show all ${same.length}`}</span><small${x.t === "cardbound" ? ' lang="en"' : ""}>${esc(peek)}</small><i class="ch-chev" aria-hidden="true"></i></button><ul class="ch-sub" id="${id}">${same.map(y => row(y)).join("")}</ul></div></li>`);
     }
-    return `<li data-ch-fs="${[...fs].join(" ")}"><h3 data-day="${esc(iso)}"><time datetime="${esc(iso)}">${dayLabel(iso, lang)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${out.join("")}</ul></li>`;
+    return `<li data-ch-fs="${[...fs].join(" ")}" data-ch-ts="${[...ts].join(" ")}"><h3 data-day="${esc(iso)}"><time datetime="${esc(iso)}">${dayLabel(iso, lang)}</time>${iso === todayIso ? ` <i class="today">${de ? "heute" : "today"}</i>` : ""}</h3><ul>${out.join("")}</ul></li>`;
   }).join("");
   const empty = de ? "Hier ist noch nichts. Bald zwitschert’s." : "Nothing here yet. The bird is warming up.";
   const foot = `<p data-f="games" class="hint">${de ? "Alle Artikel zu Card Bound findest du im" : "Every Card Bound article is on the"} <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Card-Bound-Archiv" : "Card Bound updates page"}</a>.</p><p data-f="updates" class="hint">${de ? "Mehr vom Minecraft-Server auf" : "More from the Minecraft server on"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p>`;
-  const heads = Object.keys(PROFILES).filter(t => counts[PROFILES[t].f]).map(t => profileHead(t, lang, pinned(t), false)).join("");
-  const home = `<div class="ch-feed" data-ch-feed="home" data-total="${counts.all}" data-counts="${esc(JSON.stringify(counts))}">${heads}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Hier ist gerade nichts." : "Nothing here right now."}" data-follow="${de ? "Folge Card Bound oder NwebOS über ihr Profil (Spiele, Updates), dann landet ihr Neues hier." : "Follow Card Bound or NwebOS from their profile (Games, Updates) and their news lands here."}"></p>${foot}</div>`;
+  // The five profiles sit hidden in the feed (so live refresh keeps their numbers and pins fresh); a profile page or the
+  // window shows one of them and the rows of its sources.
+  const pinRow = a => { const x = pinned(a); return x ? `<ul class="ch-pinned">${row(x, isoOf.get(x.id) || "", true)}</ul>` : ""; };
+  const heads = Object.keys(PROFILES).map(a => profileArticle(a, lang, pinRow(a), stats[a], false)).join("");
+  const ends = Object.keys(PROFILES).map(a => { const p = PROFILES[a], inside = p.link.startsWith("/");
+    return `<p class="hint ch-end" data-ch-end="${a}" hidden>${de ? "Das sind die neuesten Beiträge. Mehr gibt es hier:" : "These are the newest posts. There is more here:"} <a href="${esc(inside ? href(lang, p.link) : p.link)}"${inside ? "" : ' target="_blank" rel="noopener"'}>${p.open[L]}</a> · <a href="${esc(p.feed(lang))}">RSS</a></p>`; }).join("");
+  const home = `<div class="ch-feed" data-ch-feed="home" data-total="${counts.all}" data-counts="${esc(JSON.stringify(counts))}">${heads}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Hier ist gerade nichts." : "Nothing here right now."}" data-follow="${de ? "Folge einem Profil (Card Bound, NwebOS, Musik, Blog, Texte), dann landet sein Neues hier." : "Follow a profile (Card Bound, NwebOS, Music, Blog, Writing) and its news lands here."}"></p>${foot}${ends}</div>`;
   // Search covers official and visitor posts. Every word has to appear in the name, the title or the text.
   const search = q => {
     const words = q.toLowerCase().split(" ").filter(Boolean), hits = [];
@@ -327,17 +382,28 @@ function filtered(html, f) {
   // Following lives in the browser. Without JS the note under the list says how it works.
   const keep = x => f !== "following" && x === f;
   return html.replace(/<(li|p|section) data-f="(\w+)"/g, (m, tag, x) => keep(x) ? m.replace(` data-f=`, ` data-f=`) : `<${tag} hidden data-f="${x}"`)
-    .replace(/<li data-ch-fs="([\w ]*)">/g, (m, fs) => fs.split(" ").some(keep) ? m : `<li hidden data-ch-fs="${fs}">`)
-    .replace(/(<section class="ch-prof[^>]*data-f="(\w+)"[^>]*?) hidden>/g, (m, open, x) => x === f ? open + ">" : m);
+    .replace(/<li data-ch-fs="([\w ]*)"/g, (m, fs) => fs.split(" ").some(keep) ? m : `<li hidden data-ch-fs="${fs}"`);
+}
+
+/** A profile page: only the rows of its sources, the open profile's header and its end note. */
+function profiled(html, area) {
+  const keep = t => PROFILE_SRC[area].includes(t);
+  return html.replace(/<li data-f="(\w+)" (class="ch-(?:row|grp)[^"]*" data-t="(\w+)")/g, (m, f, rest, t) => keep(t) ? m : `<li hidden data-f="${f}" ${rest}`)
+    .replace(/<li data-ch-fs="([\w ]*)" data-ch-ts="([\w ]*)"/g, (m, fs, ts) => ts.split(" ").some(keep) ? m : `<li hidden data-ch-fs="${fs}" data-ch-ts="${ts}"`)
+    .replace(/<p data-f="(\w+)" class="hint"/g, '<p hidden data-f="$1" class="hint"')
+    .replace(new RegExp(`(data-ch-(?:prof|end)="${area}"[^>]*?) hidden>`, "g"), "$1>");
 }
 
 /**
  * The whole window. news = chirpNews(...) or null (a desktop that has not loaded the timeline yet), f = the filter,
  * view = search, saved or rss (or "" for the timeline). The filter bar is links, so the no-JS page can switch them.
  */
-export function chirp(lang, { news = null, view = { f: "all", view: "" }, post = "", q = "" } = {}) {
+export function chirp(lang, { news = null, view = { f: "all", view: "" }, post = "", q = "", profile = "" } = {}) {
   const de = lang !== "en";
   let { f, view: v } = view;
+  // A profile page is not a filter and not a view: the tab bar marks nothing, the post link and ?tab= are ignored.
+  if (!Object.hasOwn(PROFILES, profile)) profile = "";
+  if (profile) { f = "all"; v = ""; post = ""; }
   if (!CHIRP_FILTERS.includes(f)) f = "all";
   if (!CHIRP_VIEWS.includes(v)) v = "";
   const names = { all: de ? "Alle" : "All", following: de ? "Gefolgt" : "Following", games: de ? "Spiele" : "Games", music: de ? "Musik" : "Music", reading: de ? "Lesen" : "Reading", updates: "Updates", guestbook: de ? "Gästebuch" : "Guestbook" };
@@ -349,14 +415,14 @@ export function chirp(lang, { news = null, view = { f: "all", view: "" }, post =
     else gone = `<p class="hint ch-gone" role="status">${de ? "Diesen Beitrag gibt es hier nicht mehr. Das hier ist neu:" : "That post is no longer listed here. This is what’s new:"}</p>`;
   }
   const base = href(lang, "/chirp");
-  const filter = x => `<a href="${base}${x === "all" ? "" : "?f=" + x}" data-ch-f="${x}"${!v && x === f ? ' aria-current="page"' : ""}>${names[x]}</a>`;
+  const filter = x => `<a href="${base}${x === "all" ? "" : "?f=" + x}" data-ch-f="${x}"${!v && !profile && x === f ? ' aria-current="page"' : ""}>${names[x]}</a>`;
   const tool = (x, label) => `<a class="ch-tool" href="${base}?tab=${x}" data-ch-view="${x}" title="${label}" aria-label="${label}"${v === x ? ' aria-current="page"' : ""}>${chirpIcon(x === "saved" ? "save" : x)}</a>`;
   // Day anchors (#2026-12-16, the feed's item links) on the timeline.
   const home = n.home.replace(/<h3 data-day="([\d-]+)">/g, '<h3 id="$1" data-day="$1">')
     // Without JS the Following filter has nothing to fill the note with: say how it works.
     .replace(/(<p class="ch-none"[^>]*data-follow="([^"]*)"[^>]*>)<\/p>/, (m, open, text) => f === "following" ? `${open}${text}</p>` : m);
   const pane = (x, html) => `<section class="ch-pane" data-ch-pane="${x}"${(v || "home") === x ? "" : " hidden"}>${html}</section>`;
-  return `<div class="chirp" data-chirp data-f="${f}" data-view="${v}"><header class="ch-head">${ic("chirp", 32)}<div><b>Chirp</b>${n.stamp}</div><span class="ch-tag">${de ? "Neues von Nils" : "News from Nils"}</span></header>
+  return `<div class="chirp" data-chirp data-f="${f}" data-view="${v}"${profile ? ` data-prof="${profile}"` : ""}><header class="ch-head">${ic("chirp", 32)}<div><b>Chirp</b>${n.stamp}</div><span class="ch-tag">${de ? "Neues von Nils" : "News from Nils"}</span></header>
 <nav class="ch-tabs" aria-label="Chirp">${CHIRP_FILTERS.map(filter).join("")}<span class="ch-tools">${tool("search", de ? "Suche" : "Search")}${tool("saved", de ? "Gemerkt" : "Saved")}${tool("rss", de ? "Abonnieren (RSS)" : "Subscribe (RSS)")}</span></nav>
-${gone}${pane("home", composer(lang) + filtered(home, f))}${pane("search", searchPane(lang, q, n.search ? n.search(q) : []))}${pane("saved", savedPane(lang))}${pane("rss", rssCenter(lang))}</div>`;
+${gone}${pane("home", composer(lang) + (profile ? profiled(home, profile) : filtered(home, f)))}${pane("search", searchPane(lang, q, n.search ? n.search(q) : []))}${pane("saved", savedPane(lang))}${pane("rss", rssCenter(lang))}</div>`;
 }

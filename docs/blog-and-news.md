@@ -46,7 +46,29 @@ Three icons on the right open the tools:
 - **Saved** (`/chirp?tab=saved`) lists posts a visitor marked with the bookmark. The list stays in that browser (`nwebos.chirp.saved`) and is never sent to the server.
 - **Subscribe (RSS)** (`/chirp?tab=rss`) lists every existing feed with a copy button. The guestbook has no feed.
 
-Choosing **Games** or **Updates** shows that source’s official profile above its posts: banner, picture, a short text, its links and its feed. **Follow** is a note in the visitor’s browser (`nwebos.chirp.follow`). When a followed source has something newer, the Following filter gets a dot until the visitor opens it. There is no account, no follower count and no request.
+### Profiles
+
+Each official source has its own profile page in the same Chirp window. A filter shows posts only; it no longer carries profile cards.
+
+| Handle | Address | Shows |
+|---|---|---|
+| `@nwebos` | `/chirp/@nwebos` | website releases, the Minecraft server and the pixel wall |
+| `@music` | `/chirp/@music` | Studio releases |
+| `@blog` | `/chirp/@blog` | blog posts |
+| `@writing` | `/chirp/@writing` | writing |
+| `@cardbound` | `/chirp/@cardbound` | Card Bound articles (English) |
+
+All also exist under `/en/`. The handles are a fixed table (`HANDLE` in `src/chirp.js`), never taken from the address. A name or picture on any post opens that profile. In the window this is a history entry with no request: the five profiles are already in the page, hidden, and the window shows one plus the rows of its sources. **Back to Chirp**, the browser’s Back button and a filter leave the profile; Back to Chirp restores the filter the visitor came from and returns focus to the link that opened it.
+
+The header has a banner, a picture, the name with the official mark, the handle, a short text, three numbers and the actions **Follow** (JavaScript only; a note in the visitor’s browser, `nwebos.chirp.follow`), the source’s own page, **RSS** and **Copy link** (JavaScript only). The numbers come from the timeline already loaded: posts (`30+` when the source’s newest 30 are all there, never an invented total), hearts (left out until heart data exists) and the latest date. There is no follower count: that needs a server counter and Nils’ decision. Banner and emblem use existing art (the meadow wallpaper cropped per profile, the app icon at 4x) until the banners of A-9 exist.
+
+One post per profile can be pinned. The pin shows as a real row (same look as the timeline, labelled Pinned) at the top of the header; its hearts and replies stay on the row in the timeline, so each post has one set of buttons. `chirp.pins` accepts `website`, `cardbound`, `blog`, `music` and `stories` (entry ids `release-<n>`, `cardbound:…`, `blog-<slug>`, `music-<id>`, `stories-<id>`). The Verwaltung pins only website and Card Bound posts so far. A withdrawn entry shows no pin.
+
+A profile page costs what `/chirp` costs: the same public timeline read. No new table, no extra query, and opening a profile in the window makes no request.
+
+Head tags are per profile: title `Blog (@blog) · Chirp · NwebOS`, the bio as description, canonical and language alternates on `/chirp/@blog`, the existing share card, and the profile’s feed as an alternate link. An unknown handle is a 404 window. `/chirp/@Blog` and `/chirp/@blog/` redirect (301) to the lowercase address without a slash.
+
+**Name and mark.** The official mark and the name are one inline run (`chirpName` in `src/chirp.js`, `.ch-nm`). The mark is 1.2 cap-heights tall and sits between the lowercase and the capital centre of the name’s own font, so it follows any size, zoom or fallback font. The name link has no underline at rest; a 1px underline appears on hover (fine pointers only) and on keyboard focus, which also gets the 2px ring.
 
 Every post with an ID has its own address, `/chirp?post=<id>`. Guestbook posts use `gb-<number>`. The link icon copies it. Opening it shows All, opens the group and marks the post. A post that has been withdrawn or has left the list gets a short note instead.
 
@@ -56,7 +78,7 @@ The composer sits above the timeline. Signed out, it explains that posts and Dis
 
 Signed-in visitors can reply to and heart every post, Nils’ own posts included. A reply goes through the same composer. A line above the text names the post, and **Cancel** or Escape returns to a new post. A reply to a guestbook post is stored with `parent_id`. A reply to an official post is stored with `about` set to that post’s ID and appears under it. If that post leaves the timeline, the reply stays as a guestbook post marked “Replying to an older post”. After posting, Chirp reloads the timeline and shows the new post, switching to All if a filter hid it.
 
-Old addresses still work. `/changelog` and `/guestbook`, with or without `/de` or `/en`, redirect permanently to Chirp. `?tab=guestbook` opens the Guestbook filter, `?tab=changelog` opens Updates, and `?area=<source>` opens the filter for that source. Links to a day, such as `/changelog#2026-12-16`, open All at that day. Windows saved in a browser before Chirp reopen as Chirp. The feeds, `/api/changelog`, `/api/guestbook`, Admin and [mc.nwebnotfound.dev/changelog](https://mc.nwebnotfound.dev/changelog) keep their addresses.
+Old addresses still work. `/changelog` and `/guestbook`, with or without `/de` or `/en`, redirect permanently to Chirp. `?tab=guestbook` opens the Guestbook filter, `?tab=changelog` opens Updates, and `?area=website|music|blog|stories|cardbound` redirects (301) to that source’s profile, `?area=server` and `?area=pixelwall` open Updates. A link with `?post=` always shows the post. An old `…?f=reading#prof-blog` link opens the profile once the page has loaded (the server cannot see the fragment); without JavaScript it shows the filter. Links to a day, such as `/changelog#2026-12-16`, open All at that day. Windows saved in a browser before Chirp reopen as Chirp. The feeds, `/api/changelog`, `/api/guestbook`, Admin and [mc.nwebnotfound.dev/changelog](https://mc.nwebnotfound.dev/changelog) keep their addresses.
 
 Apply `migrations/0028_blog_covers.sql` once before the release. It adds a separate table to the existing D1 database. The regular schema check verifies its columns before deploying the Worker.
 
@@ -80,7 +102,7 @@ Music, the pixel wall and NwebOS (website changes) each have a feed of their own
 
 ## Card Bound
 
-[Chirp for Card Bound](https://nwebnotfound.dev/en/chirp?area=cardbound) shows articles from the [public game feed](https://cardbound.nwebnotfound.dev/feed.xml) in their original English. The same articles enter the [German](https://nwebnotfound.dev/changelog/feed.xml) and [English](https://nwebnotfound.dev/en/changelog/feed.xml) What’s New feeds. Their links, dates and permanent IDs match the originals. The Blog and Writing feeds remain separate.
+[Chirp for Card Bound](https://nwebnotfound.dev/en/chirp/@cardbound) shows articles from the [public game feed](https://cardbound.nwebnotfound.dev/feed.xml) in their original English. The same articles enter the [German](https://nwebnotfound.dev/changelog/feed.xml) and [English](https://nwebnotfound.dev/en/changelog/feed.xml) What’s New feeds. Their links, dates and permanent IDs match the originals. The Blog and Writing feeds remain separate.
 
 The **RSS** tab in Chirp lists the game’s feed for all updates and its topic feeds (news, patch notes, cards, expansions, lore and stories). **File → Subscribe** opens the combined What’s New feed. Choose **Games** to see only the game. The [game’s updates page](https://cardbound.nwebnotfound.dev/updates) has every article.
 
