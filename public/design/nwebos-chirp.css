@@ -235,6 +235,9 @@
  .ch-gb{min-height:44px}
  .ch-pbtn{width:44px;height:44px}
  .ch-find input[type=search]{font-size:16px}
+ /* profile links: the picture is the 44px target (it grows by 4px into its gap without moving the layout);
+    the name next to it opens the same profile */
+ a.ch-av{box-sizing:border-box;width:calc(var(--ch-av) + 8px);height:calc(var(--ch-av) + 8px);margin:-4px;padding:1px;border:4px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--xp-well)}
 }
 /* Phone landscape and other short windows: the title bar already says Chirp; give the posts the room. */
 @media (max-height:460px){.js .ch-head{display:none}}
