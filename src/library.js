@@ -387,7 +387,8 @@ export function buildShelf({ site = {}, cardbound = null, haru = null, progress 
       source: "site", id: s.slug, slug: s.slug, kind: "novel", title: s.title, href: `${base}/writing/series/${s.slug}`,
       cover: s.cover || null, blank: s.cover ? null : blank(`site:${s.slug}`, s.title, "Nils"),
       chapters: s.chapters.length, minutes: s.minutes || null, lang: s.lang || lang, warning: null,
-      resume: continueAt(keys, progress), original: null, keys,
+      resume: continueAt(keys, progress), original: null, keys, tags: s.tags || [],
+      urls: s.chapters.map((c) => `${base}/writing/${s.slug}/${c.n}`),
     });
   }
   for (const t of site.shorts || []) {
@@ -396,7 +397,7 @@ export function buildShelf({ site = {}, cardbound = null, haru = null, progress 
       source: "site", id: t.slug, slug: t.slug, kind: "short", title: t.title, href: `${base}/writing/${t.slug}`,
       cover: t.cover || null, blank: t.cover ? null : blank(`site:${t.slug}`, t.title, "Nils"),
       chapters: 1, minutes: t.minutes || null, lang: t.lang || lang, warning: null,
-      resume: null, original: null, key, keys: [],
+      resume: continueAt([key], progress), original: null, key, keys: [key], tags: t.tags || [], urls: [`${base}/writing/${t.slug}`],
     });
   }
   const cb = { source: "cardbound", id: "cardbound", title: "Card Bound", ok: !!cardbound?.ok, tiles: [], fallback: null, reason: cardbound?.reason || null };
@@ -406,7 +407,8 @@ export function buildShelf({ site = {}, cardbound = null, haru = null, progress 
       cover: b.cover, blank: blank(`cb:${b.id}`, b.title, "Card Bound"), plate: !!b.cover,
       chapters: b.chapters.length, minutes: b.minutes, lang: "en", warning: b.contentWarning || null, summary: b.summary,
       resume: continueAt(b.chapters.map((c) => cbKey(b.id, c.n)), progress), original: b.originalUrl, publishedAt: b.publishedAt,
-      keys: b.chapters.map((c) => cbKey(b.id, c.n)),
+      keys: b.chapters.map((c) => cbKey(b.id, c.n)), tags: [],
+      urls: b.chapters.map((c) => `${base}/writing/cardbound/${b.id}/${c.n}`),
     }));
   } else {
     // route not live yet, empty, or unreachable: one honest link, no invented books
@@ -418,7 +420,7 @@ export function buildShelf({ site = {}, cardbound = null, haru = null, progress 
       source: "haru", id: i.id, slug: i.id, kind: i.kind, title: i.title, href: `${base}/writing/haru/${i.id}`,
       cover: i.cover, blank: i.cover ? null : blank(`haru:${i.id}`, i.title, "Harutronic"),
       chapters: 1, minutes: i.minutes, lang: "en", warning: i.contentWarning, summary: i.preview,
-      resume: continueAt([haruKey(i.id)], progress), original: i.originalUrl, tags: i.tags, keys: [haruKey(i.id)],
+      resume: continueAt([haruKey(i.id)], progress), original: i.originalUrl, tags: i.tags, keys: [haruKey(i.id)], urls: [`${base}/writing/haru/${i.id}/read`],
     }));
   } else {
     hs.fallback = { href: HARU_HOME, state: "unreachable" };

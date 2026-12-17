@@ -1086,11 +1086,13 @@ function osLegacy(bare, all) {
   return { route: { k: "notfound", path: bare } };
 }
 /** { "writing:s:1": 40, "haru:id": 100, ... } of the signed-in reader; {} for a guest. One D1 read. */
-async function readProgress(req, env) {
+async function readProgress(req, env) { return (await readProgressState(req, env)).progress; }
+/** { signedIn, progress }: progress is in the order the reads were last touched (most recent first). */
+async function readProgressState(req, env) {
   const u = await getUser(req, env).catch(() => null);
-  if (!u) return {};
+  if (!u) return { signedIn: false, progress: {} };
   const rows = await BLOG().os.reads(env, u.id, 500).catch(() => []);
-  return Object.fromEntries(rows.map((r) => [r.post_id, r.pct]));
+  return { signedIn: true, progress: Object.fromEntries(rows.map((r) => [r.post_id, r.pct])) };
 }
 /** The chapter a returning reader continues with: { n } or null. */
 function continueChapter(se, progress) {
@@ -1161,16 +1163,17 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);
     const ser = osSeries(all), shorts = publishedWriting(all).filter((w) => w.kind !== "story");
-    const progress = /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await readProgress(req, env) : {};
+    const { signedIn, progress } = /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await readProgressState(req, env) : { signedIn: false, progress: {} };
     if (route.filter || tag) {
       const f = { ...(route.filter || { tag }) };
       if (f.series) { const se = ser.find((x) => x.slug === f.series); const r = se && continueChapter(se, progress); if (r) f.resume = r; }
       content.writing = osWriting(lang, ser, shorts, f);
     } else {
       // the Bibliothek: Nils' own books, Card Bound and Harutronic on one shelf (src/library.js, library-pages.js)
-      const site = { series: ser.map((s) => ({ slug: s.slug, title: s.title, chapters: s.chapters, minutes: s.chapters.reduce((m, c) => m + (Number(c.item?.readingMinutes) || 0), 0) || null })),
-        shorts: shorts.map((w) => ({ slug: w.slug, title: w.title, minutes: Number(w.readingMinutes) || null, lang: w.lang })) };
-      content.writing = await shelfContent(env, lang, site, progress);
+      const site = { series: ser.map((s) => ({ slug: s.slug, title: s.title, chapters: s.chapters, tags: [...new Set(s.chapters.flatMap((c) => c.item?.tags || []))].slice(0, 20), minutes: s.chapters.reduce((m, c) => m + (Number(c.item?.readingMinutes) || 0), 0) || null })),
+        shorts: shorts.map((w) => ({ slug: w.slug, title: w.title, tags: w.tags || [], minutes: Number(w.readingMinutes) || null, lang: w.lang })) };
+      const stored = (await siteData(env).catch(() => null))?.blocks?.["library.shelf"]?.["*"];   // the 60 s cached site_blocks read
+      content.writing = await shelfContent(env, lang, site, progress, { signedIn, stored });
     }
   }
   else if (k === "lib-book" || k === "lib-read") {

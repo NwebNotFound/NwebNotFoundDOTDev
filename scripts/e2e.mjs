@@ -27,6 +27,8 @@ import "./studio-timing-unit.mjs";
 import "./admin-unit.mjs";
 import "./writing-unit.mjs";
 import "./library-unit.mjs";
+import "./library-shelf-unit.mjs";
+import { DEFAULT_SHELF } from "../src/library-shelf.js";
 import "./changelog-unit.mjs";
 import "./public-news-test.mjs";
 import { checkWellFormed } from "./xml-check.mjs";
@@ -1011,7 +1013,7 @@ try {
     const hub = (path, opt = {}) => req(path, { testHost: "nwebnotfound.dev", ...opt });
     await libMode({ cb: "live", haru: "ok" });
     const shelf = await hub("/writing");
-    ok(shelf.s === 200 && shelf.t.includes('data-app="writing"') && ["nils", "cardbound", "haru"].every((x) => shelf.t.includes(`data-shelf="${x}"`)), "Regal /writing: Abschnitte Nils, Card Bound, Harutronic", String(shelf.s));
+    ok(shelf.s === 200 && shelf.t.includes('data-app="writing"') && ["more", "cardbound", "haru"].every((x) => shelf.t.includes(`data-shelf="${x}"`)) && shelf.t.indexOf('data-shelf="haru"') < shelf.t.indexOf('data-shelf="cardbound"') && shelf.t.indexOf('data-shelf="cardbound"') < shelf.t.indexOf('data-shelf="more"'), "Regal /writing: Kategorien Harutronic, Card Bound, Weitere Texte in dieser Reihenfolge", String(shelf.s));
     ok(shelf.t.includes('href="/writing/series/test-fixture-serie"') && shelf.t.includes("Test Fixture Series") && shelf.t.includes('href="/writing/test-fixture-hello"'), "Regal: eigene Serie (Serienseite) und Kurztext als Kacheln");
     ok(shelf.t.includes("blank-cover cloth-") && /Roman · 3 Kapitel/.test(shelf.t), "Regal: Serie ohne Cover bekommt ein Stoff-Cover, Kapitelzahl");
     ok(shelf.t.includes('href="/writing/cardbound/fixture-book"') && shelf.t.includes("Fixture Book") && shelf.t.includes('class="plate"') && shelf.t.includes("fixture-book.png") && shelf.t.includes("3 Kapitel"), "Regal: Card Bound-Buch mit Pixel-Plakette auf Stoff-Cover");
@@ -1070,7 +1072,12 @@ try {
     const [pa, pb, pc, pd, pe] = [await P("haru:src-stories-last-stop-md", 40), await P("cb:fixture-book:2", 40), await P("cb:fixture-book:9"), await P("haru:gibt-es-nicht"), await P("haru:../x")];
     ok(pa.s === 200 && pb.s === 200 && pc.s === 404 && pd.s === 404 && pe.s === 400, "Fortschritt haru:/cb: nur für Vorhandenes, falsche Form 400", [pa.s, pb.s, pc.s, pd.s, pe.s].join(" "));
     const mine = await hub("/writing", { cookie: c1 });
-    ok(mine.t.includes("Weiterlesen · Kapitel 2") && mine.t.includes('<span class="cont">Weiterlesen</span>'), "Regal (angemeldet): Weiterlesen-Hinweis für Buch und Haru-Text");
+    const contAt = mine.t.indexOf("data-shelf-cont");
+    ok(contAt > 0 && contAt < mine.t.indexOf('data-shelf="haru"') && mine.t.includes("Weiterlesen · Kapitel 2 von 3 · 40 %") && mine.t.includes("Weiterlesen · 40 %") && mine.t.includes('href="/writing/cardbound/fixture-book/2"') && mine.t.includes('href="/writing/haru/src-stories-last-stop-md/read"') && !mine.t.includes("data-guest"), "Regal (angemeldet): Weiterlesen oben mit Kapitel n von N und Prozent, Links dorthin, wo es aufhörte");
+    const guestShelf = await hub("/writing");
+    ok(guestShelf.t.includes("data-shelf-cont data-guest hidden") && !guestShelf.t.includes("Weiterlesen ·"), "Regal (Gast): nur ein verborgener Platzhalter, die Einträge kommen aus dem Browser-Speicher");
+    const withCookie = await hub("/writing", { cookie: c2 });
+    ok(!withCookie.t.includes("data-shelf-cont"), "Regal (angemeldet, nichts begonnen): kein Weiterlesen-Abschnitt");
     const mineBook = await hub("/writing/cardbound/fixture-book", { cookie: c1 });
     ok(mineBook.t.includes("Weiterlesen</a>") && mineBook.t.includes('href="/writing/cardbound/fixture-book/2"'), "Buchseite (angemeldet): Weiterlesen springt ins angefangene Kapitel");
     sql("DELETE FROM blog_reads WHERE post_id LIKE 'haru:%' OR post_id LIKE 'cb:%'");
@@ -1598,6 +1605,40 @@ try {
     const hb = await AP("PATCH", "/api/admin/home/home.hero", { lang: "de", version: 0, data: { name: "Nils", lead: "E2E-Lead aus D1" } });
     const ab = await req("/about", { testHost: "nwebnotfound.dev", os: true });
     ok(hb.s === 200 && ab.t.includes("E2E-Lead aus D1"), "Verwaltung: Über-mich-Text aus D1", hb.s);
+    // Bibliothek shelf (site_blocks "library.shelf"): save, stale version, invalid input, order and hiding on the shelf
+    { await libMode({ cb: "live", haru: "ok" });
+      const SH = "/api/admin/home/library.shelf", hub = (path, o = {}) => req(path, { testHost: "nwebnotfound.dev", ...o });
+      const order = (t) => [...t.matchAll(/data-shelf="([a-z0-9-]+)"/g)].map((m) => m[1]).join(",");
+      const cat = (o) => ({ id: "x", title: { de: "X", en: "X" }, note: { de: "", en: "" }, hidden: false, rest: false, sources: [], items: [], tags: [], ...o });
+      const rest = { id: "more", title: { de: "Weitere Texte", en: "More writing" }, note: { de: "", en: "" }, hidden: false, rest: true, sources: ["site"], items: [], tags: [] };
+      const put = (version, categories, lang = "*") => AP("PATCH", SH, { lang, version, data: { categories } });
+      const before = await hub("/writing"), cur0 = await AP("GET", "/api/admin/home");
+      ok(order(before.t) === "haru,cardbound,more" && cur0.j?.blocks?.["library.shelf"]?.["*"] === null && cur0.j?.defaults?.["library.shelf"]?.["*"]?.categories?.length === 3, "Regal-Konfiguration: ohne Zeile gilt der Standard (Harutronic, Card Bound, Weitere Texte), die Verwaltung bekommt ihn mit");
+      const bads = [await put(0, []), await put(0, [cat({})]), await put(0, [cat({ sources: ["nope"] }), rest]), await put(0, [cat({ items: ["haru:../x"] }), rest]), await put(0, [rest, cat({})]), await put(0, [cat({ title: { de: "", en: "x" } }), rest]), await put(0, [cat({}), rest], "de"),
+        await AP("PATCH", SH, { lang: "*", data: { categories: [cat({}), rest] } })];
+      const rowVer = () => sqlRows("SELECT version FROM site_blocks WHERE key='library.shelf'")[0]?.version ?? 0;
+      ok(bads.every((r) => r.s === 400) && rowVer() === 0, "Regal-Konfiguration: ungültig → 400 (leer, ohne Rest-Kategorie, Quelle, Verweis, Reihenfolge, Titel, Sprache, fehlende Version), nichts gespeichert", bads.map((r) => r.s).join(" "));
+      let v = rowVer();
+      const anon = await req(SH, { method: "PATCH", testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: {} }), noOrigin = await AP("PATCH", SH, { lang: "*", version: v, data: { categories: [cat({}), rest] } }, { origin: null }), other = await req(SH, { method: "PATCH", cookie: c2, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: {} });
+      ok(anon.s === 404 && other.s === 404 && noOrigin.s === 403, "Regal-Konfiguration: nur Admins mit Origin", `${anon.s} ${other.s} ${noOrigin.s}`);
+      const mine = [cat({ id: "cb", title: { de: "Spielwelt", en: "Game world" }, note: { de: "Aus dem Spiel", en: "From the game" }, sources: ["cardbound"] }),
+        cat({ id: "pick", title: { de: "Auswahl", en: "Picks" }, items: ["haru:src-stories-last-stop-md"] }), cat({ id: "hid", title: { de: "Versteckt", en: "Hidden" }, hidden: true, sources: ["haru"] }), rest];
+      const saved = await put(v, mine);
+      const t1 = await hub("/writing"), t1en = await hub("/en/writing");
+      ok(saved.s === 200 && saved.j?.version === v + 1 && order(t1.t) === "cb,pick,more" && t1.t.includes(">Spielwelt<") && t1.t.includes("Aus dem Spiel") && t1.t.includes(">Auswahl<") && t1en.t.includes(">Game world<") && t1en.t.includes(">Picks<") && order(t1en.t) === "cb,pick,more", "Regal-Konfiguration: speichern → Reihenfolge, Titel und Notizen DE und EN sofort live", `${saved.s} ${order(t1.t)}`);
+      const pickAt = t1.t.indexOf('data-shelf="pick"'), moreAt = t1.t.indexOf('data-shelf="more"');
+      ok(t1.t.slice(pickAt, moreAt).includes("/writing/haru/src-stories-last-stop-md") && !t1.t.includes("Fixture Skit") && t1.t.slice(moreAt).includes("Test Fixture Series") && t1.t.includes('href="/writing/cardbound/fixture-book"'), "Regal-Konfiguration: Einzelauswahl landet in ihrer Kategorie, ausgeblendete Kategorie nimmt ihre Bücher vom Regal, Rest bleibt");
+      ok((await hub("/writing/haru/src-skits-fixture-skit-md")).s === 200, "Regal-Konfiguration: ausgeblendetes Buch bleibt über seine Adresse lesbar");
+      const stale = await put(v, mine), same = await put(v + 1, mine);
+      ok(stale.s === 409 && stale.j?.version === v + 1 && stale.j?.data?.categories?.length === 4 && same.s === 200 && same.j?.unchanged === true && rowVer() === v + 1, "Regal-Konfiguration: alte Version → 409 mit aktuellem Stand, gleicher Inhalt → unverändert, keine neue Version", `${stale.s} ${same.s} ${rowVer()}`);
+      const moved = await put(v + 1, [mine[1], mine[0], mine[3]]);
+      ok(moved.s === 200 && order((await hub("/writing")).t) === "pick,cb,more" && sqlRows("SELECT lang FROM site_blocks WHERE key='library.shelf'")[0]?.lang === "*", "Regal-Konfiguration: Reihenfolge ändern (Version +1), eine Zeile für beide Sprachen");
+      const fall = await put(v + 2, [cat({ id: "h", sources: ["haru"] }), rest]);
+      const t3 = (await hub("/writing")).t;
+      ok(fall.s === 200 && order(t3) === "h,more" && t3.slice(t3.indexOf('data-shelf="more"')).includes("Fixture Book"), "Regal-Konfiguration: Bücher ohne passende Kategorie fallen in die letzte, nichts verschwindet");
+      const back = await put(v + 3, JSON.parse(JSON.stringify(DEFAULT_SHELF.categories)));
+      ok(back.s === 200 && order((await hub("/writing")).t) === "haru,cardbound,more", "Regal-Konfiguration: zurück auf den Standard");
+    }
     sql("INSERT INTO entries (name, message, discord_id) VALUES ('Spam','e2e-ausblenden','555')");
     const sid = sqlRows("SELECT id FROM entries WHERE message='e2e-ausblenden'")[0].id;
     // Report button: signed in and same-origin only. The entry stays public and shows up as reported; "keep" settles it for good.
@@ -1914,7 +1955,7 @@ try {
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-01', 'website', 'Guard-Neuigkeit', 'x', 'live', 0, 1, 0)");
-  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/blog/admin,/about"; process.env.GUARD_WHO = "owner";
+  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/shelf,/admin/studio,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/blog/admin,/about"; process.env.GUARD_WHO = "owner";
   phoneGuard("NwebOS-Stil-Wächter Verwaltung (Tippflächen) fehlgeschlagen", c1);
   delete process.env.GUARD_ROUTES; delete process.env.GUARD_WHO;
   sql("DELETE FROM projects WHERE title_de = 'Guard-Projekt'"); sql("DELETE FROM changelog WHERE title_de = 'Guard-Neuigkeit'");
@@ -1922,6 +1963,9 @@ try {
   py("NwebOS: Fenstermenüs fehlgeschlagen", "scripts/nwebos-menu-ui.py", BASE, c1, c2);
   // Nils' tray status: the script writes home.status through the admin API (local D1, c1 is still admin here) and lets it expire again at the end.
   py("NwebOS: XP-Taskleiste (Status-Sprechblase, geparkte Fenster, Uhr, Sprachlinks) fehlgeschlagen", "scripts/nwebos-status-ui.py", BASE, c1);
+  // Bibliothek-Regal in the Verwaltung (needs the admin rank, so before it is withdrawn below)
+  await libMode({ cb: "live", haru: "ok" });
+  py("Bibliothek-Regal in der Verwaltung (Kategorien, Reihenfolge, Speichern) im Browser fehlgeschlagen", "scripts/nwebos-shelf-admin-ui.py", BASE, process.env.E2E_SCREENS_DIR || "", c1);
   sql("DELETE FROM mc_player_ranks WHERE name = 'Nils' AND rank = 'admin' AND weight = 100 AND updated_at = 0");
   // NwebOS (src/nwebos.js) is the default (Nils 07.11.); ?nwebos=0 opts out to the current pages, which stay for
   // paths without an NwebOS app yet.
@@ -2005,7 +2049,11 @@ try {
   py("NwebOS: Abzeichen im Browser fehlgeschlagen", "scripts/nwebos-achievements-ui.py", BASE, await cookieFor("swordimport"));
   py("NwebOS-Apps im Browser fehlgeschlagen", "scripts/nwebos-apps-ui.py", BASE, c1);
   await libMode({ cb: "live", haru: "ok" });
-  py("Bibliothek (Regal, Buchseiten, Leser, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-library-ui.py", BASE, process.env.E2E_SCREENS_DIR || "");
+  // Continue reading for the signed-in reader comes from blog_reads (two started books, the Haru text read last)
+  sql(`DELETE FROM blog_reads WHERE discord_id='${D1}' AND (post_id LIKE 'haru:%' OR post_id LIKE 'cb:%')`);
+  sql(`INSERT INTO blog_reads (discord_id, post_id, pct, updated_at) VALUES ('${D1}','cb:fixture-book:2',40,${Date.now() - 5000}),('${D1}','haru:src-stories-last-stop-md',55,${Date.now()})`);
+  try { py("Bibliothek (Regal, Weiterlesen, Kategorien, Verwaltung, Buchseiten, Leser, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-library-ui.py", BASE, process.env.E2E_SCREENS_DIR || "", c1); }
+  finally { sql(`DELETE FROM blog_reads WHERE discord_id='${D1}' AND (post_id LIKE 'haru:%' OR post_id LIKE 'cb:%')`); }
   py("NwebOS-Handy-Feinschliff im Browser fehlgeschlagen", "scripts/nwebos-phone-ui.py", BASE, c1);
   py("NwebOS-Handy-Sweep (Suche, Sheets, Toasts, Abonnieren) im Browser fehlgeschlagen", "scripts/nwebos-sweep-ui.py", BASE, c1);
   py("Mein Profil v3 (Tabs, Einstellungen, Spiele, Abzeichen, Einstiege) im Browser fehlgeschlagen", "scripts/nwebos-profile-ui.py", BASE, c1);

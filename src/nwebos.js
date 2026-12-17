@@ -14,6 +14,7 @@ import { blogCoverPath } from "./blog-cover.js";
 import { SHARE } from "./share.js";
 import { badgeNames, FEED_URL, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
 import { isProjectHref } from "./admin.js";
+import { DEFAULT_SHELF } from "./library-shelf.js";
 
 export const MAIN_HOST = "nwebnotfound.dev";
 export const MC_HOST = "mc.nwebnotfound.dev";
@@ -66,7 +67,7 @@ export const EXTRA = [
   { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}|writing\/\d{1,9}))?$/, de: "Editor", en: "Editor", w: 920, h: 580, x: 180, y: 20, menu: "no", module: "/design/nwebos-editor.js" },
   // Verwaltung (mockups/nwebos/apps/admin): admin only, checked by the worker on every request; client
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
-  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 640, x: 150, y: 24, menu: "no", module: "/design/nwebos-admin.js" },
+  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|shelf|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 640, x: 150, y: 24, menu: "no", module: "/design/nwebos-admin.js" },
   { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 560, x: 240, y: 30, menu: "no" },
   { k: "profile", icon: "profile", path: "/profile", de: "Mein Profil", en: "My profile", w: 820, h: 620, x: 260, y: 30, menu: "no" },
   // Bibliothek (T-83): Card Bound and Harutronic books. Before "chapter": /writing/cardbound/12 is a book, not chapter 12 of a series.
@@ -139,6 +140,7 @@ export const DEFAULT_BLOCKS = {
     en: { rows: [{ icon: "site", k: "Builds", v: "this site and an MC server" }, { icon: "music", k: "Makes", v: "music in FL Studio" }, { icon: "text", k: "Writes", v: "a novel in chapters" }, { icon: "heart", k: "Likes", v: "pixel art, cosy games, summer" }] },
   },
   "home.xp": { "*": { value: 0.64 } },
+  "library.shelf": { "*": DEFAULT_SHELF },
 };
 const STATUS_ICON = { music: "tray-phones", work: "terminal", play: "five", away: "tray-moon", star: "star", note: "tray-say" };
 const fnv = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(36); };

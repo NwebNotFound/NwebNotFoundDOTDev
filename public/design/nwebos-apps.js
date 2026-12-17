@@ -170,12 +170,33 @@
     function gone() { var c = img.closest(".cover"); img.remove(); if (c) c.classList.remove("has-plate"); }
     if (img.complete && img.naturalWidth === 0) gone(); else img.addEventListener("error", gone, { once: true });
   }
-  // shelf: a guest's Continue hint comes from the positions saved in this browser (signed-in readers get it from the server)
+  // shelf: a guest's "Continue reading" comes from the positions saved in this browser (a signed-in reader gets it from the
+  // server). The tiles are cloned from the categories below, most recently read first; nothing to show: the section stays hidden.
   function initShelf(sh) {
-    $$(".tile a[data-keys]", sh).forEach(function (a) {
-      var c = $(".cont[hidden]", a);
-      if (c && a.dataset.keys.split(" ").some(function (k) { return lsGet("nwebos.pos." + k); })) { c.textContent = c.dataset.cont; c.hidden = false; }
+    var box = $("[data-guest]", sh);
+    if (!box) return;
+    var rows = [];
+    $$(".shelf-sec:not([data-shelf-cont]) .tile a[data-keys]", sh).forEach(function (a) {
+      var keys = a.dataset.keys.split(" "), urls = (a.dataset.urls || "").split(" "), best = null;
+      keys.forEach(function (k, i) {
+        var f = parseFloat(lsGet("nwebos.pos." + k));
+        if (!(f > 0 && f < 0.98)) return;
+        var at = Number(lsGet("nwebos.at." + k)) || 0;
+        if (!best || at > best.at || (at === best.at && i > best.i)) best = { i: i, at: at, f: f };
+      });
+      if (best) rows.push({ a: a, i: best.i, at: best.at, f: best.f, url: urls[best.i] || a.getAttribute("href"), n: Number(a.dataset.n) || 1 });
     });
+    rows.sort(function (x, y) { return y.at - x.at; });
+    var list = $("ul", box), d = box.dataset;
+    rows.slice(0, Number(d.max) || 6).forEach(function (r) {
+      var li = r.a.closest(".tile").cloneNode(true), a = $("a", li), c = $(".cont", li);
+      ["data-ref", "data-keys", "data-urls", "data-n"].forEach(function (n) { a.removeAttribute(n); });
+      a.href = r.url;
+      c.textContent = d.lGo + " · " + (r.n > 1 ? d.lCh + " " + (r.i + 1) + " " + d.lOf + " " + r.n + " · " : "") + Math.max(1, Math.round(r.f * 100)) + " %";
+      c.hidden = false;
+      list.appendChild(li);
+    });
+    box.hidden = !rows.length;
   }
   // reader preferences (font size, wide column, paper) are remembered in this browser for every reader
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -212,7 +233,7 @@
       sc.addEventListener("scroll", function () {
         if (!restored) return;
         clearTimeout(posT);
-        posT = setTimeout(function () { var m = sc.scrollHeight - sc.clientHeight, f = m > 0 ? sc.scrollTop / m : 0; lsSet(pk, f > 0.01 && f < 0.98 ? f.toFixed(4) : null); }, 400);
+        posT = setTimeout(function () { var m = sc.scrollHeight - sc.clientHeight, f = m > 0 ? sc.scrollTop / m : 0, on = f > 0.01 && f < 0.98; lsSet(pk, on ? f.toFixed(4) : null); lsSet("nwebos.at." + k, on ? String(Date.now()) : null); }, 400);
       }, { passive: true });
     }
     var upd = function () {

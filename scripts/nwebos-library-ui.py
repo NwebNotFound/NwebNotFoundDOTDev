@@ -3,14 +3,17 @@
 opens the book window without a page load, the Haru content warning is visible before the text, the reader remembers
 font size / wide column / paper in localStorage, the arrow keys move between chapters, tap targets are 44px on a phone,
 the shelf works without JavaScript. The Worker reads fixtures from the e2e's loopback server (no network).
-Args: BASE [SHOTS_DIR]."""
+Continue reading: a signed-in reader (cookie, args[3]) sees the books they started on top from the
+server, a guest from the positions saved in the browser (localStorage), nothing without JavaScript; the Verwaltung page
+Args: BASE [SHOTS_DIR [COOKIE]]. (The Verwaltung part is scripts/nwebos-shelf-admin-ui.py: it needs an admin and runs earlier.)"""
 import os
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1]
 SHOTS = sys.argv[2] if len(sys.argv) > 2 else ""
+COOKIE = sys.argv[3] if len(sys.argv) > 3 else ""
 H = "nwebnotfound.dev"
 fails = []
 
@@ -21,9 +24,13 @@ def check(cond, msg):
         fails.append(msg)
 
 
-def ctx_for(br, width, night=False, js=True):
+def ctx_for(br, width, night=False, js=True, cookie="", storage=None):
     c = br.new_context(viewport={"width": width, "height": 800 if width > 700 else 760}, java_script_enabled=js)
-    c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast');%s}catch(e){}" % ("localStorage.setItem('summer-theme','summer-night');" if night else ""))
+    extra = "".join("localStorage.setItem(%r,%r);" % (k, v) for k, v in (storage or {}).items())
+    c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast');%s%s}catch(e){}" % ("localStorage.setItem('summer-theme','summer-night');" if night else "", extra))
+    if cookie:
+        n, v = cookie.split("=", 1)
+        c.add_cookies([{"name": n, "value": unquote(v), "domain": H, "path": "/", "secure": True, "httpOnly": True}])
 
     def route(r):
         u = urlsplit(r.request.url)
@@ -35,6 +42,11 @@ def ctx_for(br, width, night=False, js=True):
 
     c.route("**/*", route)
     return c
+
+
+def done(c):
+    c.unroute_all(behavior="ignoreErrors")   # a route still fetching when the page closes must not fail the next context
+    c.close()
 
 
 def shot(pg, name):
@@ -135,6 +147,70 @@ with sync_playwright() as p:
     html = pg.content()
     check(0 < html.index("FIXTURE warning") < html.index("FIXTURE-TEXT-ONE"), "without JavaScript: warning before text")
     c.close()
+
+    # ---- Continue reading: signed in (server progress), guest (browser positions), no JavaScript ----
+    def cont_checks(pg, tag, who):
+        sec = pg.locator(".wc [data-shelf-cont]")
+        check(sec.is_visible(), "%s %s: Continue reading is visible" % (tag, who))
+        check(pg.locator(".wc [data-shelf-cont] h2").inner_text() in ("Weiterlesen", "Continue reading"), "%s %s: heading" % (tag, who))
+        tiles = pg.locator(".wc [data-shelf-cont] .tile")
+        check(tiles.count() == 2, "%s %s: two started books (%d)" % (tag, who, tiles.count()))
+        first_cat = pg.locator(".wc .shelf-sec[data-shelf]").first.bounding_box()["y"]
+        check(sec.bounding_box()["y"] < first_cat, "%s %s: sits above the categories" % (tag, who))
+        hints = [t.inner_text() for t in pg.locator(".wc [data-shelf-cont] .cont").all()]
+        check(len(hints) == 2 and "Kapitel 2 von 3" in hints[1] and "%" in hints[0], "%s %s: hints say chapter and percent %s" % (tag, who, hints))
+        check(pg.locator('.wc [data-shelf-cont] a[href="/writing/cardbound/fixture-book/2"]').count() == 1 and pg.locator('.wc [data-shelf-cont] a[href="/writing/haru/src-stories-last-stop-md/read"]').count() == 1, "%s %s: tiles link to where the reader stopped" % (tag, who))
+        check(pg.locator(".wc [data-shelf-cont] .cover").first.bounding_box()["height"] > 100 and pg.locator(".wc [data-shelf-cont] .tile a").first.bounding_box()["height"] >= 44, "%s %s: covers and 44px targets" % (tag, who))
+        over = pg.evaluate("() => { const w = document.querySelector('.wc') || document.body; return [w.scrollWidth, w.clientWidth]; }")
+        check(over[0] <= over[1] + 1, "%s %s: no horizontal overflow %s" % (tag, who, over))
+
+    if COOKIE:
+        for width in (1280, 375):
+            for night in (False, True):
+                c = ctx_for(br, width, night, cookie=COOKIE)
+                pg = c.new_page(); tag = "%d %s" % (width, "night" if night else "day")
+                pg.goto("https://%s/writing" % H); pg.wait_for_selector(".shelf .tile")
+                cont_checks(pg, tag, "signed in")
+                shot(pg, "library-continue-%d-%s.png" % (width, "n" if night else "d"))
+                done(c)
+        c = ctx_for(br, 1280, cookie=COOKIE)
+        pg = c.new_page(); pg.goto("https://%s/writing" % H); pg.wait_for_selector(".wc [data-shelf-cont] .tile")
+        pg.locator('.wc [data-shelf-cont] a[href="/writing/haru/src-stories-last-stop-md/read"]').click()
+        pg.wait_for_selector(".wc .rd[data-lib=haru] .drop")
+        check(pg.url.endswith("/writing/haru/src-stories-last-stop-md/read"), "Continue tile opens the reader straight away")
+        done(c)
+        c = ctx_for(br, 1280, js=False, cookie=COOKIE)
+        pg = c.new_page(); pg.goto("https://%s/writing" % H)
+        check(pg.content().count("Weiterlesen · ") == 2 and pg.locator(".shelf [data-shelf-cont]").first.is_visible(), "signed in, without JavaScript: Continue reading is in the page")
+        done(c)
+
+    store = {"nwebos.pos.cb:fixture-book:2": "0.4000", "nwebos.at.cb:fixture-book:2": "1000", "nwebos.pos.haru:src-stories-last-stop-md": "0.5500", "nwebos.at.haru:src-stories-last-stop-md": "2000"}
+    for width in (1280, 375):
+        for night in (False, True):
+            c = ctx_for(br, width, night, storage=store)
+            pg = c.new_page(); tag = "%d %s" % (width, "night" if night else "day")
+            pg.goto("https://%s/writing" % H); pg.wait_for_selector(".shelf .tile")
+            pg.wait_for_selector(".wc [data-shelf-cont]:not([hidden])")
+            cont_checks(pg, tag, "guest")
+            check(pg.locator(".wc [data-shelf-cont] .tile").first.locator("a").get_attribute("href") == "/writing/haru/src-stories-last-stop-md/read", "%s guest: most recently read first" % tag)
+            shot(pg, "library-continue-guest-%d-%s.png" % (width, "n" if night else "d"))
+            done(c)
+    c = ctx_for(br, 1280)
+    pg = c.new_page(); pg.goto("https://%s/writing" % H); pg.wait_for_selector(".shelf .tile")
+    check(not pg.locator(".wc [data-shelf-cont]").is_visible(), "guest without saved positions: no Continue section")
+    done(c)
+    c = ctx_for(br, 1280, js=False, storage=store)
+    pg = c.new_page(); pg.goto("https://%s/writing" % H)
+    check(not pg.locator(".wc [data-shelf-cont]").is_visible(), "guest without JavaScript: the section is simply absent")
+    done(c)
+    c = ctx_for(br, 1280)   # English guest, positions via the reader itself: reading saves the position, the shelf shows it
+    pg = c.new_page(); pg.goto("https://%s/en/writing/haru/src-stories-last-stop-md/read" % H); pg.wait_for_selector(".wc .rd[data-lib=haru] .drop")
+    pg.evaluate("() => { const s = document.querySelector('.wc .rd .rscroll'); s.style.maxHeight = '120px'; s.style.overflow = 'auto'; s.scrollTop = Math.round((s.scrollHeight - s.clientHeight) * 0.5); s.dispatchEvent(new Event('scroll')); }")
+    pg.wait_for_function("() => localStorage.getItem('nwebos.at.haru:src-stories-last-stop-md')", timeout=4000)
+    pg.goto("https://%s/en/writing" % H); pg.wait_for_selector(".wc [data-shelf-cont]:not([hidden])")
+    check(pg.locator(".wc [data-shelf-cont] h2").inner_text() == "Continue reading" and pg.locator(".wc [data-shelf-cont] .tile").count() == 1 and "Continue" in pg.locator(".wc [data-shelf-cont] .cont").inner_text(), "English guest: reading a text puts it under Continue reading")
+    done(c)
+
     br.close()
 
 if fails:

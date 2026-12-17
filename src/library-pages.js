@@ -5,6 +5,7 @@
 import { esc, href, subb, dateLong, dateIso, copyLink } from "./nwebos-apps.js";
 import { renderMarkdown } from "./markdown.js";
 import { blankCoverSvg, CARDBOUND_LIBRARY_PAGE, HARU_HOME, haruKey, cbKey } from "./library.js";
+import { tileRef, CONTINUE_MAX } from "./library-shelf.js";
 
 const KINDS = {
   novel: ["Roman", "Novel"], short: ["Kurztext", "Short text"], book: ["Buch", "Book"], skit: ["Skit", "Skit"],
@@ -31,18 +32,22 @@ const credit = (de, url, who = "Harutronic / HaruReader") =>
 const englishNote = (de) => (de ? `<p class="arch" role="note" lang="de">Dieser Text ist auf Englisch.</p>` : `<p class="arch" role="note">This text is in English.</p>`);
 const cwBox = (de, text) => text ? `<div class="cw" role="note"><b>${warn(de)}:</b> <span lang="en">${esc(text)}</span></div>` : "";
 
-function hint(de, tile) {
-  const r = tile.resume;
-  if (!r) return `<span class="cont" data-cont="${de ? "Weiterlesen" : "Continue"}" hidden></span>`;
-  const more = tile.chapters > 1 ? ` · ${de ? "Kapitel" : "chapter"} ${r.index + 1}` : "";
-  return `<span class="cont">${de ? "Weiterlesen" : "Continue"}${more}</span>`;
-}
+/** Where a reader stopped: "Kapitel 2 von 5" for a book, "40 %" for one text. Guests get the same text from the browser. */
+const contHint = (de, t) => {
+  const r = t.resume;
+  if (t.chapters > 1) return `${de ? "Kapitel" : "Chapter"} ${r.index + 1} ${de ? "von" : "of"} ${t.chapters}${r.pct > 0 ? ` · ${r.pct} %` : ""}`;
+  return r.pct > 0 ? `${r.pct} %` : "";
+};
 
-function tile(de, t) {
+function tile(de, t, cont) {
   const meta = [kindName(t.kind, de), t.chapters > 1 ? `${t.chapters} ${de ? "Kapitel" : "chapters"}` : t.minutes ? `${t.minutes} ${de ? "Min." : "min"}` : ""].filter(Boolean).join(" · ");
   const english = t.source !== "site" || (t.lang && t.lang !== (de ? "de" : "en"));
-  return `<li class="tile"><a href="${esc(t.href)}"${t.keys?.length ? ` data-keys="${esc(t.keys.join(" "))}"` : ""}>${coverHtml(t)}<b class="tt">${esc(t.title)}</b>`
-    + `<small class="tm">${meta}${t.source !== "site" || english ? ` · <span lang="en">EN</span>` : ""}</small>${t.warning ? `<small class="tw"><b>${warn(de)}:</b> <span lang="en">${esc(t.warning)}</span></small>` : ""}${hint(de, t)}</a></li>`;
+  // a signed-in reader's Continue tile links to the chapter where they stopped; the data-* of the others let a guest's browser build one
+  const go = cont ? cont.url : t.href;
+  const data = cont ? "" : ` data-ref="${esc(tileRef(t))}"${t.keys?.length ? ` data-keys="${esc(t.keys.join(" "))}" data-urls="${esc((t.urls || []).join(" "))}" data-n="${t.chapters}"` : ""}`;
+  return `<li class="tile"><a href="${esc(go)}"${data}>${coverHtml(t)}<b class="tt">${esc(t.title)}</b>`
+    + `<small class="tm">${meta}${t.source !== "site" || english ? ` · <span lang="en">EN</span>` : ""}</small>${t.warning ? `<small class="tw"><b>${warn(de)}:</b> <span lang="en">${esc(t.warning)}</span></small>` : ""}`
+    + `<span class="cont"${cont ? "" : " hidden"}>${cont ? `${de ? "Weiterlesen" : "Continue"} · ${esc(contHint(de, t))}` : ""}</span></a></li>`;
 }
 
 const outside = (de, state, href_, name) => {
@@ -50,24 +55,25 @@ const outside = (de, state, href_, name) => {
   return `<p class="nz">${de ? "Diese Bibliothek liegt im Spiel selbst." : "This library lives in the game itself."} <a href="${esc(href_)}" rel="noopener noreferrer" target="_blank">${de ? "Card Bound-Bibliothek öffnen" : "Open the Card Bound library"}</a></p>`;
 };
 
-/** The shelf: `shelf` from buildShelf(). */
-export function shelfWindow(lang, shelf) {
+/** The shelf. `layout` from layoutShelf(); `cont` the signed-in reader's Continue list (continueReading()) or null;
+ *  `guest` true when the browser may fill Continue from its own saved positions (no account: the section is hidden
+ *  until the script has something to show, and absent without JavaScript). */
+export function shelfWindow(lang, layout, { cont = null, guest = false } = {}) {
   const de = lang !== "en";
-  const heads = { nils: de ? "Nils" : "Nils", cardbound: "Card Bound", haru: "Harutronic" };
-  const notes = {
-    cardbound: de ? "Geschichten aus der Welt von Card Bound. Sie liegen im Spiel und hier zum Lesen. Texte auf Englisch." : "Stories from the world of Card Bound, in the game and here to read. Texts are in English.",
-    haru: de ? "Geschichten von Harutronic aus HaruReader. Alle Texte sind auf Englisch, mit Inhaltshinweis." : "Stories by Harutronic from HaruReader. All texts are in English, with a content warning.",
-  };
-  const sections = shelf.sections.map((s) => {
-    let body;
+  const contHead = de ? "Weiterlesen" : "Continue reading";
+  let top = "";
+  if (cont?.length) top = `<section class="shelf-sec shelf-cont" data-shelf-cont aria-labelledby="sh-cont"><h2 class="sh" id="sh-cont">${contHead}</h2><ul class="grid cont-grid" role="list">${cont.map((c) => tile(de, c.tile, c)).join("")}</ul></section>`;
+  else if (guest) top = `<section class="shelf-sec shelf-cont" data-shelf-cont data-guest hidden aria-labelledby="sh-cont" data-l-ch="${de ? "Kapitel" : "Chapter"}" data-l-of="${de ? "von" : "of"}" data-l-go="${de ? "Weiterlesen" : "Continue"}" data-max="${CONTINUE_MAX}"><h2 class="sh" id="sh-cont">${contHead}</h2><ul class="grid cont-grid" role="list"></ul></section>`;
+  const sections = layout.categories.map((s) => {
+    let body = "";
     if (s.tiles.length) body = `<ul class="grid" role="list">${s.tiles.map((t) => tile(de, t)).join("")}</ul>`;
-    else if (s.id === "nils") body = `<p class="empty">${de ? "Noch ist kein Kapitel öffentlich. Geschichten, die ich hier veröffentliche, erscheinen auch im RSS-Feed." : "No chapters are public yet. Stories I publish here will also appear in the RSS feed."}</p>`;
-    else body = outside(de, s.fallback?.state, s.fallback?.href || (s.id === "haru" ? HARU_HOME : CARDBOUND_LIBRARY_PAGE), s.id === "haru" ? "Harutronic" : "Card Bound");
-    // a source that works but is also shown as tiles keeps a link to the original
-    const note = notes[s.id] ? `<p class="sn">${notes[s.id]}</p>` : "";
-    return `<section class="shelf-sec" data-shelf="${s.id}" aria-labelledby="sh-${s.id}"><h2 class="sh" id="sh-${s.id}">${heads[s.id]}</h2>${note}${body}</section>`;
+    else if (!s.fallbacks.length) body = `<p class="empty">${de ? "Noch ist kein Kapitel öffentlich. Geschichten, die ich hier veröffentliche, erscheinen auch im RSS-Feed." : "No chapters are public yet. Stories I publish here will also appear in the RSS feed."}</p>`;
+    // a source that is not live yet or not reachable: one honest link to the original, no invented books
+    body += s.fallbacks.map((f) => outside(de, f.state, f.href || (f.source === "haru" ? HARU_HOME : CARDBOUND_LIBRARY_PAGE), f.source === "haru" ? "Harutronic" : "Card Bound")).join("");
+    const note = s.note ? `<p class="sn">${esc(s.note)}</p>` : "";
+    return `<section class="shelf-sec" data-shelf="${esc(s.id)}" aria-labelledby="sh-${esc(s.id)}"><h2 class="sh" id="sh-${esc(s.id)}">${esc(s.title)}</h2>${note}${body}</section>`;
   }).join("");
-  return `<div class="lib shelf"><div class="shelf-top"><h1 class="shelf-h">${de ? "Bibliothek" : "Library"}</h1>${subb("writing", lang)}</div>${sections}</div>`;
+  return `<div class="lib shelf"><div class="shelf-top"><h1 class="shelf-h">${de ? "Bibliothek" : "Library"}</h1>${subb("writing", lang)}</div>${top}${sections}</div>`;
 }
 
 /* ---- book pages ---- */

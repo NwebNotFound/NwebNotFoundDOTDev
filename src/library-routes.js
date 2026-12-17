@@ -1,13 +1,17 @@
 // Data + rendering for the Bibliothek windows of the Worker (/writing shelf, /writing/cardbound|haru/...).
 import { loadHaruManifest, loadHaruText, loadCardBound, buildShelf, haruKey, cbKey, HARU_HOME, CARDBOUND_LIBRARY_PAGE, clothIndex } from "./library.js";
 import { libraryOptions } from "./library-env.js";
+import { shelfConfig, layoutShelf, continueReading } from "./library-shelf.js";
 import { shelfWindow, cardboundBook, haruBook, cardboundReader, haruReader, libraryUnreachable } from "./library-pages.js";
 
-/** The shelf window. `site` as for buildShelf; `progress` { key: pct } of the signed-in reader (or {}). */
-export async function shelfContent(env, lang, site, progress) {
+/** The shelf window. `site` as for buildShelf; `progress` { key: pct } of the signed-in reader, most recent first (or {});
+ *  `signedIn` decides where "Continue reading" comes from (server progress, or the guest's browser); `stored` is the
+ *  site_blocks row "library.shelf" (undefined: the default categories). */
+export async function shelfContent(env, lang, site, progress, { signedIn = false, stored } = {}) {
   const o = libraryOptions(env);
   const [cardbound, haru] = await Promise.all([loadCardBound(o), loadHaruManifest(o)]);
-  return shelfWindow(lang, buildShelf({ site, cardbound, haru, progress, lang }));
+  const shelf = buildShelf({ site, cardbound, haru, progress, lang });
+  return shelfWindow(lang, layoutShelf(shelfConfig(stored), shelf, lang), signedIn ? { cont: continueReading(shelf, progress) } : { guest: true });
 }
 
 /** route.m = [path, "cardbound"|"haru", id, "n"|"read"?]. -> { html, title, status } or null (= 404 window). */

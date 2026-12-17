@@ -5,6 +5,7 @@
 /** Admin = Discord session + verified mc link + rank "admin" on that uuid (same rule as /vip). */
 import { purgeWriting } from "./writing.js";
 import { versionStatements, dropVersions } from "./text-versions.js";
+import { cleanShelf } from "./library-shelf.js";
 
 export async function isAdmin(req, env, getUser) {
   const u = await getUser(req, env).catch(() => null);
@@ -46,6 +47,8 @@ export const BLOCKS = {
       href: d.href == null || d.href === "" ? "" : isProjectHref(d.href) ? d.href : undefined,
       link: str(d.link, 30), since: iso(d.since), until: iso(d.until) };
     return Object.values(o).includes(undefined) ? null : o; } },
+  // The Bibliothek shelf (/writing): categories with titles in both languages, a rule for what goes in, show/hide. No row = the default shelf.
+  "library.shelf": { langs: ["*"], clean: cleanShelf },
   // One pinned entry per official Chirp profile, by the entry's public id. Empty = nothing pinned.
   "chirp.pins": { langs: ["*"], clean: (d) => {
     const pin = (v, re) => (v == null || v === "" ? "" : typeof v === "string" && v.length <= 160 && re.test(v) ? v : undefined);
