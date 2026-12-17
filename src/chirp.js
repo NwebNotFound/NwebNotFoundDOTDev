@@ -71,7 +71,7 @@ function profileHead(area, lang, pin, shown) {
   const p = PROFILES[area], L = lang === "en" ? 1 : 0;
   const avatar = area === "cardbound" ? `<img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async">` : ic("cat", 48);
   return `<section class="ch-prof p-${area}" data-ch-prof="${area}" data-f="${p.f}" aria-label="${L ? "Profile" : "Profil"}: ${p.name}"${shown ? "" : " hidden"}><span class="ch-ban" aria-hidden="true"></span><span class="ch-pav">${avatar}</span>
-<div class="ch-who"><b>${p.name}</b> <small>${L ? "official" : "offiziell"}</small><p>${p.bio[L]}</p></div>
+<div class="ch-who"><b>${p.name}</b> ${chirpOfficial(!L)}<p>${p.bio[L]}</p></div>
 <div class="ch-pa"><button type="button" class="xpbtn" data-ch-follow="${area}" aria-pressed="false">${L ? "Follow" : "Folgen"}</button><a class="xpbtn" href="${esc(p.link)}" target="_blank" rel="noopener">${p.open[L]}</a><a class="xpbtn" href="${esc(p.feed(lang))}">RSS</a></div>${pin ? `<div class="ch-pin"><small>${L ? "Pinned" : "Angeheftet"}</small><div${pin.game ? ' lang="en"' : ""}><b><a href="${esc(pin.game ? pin.href : `${href(lang, "/chirp")}?post=${encodeURIComponent(pin.id)}`)}"${pin.game ? ' target="_blank" rel="noopener"' : ""}>${esc(pin.title)}</a></b>${pin.text ? `<p>${esc(pin.text)}</p>` : ""}</div></div>` : ""}</section>`;
 }
 
@@ -106,6 +106,9 @@ const ICON = {
   flag: "M2 1h9v1h1v5H4v6H2z",
   rss: "M1 1h3v1h2v1h2v1h1v1h1v1h1v2h1v2h1v3h-2v-3h-1V8h-1V7H9V6H8V5H6V4H4V3H1zM1 6h3v1h1v1h1v1h1v1h1v3H6v-2H5V9H4V8H1zM1 11h2v2H1z",
 };
+// The official mark: a pixel seal with a check, instead of the word "official". Screen readers hear the word.
+const OK_SEAL = "M4 1h6v1h1v1h1v1h1v6h-1v1h-1v1h-1v1H4v-1H3v-1H2v-1H1V4h1V3h1V2h1z", OK_CHECK = "M10 4h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM3 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM5 10h1v1h-1z";
+export const chirpOfficial = de => `<span class="ch-ok" role="img" aria-label="${de ? "offiziell" : "official"}" title="${de ? "Offiziell" : "Official"}"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path class="s" d="${OK_SEAL}"/><path class="c" d="${OK_CHECK}"/></svg></span>`;
 export const chirpIcon = k => `<svg class="ch-i" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path${k === "search" ? ' fill-rule="evenodd"' : ""} d="${ICON[k]}"/></svg>`;
 
 // Berlin day of a visitor post (stored as UTC "2026-12-16 21:04:05").
@@ -145,7 +148,7 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
   const pinned = t => pins?.[t] && official.find(x => x.t === t && x.id === pins[t]);
   const permalink = id => `${href(lang, "/chirp")}?post=${esc(encodeURIComponent(id))}`;
   const who = (t, title) => `<span class="ch-av" aria-hidden="true">${SOURCE[t].av()}</span>`;
-  const by = t => `<p class="ch-by"><b>${esc(sourceName(t, L))}</b> <small>${de ? "offiziell" : "official"}</small></p>`;
+  const by = t => `<p class="ch-by"><b>${esc(sourceName(t, L))}</b> ${chirpOfficial(de)}</p>`;
   // Heart and reply need an account and the browser; without JS the counts are plain text.
   const acts = (x, label) => {
     if (!x.id) return "";

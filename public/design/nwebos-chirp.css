@@ -65,6 +65,7 @@
 .ch-by{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;margin:0;color:var(--ch-mut);font:12.5px/1.45 var(--f)}
 .ch-by b{color:var(--txt);font:700 14px/1.4 var(--f)}
 .ch-by small{font:12px var(--f)}
+.ch-ok{display:inline-block;width:14px;height:14px;margin-left:2px;vertical-align:-2px;line-height:0}.ch-ok svg{width:14px;height:14px;shape-rendering:crispEdges}.ch-ok .s{fill:var(--ch-link)}.ch-ok .c{fill:var(--pn)}
 .ch-by time{font-variant-numeric:tabular-nums}
 .ch-to{margin:0;color:var(--ch-mut);font:12.5px/1.4 var(--f)}
 .ch-ti{display:block;margin:1px 0 2px;font:700 15px/1.35 var(--f)}
