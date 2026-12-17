@@ -153,12 +153,23 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
     const social = talk ? `<button type="button" class="ch-a" data-ch-reply="${esc(x.id)}" aria-label="${de ? "Antworten" : "Reply"}: ${name}">${chirpIcon("reply")}<span>${r || ""}</span></button><button type="button" class="ch-a" data-ch-heart="${esc(x.id)}" data-hearts="${h}" aria-pressed="false" aria-label="${de ? "Herz" : "Heart"}: ${name}${h ? ` · ${h}` : ""}">${chirpIcon("heart")}<span>${h || ""}</span></button>` : "";
     return `<div class="ch-act">${social}<button type="button" class="ch-a" data-ch-save="${esc(x.id)}" aria-pressed="false" aria-label="${de ? "Merken" : "Save"}: ${name}">${chirpIcon("save")}</button><a class="ch-a" href="${permalink(x.id)}" data-ch-link aria-label="${de ? "Link kopieren" : "Copy link"}: ${name}">${chirpIcon("link")}</a></div>`;
   };
+  // A reply whose official post has left the timeline: say what kind of post it was, and link a blog post.
+  const older = id => {
+    const blog = /^blog-([a-z0-9-]+)$/.exec(id);
+    if (blog) return `${de ? "Antwort auf einen älteren" : "Replying to an older"} <a href="${esc(href(lang, "/blog/" + blog[1]))}">${de ? "Blogbeitrag" : "blog post"}</a>`;
+    const kind = /^music-/.test(id) ? [de ? "einen älteren Song" : "an older song"]
+      : /^stories-/.test(id) ? [de ? "eine ältere Geschichte" : "an older story"]
+      : /^cardbound:/.test(id) ? [de ? "ein älteres Card-Bound-Update" : "an older Card Bound update"]
+      : /^release-/.test(id) ? [de ? "ein älteres Website-Update" : "an older website update"]
+      : [de ? "einen älteren Beitrag" : "an older post"];
+    return `${de ? "Antwort auf" : "Replying to"} ${kind[0]}`;
+  };
   // A visitor post: Discord name and picture, the text, its replies. Same markup as visitorHTML in nwebos.js.
   const visitor = (e, re = false, about = null) => {
     const av = e.avatar ? `<img src="${esc(e.avatar)}" width="${re ? 32 : 44}" height="${re ? 32 : 44}" alt="" loading="lazy" decoding="async">` : `<span class="ini">${initial(e.name)}</span>`;
     const time = `<time datetime="${esc(String(e.created_at).replace(" ", "T"))}Z">${re ? "" : `${dayLabel(berlinDay.format(new Date(stamp(e.created_at))), lang)}, `}${fmtTime(e.created_at, lang)}</time>`;
     const to = about ? `<p class="ch-to">${de ? "Antwort auf" : "Replying to"} <a href="${permalink(about.id)}">${esc(about.title)}</a></p>`
-      : e.about && !re ? `<p class="ch-to">${de ? "Antwort auf einen älteren Beitrag" : "Replying to an older post"}</p>` : "";
+      : e.about && !re ? `<p class="ch-to">${older(e.about)}</p>` : "";
     const h = e.hearts || 0;
     const thread = (e.replies || []).length ? `<ul class="ch-thread">${e.replies.map(r => visitor(r, true)).join("")}</ul>` : "";
     return `<li${re ? "" : ' data-f="guestbook"'} class="ch-row ch-v${re ? " re" : ""}" data-t="guestbook" data-entry="gb-${e.id}" data-gb-id="${e.id}"><span class="ch-av">${av}</span><div class="ch-body"><p class="ch-by"><b>${esc(e.name)}</b> ${time}</p>${to}<p class="ch-msg">${esc(e.message)}</p><div class="ch-act"><span class="gb-acts" data-hearts="${h}">${h ? `<span class="ch-a gb-count" role="img" aria-label="${count(h, de ? "Herz" : "heart", de ? "Herzen" : "hearts")}">${chirpIcon("heart")}<span>${h}</span></span>` : ""}</span>${re ? "" : `<button type="button" class="ch-a" data-ch-save="gb-${e.id}" aria-pressed="false" aria-label="${de ? "Merken" : "Save"}: ${esc(e.name)}">${chirpIcon("save")}</button><a class="ch-a" href="${permalink("gb-" + e.id)}" data-ch-link aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(e.name)}">${chirpIcon("link")}</a>`}</div>${thread}</div></li>`;

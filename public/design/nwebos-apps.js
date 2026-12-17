@@ -437,14 +437,16 @@
         var root = copy.closest(".chirp"), live = root && entryRow(root, copy.dataset.entry), l = live && own(live)[i];
         if (!l || l.className !== b.className || (l.matches("[data-ch-heart], [data-ch-reply]") && !l.dataset.armed)) return;   // signed out: the shared sign-in hint answers
         ev.stopPropagation();
+        // Copies the live button's look: heart count, "Really report?", and the "Reported" note that replaces it.
         var mirror = function () {
-          if (!l.isConnected) return;
+          if (!l.isConnected) { var done = $(".gb-rep.done", live); if (done && b.isConnected) b.replaceWith(done.cloneNode(true)); return; }
           ["aria-pressed", "aria-label", "data-hearts"].forEach(function (a) { if (l.hasAttribute(a)) b.setAttribute(a, l.getAttribute(a)); });
-          var n = $("span", l), m = $("span", b); if (n && m) m.textContent = n.textContent;
+          b.toggleAttribute("data-ask", l.hasAttribute("data-ask")); b.disabled = l.disabled; b.innerHTML = l.innerHTML;
         };
+        b.onblur = function () { if (l.onblur && l.isConnected) l.onblur(); };
         var watch = new MutationObserver(mirror);
-        watch.observe(l, { attributes: true, childList: true, subtree: true, characterData: true });
-        setTimeout(function () { watch.disconnect(); }, 4000);
+        watch.observe(live, { attributes: true, childList: true, subtree: true, characterData: true });
+        setTimeout(function () { watch.disconnect(); }, 15000);
         l.click(); mirror();
       };
     });

@@ -259,6 +259,7 @@ console.log("nwebos-unit ok");
       { id: 41, name: "Ada", message: "Hallo <b>", created_at: "2026-12-16 09:00:00", avatar: null, hearts: 2, replies: [{ id: 43, name: "Bo", message: "Hi Ada", created_at: "2026-12-16 09:30:00", avatar: null, hearts: 0 }] },
       { id: 42, name: "Cy", message: "Love it", created_at: "2026-12-16 10:00:00", avatar: null, hearts: 0, about: "music-t1" },
       { id: 44, name: "Di", message: "Old one", created_at: "2026-12-16 10:05:00", avatar: null, hearts: 0, about: "music-gone" },
+      { id: 45, name: "Ed", message: "Old blog", created_at: "2026-12-16 10:06:00", avatar: null, hearts: 0, about: "blog-old-news" },
     ],
   };
   const s = chirpNews("en", now, rows, [...cb, ...music2], null, social);
@@ -267,10 +268,12 @@ console.log("nwebos-unit ok");
   assert.match(s.home, /data-entry="gb-41".*<ul class="ch-thread"><li class="ch-row ch-v re" data-t="guestbook" data-entry="gb-43"/s, "a reply follows its post");
   assert.match(s.home, /data-entry="music-t1".*<ul class="ch-thread"><li class="ch-row ch-v re"[^>]*data-entry="gb-42"/s, "a reply to an official post hangs under it");
   assert.equal((s.home.match(/data-entry="gb-42"/g) || []).length, 1, "and is not a post of its own");
-  assert.match(s.home, /data-entry="gb-44".*Replying to an older post/s, "a reply whose post is gone stays visible");
+  assert.match(s.home, /data-entry="gb-44"/, "a reply whose post is gone stays visible");
+  assert.match(s.home, /data-entry="gb-44".*?Replying to an older song/s, "and says what kind of post it answered");
+  assert.match(s.home, /data-entry="gb-45".*?Replying to an older <a href="\/en\/blog\/old-news">blog post<\/a>/s, "an old blog post is linked");
   assert.match(s.home, /data-ch-heart="music-t1" data-hearts="3" aria-pressed="false" aria-label="Heart: Track 1 · 3"/);
   assert.match(s.home, /data-ch-reply="music-t1" aria-label="Reply: Track 1">.*?<span>1<\/span>/);
-  assert.equal(JSON.parse(s.home.match(/data-counts="([^"]+)"/)[1].replace(/&quot;/g, '"')).guestbook, 2, "counts cover visitor posts");
+  assert.equal(JSON.parse(s.home.match(/data-counts="([^"]+)"/)[1].replace(/&quot;/g, '"')).guestbook, 3, "counts cover visitor posts");
   // The whole window
   const page = chirp("en", { news: n, view: { f: "all", view: "" } });
   assert.equal((page.match(/data-ch-prof="cardbound"[^>]* hidden>/g) || []).length, 1, "the Card Bound profile waits for its filter");
