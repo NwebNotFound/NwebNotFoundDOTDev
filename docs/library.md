@@ -45,3 +45,7 @@ Chapter list, "n of N", previous/next, left and right arrow keys, font size, wid
 ## Tests
 
 `scripts/library-unit.mjs` runs on fixtures. The e2e starts `scripts/library-fixture-server.mjs` on loopback and passes `LIBRARY_FIXTURE_ORIGIN` through `.dev.vars`; only a loopback origin is accepted and nothing in `wrangler.jsonc` sets it. No test touches the network. The browser check is `scripts/nwebos-library-ui.py`.
+
+## Reader typography (real-text pass)
+
+Checked against the four real HaruReader texts (served from a scratch fixture tree outside the repo). The reader sets a drop cap only when the text opens with a letter and the first paragraph is at least 90 characters (`leadClass` in `src/library-pages.js`); a quotation mark or a one-liner gets small capitals on the first line instead. `* * *` (rendered as `<hr>`) is a centred ornament. A Haru text whose manifest entry has `sequenceId` and `sequenceOrder` offers the next text of that series at the end.

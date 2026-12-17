@@ -444,6 +444,23 @@
     margin:0 7px 0 0;padding:0;background:none;color:var(--book-accent);
     font:700 3.2em/.94 Georgia,serif;
   }
+  /* No drop cap when the text opens with a quotation mark or a one-liner (set by leadClass in src/library-pages.js):
+     the opening line gets small capitals instead. */
+  .wc .rbook .page .drop.nodrop::first-letter { margin:0;color:inherit;font:inherit }
+  .wc .rbook .page .drop.nodrop > :first-child::first-line { font-variant:small-caps;letter-spacing:.04em }
+  /* hyphenate only long words, never leave a two-letter stub on either side; paragraphs keep a ragged right edge */
+  .wc .rbook .page .drop p { hyphenate-limit-chars:8 4 4;orphans:2;widows:2 }
+  /* scene break (* * *): a centred ornament with air around it, not a rule */
+  .wc .rbook .page hr {
+    display:block;height:auto;margin:1.6em 0 1.7em;padding:0;border:0;background:none;
+    color:var(--book-accent);text-align:center;font:400 1.3em/1 Georgia,serif;
+  }
+  .wc .rbook .page hr::before { content:"*   *   *";white-space:pre }
+  .wc .rbook .page .drop hr + p { text-indent:0 }
+  .wc .rbook .page .fin { width:3.5em;height:0;margin:2.4em auto 1.2em;border-top:2px solid var(--book-accent) }
+  .wc .rbook .page .fin span { display:none }
+  .wc .rbook .page .pn-end { margin-top:6px }
+  .wc .rbook .page .pn-end .nx { border-color:var(--book-accent) }
   .wc .rbook .page .arch { padding:8px 12px;border:0;border-left:3px solid var(--book-accent);border-radius:0;background:var(--book-folio);color:var(--book-ink);font:13px/1.5 var(--f) }
   .wc .rbook .page :is(.hint,.rights,.pn2 small,.pn2 span) { color:var(--book-muted);font-family:var(--f) }
   .wc .rbook .page .pn2 a { background:var(--book-folio);border-color:var(--book-edge);color:var(--book-ink) }
@@ -468,7 +485,8 @@
     .wc .rbook .rbar{flex-wrap:wrap}
     .wc .rbook .rbar .rtitle{order:5;flex:0 0 100%;max-width:100%;margin-left:0;padding:1px 5px 3px}
     .wc .rd.rbook .rscroll { padding:0 }
-    .wc .rd.rbook .rscroll .page { padding:23px 20px;margin:0;border:0;box-shadow:none;min-height:100% }
+    .wc .rd.rbook { --fs:15px }
+    .wc .rd.rbook .rscroll .page { padding:23px 18px 28px;margin:0;border:0;box-shadow:none;min-height:100% }
     .wc .rd .rgrid { padding-inline:14px }
     .wc .rd .pn2 { display:flex;flex-direction:column }
     .wc .rd .rx button { flex:auto }

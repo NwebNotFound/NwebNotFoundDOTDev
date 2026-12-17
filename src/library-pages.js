@@ -124,9 +124,17 @@ export function cardboundReader(lang, book, n) {
   const list = `<details class="chlist"><summary>${de ? "Kapitel" : "Chapters"} (${of})</summary><ol class="chs">${book.chapters.map((x) => `<li><a href="${link(x)}"${x.n === c.n ? ' aria-current="page"' : ""}><span class="n">${x.n}</span><b>${esc(x.title)}</b></a></li>`).join("")}</ol></details>`;
   const text = c.paragraphs.map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   return `<div class="rd rbook" data-read="${esc(cbKey(book.id, c.n))}" data-lib="cardbound">${bar(de, lang, href(lang, `/writing/cardbound/${book.id}`), de ? "Buch" : "Book", `${esc(book.title)} · ${of}`, `/writing/cardbound/${esc(book.id)}/${c.n}`)}
-<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="en"><p class="kap">${de ? "Kapitel" : "Chapter"} ${c.n}</p><h1>${esc(c.title)}</h1>${cwBox(de, book.contentWarning)}${englishNote(de)}${list}<div class="drop">${text}</div>
+<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="en"><p class="kap">${de ? "Kapitel" : "Chapter"} ${c.n}</p><h1>${esc(c.title)}</h1>${cwBox(de, book.contentWarning)}${englishNote(de)}${list}<div class="${leadClass(text)}">${text}</div>
 ${credit(de, book.originalUrl, "Card Bound")}
 <nav class="pn2" aria-label="${de ? "Kapitel" : "Chapters"}">${prev ? `<a href="${link(prev)}" data-prev><small>‹ ${de ? "Kapitel" : "Chapter"} ${prev.n}</small>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a href="${link(next)}" data-next><small>${de ? "Kapitel" : "Chapter"} ${next.n} ›</small>${esc(next.title)}</a>` : `<a href="${href(lang, `/writing/cardbound/${book.id}`)}"><small>${de ? "Ende" : "The end"}</small>${de ? "Zurück zum Buch" : "Back to the book"}</a>`}</nav></article></div></div>`;
+}
+
+/** Drop cap only where it reads well: not when the text opens with a quotation mark or other punctuation (the cap
+ *  would swallow the quote mark and look like a typo), and not when the first paragraph is a one-liner. */
+export function leadClass(html) {
+  const m = /^\s*<p[^>]*>([\s\S]*?)<\/p>/.exec(html);
+  const text = m ? m[1].replace(/<[^>]*>/g, "").replace(/&[a-z#0-9]+;/gi, "x").trim() : "";
+  return /^\p{L}/u.test(text) && text.length >= 90 ? "drop" : "drop nodrop";
 }
 
 /** body: the Markdown body of the Haru text. The warning comes before the text, always. */
@@ -134,10 +142,13 @@ export function haruReader(lang, item, body, meta = {}) {
   const de = lang !== "en";
   const md = String(body || "").replace(/^\s*#[ \t]+[^\n]*\n+/, "");   // the window shows the title itself
   const warning = meta.contentWarning || item.contentWarning;
+  const bodyHtml = renderMarkdown(md);
+  const next = meta.next;
   return `<div class="rd rbook" data-read="${esc(haruKey(item.id))}" data-lib="haru">${bar(de, lang, href(lang, `/writing/haru/${item.id}`), de ? "Buch" : "Book", esc(item.title), `/writing/haru/${esc(item.id)}`)}
-<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="en"><p class="kap">${kindName(item.kind, de)} · Harutronic · ${item.minutes} ${de ? "Min. Lesezeit" : "min read"}</p><h1>${esc(item.title)}</h1>${cwBox(de, warning)}${englishNote(de)}<div class="drop">${renderMarkdown(md)}</div>
+<div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><article class="page" lang="en"><p class="kap">${kindName(item.kind, de)} · Harutronic · ${item.minutes} ${de ? "Min. Lesezeit" : "min read"}</p><h1>${esc(item.title)}</h1>${cwBox(de, warning)}${englishNote(de)}<div class="${leadClass(bodyHtml)}">${bodyHtml}</div>
 ${credit(de, item.originalUrl)}
-<nav class="pn2"><a href="${href(lang, `/writing/haru/${item.id}`)}"><small>${de ? "Ende" : "The end"}</small>${de ? "Zurück zum Buch" : "Back to the book"}</a><a href="${href(lang, "/writing")}" data-open="writing"><small>${de ? "Bibliothek" : "Library"}</small>${de ? "Weitere Bücher" : "More books"}</a></nav></article></div></div>`;
+<p class="fin" role="separator"><span aria-hidden="true">* * *</span></p>
+<nav class="pn2 pn-end" aria-label="${de ? "Ende des Textes" : "End of the text"}"><a href="${href(lang, `/writing/haru/${item.id}`)}"><small>${de ? "Ende" : "The end"}</small>${de ? "Zurück zum Buch" : "Back to the book"}</a>${next ? `<a class="nx" href="${href(lang, `/writing/haru/${next.id}`)}" data-next><small>${de ? "Weiter in der Reihe" : "Next in the series"} ›</small>${esc(next.title)}</a>` : `<a href="${href(lang, "/writing")}" data-open="writing"><small>${de ? "Bibliothek" : "Library"}</small>${de ? "Weitere Bücher" : "More books"}</a>`}</nav></article></div></div>`;
 }
 
 /** Not reachable right now (never a 500): the page says so and links the original. */

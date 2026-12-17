@@ -55,7 +55,8 @@ async function renderLibraryPage(env, lang, route, reading, progress) {
     if (t.reason === "hidden") return null;
     return { html: libraryUnreachable(lang, { original: HARU_HOME, name: "HaruReader" }), title: item.title, status: 503 };
   }
-  return { html: haruReader(lang, item, t.body, t), title: item.title, status: 200 };
+  const next = item.sequence ? m.items.find((i) => i.sequence === item.sequence && i.seqOrder === item.seqOrder + 1) : null;
+  return { html: haruReader(lang, item, t.body, { ...t, next }), title: item.title, status: 200 };
 }
 
 /** Does this progress key point at something that exists? (blog.js asks before it stores a read.)

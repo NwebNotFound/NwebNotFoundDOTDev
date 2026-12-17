@@ -30,6 +30,7 @@ export const HARU_COVERS = {
   "src-skits-shots-in-suarmi-md": { src: "/content-assets/covers/haru-shots-in-suarmi.jpg", width: 400, height: 600 },
 };
 
+const ID_SEQ = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const ID_HARU = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const ID_CB = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const PATH_HARU = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\/-]{0,200}\.md$/;
@@ -146,6 +147,7 @@ export function normaliseHaruManifest(json, now = Date.now()) {
       preview: str(it.preview ?? it.excerpt, LIMITS.preview), words, minutes: minutesFor(words), tags,
       contentWarning: str(it.contentWarning, LIMITS.warning) || null, canon: it.canon === true,
       lang: "en", cover: HARU_COVERS[id] || null, originalUrl: HARU_HOME,
+      ...(ID_SEQ.test(String(it.sequenceId)) && posInt(Number(it.sequenceOrder), 999) ? { sequence: it.sequenceId, seqOrder: posInt(Number(it.sequenceOrder), 999) } : {}),
     });
   }
   return out;

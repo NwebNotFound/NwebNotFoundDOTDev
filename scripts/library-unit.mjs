@@ -225,4 +225,19 @@ assert.deepEqual(shelf.sections[2].fallback.state, "unreachable"); assert.equal(
 assert.equal(buildShelf({ cardbound: { ok: false, reason: "timeout" } }).sections[1].fallback.state, "unreachable");
 assert.equal(buildShelf().sections[0].tiles.length, 0, "empty input is fine");
 
+/* ---- reader polish: series, drop cap ---- */
+{
+  const man = normaliseHaruManifest({ items: [
+    { id: "a", path: "src/stories/a.md", title: "A", words: 10, sequenceId: "kat-outskirts", sequenceOrder: 1 },
+    { id: "b", path: "src/stories/b.md", title: "B", words: 10, sequenceId: "kat-outskirts", sequenceOrder: 2 },
+    { id: "c", path: "src/stories/c.md", title: "C", words: 10, sequenceId: "Bad Id!", sequenceOrder: 1 },
+  ] });
+  assert.equal(man[0].sequence, "kat-outskirts"); assert.equal(man[1].seqOrder, 2); assert.equal(man[2].sequence, undefined, "an odd sequence id is dropped");
+  const { leadClass } = await import("../src/library-pages.js");
+  const long = "Mina bolts upright on her mattress, heart hammering against her ribs. The sound leaves a thin ring behind in her ears.";
+  assert.equal(leadClass(`<p>${long}</p>`), "drop");
+  assert.equal(leadClass(`<p>\u201C${long}\u201D</p>`), "drop nodrop", "a quotation mark would be swallowed by the cap");
+  assert.equal(leadClass("<p><strong>Bang!</strong></p><p>x</p>"), "drop nodrop", "a one-liner gets no cap");
+}
+
 console.log("library-unit: ok");
