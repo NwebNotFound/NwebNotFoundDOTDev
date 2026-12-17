@@ -472,5 +472,10 @@ mark{padding:0 3px;background:linear-gradient(transparent 45%,#ffe27a 45% 90%,tr
 @media (max-width:700px),(any-pointer:coarse){
   .rbook .rbar .tbtn,.rbook .pn2 a,.rbook .chs a,.lbook .chs a{min-height:44px}
   .rbook .rbar .tbtn{min-width:44px}
+  .lib .crumbs a,.lib .src a,.rd .src a,.nz a,.rbook .chlist summary{display:inline-flex;align-items:center;min-height:44px}
+  .rbook .chlist summary{display:flex}
 }
+/* the reading skin zeroes .lib padding for the series page, which draws its own header: the shelf and book pages need the margin */
+.wc .lib.shelf:not(.lib-empty),.wc .lib.lbook:not(.lib-empty){padding:14px 18px 22px}
+@media (max-width:700px){.wc .lib.shelf:not(.lib-empty),.wc .lib.lbook:not(.lib-empty){padding:12px 14px 20px}}
 @media print{.shelf .tm,.cont{display:none}}

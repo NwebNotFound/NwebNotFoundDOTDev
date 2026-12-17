@@ -29,7 +29,7 @@ export function coverHtml(t) {
 const credit = (de, url, who = "Harutronic / HaruReader") =>
   `<p class="src">${de ? "Quelle" : "Source"}: ${esc(who)} · <a href="${esc(url)}" rel="noopener noreferrer" target="_blank">${de ? "Zum Original" : "Original"}</a></p>`;
 const englishNote = (de) => (de ? `<p class="arch" role="note" lang="de">Dieser Text ist auf Englisch.</p>` : `<p class="arch" role="note">This text is in English.</p>`);
-const cwBox = (de, text) => text ? `<div class="cw" role="note"><b>${warn(de)}</b> <span lang="en">${esc(text)}</span></div>` : "";
+const cwBox = (de, text) => text ? `<div class="cw" role="note"><b>${warn(de)}:</b> <span lang="en">${esc(text)}</span></div>` : "";
 
 function hint(de, tile) {
   const r = tile.resume;

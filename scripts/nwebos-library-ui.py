@@ -79,6 +79,31 @@ with sync_playwright() as p:
     check(pg.locator(".wc .rd.wide").count() == 1 and pg.locator(".wc .rd.npaper").count() == 1, "reader prefs restored after reload")
     c.close()
 
+    # book pages and readers at 375 and 1280, German and English, day and night: no horizontal scroll, warning visible
+    for width in (375, 1280):
+        for lang in ("de", "en"):
+            for night in (False, True):
+                c = ctx_for(br, width, night)
+                pg = c.new_page()
+                tag = "%d %s %s" % (width, lang, "night" if night else "day")
+                pre = "/en" if lang == "en" else ""
+                for path, sel, name in (("/writing/haru/src-stories-last-stop-md", ".wc .lbook[data-source=haru]", "haru-book"),
+                                        ("/writing/cardbound/fixture-book", ".wc .lbook[data-source=cardbound]", "cb-book"),
+                                        ("/writing/haru/src-stories-last-stop-md/read", ".wc .rd[data-lib=haru] .drop", "haru-read"),
+                                        ("/writing/cardbound/fixture-book/1", ".wc .rd[data-lib=cardbound] .drop", "cb-read")):
+                    pg.goto("https://%s%s%s" % (H, pre, path)); pg.wait_for_selector(sel)
+                    over = pg.evaluate("() => { const w = document.querySelector('.wc') || document.body; return [w.scrollWidth, w.clientWidth, document.documentElement.scrollWidth, innerWidth]; }")
+                    check(over[0] <= over[1] + 1 and over[2] <= over[3] + 1, "%s %s: no horizontal overflow %s" % (tag, name, over))
+                    if "haru" in name:
+                        check(pg.locator(".wc .cw").first.is_visible() and "FIXTURE warning" in pg.locator(".wc .cw").first.inner_text(), "%s %s: content warning visible" % (tag, name))
+                        note = pg.locator(".wc .arch").first.inner_text()
+                        check(("Englisch" in note) if lang == "de" else ("English" in note), "%s %s: says the text is English" % (tag, name))
+                    if "read" in name:
+                        check("%s" % pg.locator(".wc .rd .rbar .tbtn").first.bounding_box()["height"] > "0", "%s %s: bar rendered" % (tag, name))
+                    if night or lang == "de":
+                        shot(pg, "library-%s-%d-%s-%s.png" % (name, width, lang, "n" if night else "d"))
+                c.close()
+
     # chapters: arrow keys, tap targets on a phone
     c = ctx_for(br, 375)
     pg = c.new_page()

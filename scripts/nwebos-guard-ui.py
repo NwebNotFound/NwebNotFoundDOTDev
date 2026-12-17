@@ -28,7 +28,7 @@ H = "nwebnotfound.dev"
 GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000000000100010000020144003b")
 ROUTES = ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten", "/music", "/writing", "/chirp?tab=guestbook",
           "/trash", "/profile", "/chirp", "/chirp?tab=changelog", "/chirp?tab=rss", "/pixelwand", "/sommerfest", "/blog/admin",
-          "/writing/series/test-fixture-serie", "/writing/test-fixture-serie/2", "/writing?tag=fiction"]
+          "/writing/series/test-fixture-serie", "/writing/haru/src-stories-last-stop-md", "/writing/haru/src-stories-last-stop-md/read", "/writing/cardbound/fixture-book/1", "/writing/test-fixture-serie/2", "/writing?tag=fiction"]
 if os.environ.get("GUARD_ROUTES"):
     ROUTES = os.environ["GUARD_ROUTES"].split(",")
 
@@ -123,11 +123,11 @@ CHAPTER = ".chs a[href$='/writing/test-fixture-serie/1']"
 READY = {
     "/about": ".bio", "/portfolio": ".project-catalog", "/blog": ".journal-link",
     "/blog/eine-navigation-fuer-zwei-seiten": ".rd", "/blog/admin": "[data-replace-post]",
-    "/music": ".beatmaker [data-step]", "/writing": CHAPTER,
+    "/music": ".beatmaker [data-step]", "/writing": ".shelf .tile a",
     "/trash": "[data-trash-file]", "/profile": "#p3-over-tab", "/chirp": "[data-ch-pane=home]:not([hidden])",
     "/chirp?tab=changelog": ".chirp[data-f=updates] [data-ch-pane=home]:not([hidden])", "/chirp?tab=rss": "[data-copy-feed]",
     "/pixelwand": ".soonw", "/writing/series/test-fixture-serie": ".fchip ~ .book-entry " + CHAPTER,
-    "/writing/test-fixture-serie/2": ".rbook h1", "/writing?tag=fiction": ".fchip ~ .book-entry " + CHAPTER,
+    "/writing/test-fixture-serie/2": ".rbook h1", "/writing/haru/src-stories-last-stop-md": ".lbook .go", "/writing/haru/src-stories-last-stop-md/read": ".rd[data-lib=haru] .drop", "/writing/cardbound/fixture-book/1": ".rd[data-lib=cardbound] .drop", "/writing?tag=fiction": ".fchip ~ .book-entry " + CHAPTER,
     "/admin": ".admin-tiles", "/admin/home": "[name=name]", "/admin/studio": "[data-sa=track]",
     "/admin/projects": ".admin-row", "/admin/projects/new": "[name=title]",
     "/admin/changelog": ".admin-row", "/admin/changelog/new": "[name=title]",
