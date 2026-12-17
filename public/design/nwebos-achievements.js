@@ -1,4 +1,5 @@
-/* One collection. Discoveries stay in this browser. Server awards enter the same
+/* One collection. Discoveries are saved in this browser; signed in, nwebos-sync.js carries them to the
+   account's other devices (docs/profile-sync.md). Server awards enter the same
    view through the private profile or an existing game response. No polling,
    extra requests, personal data or copies of account badges in localStorage. */
 window.initNwebAchievements = function (os, L) {
@@ -134,7 +135,7 @@ window.initNwebAchievements = function (os, L) {
     const values = options.account ? accountProgress : progress;
     if (values.get(id) === value) return;
     values.set(id, value);
-    if (!options.account) save(prefix + id + ".progress", value);
+    if (!options.account) { save(prefix + id + ".progress", value); window.NwebSync?.touch("badges"); }
     refresh();
   };
   os.unlock = function (id, options = {}) {
@@ -154,6 +155,7 @@ window.initNwebAchievements = function (os, L) {
       if (!existing) {
         save(prefix + id, at);
         if (id === "wordsmith") save(legacy, 1);
+        window.NwebSync?.touch("badges");
       }
       refresh();
       if (!existing && !options.quiet) notify(id);
@@ -162,6 +164,30 @@ window.initNwebAchievements = function (os, L) {
     // where Web Locks are available. Private browsing can still use memory.
     if (navigator.locks) return navigator.locks.request(prefix + id, award).catch(award);
     award();
+  };
+  // For the sync: what this device found, and what other devices found (earliest date wins, progress takes the larger value).
+  os.syncBadges = () => ({ b: Object.fromEntries(local), p: Object.fromEntries(progress) });
+  os.adoptBadges = (found = {}, steps = {}) => {
+    let changed = false;
+    for (const [id, at] of Object.entries(found)) {
+      if (!ids.includes(id) || !Number.isSafeInteger(at) || at === 0) continue;
+      const have = local.get(id);
+      if (at < 0) {
+        if (have || id !== "wordsmith") continue;
+        local.set(id, -1); save(legacy, 1); changed = true;
+      } else if (!have || have < 0 || at < have) {
+        local.set(id, at); save(prefix + id, at);
+        if (id === "wordsmith") save(legacy, 1);
+        changed = true;
+      }
+    }
+    for (const [id, value] of Object.entries(steps)) {
+      if (!Object.hasOwn(goals, id) || !Number.isInteger(value) || value <= (progress.get(id) || 0)) continue;
+      const v = Math.min(goals[id], value);
+      progress.set(id, v); save(prefix + id + ".progress", v); changed = true;
+    }
+    if (changed) refresh();
+    return changed;
   };
   addEventListener("storage", event => {
     if (event.key?.startsWith(prefix) || event.key === legacy) {

@@ -1,0 +1,75 @@
+// Cross-device sync (migration 0032, docs/profile-sync.md): the shape rules for what a signed-in visitor may store.
+// Pure, so scripts/nwebos-unit.mjs tests it directly. Nothing here is free-form: every key comes from a fixed list or a
+// strict pattern, every value is bounded, and the stored text is the canonical re-serialisation, never the request body.
+// The client's merge rules live in public/design/nwebos-sync.js (kept in step by the same unit test).
+
+export const SYNC_NS = ["badges", "chirp", "desk"];
+export const SYNC_MAX = 8192;                       // bytes of JSON per namespace
+/** Every badge id of the album (src/nwebos-apps.js BADGE_SET). The unit test keeps the two lists equal. */
+export const BADGE_IDS = ["boot", "manager", "manual", "leseratte", "gruss", "wordsmith", "fuenf5", "minen", "pixel", "crate", "ohrwurm", "producer", "rabbit", "cake", "spin", "rainbow", "signal", "proof", "hope", "nacht"];
+/** Badges with a progress bar, and the goal (public/design/nwebos-achievements.js). */
+export const PROGRESS_GOALS = { pixel: 10, fuenf5: 5 };
+/** Chirp sources a visitor can follow (src/chirp.js FILTER_OF). */
+export const CHIRP_AREAS = ["cardbound", "music", "blog", "stories", "website", "server", "pixelwall", "guestbook"];
+export const WALLPAPERS = ["meadow", "studio", "solid"];
+export const SAVED_CAP = 200, TOMBSTONE_CAP = 40;
+
+const MAX_TIME = 8.64e15;
+const isInt = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
+const plain = (o) => !!o && typeof o === "object" && !Array.isArray(o);
+const text = (v, max) => typeof v === "string" && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
+const ID = /^[\w.:-]{1,80}$/;
+
+/** A cell is [value, at]: `at` is when the value was set (ms; 0 = unknown age, always loses to a real time). */
+function cell(c, okValue) {
+  if (!Array.isArray(c) || c.length !== 2 || !isInt(c[1], 0, MAX_TIME)) return null;
+  return okValue(c[0]) ? [c[0], c[1]] : null;
+}
+
+/** The three namespaces. Returns the canonical object or null when anything is off. */
+export function cleanSync(ns, j) {
+  if (!plain(j)) return null;
+  if (ns === "badges") {
+    if (Object.keys(j).some((k) => !["b", "p", "s"].includes(k))) return null;
+    const b = j.b ?? {}, p = j.p ?? {}, s = j.s ?? 0;
+    if (!plain(b) || !plain(p) || !isInt(s, 0, 15)) return null;
+    const out = { b: {}, p: {}, s };
+    for (const id of Object.keys(b).sort()) {
+      if (!BADGE_IDS.includes(id) || !((b[id] === -1 && id === "wordsmith") || isInt(b[id], 1, MAX_TIME))) return null;   // -1 = the old Wordsmith flag, no date
+      out.b[id] = b[id];
+    }
+    for (const id of Object.keys(p).sort()) {
+      if (!Object.hasOwn(PROGRESS_GOALS, id) || !isInt(p[id], 0, PROGRESS_GOALS[id])) return null;
+      out.p[id] = p[id];
+    }
+    return out;
+  }
+  if (ns === "chirp" || ns === "desk") {
+    if (Object.keys(j).some((k) => k !== "c")) return null;
+    const c = j.c ?? {};
+    if (!plain(c)) return null;
+    const out = { c: {} };
+    let live = 0, dead = 0;
+    for (const k of Object.keys(c).sort()) {
+      let v;
+      if (ns === "desk") {
+        if (k !== "w") return null;
+        v = cell(c[k], (x) => WALLPAPERS.includes(x));
+      } else if (k.startsWith("f:") && CHIRP_AREAS.includes(k.slice(2))) {
+        v = cell(c[k], (x) => x === null || text(x, 80));                        // the newest entry seen, "" or null (unfollowed)
+      } else if (k.startsWith("s:") && ID.test(k.slice(2))) {
+        v = cell(c[k], (x) => x === null || (text(x, 60) && x.length > 0));     // the title; null = unsaved
+        if (v) { if (v[0] === null) dead++; else live++; }
+      } else return null;
+      if (!v) return null;
+      out.c[k] = v;
+    }
+    if (live > SAVED_CAP || dead > TOMBSTONE_CAP) return null;
+    return out;
+  }
+  return null;
+}
+
+/** The text that is stored (and compared to skip a no-op write). */
+export const canonical = (clean) => JSON.stringify(clean);
+export const byteLength = (s) => new TextEncoder().encode(s).length;

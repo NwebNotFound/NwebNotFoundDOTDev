@@ -63,7 +63,7 @@ export const APPS = [
 export const EXTRA = [
   // Blog editor (admin only, the server checks; mockups/nwebos/apps "Editor"): a module window, its client is
   // public/design/nwebos-editor.js on the #106 admin API.
-  { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}))?$/, de: "Blog-Editor", en: "Blog editor", w: 920, h: 580, x: 180, y: 20, menu: "no", module: "/design/nwebos-editor.js" },
+  { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}|writing\/\d{1,9}))?$/, de: "Editor", en: "Editor", w: 920, h: 580, x: 180, y: 20, menu: "no", module: "/design/nwebos-editor.js" },
   // Verwaltung (mockups/nwebos/apps/admin): admin only, checked by the worker on every request; client
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
   { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 640, x: 150, y: 24, menu: "no", module: "/design/nwebos-admin.js" },
@@ -353,7 +353,7 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <link rel="stylesheet" href="/design/nwebos-guestbook.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-chirp.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-desktop.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-control-panel.css?v=${AV}">` : ""}
-<script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos-secrets.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
+<script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos-secrets.js?v=${AV}" defer></script><script src="/design/nwebos-sync.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
 <a class="skip" href="#apps">${t.skip}</a>
 <div id="boot" class="scr" hidden><div class="bootin"><div class="blogo">${ic("cat", 72)}<span><b>Nweb</b>OS</span></div><div class="bbar"><i></i><i></i><i></i></div><p>${t.boot}</p></div><span class="bcopy">© {{Y}} Nils Weberruß</span></div>
 <div id="login" class="scr" hidden role="dialog" aria-modal="true" aria-label="NwebOS"><div class="lgtop"></div><div class="lgmid"><div class="lgl">${ic("cat", 64)}<b><span>Nweb</span>OS</b><p><span class="ptr-m">${t.loginHint}</span><span class="ptr-t">${t.loginHintT}</span></p></div>

@@ -131,6 +131,44 @@
     if (me) fetch("/api/profile/prefs", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(pr) }).catch(function () {});
   }
   window.NwebOS.prefs = prefsNow; window.NwebOS.setPref = function (pr) { applyPrefs(pr, true); };
+  /* Sign-in on a device: what the account has not stored yet (a null field, or no row at all) is filled from this device's
+     explicit choices; where the account has a value it wins, as before. Language is the cookie nnf_lang (set by an explicit
+     visit to /de or /en): a device that switched language since it last agreed with the account uploads it, any other
+     device adopts the account's language for its next visit (no redirect, no reload). No request unless something is uploaded. */
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest && e.target.closest("a[hreflang], [data-p3-lang]");
+    var c = a && (a.getAttribute("hreflang") || a.getAttribute("data-p3-lang"));
+    if (c === "de" || c === "en") store.set("langpick", c);
+  }, true);
+  function cookieLang() { var m = /(?:^|;\s*)nnf_lang=(de|en)(?:;|$)/.exec(document.cookie); return m ? m[1] : null; }
+  function syncPrefs(pr) {
+    pr = pr || {};
+    var up = {}, theme = null, rmv = null;
+    try { theme = localStorage.getItem("summer-theme"); rmv = localStorage.getItem(PFX + "rm"); } catch (e) {}
+    if (pr.theme == null && (theme === "summer-night" || theme === "summer-day")) up.theme = theme === "summer-night" ? "night" : "day";
+    if (pr.sound == null && store.get("mute") === "1") up.sound = false;
+    if (pr.boot == null && store.get("noboot") === "1") up.boot = false;
+    if (pr.reduced_motion == null && (rmv === "1" || rmv === "0")) up.reduced_motion = rmv === "1";
+    /* Only a language picked on this device (a Deutsch/English switch) counts as its own choice. Opening an /en or /de
+       address, e.g. a shared link, sets the cookie too, but must not change the account's language for every device. */
+    var here = cookieLang(), mark = store.get("synclang"), own = here && store.get("langpick") === here ? here : null;
+    if (pr.lang == null) { if (own) up.lang = own; }
+    else if (here === pr.lang) { if (mark !== pr.lang) store.set("synclang", pr.lang); }
+    else if (own && mark === pr.lang) up.lang = own;
+    else if (!own) { try { document.cookie = "nnf_lang=" + pr.lang + "; Path=/; Max-Age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); } catch (e) {} store.set("synclang", pr.lang); }
+    if (up.lang) store.set("synclang", up.lang);
+    if (Object.keys(up).length) savePref(up);
+  }
+  /* The first check after loading (or a different account): prefs above, then the cross-device rows (nwebos-sync.js). They arrive with
+     /api/me?sync=1, so no extra request; only an account change in a running tab asks once more. */
+  function syncAccount(data) {
+    syncPrefs(me.prefs);
+    if (!window.NwebSync) return;
+    if (data) { NwebSync.session(me, data); return; }
+    var uid = String(me.id);
+    fetch("/api/me?sync=1", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer" }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.user && String(j.user.id) === uid && j.sync) NwebSync.session(j.user, j.sync); }).catch(function () {});
+  }
 
   /* RSS links (a[data-sub]) open one subscribe sheet.
      iOS has no RSS handler, so copying the URL is the first and biggest action. */
@@ -1461,6 +1499,7 @@
     box.querySelector("[data-save-paper]").onclick=()=>{
       scene.dataset.paper=box.querySelector("input:checked").value;
       store.set("wallpaper",scene.dataset.paper);
+      window.NwebSync?.touch("desk");
       closeSheet();
       fitCat();
     };
@@ -1468,6 +1507,11 @@
   if (scene && !OSS && pet) {
     const stored=store.get("wallpaper");
     scene.dataset.paper=Object.hasOwn(papers,stored) ? stored : "meadow";
+    // Another device chose a wallpaper (nwebos-sync.js stored it).
+    document.addEventListener("nwebos:sync", e=>{
+      const next=store.get("wallpaper");
+      if (e.detail?.ns === "desk" && Object.hasOwn(papers,next) && next !== scene.dataset.paper) { scene.dataset.paper=next; fitCat(); }
+    });
     const watch=new ResizeObserver(fitCat);
     watch.observe(scene);
     watch.observe($(".dicons", scene));
@@ -1672,7 +1716,7 @@
   async function readSession() {
     checking = true;
     try {
-      const r = await fetch("/api/me", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
+      const r = await fetch(checkedSession ? "/api/me" : "/api/me?sync=1", { credentials: "include", cache: "no-store", referrerPolicy: "no-referrer",
         signal: window.AbortSignal?.timeout?.(10000) });
       if (!r.ok) return me;
       const d = await r.json();
@@ -1686,6 +1730,8 @@
       me = next;
       window.__me = d;
       if ((first || changed) && me?.prefs) applyPrefs(me.prefs, false);
+      if (!me && window.NwebSync && NwebSync.signout) NwebSync.signout();
+      if ((first || changed) && me && !OSS) syncAccount(d.sync);
       const li = $("[data-login-me]"), dl = $("[data-login-discord]");
       if (li) li.hidden = !me;
       if (dl) dl.hidden = !!me || !d.available;

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Check the About contact page and recover from blocked, broken and missing app scripts."""
 import os
+import re
 from pathlib import Path
 import sys
 from urllib.parse import urlsplit, unquote
 
 from playwright.sync_api import sync_playwright, expect
 from browser_routes import close_routed_context, launch_browser
+
+# The first session check of a page asks /api/me?sync=1 (docs/profile-sync.md): fixtures answer both addresses.
+API_ME = re.compile(r"/api/me(\?|$)")
 
 BASE, OWNER = sys.argv[1:3]
 assert urlsplit(BASE).hostname == "127.0.0.1"
@@ -217,7 +221,7 @@ def first_session_failure(browser):
     def me(r):
         if not users[0]: return r.fulfill(status=503,json={"error":"offline"})
         r.fulfill(json={"available":True,"user":{"id":"guest-test","name":users[0]}})
-    p.route("**/api/me",me)
+    p.route(API_ME,me)
     p.route("**/api/profile/games/five",lambda r:r.fulfill(json={
         "user":{"id":"guest-test"},"games":{"five:en":dict(played=3,won=1,streak=0,best_streak=1)}
     }))
@@ -312,8 +316,9 @@ def session_changes(browser):
             responses.append(route.request.url)
             if current[0] == "offline":
                 return route.fulfill(status=503, json={"error":"offline"})
-            return route.fulfill(json={"available":True, "user":current[0]})
-        p.route("**/api/me", session)
+            # like the Worker: the first check (?sync=1) carries the cross-device rows, a plain check does not
+            return route.fulfill(json={"available":True, "user":current[0], **({"sync":{}} if "sync=1" in route.request.url else {})})
+        p.route(API_ME, session)
         p.route("https://cdn.discordapp.com/**", lambda r: r.fulfill(
             content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"></svg>'))
         def wake():
@@ -353,7 +358,8 @@ def session_changes(browser):
                 expect(p.locator(".qs .acct")).to_contain_text("New account")
                 expect(p.locator(".qs [data-qlogout]")).to_be_visible()
             assert p.evaluate("originalDesktop && __me.user.id === '10002'")
-            assert len(responses) == 4, responses
+            # load, three foreground checks, and the new account asks once more for its sync rows (docs/profile-sync.md)
+            assert [u.split("/api/me")[1] for u in responses] == ["?sync=1", "", "", "", "?sync=1"], responses
         finally:
             close_routed_context(ctx)
     print("PASS account change, foreground checks, offline, Start and phone quick menu", flush=True)

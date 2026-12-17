@@ -27,7 +27,10 @@ def editor(browser, mobile, post_id, errors):
         service_workers="block",
     )
     name, value = ADMIN.split("=", 1)
-    ctx.add_cookies([dict(name=name, value=unquote(value), domain=HOST, path="/", secure=True, httpOnly=True)])
+    # nnf_lang: the phone run is a German device. The desktop run at /en uploads English to the same account, which a device
+    # without a language of its own would adopt (docs/profile-sync.md); its unprefixed reload must stay German.
+    ctx.add_cookies([dict(name=name, value=unquote(value), domain=HOST, path="/", secure=True, httpOnly=True),
+                     dict(name="nnf_lang", value="de", domain=HOST, path="/", secure=True)])
     ctx.add_init_script("""
         localStorage.setItem("nwebos.booted", "1");
         localStorage.setItem("nwebos.user", "me");

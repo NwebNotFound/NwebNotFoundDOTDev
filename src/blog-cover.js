@@ -8,7 +8,7 @@ const MAX_WIDTH = 1440, MAX_HEIGHT = 960;
 
 // Walk the JPEG marker stream, including stuffed bytes and restart markers in
 // entropy-coded scans. This checks the container; browsers decode the pixels.
-function jpegFrame(bytes) {
+export function jpegFrame(bytes) {
   const u16 = i => (bytes[i] << 8) | bytes[i + 1];
   if (u16(0) !== 0xffd8) return null;
   let at = 2, frame, quant = false, huffman = false, scanned = false;

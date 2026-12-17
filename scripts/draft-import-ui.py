@@ -224,7 +224,7 @@ def check_cancel(page, opener, writes):
 
 def download_copy(page, kind, lang, title, slug, body):
     win = page.locator(".win.focus")
-    if kind == "blog" and page.viewport_size["width"] < 700:
+    if page.viewport_size["width"] < 700:
         win.locator("[data-edv=meta]").click()
     copy = win.locator("[data-copy-md]")
     expect(copy).to_be_enabled()
@@ -363,14 +363,15 @@ def writing(browser, api):
                 assert not writes, "an occupied chapter number must be corrected before saving"
                 field(box, "chapter").fill("8")
             item = save(page, box, TEXTS, double=not chapter)
-            expect(page).to_have_url(re.compile(r"/admin/writing/" + str(item["id"]) + "$"))
-            language_links(page, "/admin/writing/" + str(item["id"]))
+            # A saved text opens in the one Editor window, in the reading preview, in the file's language.
+            expect(page).to_have_url(re.compile(r"/blog/admin/writing/" + str(item["id"]) + "$"))
+            language_links(page, "/blog/admin/writing/" + str(item["id"]))
             win = page.locator(".win.focus")
             expect(win.locator("[name=title]")).to_have_value(title)
-            expect(win.locator('[data-mdv="p"]')).to_have_attribute("aria-pressed", "true")
-            expect(win.locator("[data-md=body] textarea")).to_have_value(re.compile(re.escape(body)))
-            expect(win.locator(f"[data-lt={lang}]")).to_have_attribute("aria-pressed", "true")
-            expect(win.locator(f"[data-seg=kind] [data-v={kind}]")).to_have_attribute("aria-pressed", "true")
+            expect(win.locator("[data-form]")).to_have_attribute("data-view", "pv")
+            expect(win.locator("[name=body]")).to_have_value(re.compile(re.escape(body)))
+            expect(win.locator(f"[data-lang={lang}]")).to_have_attribute("aria-pressed", "true")
+            expect(win.locator(f"[data-kind] [data-k={kind}]")).to_have_attribute("aria-pressed", "true")
             header = download_copy(page, "chapter" if chapter else "short", lang, title, slug, body)
             if chapter:
                 assert f'chapter: {chapter}' in header and f'series: "{series["slug"]}"' in header
@@ -387,7 +388,7 @@ def writing(browser, api):
             if chapter:
                 assert row["series_id"] == series["id"] and row["chapter"] == chapter
                 expect(win.locator("[name=chapter]")).to_have_value(str(chapter))
-                expect(win.locator('[data-series-name],select[name=series] option:checked')).to_have_text(SERIES_TITLE)
+                expect(win.locator("select[name=series] option:checked")).to_contain_text(SERIES_TITLE)
                 paths += ["/writing/series/" + series["slug"], f"/writing/{series['slug']}/{chapter}"]
             else:
                 assert row["series_id"] is None and row["chapter"] is None
@@ -395,23 +396,26 @@ def writing(browser, api):
             private(api, paths, "/writing/feed.xml", "/writing")
             expect(win.locator("[data-view-writing]")).to_be_hidden()
             if chapter:
+                phone = win.locator('[data-edv="meta"]').is_visible()
+                (win.locator('[data-edv="meta"]') if phone else win.locator('[data-wide]')).click()
                 expect(win.locator("[data-enable-series]")).to_be_visible()
+                (win.locator('[data-edv="pv"]') if phone else win.locator('[data-wide]')).click()
             if chapter == 7:
-                editor_box = win.locator("[data-md=body]")
-                expect(editor_box.locator("[data-pvw] strong")).to_have_text("los")
-                editor_box.locator('[data-mdv="w"]').tap()
-                expect(editor_box.locator("[data-words]")).to_contain_text("4 ")
-                text = editor_box.locator("textarea")
+                # The same phone toolbar as a post: Text / Vorschau / Details, Format, find and the shortcuts.
+                expect(win.locator("[data-rendered] strong")).to_have_text("los")
+                win.locator('[data-edv="md"]').tap()
+                expect(win.locator("[data-wc]")).to_contain_text("4 ")
+                text = win.locator("[name=body]")
                 original = text.input_value()
-                expect(editor_box.locator('[data-ins="0"]')).to_be_hidden()
-                editor_box.locator("[data-formats]").tap()
-                assert editor_box.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                expect(win.locator('[data-md-ins="0"]')).to_be_hidden()
+                win.locator("[data-format]").tap()
+                assert win.locator(".tool").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
                 text.evaluate("el=>{el.focus(); const p=el.value.indexOf('Der'); el.setSelectionRange(p,p+3)}")
-                editor_box.locator('[data-ins="0"]').tap()
+                win.locator('[data-md-ins="0"]').tap()
                 expect(text).to_have_value(original.replace("Der", "**Der**"))
-                editor_box.locator('[data-mdv="p"]').tap()
-                expect(editor_box.locator("[data-pvw] strong").first).to_have_text("Der")
-                editor_box.locator('[data-mdv="w"]').tap()
+                win.locator('[data-edv="pv"]').tap()
+                expect(win.locator("[data-rendered] strong").first).to_have_text("Der")
+                win.locator('[data-edv="md"]').tap()
                 text.fill(original)
                 text.evaluate("el=>{const p=el.value.indexOf('Zug'); el.setSelectionRange(p,p+3)}")
                 text.press("Control+i")
@@ -429,19 +433,22 @@ def publishing(api, page, series, row):
     address = f"/writing/{series['slug']}/{row['chapter']}"
     title = row["title_de"]
     win = page.locator(".win.focus")
-    button = win.locator("[data-primary]")
+    button = win.locator(".edtop [data-publish]")
     enable = win.locator("[data-enable-series]")
     expect(win.locator("[data-view-writing]")).to_be_hidden()
     expect(button).to_be_disabled()
     headers = {"origin": ORIGIN, "cookie": ADMIN}
     denied = api.patch(path, data={"status":"live", "version":row["version"]}, headers=headers)
     assert denied.status == 409 and denied.json()["error"] == "private_series"
+    phone = win.locator('[data-edv="meta"]').is_visible()
+    (win.locator('[data-edv="meta"]') if phone else win.locator('[data-wide]')).click()
     enable.click()
     page.locator(".ask .acts [data-x]").click()
     expect(enable).to_be_visible()
     assert get(api, parent)["item"]["status"] == "draft"
     enable.click()
     page.locator(".ask [data-yes]").click()
+    (win.locator('[data-edv="pv"]') if phone else win.locator('[data-wide]')).click()
     expect(button).to_be_enabled()
     assert api.get(address).status == 404 and get(api, path)["item"]["status"] == "draft"
 
@@ -453,7 +460,7 @@ def publishing(api, page, series, row):
     expect(listings).not_to_contain_text(title)
     expect(entries).not_to_contain_text(title)
     button.click()
-    expect(win.locator("[data-pill]")).to_have_text("Live")
+    expect(win.locator("[data-pill]").first).to_have_text("Veröffentlicht")
     expect(win.locator("[data-view-writing]")).to_have_attribute("href", address)
     expect(listings).to_contain_text(title)
     expect(entries).to_contain_text(title)
@@ -494,7 +501,7 @@ def publishing(api, page, series, row):
     expect(reader.locator(".win.focus .rbook h1")).to_have_text(title)
     assert api.get(address[:-1] + "7").status == 404
     editor.close()
-    win.locator("[data-withdraw]").click()
+    win.locator("[data-status=draft]").click()
     expect(win.locator("[data-view-writing]")).to_be_hidden()
     expect(reader.locator(".win.focus .wc")).to_contain_text("nicht mehr öffentlich")
     expect(listings).not_to_contain_text(title)
@@ -648,7 +655,7 @@ def writing_revision(browser, api):
         expect(field(box, "save")).to_be_enabled()
         field(box, "save").tap()
         expect(box).to_be_hidden()
-        expect(page.locator(".win.focus [data-pvw] strong")).to_have_text("weiter")
+        expect(page.locator(".win.focus [data-rendered] strong")).to_have_text("weiter")
         current = get(api, path)["item"]
         assert current["title_de"] == "Ankunft" and "weiter" in current["body_de"]
         for key in ("slug", "series_id", "chapter", "status", "tags", "published_at", "body_en", "title_en"):
@@ -731,7 +738,7 @@ def batch_files(browser, api):
         expect(field(box, "chapter")).to_have_value("3")
         field(box, "cancel").tap()
         expect(box).to_have_count(0)
-        page.wait_for_url("**/admin/writing/" + str(row2["id"]))
+        page.wait_for_url("**/blog/admin/writing/" + str(row2["id"]))
         assert writes == [("POST", SERIES), ("POST", TEXTS), ("POST", TEXTS)]
         assert row1["series_id"] == row2["series_id"]
         assert row1["status"] == row2["status"] == "draft"

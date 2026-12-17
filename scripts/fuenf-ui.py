@@ -109,7 +109,7 @@ def check_scores(br, errs):
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.route(lookup, words)
     if not COOKIE:
-        page.route("**/api/me", lambda r: r.fulfill(json={"available": True, "user": {"id": "test", "name": "Player"}}))
+        page.route(re.compile(r"/api/me(\?|$)"), lambda r: r.fulfill(json={"available": True, "user": {"id": "test", "name": "Player"}}))
     # No account data may be read from, or written to, the guest bucket.
     games = {
         "five:en": dict(played=1, won=1, streak=1, best_streak=1, dist=[1, 0, 0, 0, 0, 0]),

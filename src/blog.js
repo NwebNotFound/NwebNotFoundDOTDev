@@ -15,6 +15,8 @@ import { xmlEscape, cdata, rfc822, feedEtag, matchesEtag } from "./feed.js";
 import { AV } from "./asset-version.js";
 import { isAdmin, WRITING_BODY_MAX } from "./admin.js";
 import { changeCover, blogCoverPath } from "./blog-cover.js";
+import { putContentImage, serveContentImage } from "./content-image.js";
+import { versionStatements, dropVersions, versionsApi } from "./text-versions.js";
 
 export const CATEGORIES = ["bauen", "server", "musik", "notizen"];
 export const STATUSES = ["draft", "published", "withdrawn"];
@@ -194,7 +196,9 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     if (!await access(req, env, row, url.searchParams.get("preview"))) return missing();
     return new Response(head ? null : new Uint8Array(row.jpeg), { headers: { ...headers, "content-type": "image/jpeg" } });
   }
-  const postJson = (row, lang) => { const p = localized(row, lang); const r = renderBody(p.body); delete p.body; return { ...p, html: r.html, toc: r.toc }; };
+  // A draft opened with its preview link: the pictures in the text carry the token too, or they would not load.
+  const tokenImages = (h, tok) => tok && TOKEN.test(tok) ? h.replace(/(src="\/api\/img\/[0-9a-f]{64})"/g, `$1?preview=${tok}"`) : h;
+  const postJson = (row, lang, tok) => { const p = localized(row, lang); const r = renderBody(p.body); delete p.body; return { ...p, html: row.status === "published" ? r.html : tokenImages(r.html, tok), toc: r.toc }; };
 
   // ---- editor writes ----
   const now = () => Date.now();
@@ -222,7 +226,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const c = cleanPost(r.body); if (c.error) return deny(400, c.error);
     const base = Number(r.body.base);
     if (!Number.isSafeInteger(base)) return deny(400, "base: updated_at expected");
-    const cur = await env.DB.prepare("SELECT status, updated_at, slug, category, title_de, body_de FROM blog_posts WHERE id = ?").bind(id).first();
+    const cur = await env.DB.prepare("SELECT status, updated_at, slug, category, title_de, body_de, title_en, body_en FROM blog_posts WHERE id = ?").bind(id).first();
     if (!cur) return deny(404, "not_found");
     if (cur.updated_at !== base) return json({ error: "conflict", updated_at: cur.updated_at }, 409);
     const p = c.post;
@@ -232,7 +236,10 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     const sets = keys.map((k) => `${k} = ?`).concat("updated_at = ?").join(", ");
     const vals = keys.map((k) => (k === "tags" ? JSON.stringify(p[k]) : k.endsWith("_en") && p[k] === "" ? null : p[k]));
     try {
-      const res = await env.DB.prepare(`UPDATE blog_posts SET ${sets} WHERE id = ? AND updated_at = ?`).bind(...vals, t, id, base).run();
+      // The text this save replaces is kept first (history, migration 0034), in the same batch and at the same revision.
+      const kept = versionStatements(env, "post", id, { table: "blog_posts", where: "id = ? AND updated_at = ?", args: [id, base] }, cur, p, t, r.body.snapshot === true);
+      const upd = env.DB.prepare(`UPDATE blog_posts SET ${sets} WHERE id = ? AND updated_at = ?`).bind(...vals, t, id, base);
+      const res = kept.before.length ? (await env.DB.batch([...kept.before, upd, ...kept.after]))[kept.before.length] : await upd.run();
       if (!res?.meta?.changes) { const now2 = await env.DB.prepare("SELECT updated_at FROM blog_posts WHERE id = ?").bind(id).first(); return json({ error: "conflict", updated_at: now2?.updated_at ?? null }, 409); }
     } catch (e) {
       if (/UNIQUE/i.test(String(e?.message || e))) return deny(409, "slug_taken");
@@ -267,6 +274,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       env.DB.prepare(`DELETE FROM blog_reactions WHERE post_id = (SELECT id ${match})`).bind(id, base),
       env.DB.prepare(`DELETE FROM blog_reads WHERE post_id = (SELECT 'blog:' || slug ${match})`).bind(id, base),
       env.DB.prepare(`DELETE ${match}`).bind(id, base),
+      dropVersions(env, "post", id, "blog_posts"),
     ]);
     if (!removed.meta?.changes) {
       const current = await env.DB.prepare("SELECT updated_at FROM blog_posts WHERE id = ?").bind(id).first();
@@ -293,7 +301,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       }
       const got = await readable(req, env, p.slice("/api/blog/post/".length), url.searchParams.get("preview"));
       if (!got) return deny(404, "not_found");
-      return json(postJson(got.row, lang), 200, got.priv ? { "cache-control": "private, no-store" } : {});
+      return json(postJson(got.row, lang, url.searchParams.get("preview")), 200, got.priv ? { "cache-control": "private, no-store" } : {});
     }
     if (!p.startsWith("/api/blog/admin")) return null;
     const a = await admin(req, env);
@@ -318,6 +326,15 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       if (md.length > (writing ? WRITING_BODY_MAX : LIMITS.body)) return deny(413, "too_large");
       return json(writing ? { html: renderMarkdown(md) } : renderBody(md), 200, { "cache-control": "private, no-store" });
     }
+    if (rest === "/images") {
+      // One picture for the post or the text the editor has open: ?post=<uuid> or ?item=<id>.
+      if (req.method !== "PUT") return deny(405, "method_not_allowed");
+      const post = url.searchParams.get("post"), item = url.searchParams.get("item");
+      if (post && !item && ID.test(post)) return putContentImage(req, env, { post }, json);
+      if (item && !post && /^[1-9][0-9]{0,8}$/.test(item)) return putContentImage(req, env, { item: Number(item) }, json);
+      return deny(400, "owner_expected");
+    }
+    if (rest === "/versions" || rest.startsWith("/versions/")) return versionsApi(rest, req, env, url, json, deny);
     const m = /^\/posts\/([0-9a-f-]{36})(\/status|\/preview-token|\/cover)?$/.exec(rest);
     if (!m || !ID.test(m[1])) return deny(404, "not_found");
     const [, id, sub] = m;
@@ -358,7 +375,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   async function postPage(req, env, url, lang, slug) {
     const got = await readable(req, env, slug, url.searchParams.get("preview"));
     if (!got) return notFound(false, req);
-    const p = postJson(got.row, lang), t = T(p.lang);
+    const p = postJson(got.row, lang, url.searchParams.get("preview")), t = T(p.lang);
     const toc = p.toc.length > 1 ? `<nav class="blog-toc" aria-label="${t.toc}"><h2>${t.toc}</h2><ol>${p.toc.map((h) => `<li class="l${h.level}"><a href="#${h.id}">${esc(h.text)}</a></li>`).join("")}</ol></nav>` : "";
     const keep = got.priv && url.searchParams.get("preview") ? "?preview=" + encodeURIComponent(url.searchParams.get("preview")) : "";
     const other = p.has_en ? `<p><a href="${p.lang === "en" ? "/de/blog/" + p.slug : "/en/blog/" + p.slug}${keep}" hreflang="${p.lang === "en" ? "de" : "en"}">${p.lang === "en" ? "Deutsch" : "English"}</a></p>` : "";
@@ -435,7 +452,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const got = await readable(req, env, slug, preview);
       if (!got) return null;
       const u = await getUser(req, env).catch(() => null);
-      const p = postJson(got.row, lang);
+      const p = postJson(got.row, lang, preview);
       const rx = got.priv ? { heart: 0, star: 0, sun: 0, mine: new Set() } : await reactions(env, got.row.id, u && u.id).catch(() => ({ heart: 0, star: 0, sun: 0, mine: new Set() }));
       let older = null, newer = null;
       if (!got.priv && got.row.published_at) {
@@ -497,5 +514,13 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     return json({ ok: true, ...(first ? { unlocked: ["leseratte"] } : {}) });
   }
 
-  return { api, page, admin, os, readerApi };
+  const image = async (req, env, key) => serveContentImage(req, env, key, json, async (r, e, k) => {
+    const tok = new URL(r.url).searchParams.get("preview");
+    if (tok && TOKEN.test(tok)) {
+      const { results } = await e.DB.prepare("SELECT p.preview_token AS t FROM content_images AS i JOIN blog_posts AS p ON p.id = i.post_id WHERE i.key = ?").bind(k).all();
+      if ((results || []).some((x) => x.t && safeEq(tok, x.t))) return true;
+    }
+    return !!(await admin(r, e)).user;
+  });
+  return { api, page, admin, os, readerApi, image };
 }

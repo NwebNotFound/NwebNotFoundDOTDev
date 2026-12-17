@@ -16,6 +16,7 @@
       found |= Number(localStorage.getItem(key)) & 15;
       localStorage.setItem(key, String(found));
     } catch {}
+    window.NwebSync?.touch("badges");
     if (has(drum)) {
       for (const b of document.querySelectorAll(".trw .b-recover")) {
         b.textContent=T("Studio B öffnen","Open Studio B");
@@ -724,6 +725,11 @@
     dialog.showModal();
   }
 
+  // Another device found something (nwebos-sync.js wrote the bits): pick them up.
+  document.addEventListener("nwebos:sync", event => {
+    if (event.detail?.ns !== "badges") return;
+    try { found |= Number(localStorage.getItem(key)) & 15; } catch {}
+  });
   window.NwebSecret={
     open,
     foundBass:()=>recover(bass),

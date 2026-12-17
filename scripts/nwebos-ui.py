@@ -75,7 +75,7 @@ def check_wordsmith_session(br, cookie):
         const request = window.fetch.bind(window);
         const sessionGate = new Promise(resolve => { window.releaseSession = resolve; });
         window.fetch = async (url, options) => {
-            if (url === '/api/me') await sessionGate;
+            if (String(url).split('?')[0] === '/api/me') await sessionGate;   // the first check is /api/me?sync=1
             return request(url, options);
         };
     })()""")

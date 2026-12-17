@@ -25,7 +25,7 @@ assert.equal(nwebosApp("/"), ""); assert.equal(nwebosApp("/chirp"), "chirp"); as
 assert.equal(nwebosRoute("/blog/eine-navigation").k, "blog-post"); assert.equal(nwebosRoute("/blog/eine-navigation").m[1], "eine-navigation");
 for (const p of ["/blog/feed", "/blog/-x", "/blog/a/b", "/blog/admin/x", "/sommerfest", "/writing/x", "/api/blog"]) assert.equal(nwebosRoute(p), null, p);
 // the editor is a module window on /blog/admin and /blog/admin/<uuid> (admin is checked by the worker)
-assert.equal(nwebosRoute("/blog/admin").k, "blog-edit"); assert.equal(nwebosRoute("/blog/admin/12345678-1234-1234-1234-123456789012").m[1], "12345678-1234-1234-1234-123456789012");
+assert.equal(nwebosRoute("/blog/admin").k, "blog-edit"); assert.equal(nwebosRoute("/blog/admin/12345678-1234-1234-1234-123456789012").m[1], "12345678-1234-1234-1234-123456789012"); assert.equal(nwebosRoute("/blog/admin/writing/42").k, "blog-edit", "the one editor also opens a writing item"); assert.equal(nwebosRoute("/blog/admin/writing/42").m[1], "writing/42"); assert.notEqual(nwebosRoute("/blog/admin/writing/abc")?.k, "blog-edit");
 { const ed = nwebosPage({ app: "blog-edit", path: "/blog/admin", content: { "blog-edit": "<p>JS</p>" } }); assert.ok(/id="app-blog-edit"[^>]*data-module="\/design\/nwebos-editor\.js\?v=/.test(ed) && !nwebosPage({}).includes("app-blog-edit") && !/data-open="blog-edit"/.test(nwebosPage({})), "editor: module window, only on its address, no desktop icon"); }
 assert.deepEqual([nwebosRoute("/writing/roman/3").k, nwebosRoute("/writing/roman/3").m[2]], ["chapter", "3"]);
 // dynamic windows only on their own address; 404 window keeps the status; search index without the blog
@@ -421,3 +421,166 @@ console.log("chirp unit ok");
 }
 { const sp = fs.readFileSync(new URL("../public/design/nwebos-icons.svg", import.meta.url), "utf8"); for (const k of ["play", "pause", "prev", "next", "shuffle", "repeat", "back", "close", "search"]) assert.ok(sp.includes(`id="i-c-${k}"`), k); }
 
+
+// Cross-device sync (migration 0032): the server's shape rules (src/sync.js) and the client's merge rules (public/design/nwebos-sync.js).
+{
+  const { cleanSync, canonical, byteLength, BADGE_IDS, SYNC_MAX, PROGRESS_GOALS, CHIRP_AREAS, WALLPAPERS } = await import("../src/sync.js");
+  const { badgeNames } = await import("../src/nwebos-apps.js");
+  const vm = await import("node:vm");
+  assert.deepEqual([...BADGE_IDS].sort(), Object.keys(badgeNames("de")).sort(), "sync badge ids = the album's ids");
+  assert.deepEqual(CHIRP_AREAS.slice().sort(), Object.keys((await import("../src/chirp.js")).FILTER_OF).sort(), "sync follow areas = Chirp sources");
+  // validation: canonical output, defaults, strictness
+  assert.deepEqual(cleanSync("badges", { s: 5, p: { fuenf5: 3 }, b: { spin: 1700000000000, manager: 1 } }), { b: { manager: 1, spin: 1700000000000 }, p: { fuenf5: 3 }, s: 5 });
+  assert.equal(canonical(cleanSync("badges", { b: { spin: 2, manager: 1 } })), '{"b":{"manager":1,"spin":2},"p":{},"s":0}', "keys are sorted, defaults filled");
+  assert.deepEqual(cleanSync("badges", { b: { wordsmith: -1 } }).b, { wordsmith: -1 });
+  for (const bad of [null, [], "x", { x: 1 }, { b: { hax: 1 } }, { b: { spin: 0 } }, { b: { spin: -1 } }, { b: { spin: 1.5 } }, { b: { spin: "1" } }, { b: [] }, { p: { pixel: 11 } }, { p: { boot: 1 } }, { p: { fuenf5: -1 } }, { s: 16 }, { s: -1 }, { s: 1.5 }, { b: { spin: 1 }, extra: 1 }])
+    assert.equal(cleanSync("badges", bad), null, JSON.stringify(bad));
+  assert.equal(cleanSync("nope", {}), null);
+  assert.equal(cleanSync("__proto__", {}), null);
+  assert.deepEqual(cleanSync("desk", { c: { w: ["studio", 5] } }), { c: { w: ["studio", 5] } });
+  for (const bad of [{ c: { w: ["mars", 1] } }, { c: { w: [null, 1] } }, { c: { x: ["meadow", 1] } }, { c: { w: ["meadow"] } }, { c: { w: ["meadow", -1] } }, { c: { w: ["meadow", 1.5] } }, { c: { w: ["meadow", 1, 2] } }, { d: {} }])
+    assert.equal(cleanSync("desk", bad), null, JSON.stringify(bad));
+  assert.deepEqual(cleanSync("chirp", { c: { "s:blog-a": ["Titel", 9], "f:blog": ["blog-b", 7], "f:music": [null, 3], "s:gb-12": [null, 4], "f:guestbook": ["", 1] } }).c["f:music"], [null, 3]);
+  for (const bad of [{ c: { "f:nope": ["x", 1] } }, { c: { "s:": ["x", 1] } }, { c: { "s:a b": ["x", 1] } }, { c: { "s:<x>": ["x", 1] } }, { c: { "s:a": ["", 1] } }, { c: { "s:a": ["x".repeat(61), 1] } }, { c: { "s:a": ["x\u0000", 1] } }, { c: { "f:blog": ["x".repeat(81), 1] } }, { c: { "s:a": [5, 1] } }, { c: { "x:a": ["x", 1] } }, { c: { "s:a": "x" } }, { c: [] }])
+    assert.equal(cleanSync("chirp", bad), null, JSON.stringify(bad));
+  const many = (n, dead) => ({ c: Object.fromEntries(Array.from({ length: n }, (_, i) => ["s:p" + i, [dead ? null : "t", i]])) });
+  assert.ok(cleanSync("chirp", many(200, false)) && !cleanSync("chirp", many(201, false)), "saved cap 200");
+  assert.ok(cleanSync("chirp", many(40, true)) && !cleanSync("chirp", many(41, true)), "tombstone cap 40");
+  assert.ok(byteLength(canonical(cleanSync("chirp", { c: { "s:a": ["Ä".repeat(60), 1] } }))) > 100 && SYNC_MAX === 8192);
+  assert.equal(PROGRESS_GOALS.pixel, 10); assert.deepEqual(WALLPAPERS, ["meadow", "studio", "solid"]);
+
+  // the client's rules, run the way a browser would load the file (no document: only the pure part is set up)
+  const win = {}; vm.runInNewContext(fs.readFileSync(new URL("../public/design/nwebos-sync.js", import.meta.url), "utf8"), { window: win });
+  const S = win.NwebSync.core, same = (a, b, m) => assert.equal(S.stable(a), S.stable(b), m);   // objects from the other realm: compare by value
+  // badges: earliest date, dateless -1 loses to a date, progress max, Studio B bits add up, order does not matter
+  const A = { b: { spin: 500, manager: 100, wordsmith: -1 }, p: { fuenf5: 2 }, s: 1 }, B = { b: { spin: 300, boot: 9, wordsmith: 700 }, p: { fuenf5: 4, pixel: 1 }, s: 6 };
+  same(S.mergeBadges(A, B), { b: { spin: 300, manager: 100, wordsmith: 700, boot: 9 }, p: { fuenf5: 4, pixel: 1 }, s: 7 });
+  assert.equal(S.stable(S.mergeBadges(A, B)), S.stable(S.mergeBadges(B, A)), "commutative");
+  assert.equal(S.stable(S.mergeBadges(A, S.mergeBadges(A, B))), S.stable(S.mergeBadges(A, B)), "idempotent: a replay changes nothing");
+  same(S.mergeBadges({ b: { wordsmith: -1 } }, { b: { wordsmith: -1 } }).b, { wordsmith: -1 });
+  same(S.mergeBadges(null, undefined), { b: {}, p: {}, s: 0 });
+  assert.ok(Object.keys(cleanSync("badges", S.mergeBadges(A, B)).b).length === 4, "the merge result passes the server's validation");
+  // cells: the newer stamp wins per key, a tombstone wins when newer, ties are decided the same way on both sides
+  const X = { "f:blog": ["blog-1", 10], "s:a": ["Alt", 5], "s:b": [null, 8] }, Y = { "f:blog": ["blog-2", 20], "s:a": [null, 6], "s:b": ["Neu", 7], "s:c": ["C", 1] };
+  same(S.mergeCells(X, Y), { "f:blog": ["blog-2", 20], "s:a": [null, 6], "s:b": [null, 8], "s:c": ["C", 1] });
+  assert.equal(S.stable(S.mergeCells(X, Y)), S.stable(S.mergeCells(Y, X)), "different stamps: the same result in either order");
+  same(S.mergeCells({ "s:a": ["x", 3] }, { "s:a": ["y", 3] }), { "s:a": ["y", 3] }, "a tie: the account (second argument) wins");
+  same(S.mergeCells(S.mergeCells(X, Y), Y), S.mergeCells(X, Y), "idempotent");
+  same(S.mergeCells({ w: ["meadow", 0] }, { w: ["solid", 4] }), { w: ["solid", 4] }, "the account's stamped value beats a device that never synced (0)");
+  same(S.mergeCells({ w: ["meadow", 0] }, { w: ["solid", 0] }), { w: ["solid", 0] }, "two never-synced devices: whoever uploaded first is the account's value");
+  // stamping: unchanged values keep their stamp, changes get `now`, removals become tombstones, a never-synced device stamps 0
+  const marks = {};
+  same(S.stamp({ "s:a": "A", "s:n": "N" }, { "s:a": ["A", 5], "s:z": ["Z", 6], "s:t": [null, 2] }, marks, 99), { "s:a": ["A", 5], "s:n": ["N", 99], "s:z": [null, 99], "s:t": [null, 2] });
+  same(S.stamp({ w: "solid" }, null, {}, 99), { w: ["solid", 0] });
+  const m2 = { "s:n": 99 }; same(S.stamp({ "s:n": "N" }, {}, m2, 123)["s:n"], ["N", 99], "a stamp stays stable until it is synced");
+  // trimming: caps first, then the oldest go until the text fits; the result still passes the server
+  const big = { c: {} }; for (let i = 0; i < 260; i++) big.c["s:post-" + i] = ["T".repeat(60), i + 1];
+  const small = S.trim("chirp", big), kept = Object.keys(small.c);
+  assert.ok(S.stable(small).length <= 7600 && kept.length < 200 && kept.includes("s:post-259") && !kept.includes("s:post-0"), "newest saved posts survive the size limit");
+  assert.ok(cleanSync("chirp", small) && byteLength(canonical(cleanSync("chirp", small))) <= SYNC_MAX);
+  const dead = { c: {} }; for (let i = 0; i < 50; i++) dead.c["s:d" + i] = [null, i];
+  assert.equal(Object.keys(S.trim("chirp", dead).c).length, 40);
+  same(S.trim("desk", { c: { w: ["solid", 1] } }), { c: { w: ["solid", 1] } });
+  assert.ok(S.isEmpty("badges", { b: {}, p: {}, s: 0 }) && !S.isEmpty("badges", { b: {}, p: {}, s: 1 }) && S.isEmpty("chirp", { c: {} }) && !S.isEmpty("desk", { c: { w: ["solid", 0] } }));
+
+  // Two devices and one account, end to end: the real client file, the real handler (src/profile-v3.js), a fake D1 table.
+  {
+    const { makeProfile } = await import("../src/profile-v3.js");
+    const rows = new Map(); let reads = 0, writes = 0;
+    const DB = { prepare: (sql) => ({ bind: (...a) => ({
+      first: async () => { reads++; return rows.get(a[1]) || null; },
+      all: async () => { reads += rows.size; return { results: [...rows].map(([ns, r]) => ({ ns, rev: r.rev, json: r.json })) }; },
+      run: async () => {
+        if (/^INSERT OR IGNORE INTO user_sync/.test(sql)) { if (rows.has(a[1])) return { meta: { changes: 0 } }; writes++; rows.set(a[1], { rev: 1, json: a[2] }); return { meta: { changes: 1 } }; }
+        if (/^UPDATE user_sync/.test(sql)) { const r = rows.get(a[3]); if (!r || r.rev !== a[4]) return { meta: { changes: 0 } }; writes++; rows.set(a[3], { rev: r.rev + 1, json: a[0] }); return { meta: { changes: 1 } }; }
+        throw new Error("unexpected SQL " + sql);
+      } }) }) };
+    let uid = "42";
+    const P = makeProfile({ json: (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", ...h } }), getUser: async () => ({ id: uid }), MAIN: "nwebnotfound.dev" });
+    const env = { DB };
+    let posted = 0, foreign = 0;
+    function device(start) {
+      const ls = new Map(Object.entries(start.ls || {})), timers = [], found = { b: { ...(start.badges || {}) }, p: {} }, events = [];
+      const win = { NwebOS: { syncBadges: () => ({ b: { ...found.b }, p: { ...found.p } }), adoptBadges: (b, p) => { let c = false; for (const [k, v] of Object.entries(b)) if (!(k in found.b) || (v > 0 && v < found.b[k])) { found.b[k] = v; c = true; } return c; } } };
+      const ctx = { window: win, localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) },
+        document: { documentElement: { dataset: {} }, visibilityState: "visible", addEventListener() {}, dispatchEvent: (e) => events.push(e.detail.ns) }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o.detail; } },
+        addEventListener() {}, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: (i) => { if (i) timers[i - 1] = null; },
+        fetch: async (url, init) => { posted++; return P.sync(new Request("https://nwebnotfound.dev" + url, { method: init.method, headers: { ...init.headers, origin: "https://nwebnotfound.dev" }, body: init.body }), env); } };
+      vm.runInNewContext(fs.readFileSync(new URL("../public/design/nwebos-sync.js", import.meta.url), "utf8"), ctx);
+      return { ls, found, events, S: win.NwebSync, ready: async () => { for (const f of timers.splice(0)) if (f) f(); await new Promise((r) => setTimeout(r, 20)); } };
+    }
+    const pull = async () => await P.syncRead(env, uid);
+    const A = device({ badges: { manager: 100 }, ls: { "nwebos.chirp.saved": JSON.stringify([{ id: "blog-x", title: "X", href: "/blog/x" }]), "nwebos.chirp.follow": JSON.stringify({ blog: "blog-9" }), "nwebos.wallpaper": "studio", "nwebos.studio-b.v1": "1" } });
+    A.S.session({ id: uid }, await pull()); await A.ready();
+    assert.deepEqual([...rows.keys()].sort(), ["badges", "chirp", "desk"], "the guest's discoveries are uploaded once on sign-in");
+    assert.equal(posted, 3);
+    // a second device with its own local state: the account's wallpaper wins, everything else is added both ways
+    const B = device({ badges: { spin: 50 }, ls: { "nwebos.chirp.saved": JSON.stringify([{ id: "blog-y", title: "Y" }]), "nwebos.wallpaper": "solid", "nwebos.studio-b.v1": "2" } });
+    B.S.session({ id: uid }, await pull());
+    assert.equal(B.found.b.manager, 100, "a badge found on device A shows on device B");
+    assert.equal(B.ls.get("nwebos.wallpaper"), "studio", "the account's wallpaper wins on a device that never synced");
+    assert.equal(B.ls.get("nwebos.studio-b.v1"), "3", "Studio B bits add up");
+    assert.deepEqual(JSON.parse(B.ls.get("nwebos.chirp.saved")).map((x) => x.id).sort(), ["blog-x", "blog-y"]);
+    assert.equal(JSON.parse(B.ls.get("nwebos.chirp.follow")).blog, "blog-9");
+    assert.ok(B.events.includes("badges") && B.events.includes("chirp") && B.events.includes("desk"), "the windows are told to repaint");
+    await B.ready();
+    A.S.session({ id: uid }, await pull());     // a reload of A, later
+    assert.equal(A.found.b.spin, 50, "and the other way round");
+    // nothing changed: no request, no write
+    const p0 = posted, w0 = writes; await A.ready(); A.S.touch("badges"); await A.ready(); A.S.touch("chirp"); A.S.touch("desk"); await A.ready();
+    assert.equal(posted, p0, "an unchanged namespace is not sent"); assert.equal(writes, w0);
+    // a stale revision (both devices unsaved from the same row) is re-pulled, merged and retried once
+    A.ls.set("nwebos.chirp.saved", JSON.stringify([{ id: "blog-a2", title: "A2" }, ...JSON.parse(A.ls.get("nwebos.chirp.saved"))]));
+    B.ls.set("nwebos.chirp.saved", JSON.stringify([{ id: "blog-b2", title: "B2" }, ...JSON.parse(B.ls.get("nwebos.chirp.saved"))]));
+    B.S.touch("chirp"); await B.ready();
+    const rev = rows.get("chirp").rev; A.S.touch("chirp"); await A.ready();
+    assert.equal(rows.get("chirp").rev, rev + 1, "one conflict, one retry, one write");
+    const ids = Object.keys(JSON.parse(rows.get("chirp").json).c).filter((k) => k.startsWith("s:")).sort();
+    assert.deepEqual(ids, ["s:blog-a2", "s:blog-b2", "s:blog-x", "s:blog-y"], "both devices' saves survive");
+    assert.ok(JSON.parse(A.ls.get("nwebos.chirp.saved")).some((x) => x.id === "blog-b2"), "the retrying device adopted the other's post");
+    // unsaving travels (tombstone), and a stale second device does not bring the post back
+    B.ls.set("nwebos.chirp.saved", JSON.stringify(JSON.parse(B.ls.get("nwebos.chirp.saved")).filter((x) => x.id !== "blog-x")));
+    await new Promise((r) => setTimeout(r, 2)); B.S.touch("chirp"); await B.ready();
+    assert.equal(JSON.parse(rows.get("chirp").json).c["s:blog-x"][0], null);
+    A.S.session({ id: uid }, await pull());
+    assert.ok(!JSON.parse(A.ls.get("nwebos.chirp.saved")).some((x) => x.id === "blog-x"), "an unsaved post is gone on the other device");
+    // a new wallpaper on A reaches B at the next load
+    A.ls.set("nwebos.wallpaper", "meadow"); await new Promise((r) => setTimeout(r, 2)); A.S.touch("desk"); await A.ready();
+    B.S.session({ id: uid }, await pull()); assert.equal(B.ls.get("nwebos.wallpaper"), "meadow");
+    // the stored text is canonical and within the limit; a different account on the same device starts as a new device
+    for (const r of rows.values()) assert.ok(byteLength(r.json) <= SYNC_MAX);
+    const before = rows.size; uid = "43"; rows.clear();
+    A.S.session({ id: "43" }, {}); await A.ready();
+    assert.equal(before, 3); assert.ok(rows.has("badges"), "another account on the same device uploads this device's discoveries as a new device");
+    uid = "42";
+  }
+
+  // The Worker can ship before migration 0032: no table = a calm answer (no throw, so no 500 and no error log), and the client stops for the page.
+  {
+    const { makeProfile } = await import("../src/profile-v3.js");
+    const gone = () => { throw new Error("D1_ERROR: no such table: user_sync: SQLITE_ERROR"); };
+    const env = { DB: { prepare: () => ({ bind: () => ({ first: async () => gone(), all: async () => gone(), run: async () => gone() }) }) } };
+    const P = makeProfile({ json: (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", ...h } }), getUser: async () => ({ id: "42" }), MAIN: "nwebnotfound.dev" });
+    const write = (body) => P.sync(new Request("https://nwebnotfound.dev/api/profile/sync", { method: "POST", headers: { origin: "https://nwebnotfound.dev" }, body: JSON.stringify(body) }), env);
+    const r = await write({ ns: "desk", rev: 0, json: { c: { w: ["solid", 0] } } });
+    assert.equal(r.status, 200); assert.deepEqual(await r.json(), { ok: false, unavailable: true });
+    assert.deepEqual(await P.syncRead(env, "42"), { off: true }, "/api/me?sync=1 says so instead of pretending the account has no rows");
+    await assert.rejects(P.sync(new Request("https://nwebnotfound.dev/api/profile/sync", { method: "POST", headers: { origin: "https://nwebnotfound.dev" }, body: JSON.stringify({ ns: "desk", rev: 0, json: { c: { w: ["solid", 0] } } }) }), { DB: { prepare: () => ({ bind: () => ({ first: async () => { throw new Error("D1_ERROR: network lost"); } }) }) } }), /network lost/, "other database errors are still errors");
+    // the client: `off` from /api/me, or an `unavailable` answer, ends every send for the page
+    for (const via of ["me", "post"]) {
+      let posted = 0; const timers = [];
+      const ls = new Map([["nwebos.wallpaper", "solid"], ["nwebos.chirp.saved", JSON.stringify([{ id: "blog-x", title: "X" }])]]);
+      const win = { NwebOS: { syncBadges: () => ({ b: {}, p: {} }), adoptBadges: () => false } };
+      const ctx = { window: win, localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) },
+        document: { documentElement: { dataset: {} }, visibilityState: "visible", addEventListener() {}, dispatchEvent() {} }, CustomEvent: class { constructor(t, o) { this.detail = o.detail; } },
+        addEventListener() {}, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: (i) => { if (i) timers[i - 1] = null; },
+        fetch: async (url, init) => { posted++; return write(JSON.parse(init.body)); } };
+      vm.runInNewContext(fs.readFileSync(new URL("../public/design/nwebos-sync.js", import.meta.url), "utf8"), ctx);
+      const run = async () => { for (const f of timers.splice(0)) if (f) f(); await new Promise((r) => setTimeout(r, 20)); };
+      win.NwebSync.session({ id: "42" }, via === "me" ? await P.syncRead(env, "42") : {}); await run();
+      if (via === "post") assert.equal(posted, 1, "the first send finds out; the other namespaces are not tried");
+      win.NwebSync.touch("desk"); win.NwebSync.touch("chirp"); win.NwebSync.touch("badges"); await run();
+      assert.equal(posted, via === "post" ? 1 : 0, "no further requests this page (" + via + ")");
+    }
+  }
+}
