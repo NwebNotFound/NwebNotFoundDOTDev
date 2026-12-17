@@ -356,7 +356,7 @@ def guestbook_limit(br):
         assert box.evaluate("e => e.getBoundingClientRect().bottom <= e.closest('.ch-pane').querySelector('.ch-tl').getBoundingClientRect().top + 1"), "composer above the timeline"
         assert not pg.evaluate("!!window.turnstile"), "Turnstile is not loaded just because Chirp was opened"
         ta.fill("Hello from the test" if en else "Hallo vom Test")
-        pg.wait_for_function("!!window.turnstile")
+        pg.wait_for_function("() => !!window.turnstile")
         box.locator('button[type="submit"]').click()
         st = box.locator(".gb-st")
         expect(st).to_have_text(re.compile(r"Easy there, little sparrow.*try again in 4 minutes\." if en else r"Langsam, kleiner Spatz.*probier’s in 4 Minuten nochmal\."))
