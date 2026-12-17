@@ -30,7 +30,7 @@ for (const lang of ["de", "en"]) {
   assert.ok(xml.includes(`<atom:link href="${self}" rel="self" type="application/rss+xml"/>`));
   const channel = xml.split("<item>")[0];
   for (const name of ["title", "link", "description", "language"]) assert.ok(field(channel, name), `channel ${name}`);
-  assert.equal(field(channel, "title"), (lang === "de" ? "Dein Feed" : "Your feed") + " – NwebNotFound");
+  assert.equal(field(channel, "title"), (lang === "de" ? "Dein Feed: Musik, Pixelwand" : "Your feed: Music, Pixel Wall") + " – NwebNotFound");
   assert.equal(list.length, 4, "three tracks and the pixel wall note, nothing else");
   // the same entries as the combined and the topic feeds: same GUID, same date
   const topic = new Map(items(changelogFeed(lang, now, rows, extra, "pixelwall")).map(i => [field(i, "title"), i]));

@@ -258,7 +258,7 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [],
   const x = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
   const items = [];
   for (const iso of [...groups.keys()].sort().reverse()) for (const e of groups.get(iso)) items.push({ iso, ...e });
-  const title = x(follow ? (de ? "Dein Feed" : "Your feed") : only ? only.title[de ? 0 : 1] : de ? "Neuigkeiten" : "What's new").replace("&apos;", "'");
+  const title = x(follow ? (de ? "Dein Feed: " : "Your feed: ") + follow.map(a => TN[a][de ? 0 : 1]).join(", ") : only ? only.title[de ? 0 : 1] : de ? "Neuigkeiten" : "What's new").replace("&apos;", "'");
   const link = follow ? `${SITE}${de ? "" : "/en"}/chirp` : only ? `${SITE}${de ? "" : "/en"}/chirp?area=${only.area}` : page;
   const about = follow ? (de ? "Neues aus den Quellen, denen du in Chirp folgst: " : "New things from the sources you follow in Chirp: ") + follow.map(a => TN[a][de ? 0 : 1]).join(", ") + "."
     : only ? only.about[de ? 0 : 1] : de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.";

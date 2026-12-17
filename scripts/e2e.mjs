@@ -966,11 +966,11 @@ try {
       const rows2 = await hub("/chirp/feed.xml?f=pixelwall,website"), topicW = await hub("/changelog/nwebos/feed.xml"), topicP = await hub("/changelog/pixelwall/feed.xml");
       const union = new Set([...ids(topicW.t), ...ids(topicP.t)]);
       ok(items(rows2.t).length > 0 && items(rows2.t).length === Math.min(30, union.size) && ids(rows2.t).every((k) => union.has(k)) && new Set(ids(rows2.t)).size === items(rows2.t).length, "Dein Feed: dieselben Einträge, GUIDs und Daten wie die Themen-Feeds NwebOS und Pixelwand", `${items(rows2.t).length} vs ${union.size}`);
-      ok(mine.s === 200 && /^application\/rss\+xml; charset=utf-8$/.test(mine.h.get("content-type") || "") && checkWellFormed(mine.t).ok && /max-age=\d+/.test(mine.h.get("cache-control") || "") && !/no-store|private/.test(mine.h.get("cache-control") || "")
-        && !!mine.h.get("etag") && mine.t.includes('<atom:link href="https://nwebnotfound.dev/chirp/feed.xml?f=music,pixelwall" rel="self" type="application/rss+xml"/>') && mine.t.includes("<title>Dein Feed – NwebNotFound</title>") && cond.s === 304,
+      ok(mine.s === 200 && /^application\/rss\+xml; charset=utf-8$/.test(mine.h.get("content-type") || "") && checkWellFormed(mine.t).ok && /no-cache/.test(mine.h.get("cache-control") || "") && !/no-store|private|max-age/.test(mine.h.get("cache-control") || "")
+        && !!mine.h.get("etag") && mine.t.includes('<atom:link href="https://nwebnotfound.dev/chirp/feed.xml?f=music,pixelwall" rel="self" type="application/rss+xml"/>') && mine.t.includes("<title>Dein Feed: Musik, Pixelwand – NwebNotFound</title>") && cond.s === 304,
         "Dein Feed: RSS, wohlgeformt, Selbstlink, ETag (304), Cache-Control", `${mine.s} ${mine.h.get("content-type")} ${mine.h.get("cache-control")} ${cond.s}`);
       const en = await hub("/en/chirp/feed.xml?f=music"), atom = await hub("/chirp/atom.xml?f=pixelwall,website"), atomEn = await hub("/en/chirp/atom.xml?f=music");
-      ok(en.s === 200 && en.t.includes("<language>en</language>") && en.t.includes("<title>Your feed – NwebNotFound</title>") && en.t.includes("https://nwebnotfound.dev/en/chirp/feed.xml?f=music") && /<link>https:\/\/nwebnotfound\.dev\/en\/chirp<\/link>/.test(en.t), "Dein Feed: englische Fassung unter /en/", en.s);
+      ok(en.s === 200 && en.t.includes("<language>en</language>") && en.t.includes("<title>Your feed: Music – NwebNotFound</title>") && en.t.includes("https://nwebnotfound.dev/en/chirp/feed.xml?f=music") && /<link>https:\/\/nwebnotfound\.dev\/en\/chirp<\/link>/.test(en.t), "Dein Feed: englische Fassung unter /en/", en.s);
       ok(atom.s === 200 && /^application\/atom\+xml; charset=utf-8$/.test(atom.h.get("content-type") || "") && checkWellFormed(atom.t).ok && atom.t.includes('<link rel="self" type="application/atom+xml" href="https://nwebnotfound.dev/chirp/atom.xml?f=pixelwall,website"/>')
         && atom.t.split("<entry>").length - 1 === items(rows2.t).length && atom.t.split("<entry>").length > 1 && atomEn.s === 200 && atomEn.t.includes('xml:lang="en"'), "Dein Feed: Atom mit denselben Einträgen, wohlgeformt (DE/EN)", `${atom.s} ${atom.h.get("content-type")}`);
       const canon = async (path, to) => { const r = await hub(path); return r.s === 301 && r.h.get("location") === to; };
@@ -1611,9 +1611,19 @@ try {
     const pub = await AP("POST", `/api/admin/changelog/${nw.j?.item?.id}/publish`, { version: 1 });
     const liveWin = await req("/chirp", { testHost: "nwebnotfound.dev", os: true }), feed = await req("/changelog/feed.xml", { testHost: "nwebnotfound.dev" });
     ok(nw.s === 201 && !draftWin.t.includes("E2E-Neuigkeit") && pub.s === 200 && liveWin.t.includes("E2E-Neuigkeit") && feed.t.includes("E2E-Neuigkeit"), "Verwaltung: Neuigkeit erst nach Veröffentlichen im Fenster und im RSS", `${nw.s} ${pub.s}`);
-    // Your feed is cached for a short time per selection: the draft was read under one address, the published row under another.
-    { const liveMine = await req("/chirp/feed.xml?f=server,website", { testHost: "nwebnotfound.dev" });
-      ok(draftMine.s === 200 && !draftMine.t.includes("E2E-Neuigkeit") && liveMine.s === 200 && liveMine.t.includes("E2E-Neuigkeit"), "Dein Feed: Neuigkeit als Entwurf nicht im Feed, veröffentlicht schon", `${draftMine.s} ${liveMine.s}`); }
+    // Your feed reads publication state afresh: the same address shows the draft's absence, the published row, and its withdrawal at once.
+    { const addr = "/chirp/feed.xml?f=server,website", read = () => req(addr, { testHost: "nwebnotfound.dev" });
+      const liveMine = await read();
+      const wd = await AP("POST", "/api/admin/changelog", { day: "2026-11-07", area: "website", title_de: "E2E-Zurueckgezogen", text_de: "Ein Satz." });
+      const wdPub = await AP("POST", `/api/admin/changelog/${wd.j?.item?.id}/publish`, { version: 1 }), wdOn = await read();
+      const wdOff = await AP("POST", `/api/admin/changelog/${wd.j?.item?.id}/withdraw`, { version: wdPub.j?.item?.version }), wdGone = await read();
+      const fut = await AP("POST", "/api/admin/changelog", { day: "2099-01-01", area: "website", title_de: "E2E-Zukunft", text_de: "Ein Satz." });
+      const futPub = await AP("POST", `/api/admin/changelog/${fut.j?.item?.id}/publish`, { version: 1 }), futRead = await read();
+      ok(draftMine.s === 200 && !draftMine.t.includes("E2E-Neuigkeit") && liveMine.s === 200 && liveMine.t.includes("E2E-Neuigkeit"), "Dein Feed: Neuigkeit als Entwurf nicht im Feed, veröffentlicht schon", `${draftMine.s} ${liveMine.s}`);
+      ok(wdPub.s === 200 && wdOn.t.includes("E2E-Zurueckgezogen") && wdOff.s === 200 && wdGone.s === 200 && !wdGone.t.includes("E2E-Zurueckgezogen") && wdGone.t.includes("E2E-Neuigkeit") && !/max-age|s-maxage/.test(wdGone.h.get("cache-control") || ""),
+        "Dein Feed: zurückgezogene Neuigkeit verschwindet an derselben Adresse sofort", `${wdPub.s} ${wdOff.s}`);
+      ok(fut.s === 201 && futPub.s !== 500 && futRead.s === 200 && !futRead.t.includes("E2E-Zukunft"), "Dein Feed: Neuigkeit mit Datum in der Zukunft nicht im Feed", `${fut.s} ${futPub.s}`);
+      await AP("DELETE", `/api/admin/changelog/${wd.j?.item?.id}`, { version: wdOff.j?.item?.version }); await AP("DELETE", `/api/admin/changelog/${fut.j?.item?.id}`, { version: futPub.j?.item?.version }); }
     const hb = await AP("PATCH", "/api/admin/home/home.hero", { lang: "de", version: 0, data: { name: "Nils", lead: "E2E-Lead aus D1" } });
     const ab = await req("/about", { testHost: "nwebnotfound.dev", os: true });
     ok(hb.s === 200 && ab.t.includes("E2E-Lead aus D1"), "Verwaltung: Über-mich-Text aus D1", hb.s);
@@ -1689,7 +1699,7 @@ try {
     const gbPub = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }), gbAdm = await AP("GET", "/api/admin/guestbook?filter=hidden");
     ok(hide.s === 200 && !JSON.stringify(gbPub.j).includes("e2e-ausblenden") && JSON.stringify(gbAdm.j).includes("e2e-ausblenden"), "Verwaltung: ausgeblendeter Gästebucheintrag nicht öffentlich, in der Moderation sichtbar", hide.s);
     const logged = sqlRows("SELECT section, action FROM admin_log ORDER BY id").map((r) => r.section + ":" + r.action).join(",");
-    ok(logged === "changelog:publish,guestbook:keep,guestbook:hide", "Verwaltung: admin_log nur für Veröffentlichen/Behalten/Ausblenden/Löschen, nicht für Anlegen/Speichern", logged);
+    ok(logged === "changelog:publish,changelog:publish,changelog:withdraw,changelog:publish,changelog:delete,changelog:delete,guestbook:keep,guestbook:hide", "Verwaltung: admin_log nur für Veröffentlichen/Behalten/Ausblenden/Löschen, nicht für Anlegen/Speichern", logged);
     // Publication safety: a live row dated after today (Europe/Berlin) stays off Chirp, the API fragment and both feeds
     // until its day. The row of today is the control that the same read path is live.
     { const berlin = (ms) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(ms);
