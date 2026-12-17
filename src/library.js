@@ -147,7 +147,7 @@ export function normaliseHaruManifest(json, now = Date.now()) {
       preview: str(it.preview ?? it.excerpt, LIMITS.preview), words, minutes: minutesFor(words), tags,
       contentWarning: str(it.contentWarning, LIMITS.warning) || null, canon: it.canon === true,
       lang: "en", cover: HARU_COVERS[id] || null, originalUrl: HARU_HOME,
-      ...(ID_SEQ.test(String(it.sequenceId)) && posInt(Number(it.sequenceOrder), 999) ? { sequence: it.sequenceId, seqOrder: posInt(Number(it.sequenceOrder), 999) } : {}),
+      ...(typeof it.sequenceId === "string" && ID_SEQ.test(it.sequenceId) && posInt(Number(it.sequenceOrder), 999) ? { sequence: it.sequenceId, seqOrder: posInt(Number(it.sequenceOrder), 999) } : {}),
     });
   }
   return out;

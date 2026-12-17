@@ -231,8 +231,11 @@ assert.equal(buildShelf().sections[0].tiles.length, 0, "empty input is fine");
     { id: "a", path: "src/stories/a.md", title: "A", words: 10, sequenceId: "kat-outskirts", sequenceOrder: 1 },
     { id: "b", path: "src/stories/b.md", title: "B", words: 10, sequenceId: "kat-outskirts", sequenceOrder: 2 },
     { id: "c", path: "src/stories/c.md", title: "C", words: 10, sequenceId: "Bad Id!", sequenceOrder: 1 },
+    { id: "d", path: "src/stories/d.md", title: "D", words: 10, sequenceOrder: 2 },
+    { id: "e", path: "src/stories/e.md", title: "E", words: 10, sequenceOrder: 3 },
   ] });
   assert.equal(man[0].sequence, "kat-outskirts"); assert.equal(man[1].seqOrder, 2); assert.equal(man[2].sequence, undefined, "an odd sequence id is dropped");
+  assert.equal(man[3].sequence, undefined, "a missing sequence id is not the string undefined"); assert.equal(man[4].seqOrder, undefined);
   const { leadClass } = await import("../src/library-pages.js");
   const long = "Mina bolts upright on her mattress, heart hammering against her ribs. The sound leaves a thin ring behind in her ears.";
   assert.equal(leadClass(`<p>${long}</p>`), "drop");

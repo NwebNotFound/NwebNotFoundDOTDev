@@ -717,7 +717,7 @@
       frame("shelf", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Speichern", "Save"), pv: true }) + '<div class="admin-scroll">' +
         '<div class="admin-h"><h2>' + T("Bibliothek-Regal", "Library shelf") + "</h2><small>" + T("Kategorien unter „Texte“", "Categories in the Writing window") + "</small></div>" +
         '<p class="admin-hint">' + T("Jedes Buch liegt in genau einer Kategorie: erst nach Einzelauswahl, dann nach Stichwort, dann nach Quelle. Was zu keiner Kategorie passt, landet in der letzten. Eine ausgeblendete Kategorie nimmt ihre Bücher vom Regal; die Adressen bleiben. Das Regal zeigt oben „Weiterlesen“ von selbst.", "Every book sits in exactly one category: first by single pick, then by tag, then by source. Whatever matches no category lands in the last one. A hidden category takes its books off the shelf; their addresses keep working. The shelf shows “Continue reading” on top by itself.") + "</p>" +
-        '<ol class="admin-cats" data-cats></ol><div class="admin-cats-act"><button type="button" class="xpbtn" data-addcat>' + spr("c-plus", 16) + " " + T("Kategorie", "Category") + '</button><button type="button" class="xpbtn" data-defcat>' + T("Standard wiederherstellen", "Restore default") + "</button></div></div>");
+        '<p class="vh" role="status" aria-live="polite" data-catsay></p><ol class="admin-cats" data-cats></ol><div class="admin-cats-act"><button type="button" class="xpbtn" data-addcat>' + spr("c-plus", 16) + " " + T("Kategorie", "Category") + '</button><button type="button" class="xpbtn" data-defcat>' + T("Standard wiederherstellen", "Restore default") + "</button></div></div>");
       var cfg = { categories: [] }, srv = "", ver = 0, def = null, known = {}, busy = false;
       var SRC = [["site", T("Eigene Texte und Serien", "My own texts and series")], ["haru", "Harutronic"], ["cardbound", "Card Bound"]];
       var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
@@ -725,7 +725,9 @@
       var isDirty = function () { return JSON.stringify(cfg) !== srv; };
       var mark = function () { saveState(isDirty() ? "dirty" : "saved", Date.now()); };
       var refLabel = function (ref) { return known[ref] || ref; };
+      var say = function (msg) { var s = $("[data-catsay]"); if (s) s.textContent = msg; };
       var paint = function (focus) {
+        var opened = {}; $$(".admin-cat").forEach(function (li) { var d = $(".admin-chk-d", li); if (d && d.open) opened[li.getAttribute("data-ci")] = 1; });
         $("[data-cats]").innerHTML = cats().map(function (c, i) {
           var n = "sc" + i, last = i === cats().length - 1, restIdx = cats().length - 1;
           var refs = Object.keys(known).concat(c.items.filter(function (r) { return !(r in known); }));
@@ -747,7 +749,13 @@
             (c.rest ? "" : '<label class="admin-chk one"><input type="checkbox" data-hid' + (c.hidden ? " checked" : "") + "> " + T("Auf dem Regal ausblenden", "Hide on the shelf") + "</label>") + "</li>";
         }).join("");
         wire();
-        if (focus) { var t = $(focus); if (t && !t.disabled) t.focus(); }
+        $$(".admin-cat").forEach(function (li) { var d = $(".admin-chk-d", li); if (d && opened[li.getAttribute("data-ci")]) d.open = true; });
+        if (focus) {
+          var t = $(focus);
+          if (t && t.disabled) t = $(focus.replace(/\[data-c(up|down)\]$/, function (m, w) { return w === "up" ? "[data-cdown]" : "[data-cup]"; })) || t;   // at the end of the list: the other arrow
+          if (t && t.disabled) t = $(focus.replace(/\s.*$/, "") + " .admin-cat-h b");
+          if (t && !t.disabled) { if (!t.matches("input,button,select,textarea,summary")) t.tabIndex = -1; t.focus(); }
+        }
         $("[data-addcat]").disabled = cats().length >= 12;
         mark();
       };
@@ -785,6 +793,8 @@
       var move = function (i, d, focus) {
         var j = i + d; if (j < 0 || j >= cats().length - 1 || cats()[i].rest) return;
         var t = cats()[i]; cats()[i] = cats()[j]; cats()[j] = t; paint(focus);
+        var nm = t.title.de || t.title.en || T("Neue Kategorie", "New category");
+        say(nm + ": " + T("Position ", "position ") + (j + 1) + T(" von ", " of ") + cats().length);
       };
       var save = function () {
         if (busy) return Promise.resolve(false);
@@ -821,7 +831,7 @@
         def = result.defaults["library.shelf"] && result.defaults["library.shelf"]["*"];
         cfg = clone(row ? row.data : def || { categories: [] }); ver = row ? row.version : 0; srv = JSON.stringify(cfg);
         paint(); saveState("saved", Date.now());
-        shelfBooks().then(function () { if (!closed && cur && cur.save === save && !busy) { var a = document.activeElement; if (!(a && el.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName))) paint(); } });
+        shelfBooks().then(function () { if (!closed && cur && cur.save === save && !busy) { var a = document.activeElement; if (!(a && el.contains(a) && a !== el && a.tagName !== "BODY" && !/^(?:DIV|SECTION)$/.test(a.tagName))) paint(); } });
       });
     }
 

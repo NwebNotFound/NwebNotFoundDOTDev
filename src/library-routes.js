@@ -11,7 +11,10 @@ export async function shelfContent(env, lang, site, progress, { signedIn = false
   const o = libraryOptions(env);
   const [cardbound, haru] = await Promise.all([loadCardBound(o), loadHaruManifest(o)]);
   const shelf = buildShelf({ site, cardbound, haru, progress, lang });
-  return shelfWindow(lang, layoutShelf(shelfConfig(stored), shelf, lang), signedIn ? { cont: continueReading(shelf, progress) } : { guest: true });
+  const layout = layoutShelf(shelfConfig(stored), shelf, lang);
+  // Continue reading only offers books that are on the shelf: a hidden category takes its books out here too
+  const visible = { sections: [{ tiles: layout.categories.flatMap((c) => c.tiles) }] };
+  return shelfWindow(lang, layout, signedIn ? { cont: continueReading(visible, progress) } : { guest: true });
 }
 
 /** route.m = [path, "cardbound"|"haru", id, "n"|"read"?]. -> { html, title, status } or null (= 404 window). */

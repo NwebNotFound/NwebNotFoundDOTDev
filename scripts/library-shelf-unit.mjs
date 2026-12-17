@@ -91,4 +91,18 @@ assert.ok(shelfWindow("en", layoutShelf(DEFAULT_SHELF, shelf(), "en"), { guest: 
 h = shelfWindow("de", layoutShelf({ categories: [cat({ title: { de: "<b>x</b>", en: "" }, note: { de: "<i>n</i>", en: "" }, sources: ["haru"] }), rest()] }, shelf(), "de"));
 assert.ok(h.includes("&lt;b&gt;x&lt;/b&gt;") && h.includes("&lt;i&gt;n&lt;/i&gt;") && !h.includes("<b>x</b>"), "titles and notes are escaped");
 
+// Continue reading follows the shelf: a book in a hidden category is not offered to a signed-in reader either
+{
+  const { shelfContent } = await import("../src/library-routes.js");
+  const realFetch = globalThis.fetch; globalThis.fetch = () => Promise.reject(new Error("no network in tests"));
+  try {
+    const p = { "writing:sommer:1": 30 };
+    const cfg = (hidden) => ({ categories: [cat({ id: "s", hidden, tags: ["horror"] }), rest()] });
+    const shown = await shelfContent({}, "de", site, p, { signedIn: true, stored: cfg(false) });
+    const hid = await shelfContent({}, "de", site, p, { signedIn: true, stored: cfg(true) });
+    assert.ok(shown.includes("data-shelf-cont") && /\/writing\/sommer/.test(shown), "visible: offered");
+    assert.ok(!hid.includes("/writing/sommer"), "hidden: not offered");
+  } finally { globalThis.fetch = realFetch; }
+}
+
 console.log("library-shelf-unit: ok");
