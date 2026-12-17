@@ -135,6 +135,11 @@
      explicit choices; where the account has a value it wins, as before. Language is the cookie nnf_lang (set by an explicit
      visit to /de or /en): a device that switched language since it last agreed with the account uploads it, any other
      device adopts the account's language for its next visit (no redirect, no reload). No request unless something is uploaded. */
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest && e.target.closest("a[hreflang], [data-p3-lang]");
+    var c = a && (a.getAttribute("hreflang") || a.getAttribute("data-p3-lang"));
+    if (c === "de" || c === "en") store.set("langpick", c);
+  }, true);
   function cookieLang() { var m = /(?:^|;\s*)nnf_lang=(de|en)(?:;|$)/.exec(document.cookie); return m ? m[1] : null; }
   function syncPrefs(pr) {
     pr = pr || {};
@@ -144,11 +149,13 @@
     if (pr.sound == null && store.get("mute") === "1") up.sound = false;
     if (pr.boot == null && store.get("noboot") === "1") up.boot = false;
     if (pr.reduced_motion == null && (rmv === "1" || rmv === "0")) up.reduced_motion = rmv === "1";
-    var here = cookieLang(), mark = store.get("synclang");
-    if (pr.lang == null) { if (here) up.lang = here; }
+    /* Only a language picked on this device (a Deutsch/English switch) counts as its own choice. Opening an /en or /de
+       address, e.g. a shared link, sets the cookie too, but must not change the account's language for every device. */
+    var here = cookieLang(), mark = store.get("synclang"), own = here && store.get("langpick") === here ? here : null;
+    if (pr.lang == null) { if (own) up.lang = own; }
     else if (here === pr.lang) { if (mark !== pr.lang) store.set("synclang", pr.lang); }
-    else if (here && mark === pr.lang) up.lang = here;
-    else if (!here) { try { document.cookie = "nnf_lang=" + pr.lang + "; Path=/; Max-Age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); } catch (e) {} store.set("synclang", pr.lang); }
+    else if (own && mark === pr.lang) up.lang = own;
+    else if (!own) { try { document.cookie = "nnf_lang=" + pr.lang + "; Path=/; Max-Age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); } catch (e) {} store.set("synclang", pr.lang); }
     if (up.lang) store.set("synclang", up.lang);
     if (Object.keys(up).length) savePref(up);
   }

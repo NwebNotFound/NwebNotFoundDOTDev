@@ -21,8 +21,8 @@ Signed in with Discord, these follow you to every device you sign in on:
 
 ## Language
 
-The language is the address (`/de`, `/en`) plus the cookie `nnf_lang`, which an explicit visit to either sets.
-- The account has no language yet: this device's cookie is saved.
+The language is the address (`/de`, `/en`) plus the cookie `nnf_lang`, which a visit to either sets. Only a language **picked** on this device counts as its own choice: a click on a Deutsch/English switch (`a[hreflang]`, `[data-p3-lang]`) stores `nwebos.langpick`. Opening an `/en` or `/de` address, for example a shared link, sets the cookie but never changes the account's language.
+- The account has no language yet: this device's picked language is saved (a cookie from a mere visit is not).
 - This device switched language since it last agreed with the account: the new choice is saved.
 - Otherwise the device adopts the account's language by setting its cookie. The page that is open stays as it is; the next visit without `/de` or `/en` opens in the account's language. There is no redirect and no reload.
 
