@@ -171,6 +171,7 @@
             </div>
           </div>
           </div>
+          <button type="button" class="xpbtn edfocusfmt" data-focus-fmt aria-pressed="false" hidden>${T("Format","Format")}</button>
           <button type="button" class="xpbtn edfocusexit" data-focus-exit hidden>${T("Fokus beenden", "Leave focus mode")} <small>Esc</small></button>
           <div class="edbar" role="group" aria-label="${T("Status und Veröffentlichen","Status and publishing")}">
             <span class="pill" data-pill></span><button type="button" class="xpbtn" data-savenow aria-label="${T("Entwurf speichern","Save draft")}">${T("Speichern","Save")}</button>
@@ -1328,10 +1329,11 @@
       var btns = $$("[data-publish], [data-status]"); btns.forEach(function (b) { b.disabled = true; });
       var done = function () { if (st.id === id) { btns.forEach(function (b) { b.disabled = false; }); pill(st.post.status); seriesNote(); } };
       clearTimeout(st.timer);
+      var snap = false;
       return (st.inflight || Promise.resolve()).then(function () {
-        var body = payload(), was = st.post.status;
-        st.dirty = false;
-        return call("PATCH", "/writing/" + id, Object.assign(writingBody(body), { status: WBACK[status] }), ADMIN_API).then(function (r) {
+        var body = payload(), was = st.post.status; snap = st.snap;
+        st.dirty = false; st.snap = false;
+        return call("PATCH", "/writing/" + id, Object.assign(writingBody(body), { status: WBACK[status] }, st.snap ? { snapshot: true } : {}), ADMIN_API).then(function (r) {
           var it = r.j && r.j.item, confirmed = r.s === 200 && !!it && it.status === WBACK[status];
           if (confirmed && (was === "published" || status === "published")) notifyPublic(true);
           if (!alive() || id !== st.id) return;
@@ -1341,13 +1343,13 @@
             if (status === "published") NwebOS.toast("ok", T("Veröffentlicht", "Published"), T("Der Text ist jetzt im Texte-Fenster und im Feed.", "The text is now in the Writing window and the feed."));
             return;
           }
-          st.dirty = true;
+          st.dirty = true; if (snap) st.snap = true;
           if (r.s === 409 && r.j.error === "private_series") { var series = curSeries(); if (series) { series.status = "draft"; series.review = true; } seriesNote(); say(T("Diese Serie ist privat. Bitte prüfe die Serie.", "This series is private. Check the series settings.")); }
           else if (r.s === 409) { st.base = null; st.keep = body; conflict(true); say(T("Status nicht geändert: Konflikt", "Conflicting edits. Status unchanged.")); }
           else if (r.s === 400) say(T("Status nicht geändert. Bitte prüfen: ", "Status unchanged. Please check: ") + (r.j.fields || []).join(", "));
           else say(T("Status nicht geändert: ", "Status unchanged · ") + (r.j.error || r.s));
         });
-      }).catch(function () { st.dirty = true; say(T("Status nicht geändert (offline?)", "Check your connection. Status unchanged.")); }).then(done, done);
+      }).catch(function () { st.dirty = true; if (snap) st.snap = true; say(T("Status nicht geändert (offline?)", "Check your connection. Status unchanged.")); }).then(done, done);
     }
     function setStatus(status) {
       if (isW()) return setStatusWriting(status);
@@ -1578,7 +1580,8 @@
           stop.focus(); return;
         }
         var v = chosen; chosen = null;
-        field("body").value = v.body; field("title").value = v.title || "";
+        var bf = field("body"); insertText(bf, 0, bf.value.length, v.body);   // through the editing history, so Ctrl+Z brings the replaced text back
+        field("title").value = v.title || "";
         st.snap = true; collect(); st.dirty = true; wc(); preview(); outline.redraw();
         saveNow().then(function (ok) { if (!alive()) return; if (ok) { say(T("✓ Fassung vom ", "✓ Restored the version from ") + full(v.saved_at) + T(" wiederhergestellt", "")); fetchList(); } });
         close(true);
@@ -1654,12 +1657,12 @@
 
     /* Focus mode: only the text, centred; the toolbar comes back on hover or keyboard focus. Esc or the button leaves it. */
     var focusMode = (function () {
-      var root = $(".ed"), btn = $("[data-focus-btn]"), exit = $("[data-focus-exit]");
+      var root = $(".ed"), btn = $("[data-focus-btn]"), exit = $("[data-focus-exit]"), fmt = $("[data-focus-fmt]");
       var on = function () { return root.hasAttribute("data-focus"); };
       function set(v) {
         if (v === on() || (v && !st.post)) return;
         if (v) { finder.close(); hist.close(false); if ($("[data-form]").dataset.view !== "md") setView("md"); $("[data-format]").setAttribute("aria-expanded", "false"); }
-        root.toggleAttribute("data-focus", v); btn.setAttribute("aria-pressed", String(v)); exit.hidden = !v;
+        root.toggleAttribute("data-focus", v); btn.setAttribute("aria-pressed", String(v)); exit.hidden = !v; fmt.hidden = !v; if (!v) { root.removeAttribute("data-focustool"); fmt.setAttribute("aria-pressed", "false"); }
         field("body").focus({ preventScroll: true });
         say(v ? T("Fokus-Modus · Esc beendet ihn", "Focus mode · Esc leaves it") : "");
       }
@@ -1804,6 +1807,7 @@
       if (b.dataset.oi != null) { outline.jump(+b.dataset.oi); return; }
       if (b.hasAttribute("data-focus-btn")) { focusMode.toggle(); return; }
       if (b.hasAttribute("data-focus-exit")) { focusMode.set(false); return; }
+      if (b.hasAttribute("data-focus-fmt")) { var tl = $(".ed").toggleAttribute("data-focustool"); b.setAttribute("aria-pressed", String(tl)); return; }
       if (b.hasAttribute("data-pvtoggle")) { livePv.toggle(); return; }
       if (b.hasAttribute("data-history")) { hist.toggle(); return; }
       if (b.hasAttribute("data-hist-close")) { hist.close(true); return; }
@@ -1898,7 +1902,7 @@
         fetchDoc(st.id).then(function (r) {
           if (r.s !== 200) return;
           st.base = isW() ? r.j.version : r.j.updated_at; st.post.status = r.j.status; pill(r.j.status); seriesNote();
-          st.dirty = true; conflict(false); if (mine) mine.base = st.base; save(true);   // an explicit choice, so a live item is written too
+          st.dirty = true; st.snap = true; conflict(false); if (mine) mine.base = st.base; save(true);   // an explicit choice, so a live item is written too
         });
       }
     });

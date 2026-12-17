@@ -77,9 +77,12 @@ export async function serveContentImage(req, env, key, json, isAdmin) {
     : json({ error: "not_found" }, 404, { ...base, "cache-control": "private, no-store" });
   if (req.method !== "GET" && !head) return json({ error: "method_not_allowed" }, 405, { ...base, "cache-control": "private, no-store" });
   if (!KEY.test(key)) return missing();
-  const cols = head ? "NULL AS jpeg" : "i.jpeg";
+  // A browser that already holds this picture asks with If-None-Match: answer 304 before the BLOB is read.
+  const revalidate = req.headers.get("if-none-match") === `"${key}"`;
+  const cols = head || revalidate ? "NULL AS jpeg" : "i.jpeg";
   let row = await env.DB.prepare(`SELECT ${cols} FROM ${FROM} WHERE i.key = ? AND ${PUBLIC_OWNER} LIMIT 1`).bind(key).first();
   let cache = "public, max-age=31536000, immutable";
+  if (row && revalidate) return new Response(null, { status: 304, headers: { ...base, "cache-control": cache, etag: `"${key}"` } });
   if (!row) {
     // Not public anywhere: only the admin may see a draft's picture, and it is never cached.
     if (!(await isAdmin(req, env))) return missing();

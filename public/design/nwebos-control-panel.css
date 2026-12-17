@@ -1032,6 +1032,8 @@
 }
 #wins .ed .edfocusexit{position:absolute;bottom:8px;right:16px;z-index:5;min-height:30px}
 #wins .ed .edfocusexit[hidden]{display:none}
+#wins .ed .edfocusfmt{position:absolute;bottom:8px;left:16px;z-index:5;min-height:30px;display:none}
+#wins .ed[data-focus] .edfocusfmt:not([hidden]){display:none}
 #wins .ed .edfocusexit small{font-size:11px}
 /* the preview beside the text can be switched off (a wide window; a phone has the Text / Preview switch) */
 #wins .ed[data-livepv=off] [data-view=md] .split{grid-template-columns:minmax(0,1fr)}
@@ -1048,11 +1050,14 @@
 #wins .ed[data-focus] .tool:is(:hover,:focus-within){opacity:1}
 @media (prefers-reduced-motion:no-preference){#wins .ed[data-focus] .tool{transition:opacity .2s}}
 @container editor (max-width:700px){
-  #wins .ed[data-focus] .tool{display:none}
+  #wins .ed[data-focus]:not([data-focustool]) .tool{display:none}
+  #wins .ed[data-focus][data-focustool] .tool{opacity:1}
+  #wins .ed .edfocusfmt{min-height:44px}
   #wins .ed .tool .edaux{min-width:44px;min-height:44px}
   #wins .ed .tool .edaux[data-pvtoggle]{display:none}
   #wins .ed .edoutline li button,#wins .ed .edohead .xpbtn,#wins .ed .edfocusexit{min-height:44px}
   #wins .ed .edfocusexit{bottom:6px;right:6px}
+  #wins .ed[data-focus] .edfocusfmt:not([hidden]){display:inline-block;bottom:6px;left:6px}
 }
 /* chapter order */
 #wins .ed .edorder{margin:0 0 14px;padding:10px;border:1px solid var(--cp-edge);background:var(--pn);color:var(--txt)}

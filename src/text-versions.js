@@ -23,8 +23,10 @@ export function versionStatements(env, kind, itemId, from, cur, next, now, force
     const oldTitle = cur[t] || "", oldBody = cur[b] || "";
     const newTitle = t in next ? next[t] || "" : oldTitle, newBody = b in next ? next[b] || "" : oldBody;
     if (!oldBody.trim() || (oldTitle === newTitle && oldBody === newBody)) continue;   // nothing worth keeping, or no change
-    const gap = force ? "" : " AND NOT EXISTS (SELECT 1 FROM text_versions WHERE kind = ? AND item_id = ? AND lang = ? AND saved_at > ?)";
-    const args = [kind, String(itemId), lang, now, ...from.args, ...(force ? [] : [kind, String(itemId), lang, now - VERSION_GAP])];
+    // A save that drops most of the text (a chapter pasted and half of it deleted by mistake) is kept at once.
+    const shrunk = newBody.length < oldBody.length * 0.6 && oldBody.length >= 200, forced = force || shrunk;
+    const gap = forced ? "" : " AND NOT EXISTS (SELECT 1 FROM text_versions WHERE kind = ? AND item_id = ? AND lang = ? AND saved_at > ?)";
+    const args = [kind, String(itemId), lang, now, ...from.args, ...(forced ? [] : [kind, String(itemId), lang, now - VERSION_GAP])];
     before.push(env.DB.prepare(`INSERT INTO text_versions (kind, item_id, lang, title, body, saved_at) SELECT ?, ?, ?, coalesce(${t}, ''), coalesce(${b}, ''), ? FROM ${from.table} WHERE ${from.where}${gap}`).bind(...args));
     after.push(env.DB.prepare("DELETE FROM text_versions WHERE kind = ? AND item_id = ? AND lang = ? AND id NOT IN (SELECT id FROM text_versions WHERE kind = ? AND item_id = ? AND lang = ? ORDER BY id DESC LIMIT ?)")
       .bind(kind, String(itemId), lang, kind, String(itemId), lang, VERSION_KEEP));
