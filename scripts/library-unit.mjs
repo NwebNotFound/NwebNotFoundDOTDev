@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+// Unit tests for the Bibliothek data layer (src/library.js, T-83). No network: fetch and cache are injected.
+// Runs alone (`node scripts/library-unit.mjs`) and is imported by scripts/e2e.mjs.
+import assert from "node:assert/strict";
+import {
+  parseFrontmatter, haruHidden, normaliseHaruManifest, parseHaruText, normaliseCardBound, cachedText, loadHaruManifest,
+  loadHaruText, loadCardBound, clothIndex, continueAt, buildShelf, blankCoverSvg, READ_KEY, haruKey, cbKey, siteKey,
+  HARU_MANIFEST_URL, CARDBOUND_LIBRARY_URL, CARDBOUND_LIBRARY_PAGE, LIMITS,
+} from "../src/library.js";
+
+/* ---- frontmatter ---- */
+const fm = parseFrontmatter('---\ntitle: "Last Stop"\npublished: false\nwords: 12\ntags: [a, "b c"]\nlist:\n  - x\n  - y\nreleaseAt: 2030-01-01\n---\n\nBody **here**\n');
+assert.equal(fm.meta.title, "Last Stop"); assert.equal(fm.meta.published, false); assert.equal(fm.meta.words, 12);
+assert.deepEqual(fm.meta.tags, ["a", "b c"]); assert.deepEqual(fm.meta.list, ["x", "y"]); assert.equal(fm.body, "Body **here**");
+assert.deepEqual(parseFrontmatter("no front\nmatter"), { meta: {}, body: "no front\nmatter" });
+assert.deepEqual(parseFrontmatter("---\nunclosed: 1\ntext").meta, {}, "unclosed frontmatter is just text");
+assert.equal(Object.getPrototypeOf(parseFrontmatter("---\n__proto__: x\n---\nb").meta), Object.prototype);
+assert.equal(({}).x, undefined);
+
+/* ---- visibility ---- */
+const now = Date.parse("2026-12-17T00:00:00Z");
+assert.equal(haruHidden({ published: false }, now), true);
+assert.equal(haruHidden({ listed: "false" }, now), true);
+assert.equal(haruHidden({ comingSoon: true }, now), true);
+assert.equal(haruHidden({ releaseAt: "2027-01-01" }, now), true, "future");
+assert.equal(haruHidden({ releaseAt: "garbage" }, now), true, "unreadable date fails closed");
+assert.equal(haruHidden({ releaseAt: "2026-01-01" }, now), false, "past");
+assert.equal(haruHidden({ title: "x" }, now), false);
+assert.equal(haruHidden(null, now), true);
+
+/* ---- manifest ---- */
+const manifest = { items: [
+  { id: "src-stories-last-stop-md", kind: "short story", title: "Last Stop", path: "src/stories/last-stop.md", preview: "P", words: 4892, tags: ["Sodeine"], contentWarning: "graphic violence", canon: true },
+  { id: "src-skits-shots-in-suarmi-md", kind: "skit", title: "Shots", path: "src/skits/shots.md", words: 10, contentWarning: "guns" },
+  { id: "hidden", title: "H", path: "src/h.md", published: false },
+  { id: "soon", title: "S", path: "src/s.md", comingSoon: true },
+  { id: "bad path", title: "B", path: "src/b.md" },
+  { id: "evil", title: "E", path: "../etc/passwd.md" },
+  { id: "evil2", title: "E", path: "https://evil.example/x.md" },
+  { id: "notmd", title: "E", path: "src/x.html" },
+  { id: "src-stories-last-stop-md", title: "Dup", path: "src/dup.md" },
+  { id: "", title: "NoId", path: "src/n.md" }, null, "x",
+] };
+const items = normaliseHaruManifest(manifest, now);
+assert.deepEqual(items.map((i) => i.id), ["src-stories-last-stop-md", "src-skits-shots-in-suarmi-md"]);
+assert.equal(items[0].textUrl, "https://nwebnotfound.github.io/HaruReader/src/stories/last-stop.md");
+assert.equal(items[0].cover.src, "/content-assets/covers/haru-last-stop.jpg");
+assert.equal(items[0].minutes, 25); assert.equal(items[0].lang, "en"); assert.equal(items[0].contentWarning, "graphic violence");
+assert.equal(items[1].minutes, 1);
+assert.deepEqual(normaliseHaruManifest({}, now), []); assert.deepEqual(normaliseHaruManifest("x", now), []);
+const bulk = normaliseHaruManifest({ items: Array.from({ length: 500 }, (_, i) => ({ id: "i" + i, title: "t", path: `a/${i}.md` })) }, now);
+assert.equal(bulk.length, LIMITS.haruItems, "item cap");
+
+/* ---- Haru text ---- */
+const ok = parseHaruText("---\ntitle: T\ncontentWarning: own warning\n---\nHello", items[0], now);
+assert.equal(ok.hidden, false); assert.equal(ok.body, "Hello"); assert.equal(ok.contentWarning, "own warning");
+assert.equal(parseHaruText("---\ntitle: T\n---\nHello", items[0], now).contentWarning, "graphic violence", "falls back to manifest warning");
+assert.equal(parseHaruText("---\npublished: false\n---\nHello", items[0], now).hidden, true);
+assert.equal(parseHaruText("---\nlisted: false\n---\nHello", items[0], now).hidden, true);
+assert.equal(parseHaruText("---\nreleaseAt: 2099-01-01\n---\nHello", items[0], now).hidden, true);
+assert.equal(parseHaruText("x".repeat(LIMITS.haruText + 1), items[0], now).hidden, true);
+assert.equal(parseHaruText(null, items[0], now).hidden, true);
+
+/* ---- Card Bound ---- */
+const cbJson = { books: [
+  { id: "ink-captain", title: "Ink <b>Captain</b>", summary: "S", publishedAt: "2026-12-01T10:00:00Z", url: "https://cardbound.nwebnotfound.dev/updates/ink-captain",
+    cover: "https://cardbound.nwebnotfound.dev/updates/covers/" + "a".repeat(64) + ".png",
+    chapters: [{ id: "one", title: "One", paragraphs: ["Hello <script>x</script>", "", "World two"] }, { id: "BAD ID", title: "", paragraphs: ["x"] }, { title: "empty", paragraphs: [] }, { paragraphs: "no" }] },
+  { id: "evil-cover", title: "E", url: "javascript:alert(1)", cover: "https://evil.example/c.png", chapters: [{ title: "c", paragraphs: ["p"] }] },
+  { id: "Bad Id", title: "B", chapters: [{ title: "c", paragraphs: ["p"] }] },
+  { id: "no-chapters", title: "N", chapters: [] },
+  { id: "ink-captain", title: "Dup", chapters: [{ title: "c", paragraphs: ["p"] }] },
+  { id: "x", title: "", chapters: [{ title: "c", paragraphs: ["p"] }] }, 7,
+] };
+const books = normaliseCardBound(cbJson);
+assert.deepEqual(books.map((b) => b.id), ["ink-captain", "evil-cover"]);
+assert.equal(books[0].chapters.length, 2); assert.deepEqual(books[0].chapters[0].paragraphs, ["Hello <script>x</script>", "World two"], "kept as plain text; the page escapes it");
+assert.equal(books[0].chapters[1].id, "2", "invalid chapter id falls back to the number"); assert.equal(books[0].chapters[1].title, "2");
+assert.deepEqual(books[0].cover, { src: cbJson.books[0].cover, width: 96, height: 80, pixel: true });
+assert.equal(books[0].originalUrl, "https://cardbound.nwebnotfound.dev/updates/ink-captain");
+assert.equal(books[0].publishedAt, Date.parse("2026-12-01T10:00:00Z"));
+assert.equal(books[1].cover, null, "foreign cover host -> blank"); assert.equal(books[1].originalUrl, CARDBOUND_LIBRARY_PAGE, "javascript: url -> library page");
+assert.deepEqual(normaliseCardBound(null), []); assert.deepEqual(normaliseCardBound({ books: "x" }), []);
+const huge = normaliseCardBound({ books: [{ id: "h", title: "H", chapters: Array.from({ length: 400 }, () => ({ title: "c", paragraphs: Array.from({ length: 700 }, () => "y".repeat(7000)) })) }] });
+assert.ok(huge[0].chapters.length <= LIMITS.cbChapters && huge[0].chapters[0].paragraphs.length <= LIMITS.cbParagraphs && huge[0].chapters[0].paragraphs[0].length <= LIMITS.cbParagraph, "caps");
+assert.ok(huge[0].chapters.reduce((s, c) => s + c.paragraphs.join("").length, 0) <= LIMITS.cbTotalChars, "total chars bounded");
+
+/* ---- cached fetch (fake cache + fake fetch) ---- */
+const fakeCache = () => { const m = new Map(); return { m, async match(r) { const v = m.get(r.url); return v ? new Response(v.body, v) : undefined; }, async put(r, res) { m.set(r.url, { body: await res.text(), headers: [...res.headers] }); } }; };
+const counted = (impl) => { const f = async (...a) => { f.n++; return impl(...a); }; f.n = 0; return f; };
+let cache = fakeCache();
+let f = counted(async () => new Response('{"items":[]}', { status: 200 }));
+let r = await cachedText("https://x.test/a.json", { fetch: f, cache });
+assert.deepEqual([r.ok, r.cached, f.n], [true, false, 1]);
+r = await cachedText("https://x.test/a.json", { fetch: f, cache });
+assert.deepEqual([r.ok, r.cached, f.n], [true, true, 1], "second call is served from the cache");
+// failure: remembered, so one fetch per window
+cache = fakeCache(); f = counted(async () => new Response("no", { status: 404 }));
+r = await cachedText("https://x.test/b.json", { fetch: f, cache });
+assert.deepEqual([r.ok, r.reason], [false, "status-404"]);
+r = await cachedText("https://x.test/b.json", { fetch: f, cache });
+assert.deepEqual([r.ok, r.reason, f.n], [false, "recent-failure", 1], "failure cached, no second fetch");
+// network error never throws
+f = counted(async () => { throw new TypeError("boom"); });
+r = await cachedText("https://x.test/c.json", { fetch: f, cache: fakeCache() });
+assert.deepEqual([r.ok, r.reason], [false, "network"]);
+// timeout
+f = counted((url, { signal }) => new Promise((_, rej) => signal.addEventListener("abort", () => rej(Object.assign(new Error("a"), { name: "AbortError" })))));
+r = await cachedText("https://x.test/d.json", { fetch: f, cache: fakeCache(), timeoutMs: 20 });
+assert.deepEqual([r.ok, r.reason], [false, "timeout"]);
+// size cap (declared and actual)
+r = await cachedText("https://x.test/e.json", { fetch: async () => new Response("x".repeat(50)), cache: fakeCache(), maxBytes: 10 });
+assert.deepEqual([r.ok, r.reason], [false, "too-large"]);
+r = await cachedText("https://x.test/e2.json", { fetch: async () => new Response("x", { headers: { "content-length": "999" } }), cache: fakeCache(), maxBytes: 10 });
+assert.equal(r.reason, "too-large");
+// broken cache must not break the page; no fetch at all fails closed
+const broken = { async match() { throw new Error("cache down"); }, async put() { throw new Error("cache down"); } };
+r = await cachedText("https://x.test/f.json", { fetch: async () => new Response("ok"), cache: broken });
+assert.equal(r.ok, true);
+r = await cachedText("https://x.test/g.json", { fetch: null, cache: null });
+assert.equal(r.ok, false);
+// concurrent calls share one fetch
+cache = fakeCache(); f = counted(async () => { await new Promise((x) => setTimeout(x, 10)); return new Response("{}"); });
+await Promise.all([cachedText("https://x.test/h.json", { fetch: f, cache }), cachedText("https://x.test/h.json", { fetch: f, cache })]);
+assert.equal(f.n, 1, "in-flight dedupe");
+
+/* ---- loaders ---- */
+const urls = [];
+const fx = async (url) => {
+  urls.push(url);
+  if (url === HARU_MANIFEST_URL) return new Response(JSON.stringify(manifest));
+  if (url.endsWith("src/stories/last-stop.md")) return new Response("---\ntitle: Last Stop\n---\nThree students wait.");
+  if (url === CARDBOUND_LIBRARY_URL) return new Response("nope", { status: 404 });
+  return new Response("", { status: 404 });
+};
+const hm = await loadHaruManifest({ fetch: fx, cache: fakeCache(), now });
+assert.equal(hm.ok, true); assert.equal(hm.items.length, 2);
+const ht = await loadHaruText(hm.items[0], { fetch: fx, cache: fakeCache(), now });
+assert.equal(ht.ok, true); assert.equal(ht.body, "Three students wait.");
+assert.equal((await loadHaruText({ path: "../x.md" }, { fetch: fx, cache: fakeCache() })).ok, false, "path re-validated");
+assert.equal((await loadHaruText(hm.items[1], { fetch: fx, cache: fakeCache(), now })).ok, false, "missing text -> not ok");
+const cb404 = await loadCardBound({ fetch: fx, cache: fakeCache() });
+assert.deepEqual([cb404.ok, cb404.reason, cb404.books.length], [false, "status-404", 0]);
+assert.equal((await loadHaruManifest({ fetch: async () => new Response("<html>"), cache: fakeCache() })).reason, "invalid-json");
+assert.ok(urls.every((u) => u.startsWith("https://nwebnotfound.github.io/") || u.startsWith("https://cardbound.nwebnotfound.dev/")), "only the two known hosts");
+
+/* ---- blank cover ---- */
+assert.equal(clothIndex("abc"), clothIndex("abc")); assert.ok([0, 1, 2].includes(clothIndex("x")));
+assert.equal(new Set(Array.from({ length: 60 }, (_, i) => clothIndex("book-" + i))).size, 3, "all three cloths occur");
+const svg = blankCoverSvg('Tom & <Jerry> "x"', "Nils", 1);
+assert.ok(svg.includes("cloth-1") && svg.includes("&amp;") && svg.includes("&lt;Jerry&gt;") && !svg.includes("<Jerry>") && svg.includes(">Nils<"));
+assert.ok(blankCoverSvg("", "Nils", 7).includes("cloth-1"), "colour wraps");
+
+/* ---- keys ---- */
+for (const k of [siteKey("sommer", 3), haruKey("src-stories-last-stop-md"), cbKey("ink-captain", 2), "blog:x"]) assert.ok(READ_KEY.test(k), k);
+for (const k of ["haru:", "haru:a b", "cb:Ink:1", "cb:x", "writing:x", "haru:../x"]) assert.ok(!READ_KEY.test(k), k);
+
+/* ---- continue ---- */
+assert.equal(continueAt(["a", "b", "c"], {}), null);
+assert.deepEqual(continueAt(["a", "b", "c"], { a: 100, b: 40 }), { index: 1, key: "b", pct: 40 });
+assert.deepEqual(continueAt(["a", "b", "c"], { a: 100 }), { index: 1, key: "b", pct: 0 });
+assert.equal(continueAt(["a", "b"], { a: 100, b: 100 }), null);
+
+/* ---- shelf ---- */
+const site = { series: [{ slug: "sommer", title: "Sommerfunken", chapters: [{ n: 1, title: "Eins", slug: "sommer-1" }, { n: 2, title: "Zwei", slug: "sommer-2" }] }, { slug: "leer", title: "L", chapters: [] }], shorts: [{ slug: "kurz", title: "Kurz", minutes: 3 }] };
+const prog = { "writing:sommer:1": 100, "writing:sommer:2": 30 };
+let shelf = buildShelf({ site, cardbound: cb404, haru: hm, progress: prog, lang: "en" });
+assert.deepEqual(shelf.sections.map((s) => s.id), ["nils", "cardbound", "haru"]);
+const [nils, cbs, hs] = shelf.sections;
+assert.deepEqual(nils.tiles.map((t) => t.href), ["/en/writing/series/sommer", "/en/writing/kurz"]);
+assert.equal(nils.tiles[0].chapters, 2); assert.equal(nils.tiles[0].resume.key, "writing:sommer:2"); assert.ok(nils.tiles[0].blank.colour >= 0);
+assert.equal(cbs.tiles.length, 0, "no fake books"); assert.deepEqual(cbs.fallback, { href: CARDBOUND_LIBRARY_PAGE, state: "original" });
+assert.equal(hs.tiles.length, 2); assert.equal(hs.tiles[0].warning, "graphic violence"); assert.equal(hs.tiles[0].blank, null); assert.equal(hs.tiles[1].cover.src, "/content-assets/covers/haru-shots-in-suarmi.jpg");
+assert.equal(hs.tiles[0].href, "/en/writing/haru/src-stories-last-stop-md"); assert.equal(hs.tiles[0].lang, "en");
+shelf = buildShelf({ site, cardbound: { ok: true, books }, haru: { ok: false, reason: "timeout" }, lang: "de" });
+assert.equal(shelf.sections[1].tiles[0].href, "/writing/cardbound/ink-captain"); assert.equal(shelf.sections[1].tiles[0].plate, true);
+assert.equal(shelf.sections[1].tiles[1].plate, false, "no cover -> blank cloth only");
+assert.deepEqual(shelf.sections[2].fallback.state, "unreachable"); assert.equal(shelf.sections[2].tiles.length, 0);
+assert.equal(buildShelf({ cardbound: { ok: false, reason: "timeout" } }).sections[1].fallback.state, "unreachable");
+assert.equal(buildShelf().sections[0].tiles.length, 0, "empty input is fine");
+
+console.log("library-unit: ok");

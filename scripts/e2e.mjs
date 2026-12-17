@@ -26,6 +26,7 @@ import "./draft-file-test.mjs";
 import "./studio-timing-unit.mjs";
 import "./admin-unit.mjs";
 import "./writing-unit.mjs";
+import "./library-unit.mjs";
 import "./changelog-unit.mjs";
 import "./public-news-test.mjs";
 import { checkWellFormed } from "./xml-check.mjs";
