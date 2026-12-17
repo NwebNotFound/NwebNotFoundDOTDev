@@ -1,6 +1,8 @@
 // "Mein Profil" v3 (mockups/nwebos/apps/profile-v3/notes.md): settings, game stats and badges per Discord account.
 // Tables from migrations/0018_profile_v3.sql (additive). Every handler acts only for the session owner; writes are
 // same-origin POSTs from nwebnotfound.dev. Each write touches at most a couple of rows (D1 free tier, #126).
+// Cross-device sync (migration 0032, src/sync.js, docs/profile-sync.md) is `sync` and `syncRead` below.
+import { SYNC_NS, SYNC_MAX, cleanSync, canonical, byteLength } from "./sync.js";
 
 /** Badge set 1 (ids are stored; labels and art live in src/nwebos-apps.js). */
 export const BADGES = ["gruss", "leseratte", "wordsmith", "fuenf5", "minen", "pixel", "ohrwurm", "nacht"];
@@ -117,6 +119,40 @@ export function makeProfile({ json, getUser, MAIN }) {
       return json({ ok: true, prefs: await env.DB.prepare("SELECT lang, theme, sound, boot, reduced_motion FROM user_prefs WHERE discord_id = ?").bind(o.id).first() });
     },
 
+    /** The sync rows of one account for /api/me?sync=1: { ns: { rev, json } }. One query, at most three rows. */
+    async syncRead(env, id) {
+      const { results } = await env.DB.prepare("SELECT ns, rev, json FROM user_sync WHERE discord_id = ?").bind(String(id)).all().catch(() => ({ results: [] }));
+      const out = {};
+      for (const r of results || []) { try { out[r.ns] = { rev: r.rev, json: JSON.parse(r.json) }; } catch { /* a damaged row is skipped, the client re-uploads */ } }
+      return out;
+    },
+
+    /** POST { ns, rev, json }: optimistic write of one namespace. rev 0 = "no row yet". A stale rev answers 409 with the
+     *  current row, so the client merges and retries without another request. An unchanged payload writes nothing. */
+    async sync(req, env) {
+      const o = await own(req, env); if (o.err) return o.err;
+      const raw = await req.text().catch(() => "");
+      if (raw.length > 4 * SYNC_MAX) return json({ error: "too large" }, 413);
+      let b = null; try { b = JSON.parse(raw); } catch { /* 400 below */ }
+      if (!b || typeof b !== "object" || !SYNC_NS.includes(b.ns) || !Number.isSafeInteger(b.rev) || b.rev < 0) return json({ error: "invalid json" }, 400);
+      const clean = cleanSync(b.ns, b.json);
+      if (!clean) return json({ error: "invalid json" }, 400);
+      const text = canonical(clean);
+      if (byteLength(text) > SYNC_MAX) return json({ error: "too large" }, 413);
+      const read = () => env.DB.prepare("SELECT rev, json FROM user_sync WHERE discord_id = ? AND ns = ?").bind(o.id, b.ns).first();
+      const conflict = async () => { const c = await read(); let cur = null; try { cur = c ? JSON.parse(c.json) : null; } catch { /* treated as empty */ } return json({ error: "conflict", rev: c?.rev ?? 0, json: cur }, 409); };
+      const cur = await read();
+      if (!cur) {
+        if (b.rev !== 0) return json({ error: "conflict", rev: 0, json: null }, 409);
+        const ins = await env.DB.prepare("INSERT OR IGNORE INTO user_sync (discord_id, ns, json, rev, updated_at) VALUES (?, ?, ?, 1, ?)").bind(o.id, b.ns, text, Date.now()).run();
+        return ins.meta?.changes ? json({ ok: true, rev: 1 }) : conflict();
+      }
+      if (cur.rev !== b.rev) return conflict();
+      if (cur.json === text) return json({ ok: true, rev: cur.rev, unchanged: true });
+      const up = await env.DB.prepare("UPDATE user_sync SET json = ?, rev = rev + 1, updated_at = ? WHERE discord_id = ? AND ns = ? AND rev = ?").bind(text, Date.now(), o.id, b.ns, b.rev).run();
+      return up.meta?.changes ? json({ ok: true, rev: b.rev + 1 }) : conflict();
+    },
+
     /** The game's own account counter needs two rows, not a whole profile. */
     async five(req, env) {
       const o = await own(req, env, "GET"); if (o.err) return o.err;
@@ -177,7 +213,7 @@ export function makeProfile({ json, getUser, MAIN }) {
     async exportData(req, env) {
       const o = await own(req, env, "GET"); if (o.err) return o.err;
       const q = (sql) => env.DB.prepare(sql).bind(o.id).all().then((x) => x.results || []).catch(() => []);
-      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports, hearts, postHearts] = await Promise.all([
+      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports, hearts, postHearts, syncRows] = await Promise.all([
         q("SELECT name, message, created_at, about FROM entries WHERE discord_id = ? ORDER BY id"),
         q("SELECT post_id, pct, updated_at FROM blog_reads WHERE discord_id = ?"),
         q("SELECT post_id, kind, created_at FROM blog_reactions WHERE discord_id = ?"),
@@ -195,8 +231,10 @@ export function makeProfile({ json, getUser, MAIN }) {
           AND r.sent_at >= unixepoch() - 604800 ORDER BY r.sent_at DESC LIMIT 10081`),
         q("SELECT entry_id, created_at FROM entry_hearts WHERE discord_id = ?"),
         q("SELECT post_id, created_at FROM post_hearts WHERE discord_id = ?"),
+        q("SELECT ns, json, rev, updated_at FROM user_sync WHERE discord_id = ? ORDER BY ns"),
       ]);
-      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, guestbook_hearts: hearts, chirp_hearts: postHearts, reading: reads, reactions, prefs: prefs[0] || null, games, badges, sessions, minecraft: link[0] || null,
+      const sync = syncRows.map((r) => { let j = null; try { j = JSON.parse(r.json); } catch { /* exported as null */ } return { ns: r.ns, rev: r.rev, updated_at: r.updated_at, json: j }; });
+      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, guestbook_hearts: hearts, chirp_hearts: postHearts, reading: reads, reactions, prefs: prefs[0] || null, games, badges, sync, sessions, minecraft: link[0] || null,
         pixelwand: wall[0] ? { ...wall[0], placements, reports } : null };
       return new Response(JSON.stringify(body, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="nwebnotfound-meine-daten.json"', "cache-control": "private, no-store" } });
     },

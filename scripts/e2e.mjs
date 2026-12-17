@@ -433,6 +433,34 @@ try {
       ok(pr.s === 200 && pr2.j?.prefs?.theme === "night" && pr2.j?.prefs?.sound === 0 && pr2.j?.prefs?.reduced_motion === 1 && pr2.j?.prefs?.lang === null, "Profil v3: Einstellungen gespeichert, ungültige Werte ignoriert, Teil-Updates behalten den Rest", JSON.stringify(pr2.j));
       const meP = await req("/api/me", { cookie: cd, testHost: "nwebnotfound.dev" });
       ok(meP.j?.user?.prefs?.theme === "night", "Profil v3: /api/me liefert die gespeicherten Einstellungen (Server gewinnt beim Laden)");
+      // cross-device sync (migration 0032): write, read with /api/me?sync=1, conflict, limits, owner guard
+      const SY = (ns, rev, j, o = {}) => P("/api/profile/sync", { ns, rev, json: j }, o);
+      const sy1 = await SY("badges", 0, { b: { manager: 1700000000000, wordsmith: -1 }, p: { fuenf5: 3 }, s: 5 });
+      const syMe = await req("/api/me?sync=1", { cookie: cd, testHost: "nwebnotfound.dev" }), syPlain = await req("/api/me", { cookie: cd, testHost: "nwebnotfound.dev" });
+      ok(sy1.s === 200 && sy1.j?.rev === 1 && syMe.j?.sync?.badges?.rev === 1 && syMe.j.sync.badges.json?.s === 5 && syMe.j.sync.badges.json.b?.manager === 1700000000000 && syMe.j.sync.badges.json.p?.fuenf5 === 3,
+        "Sync: Abzeichen gespeichert, /api/me?sync=1 liefert sie mit Revision", JSON.stringify(syMe.j?.sync));
+      ok(syPlain.j && !("sync" in syPlain.j) && syPlain.j.user?.prefs?.theme === "night" && (await req("/api/me?sync=1", { testHost: "nwebnotfound.dev" })).j?.user === null && !("sync" in ((await req("/api/me?sync=1", { testHost: "nwebnotfound.dev" })).j || {})),
+        "Sync: ohne ?sync=1 und ohne Login kommt nichts Zusätzliches zurück");
+      ok(JSON.stringify((await req("/api/me?sync=1", { cookie: c2, testHost: "nwebnotfound.dev" })).j?.sync) === "{}", "Sync: ein anderes Konto sieht nichts davon");
+      const syStale = await SY("badges", 0, { b: { spin: 5 } }), syBad = await SY("badges", 1, { b: { spin: 5 } }), syFresh = await SY("badges", 2, { b: { manager: 1700000000000, wordsmith: -1, spin: 5 }, p: { fuenf5: 3 }, s: 5 });
+      ok(syStale.s === 409 && syStale.j?.rev === 1 && syStale.j?.json?.s === 5 && syBad.s === 200 && syBad.j?.rev === 2 && syFresh.s === 200 && syFresh.j?.rev === 3,
+        "Sync: veraltete Revision 409 mit dem aktuellen Stand, sonst Revision +1", JSON.stringify([syStale.s, syBad.j, syFresh.j]));
+      const syAgain = await SY("badges", 3, { s: 5, p: { fuenf5: 3 }, b: { spin: 5, wordsmith: -1, manager: 1700000000000 } });
+      ok(syAgain.s === 200 && syAgain.j?.rev === 3 && syAgain.j?.unchanged === true && sqlRows(`SELECT rev FROM user_sync WHERE discord_id='${DD}' AND ns='badges'`)[0].rev === 3,
+        "Sync: unveränderter Inhalt schreibt nichts (gleiche Revision)");
+      const big = { c: Object.fromEntries(Array.from({ length: 150 }, (_, i) => ["s:post-" + i, ["T".repeat(60), 1 + i]])) };
+      const syBig = await SY("chirp", 0, big), syTop = await P("/api/profile/sync", "x".repeat(40000));
+      const rejects = [await SY("badges", 3, { b: { hax: 1 } }), await SY("badges", 3, { x: 1 }), await SY("nope", 0, {}), await SY("desk", 0, { c: { w: ["mars", 1] } }), await SY("chirp", 0, { c: { "s:a b": ["x", 1] } }), await SY("badges", -1, {}), await SY("badges", "3", {}), await P("/api/profile/sync", { ns: "badges", rev: 3 })];
+      ok(syBig.s === 413 && syTop.s === 413 && rejects.every((r) => r.s === 400) && sqlRows(`SELECT ns FROM user_sync WHERE discord_id='${DD}'`).length === 1,
+        "Sync: über 8 KB 413, unbekannte Schlüssel, Namensräume oder Werte 400, nichts gespeichert", JSON.stringify([syBig.s, syTop.s, rejects.map((r) => r.s)]));
+      const syChirp = await SY("chirp", 0, { c: { "f:blog": ["blog-1", 10], "s:blog-a": ["Titel", 20], "s:gb-3": [null, 5] } }), syDesk = await SY("desk", 0, { c: { w: ["studio", 7] } });
+      const syAll = await req("/api/me?sync=1", { cookie: cd, testHost: "nwebnotfound.dev" });
+      ok(syChirp.s === 200 && syDesk.s === 200 && Object.keys(syAll.j?.sync || {}).sort().join() === "badges,chirp,desk" && syAll.j.sync.chirp.json.c["s:blog-a"][0] === "Titel" && syAll.j.sync.desk.json.c.w[0] === "studio",
+        "Sync: Chirp (Folgen, Gemerktes, gelöscht) und Hintergrund gespeichert und gelesen");
+      const syForeign = await SY("desk", 1, { c: { w: ["solid", 9] } }, { origin: "https://evil.example" }), syNone = await SY("desk", 1, { c: { w: ["solid", 9] } }, { origin: null });
+      const syAnon = await req("/api/profile/sync", { method: "POST", testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { ns: "desk", rev: 0, json: { c: {} } } }), syGet = await req("/api/profile/sync", { cookie: cd, testHost: "nwebnotfound.dev" });
+      ok(syForeign.s === 403 && syNone.s === 403 && syAnon.s === 401 && syGet.s === 405 && sqlRows(`SELECT rev FROM user_sync WHERE discord_id='${DD}' AND ns='desk'`)[0].rev === 1,
+        "Sync: fremde Herkunft 403, ohne Origin 403, ohne Login 401, GET 405, Stand unverändert", `${syForeign.s} ${syNone.s} ${syAnon.s} ${syGet.s}`);
       const mg = await P("/api/profile/games/merge", { stats: { mines: { played: 3, won: 1, best: 80 }, five: { played: 2, won: 2, best: 7 } } });
       const st2 = sqlRows(`SELECT game, played, best, best_streak FROM game_stats WHERE discord_id='${DD}' ORDER BY game`);
       ok(mg.s === 200 && st2[0].played === 8 && st2[0].best_streak === 7 && st2[1].played === 5 && st2[1].best === 80, "Profil v3: lokale Werte zusammenführen (Summe gespielt, bester Wert)", JSON.stringify(st2));
@@ -442,14 +470,14 @@ try {
       const meB = await req("/api/profile", { cookie: cd, testHost: "nwebnotfound.dev" });
       ok(!JSON.stringify(meB.j).includes("_merged"), "Profil v3: interne Markierung erscheint nicht als Abzeichen");
       const ex = await req("/api/profile/export", { cookie: cd, testHost: "nwebnotfound.dev" });
-      ok(ex.s === 200 && /attachment/.test(ex.h.get("content-disposition") || "") && ex.j?.games?.length === 2 && ex.j?.prefs?.theme === "night" && !ex.t.includes("sdel") && !ex.t.includes("_merged") && ex.j?.guestbook?.[0]?.message === "zum-loeschen-e2e", "Profil v3: Export als JSON-Download, ohne Sitzungs-ID", ex.t.slice(0, 160));
+      ok(ex.s === 200 && /attachment/.test(ex.h.get("content-disposition") || "") && ex.j?.games?.length === 2 && ex.j?.prefs?.theme === "night" && ex.j?.sync?.length === 3 && ex.j.sync.find((s) => s.ns === "badges")?.json?.s === 5 && !ex.t.includes("sdel") && !ex.t.includes("_merged") && ex.j?.guestbook?.[0]?.message === "zum-loeschen-e2e", "Profil v3: Export als JSON-Download, ohne Sitzungs-ID", ex.t.slice(0, 160));
       const win = await req("/profile", { testHost: "nwebnotfound.dev", os: true, cookie: cd + "; nnf_os=1" });
       ok(win.t.includes('data-p3') && win.t.includes('<span class="p3-stat"><b>1</b>Gruß</span>') && win.t.includes("Minenräumer") && win.t.includes('data-pf-delete') && win.t.includes('href="/api/profile/export"'), "Profil v3: Fenster mit Kennzahlen, Abzeichen, Export und Löschen", win.s);
       ok(sqlRows(`SELECT badge FROM user_badges WHERE discord_id='${DD}' AND badge='gruss'`).length === 1, "Profil v3: Erster Gruß beim Öffnen nachgetragen (Eintrag von vor v3)"); }
     const del = await req("/api/profile/delete", { method: "POST", cookie: cd, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { confirm: "delete" } });
     const after = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }); const me2 = await req("/api/profile", { cookie: cd, testHost: "nwebnotfound.dev" });
     ok(del.s === 200 && !JSON.stringify(after.j).includes("zum-loeschen-e2e") && me2.j?.user === null, "Profil löschen: Einträge und Sitzung entfernt");
-    ok(["user_prefs", "game_stats", "user_badges"].every((t) => sqlRows(`SELECT COUNT(*) AS n FROM ${t} WHERE discord_id='${DD}'`)[0].n === 0), "Profil löschen: auch Einstellungen, Spiele und Abzeichen entfernt"); }
+    ok(["user_prefs", "game_stats", "user_badges", "user_sync"].every((t) => sqlRows(`SELECT COUNT(*) AS n FROM ${t} WHERE discord_id='${DD}'`)[0].n === 0), "Profil löschen: auch Einstellungen, Spiele, Abzeichen und der Gerätesync entfernt"); }
   {
     const DID = "999000111222335001", importedID = "999000111222335002";
     sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES

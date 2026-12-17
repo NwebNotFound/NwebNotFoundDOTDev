@@ -65,6 +65,10 @@ No new Cloudflare resources, bindings, tables or paid features are involved. Eac
 - Replay: the state is deleted before the ticket is checked, and the ticket must repeat it. Copying the callback URL to another browser fails because the start cookie is host-only.
 - Clock skew: tickets live 60 seconds, the game accepts at most 30 seconds of future issue time and refuses lifetimes over 2 minutes.
 
+## What follows the account to other devices
+
+Settings, game stats, badges, Chirp follows and saved posts, and the wallpaper follow a signed-in account across devices. The window layout stays on each device. See [profile-sync.md](profile-sync.md).
+
 ## Known limits and follow-ups
 
 - **Sign out everywhere** is not built. Website and game sessions end separately. A cascade needs a POST from the game to the website logout and a reverse ticket. Deferred.
