@@ -20,6 +20,7 @@ import "./nwebos-unit.mjs";
 import "./handoff-unit.mjs";
 import "./blog-unit.mjs";
 import { checkBlogCovers } from "./blog-cover-test.mjs";
+import { checkContentImages } from "./content-image-test.mjs";
 import "./draft-file-test.mjs";
 import "./studio-timing-unit.mjs";
 import "./admin-unit.mjs";
@@ -1748,6 +1749,13 @@ try {
     }));
     sql("DELETE FROM blog_posts WHERE slug = 'fixture-blog-cover' AND status = 'withdrawn'");
     ok(true, "Blog: Titelbild hochladen, Vorschau, Veröffentlichung, Zugriff, Versionskonflikte und Entfernen");
+    // Pictures in posts and texts (migration 0033): upload, validation, draft stays private, public gets immutable caching.
+    await checkContentImages((target, { user, ...init }) => fetch(BASE + target, {
+      ...init, redirect: "manual", headers: { host: HOST, "x-nnf-test-host": MH, "cf-connecting-ip": "10.0.0.1",
+        ...init.headers, ...(user ? { cookie: user === "admin" ? c1 : c2 } : {}) },
+    }), { exec: async (q) => { sql(q); }, rows: async (q) => sqlRows(q) });
+    sql("DELETE FROM blog_posts WHERE slug = 'fixture-content-image'");
+    ok(true, "Blog: Bilder im Text hochladen, Prüfung, Entwurf bleibt privat, öffentlich mit unveränderlichem Cache, Löschen räumt auf");
     const cr = await b("/api/blog/admin/posts", { method: "POST", cookie: c1, origin: MO, body: { title_de: "E2E Beitrag", category: "server", tags: ["e2e"] } });
     ok(cr.s === 201 && cr.j?.slug === "e2e-beitrag", "Blog: Admin legt Entwurf an", cr.s + " " + cr.t.slice(0, 200));
     ok((await b("/blog/e2e-beitrag")).s === 404, "Blog: Entwurf öffentlich unsichtbar");

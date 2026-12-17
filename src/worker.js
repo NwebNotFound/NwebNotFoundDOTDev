@@ -1409,6 +1409,7 @@ async function route(req, env, ctx) {
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
+    if (siteHost === MAIN && p.startsWith("/api/img/")) return BLOG().image(req, env, p.slice(9));   // pictures in posts and texts (migration 0033)
     if (p === "/api/blog" || p.startsWith("/api/blog/")) { const r = await BLOG().api(p, req, env, url); if (r) return r; }
     // ---- Feeds (Creative Hub, phase 3b) ----
     // Vor dem Sprach-Redirect: /de/writing/feed.xml und /writing/feed.xml liefern denselben Feed (ein

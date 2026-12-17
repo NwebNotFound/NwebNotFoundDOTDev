@@ -15,6 +15,7 @@ import { xmlEscape, cdata, rfc822, feedEtag, matchesEtag } from "./feed.js";
 import { AV } from "./asset-version.js";
 import { isAdmin, WRITING_BODY_MAX } from "./admin.js";
 import { changeCover, blogCoverPath } from "./blog-cover.js";
+import { putContentImage, serveContentImage } from "./content-image.js";
 
 export const CATEGORIES = ["bauen", "server", "musik", "notizen"];
 export const STATUSES = ["draft", "published", "withdrawn"];
@@ -318,6 +319,14 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       if (md.length > (writing ? WRITING_BODY_MAX : LIMITS.body)) return deny(413, "too_large");
       return json(writing ? { html: renderMarkdown(md) } : renderBody(md), 200, { "cache-control": "private, no-store" });
     }
+    if (rest === "/images") {
+      // One picture for the post or the text the editor has open: ?post=<uuid> or ?item=<id>.
+      if (req.method !== "PUT") return deny(405, "method_not_allowed");
+      const post = url.searchParams.get("post"), item = url.searchParams.get("item");
+      if (post && !item && ID.test(post)) return putContentImage(req, env, { post }, json);
+      if (item && !post && /^[1-9][0-9]{0,8}$/.test(item)) return putContentImage(req, env, { item: Number(item) }, json);
+      return deny(400, "owner_expected");
+    }
     const m = /^\/posts\/([0-9a-f-]{36})(\/status|\/preview-token|\/cover)?$/.exec(rest);
     if (!m || !ID.test(m[1])) return deny(404, "not_found");
     const [, id, sub] = m;
@@ -497,5 +506,6 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     return json({ ok: true, ...(first ? { unlocked: ["leseratte"] } : {}) });
   }
 
-  return { api, page, admin, os, readerApi };
+  const image = async (req, env, key) => serveContentImage(req, env, key, json, async (r, e) => !!(await admin(r, e)).user);
+  return { api, page, admin, os, readerApi, image };
 }

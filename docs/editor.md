@@ -29,6 +29,17 @@ It is one editor with one toolbar, the same shortcuts and the same behaviour. On
 
 A new short text or chapter is a private draft at once with a placeholder title; its address follows the title until you edit the address. Series are created and edited in **Admin › Writing & chapters**, which also keeps the file import for texts. Opening a text there hands it over to this window. The old address `/admin/writing/<id>` still works and does the same.
 
+## Pictures in the text
+
+Press **Image** in the toolbar, paste a picture (Ctrl+V) or drop a file on the text. A dialog asks for the file and an alt text, then puts `![alt](/api/img/<key>)` into the text where the cursor was. It works the same in posts, short texts and chapters, and the text must be open (every new text is a draft from the start, so it always is).
+
+- The browser shrinks the picture to a JPEG, at most 1600 px wide and 2400 px high and 384 KiB, like a cover. The camera data of the original never leaves your computer. PNG and WebP are accepted as source.
+- The server checks the JPEG itself (container, size, dimensions) and stores it in D1 (`content_images`, [migration 0033](../migrations/0033_content_images.sql)). The key is the SHA-256 of the bytes, so the same picture twice is stored once. At most 60 pictures per text. Deleting the post or text deletes its pictures.
+- A picture is served to everyone only while the post is published or the text is live or archived (and its series is live). Until then only a signed-in admin gets it (`private, no-store`); the key never opens a draft. A public picture is cached for a year (`immutable`). A picture of a text you withdraw can stay in a visitor's browser cache until it expires.
+- Only paths of exactly this form render as pictures (`/api/img/` and 64 lowercase hex characters). The Markdown renderer still ignores every other image address.
+- Pictures that are no longer in the text stay stored until the text is deleted. Pictures in an uploaded `.md` file keep their `/content-assets/...` paths.
+- The private preview link of a draft does not show these pictures to other people, because it carries no sign-in. Open the preview while signed in as admin.
+
 ## Addresses
 
 - `/blog/admin` the list
@@ -37,4 +48,4 @@ A new short text or chapter is a private draft at once with a placeholder title;
 
 ## Not here yet
 
-Pictures inside the text, version history, a distraction-free mode and reordering chapters. Backlinks and a vault view are deliberately not planned.
+Version history, a distraction-free mode and reordering chapters. Backlinks and a vault view are deliberately not planned.

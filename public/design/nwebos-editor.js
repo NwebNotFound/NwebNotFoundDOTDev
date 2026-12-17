@@ -35,7 +35,7 @@
     ["\n## " + T("Überschrift", "Heading") + "\n", T("Überschrift", "Heading"), "H2"],
     ["\n### " + T("Zwischenüberschrift", "Subheading") + "\n", T("Zwischenüberschrift", "Subheading"), "H3"],
     ["[Text](https://)", "Link (" + T("Strg", "Ctrl") + "+K)", "Link"],
-    [T("![Beschreibung](/content-assets/bild.png)", "![Description](/content-assets/image.png)"), T("Bild aus /content-assets/", "Image from /content-assets/"), T("Bild", "Image")],
+    [T("![Beschreibung](/content-assets/bild.png)", "![Description](/content-assets/image.png)"), T("Bild einfügen …", "Insert picture…"), T("Bild", "Image")],
     ["`code`", "Code", "&lt;/&gt;"], ["\n> " + T("Zitat", "Quote") + "\n", T("Zitat", "Quote"), "❝"],
     ["\n- " + T("Punkt", "Item") + "\n", T("Liste", "List"), T("• Liste", "• List")]
   ];
@@ -341,7 +341,8 @@
       file.readAsDataURL(blob);
     });
   }
-  async function prepareCover(file) {
+  async function prepareCover(file, box) {
+    const maxW = box ? box.w : 1440, maxH = box ? box.h : 960;
     const bad = T("Bitte wähle ein JPEG-, PNG- oder WebP-Bild.", "Choose a JPEG, PNG or WebP picture.");
     if (!file || !file.size) throw new Error(bad);
     if (file.size > 32*1024*1024) throw new Error(T("Bitte wähle ein Bild unter 32 MiB.", "Choose a picture under 32 MiB."));
@@ -361,7 +362,7 @@
     const w = img.naturalWidth, h = img.naturalHeight;
     if (!w || !h) throw new Error(bad);
     const canvas = document.createElement("canvas");
-    let scale = Math.min(1, 1440/w, 960/h);
+    let scale = Math.min(1, maxW/w, maxH/h);
     for (let pass = 0; pass < 3; pass++, scale *= .78) {
       canvas.width = Math.max(1, Math.round(w * scale));
       canvas.height = Math.max(1, Math.round(h * scale));
@@ -378,6 +379,106 @@
       }
     }
     throw new Error(T("Das Bild ließ sich nicht verkleinern. Versuche ein kleineres Bild.", "Couldn’t resize this picture. Try a smaller one."));
+  }
+
+  // Pictures inside the text. Same recompression as a cover (JPEG, at most 384 KiB), a little larger: 1600 wide.
+  // The server validates the upload again and answers with the key; the text gets ![alt](/api/img/<key>).
+  const PICTURE_BOX = {w:1600, h:2400};
+  function pictureTools($, upload, insert) {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("data-img-dialog", "");
+    dialog.setAttribute("aria-labelledby", "img-title");
+    dialog.innerHTML = `<div class="picture-title" id="img-title">${T("Bild einfügen","Insert picture")}</div>
+      <div class="picture-body">
+        <div class="picture-stage">
+          <img data-img-preview alt="" hidden>
+          <span>${T("Bild hier ablegen oder auswählen","Drop a picture here or choose a file")}</span>
+        </div>
+        <div class="picture-actions">
+          <input type="file" data-img-file accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" class="xpbtn" data-img-pick>${T("Bild auswählen …","Choose picture…")}</button>
+          <span data-img-info>JPEG · PNG · WebP</span>
+        </div>
+        <label>${T("Bildbeschreibung (für Screenreader und wenn das Bild fehlt)","Alt text (for screen readers and when the picture is missing)")}
+          <input type="text" data-img-alt maxlength="160" placeholder="${T("Was ist auf dem Bild zu sehen?","What’s in the picture?")}">
+        </label>
+        <p role="status" data-img-msg></p>
+        <div class="picture-actions">
+          <span class="sp"></span>
+          <button type="button" class="xpbtn" data-img-cancel>${T("Abbrechen","Cancel")}</button>
+          <button type="button" class="xpbtn prim" data-img-apply disabled>${T("Einfügen","Insert")}</button>
+        </div>
+      </div>`;
+    $(".ed").appendChild(dialog);
+    const q = s => dialog.querySelector(s);
+    const file = q("[data-img-file]"), alt = q("[data-img-alt]"), preview = q("[data-img-preview]");
+    const apply = q("[data-img-apply]"), pick = q("[data-img-pick]"), cancel = q("[data-img-cancel]");
+    const msg = q("[data-img-msg]"), info = q("[data-img-info]");
+    let pending = null, busy = false, choosing = false, sequence = 0;
+    const controls = () => {
+      apply.disabled = !pending || busy || choosing;
+      pick.disabled = cancel.disabled = busy;
+      file.disabled = alt.disabled = busy;
+    };
+    function reset(text) {
+      sequence++; pending = null; choosing = false; busy = false;
+      file.value = ""; msg.textContent = ""; alt.value = text || "";
+      preview.hidden = true; preview.removeAttribute("src"); preview.alt = "";
+      info.textContent = "JPEG · PNG · WebP"; pick.textContent = T("Bild auswählen …","Choose picture…");
+      controls();
+    }
+    async function select(source) {
+      if (busy || !source) return;
+      const current = ++sequence;
+      pending = null; choosing = true; controls();
+      msg.textContent = T("Bild wird verkleinert …","Resizing picture…");
+      try {
+        const result = await prepareCover(source, PICTURE_BOX);
+        if (sequence !== current) return;
+        pending = result.blob;
+        preview.src = result.src; preview.alt = alt.value; preview.hidden = false;
+        info.textContent = result.width + " × " + result.height + " · " + Math.ceil(pending.size/1024) + " KiB";
+        pick.textContent = T("Anderes Bild …","Replace picture…");
+        msg.textContent = "";
+      } catch (e) {
+        if (sequence === current) { const keep = alt.value; reset(keep); msg.textContent = e.message; }
+      } finally {
+        if (sequence === current) { choosing = false; controls(); }
+      }
+    }
+    async function send() {
+      if (!pending || busy || choosing) return;
+      busy = true; controls();
+      msg.textContent = T("Lädt hoch …","Uploading…");
+      try {
+        const result = await upload(pending, alt.value.trim());
+        if (result.error) { msg.textContent = result.error; return; }
+        busy = false;
+        dialog.close();
+        insert(result.url, result.alt);
+      } catch {
+        msg.textContent = T("Nicht hochgeladen. Prüfe deine Verbindung und versuche es erneut.","Couldn’t upload. Check the connection and try again.");
+      } finally { busy = false; controls(); }
+    }
+    pick.onclick = () => file.click();
+    file.onchange = () => { const source = file.files[0]; file.value = ""; select(source); };
+    alt.oninput = () => { preview.alt = alt.value; };
+    dialog.ondragover = e => { e.preventDefault(); };
+    dialog.ondrop = e => { e.preventDefault(); select(e.dataTransfer?.files[0]); };
+    dialog.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && e.target === alt) { e.preventDefault(); apply.click(); } };
+    dialog.oncancel = e => { if (busy) e.preventDefault(); };
+    dialog.onclose = () => { sequence++; pending = null; };
+    cancel.onclick = () => dialog.close();
+    apply.onclick = send;
+    return {
+      // `source` is a File from a paste, a drop or the file picker; without one the dialog opens empty.
+      open(source, text) {
+        reset(text);
+        if (!dialog.open) dialog.showModal();
+        if (source) select(source); else pick.focus();
+      },
+      get isOpen() { return dialog.open; },
+    };
   }
 
   function coverTools($, write) {
@@ -1226,7 +1327,57 @@
       if (!blocked()) $("[data-publish]").focus({ preventScroll: true });
     }
 
+    // Pictures: the toolbar button, a paste or a drop open one dialog. The Markdown goes in where the cursor was.
+    var pictureAt = null;
+    const pictures = pictureTools($, uploadPicture, insertPicture);
+    async function uploadPicture(blob, alt) {
+      if (!st.post || !st.id) return { error: T("Öffne zuerst einen Text.", "Open a text first.") };
+      const res = await fetch(API + "/images?" + (isW() ? "item=" : "post=") + encodeURIComponent(st.id), {
+        method: "PUT", credentials: "same-origin",
+        headers: { "Content-Type": "image/jpeg", "X-Image-Alt": encodeURIComponent(alt) }, body: blob,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.url) return { url: data.url, alt: data.alt };
+      if (res.status === 413 || data.error === "too_large") return { error: T("Dieses Bild ist zu groß.", "This picture is too large.") };
+      if (data.error === "too_many") return { error: T("Dieser Text hat schon 60 Bilder.", "This text already has 60 pictures.") };
+      if (res.status === 404) return { error: T("Text nicht gefunden. Lade ihn neu.", "Text not found. Reload it.") };
+      if (res.status === 401 || res.status === 403) return { error: T("Bitte melde dich neu an.", "Sign in again.") };
+      return { error: T("Das Bild wurde nicht akzeptiert. Versuche ein anderes.", "The picture wasn’t accepted. Try another one.") };
+    }
+    function insertPicture(url, alt) {
+      var ta = field("body"), at = pictureAt || { start: ta.selectionStart, end: ta.selectionEnd };
+      var start = Math.min(at.start, ta.value.length), end = Math.min(at.end, ta.value.length);
+      var before = ta.value.slice(0, start), after = ta.value.slice(end);
+      var lead = !start || /\n\n$/.test(before) ? "" : /\n$/.test(before) ? "\n" : "\n\n";
+      var trail = !after ? "\n" : /^\n\n/.test(after) ? "" : /^\n/.test(after) ? "\n" : "\n\n";
+      var text = lead + "![" + String(alt || "").replace(/[\[\]\r\n]+/g, " ").trim() + "](" + url + ")" + trail;
+      insertText(ta, start, end, text);
+      ta.setSelectionRange(start + text.length, start + text.length);
+      pictureAt = null; ta.focus();
+      say(T("Bild eingefügt", "Picture inserted"));
+    }
+    function openPicture(file) {
+      var ta = field("body");
+      if (!st.post) return;
+      pictureAt = { start: ta.selectionStart, end: ta.selectionEnd };
+      pictures.open(file, ta.value.slice(pictureAt.start, pictureAt.end).replace(/\s+/g, " ").slice(0, 160));
+    }
+    var firstImage = function (list) { return [].slice.call(list || []).find(function (f) { return /^image\//.test(f.type); }); };
+    field("body").addEventListener("paste", function (e) {
+      var f = firstImage(e.clipboardData && e.clipboardData.files);
+      if (f) { e.preventDefault(); openPicture(f); }
+    });
+    var hasFiles = function (e) { return !!e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0; };
+    field("body").addEventListener("dragover", function (e) { if (hasFiles(e)) e.preventDefault(); });
+    field("body").addEventListener("drop", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      var f = firstImage(e.dataTransfer.files);
+      if (f) openPicture(f); else say(T("Das ist kein Bild.", "That isn’t a picture."));
+    });
+
     function format(index) {
+      if (index === 5) { openPicture(null); return; }
       var ta = field("body"), start = ta.selectionStart, end = ta.selectionEnd;
       var picked = ta.value.slice(start, end), replacement = TOOLS[index][0];
       // Never discard an author's selection when applying a Markdown tool.

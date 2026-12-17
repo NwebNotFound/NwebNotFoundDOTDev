@@ -4,7 +4,10 @@ non-admin -> 404 window), new post, autosave, server preview, tags, publish, the
 a stale second tab gets the conflict banner instead of overwriting, phone Text/Vorschau switch.
 Args: BASE ADMIN_COOKIE [OTHER_COOKIE]  (name=value; OTHER = signed in, not admin)."""
 import os
+import re
+import struct
 import sys
+import zlib
 from urllib.parse import unquote, urlsplit
 from playwright.sync_api import sync_playwright, expect
 
@@ -31,6 +34,15 @@ def ctx_for(br, width, cookie="", night=False):
 
     c.route("**/*", route)
     return c
+
+
+def png(width, height, rgb):
+    """A small solid-colour PNG, no imaging library needed."""
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
 def shot(pg, name):
@@ -178,6 +190,58 @@ with sync_playwright() as p:
     assert rp.status == 200 and pub.locator("#app-blog-post .post h1").inner_text() == "Editor im Fenster"
     pub.close()
     print("PASS editor: new post, autosave, sanitised preview, tags, publish, post address in the window")
+
+    # pictures in the text: toolbar button -> dialog -> upload -> Markdown at the cursor; paste opens the same dialog
+    body = win.locator("[name=body]")
+    body.fill("Vorher.\n\nNachher.")
+    body.evaluate("t => t.setSelectionRange(8, 8)")
+    win.locator('[data-md-ins="5"]').click()
+    dlg = win.locator("[data-img-dialog]")
+    expect(dlg).to_be_visible()
+    expect(dlg.locator("[data-img-apply]")).to_be_disabled()
+    dlg.locator("[data-img-file]").set_input_files({"name": "foto.png", "mimeType": "image/png", "buffer": png(40, 30, (200, 80, 40))})
+    expect(dlg.locator("[data-img-apply]")).to_be_enabled(timeout=10000)
+    expect(dlg.locator("[data-img-preview]")).to_be_visible()
+    dlg.locator("[data-img-alt]").fill("Ein roter Test [Bild]")
+    shot(pg, "editor-picture-dialog-1280.png")
+    dlg.locator("[data-img-apply]").click()
+    expect(dlg).to_be_hidden(timeout=10000)
+    text = body.input_value()
+    m = re.search(r"!\[Ein roter Test  Bild\]\(/api/img/([0-9a-f]{64})\)", text)
+    assert m and text.startswith("Vorher.\n\n!["), ("picture inserted on its own paragraph", text)
+    assert text.endswith(")\n\nNachher.") or ")\n\nNachher." in text, text
+    expect(body).to_be_focused()
+    key = m.group(1)
+    win.locator("[data-wide]").click()
+    img = win.locator("[data-rendered] img")
+    expect(img).to_have_attribute("src", f"/api/img/{key}")
+    pg.wait_for_function("() => { const i = document.querySelector('[data-rendered] img'); return i && i.complete && i.naturalWidth === 40; }", timeout=10000)
+    pg.keyboard.press("Escape")
+    # paste: a clipboard image opens the dialog with the picture already prepared; Escape cancels and writes nothing
+    before = body.input_value()
+    body.evaluate("""t => { const c = document.createElement('canvas'); c.width = 8; c.height = 8; const x = c.getContext('2d'); x.fillStyle = '#2a6'; x.fillRect(0,0,8,8);
+        return new Promise(done => c.toBlob(b => { const d = new DataTransfer(); d.items.add(new File([b], 'clip.png', {type: 'image/png'}));
+        t.dispatchEvent(new ClipboardEvent('paste', {clipboardData: d, bubbles: true, cancelable: true})); done(); }, 'image/png')); }""")
+    expect(dlg).to_be_visible()
+    expect(dlg.locator("[data-img-apply]")).to_be_enabled(timeout=10000)
+    pg.keyboard.press("Escape")
+    expect(dlg).to_be_hidden()
+    assert body.input_value() == before, "cancelling inserts nothing"
+    # a non-image file dropped on the text is refused with a message, not opened by the browser
+    pg.wait_for_function("() => /✓/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
+    pg.wait_for_timeout(2500)
+    body.evaluate("""t => { const d = new DataTransfer(); d.items.add(new File(['x'], 'a.txt', {type: 'text/plain'})); t.dispatchEvent(new DragEvent('drop', {dataTransfer: d, bubbles: true, cancelable: true})); }""")
+    expect(win.locator("[data-as]")).to_contain_text("kein Bild")
+    # the post is live and autosaves: a visitor sees the picture (immutable cache), a draft's picture stays private
+    win.locator(".edtop [data-savebtn]").click()
+    pg.wait_for_function("() => /✓/.test(document.querySelector('[data-as]').textContent)", timeout=10000)
+    anon = ctx_for(br, 1280); ap = anon.new_page()
+    ap.goto(f"https://{H}/blog/editor-im-fenster", wait_until="load")
+    shown = ap.locator(f'#app-blog-post img[src="/api/img/{key}"]')
+    expect(shown).to_have_count(1)
+    ap.wait_for_function("k => { const i = document.querySelector('#app-blog-post img[src=\"/api/img/' + k + '\"]'); return i && i.complete && i.naturalWidth === 40; }", arg=key, timeout=10000)
+    anon.unroute_all(behavior="ignoreErrors"); anon.close()
+    print("PASS editor: picture button, upload, Markdown at the cursor, paste dialog, preview, public post shows it")
 
     # a stale second tab: the other tab saved first, this one gets the conflict banner and writes nothing
     c2 = ctx_for(br, 1280, ADMIN); pg2 = c2.new_page()
