@@ -36,7 +36,7 @@
 .ch-tabs a:focus-visible{outline:2px solid var(--ch-link);outline-offset:-4px}
 .ch-tabs a.fresh::after{content:"";display:inline-block;width:7px;height:7px;margin-left:6px;background:#c8401f}
 /* The tools stay in view when the filter words scroll sideways on a phone. */
-.ch-tools{position:sticky;right:0;display:flex;margin-left:auto;padding-left:8px;background:var(--pn)}
+.ch-tools{position:sticky;right:0;display:flex;margin-left:auto;padding-left:8px;background:var(--pn);box-shadow:6px 0 0 var(--pn)}
 @container chirp (max-width:600px){.ch-tools{padding-left:2px;border-left:1px solid var(--ch-rule)}}
 .ch-tools a{min-width:38px;padding:2px 8px}
 .ch-i{flex:none;width:14px;height:14px;fill:currentColor;shape-rendering:crispEdges}
