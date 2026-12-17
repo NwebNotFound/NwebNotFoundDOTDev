@@ -1018,7 +1018,7 @@ try {
     ok(shelf.t.includes("blank-cover cloth-") && /Roman · 3 Kapitel/.test(shelf.t), "Regal: Serie ohne Cover bekommt ein Stoff-Cover, Kapitelzahl");
     ok(shelf.t.includes('href="/writing/cardbound/fixture-book"') && shelf.t.includes("Fixture Book") && shelf.t.includes('class="plate"') && shelf.t.includes("fixture-book.png") && shelf.t.includes("3 Kapitel"), "Regal: Card Bound-Buch mit Pixel-Plakette auf Stoff-Cover");
     ok(shelf.t.includes('href="/writing/haru/src-stories-last-stop-md"') && shelf.t.includes("/content-assets/covers/haru-last-stop.jpg") && shelf.t.includes('href="/writing/haru/src-skits-fixture-skit-md"'), "Regal: Haru-Kacheln, Cover nach Item-ID, ohne Cover = Stoff");
-    ok(shelf.t.includes("FIXTURE warning: violence and &lt;b&gt;death&lt;/b&gt;.") && !shelf.t.includes("<b>death</b>"), "Regal: Inhaltshinweis steht an der Kachel (escaped)");
+    ok(shelf.t.includes("FIXTURE warning: violence and death.") && !shelf.t.includes("<b>death</b>") && !shelf.t.includes("&lt;b&gt;"), "Regal: Inhaltshinweis steht als klarer Text an der Kachel (keine Tags, roh oder escaped)");
     ok(!shelf.t.includes("Fixture Secret") && !shelf.t.includes("Fixture Soon"), "Regal: published:false und comingSoon fehlen");
     ok(shelf.t.includes("Alle Texte sind auf Englisch"), "Regal (DE): sagt, dass die Haru-Texte englisch sind");
     const shelfEn = await hub("/en/writing");

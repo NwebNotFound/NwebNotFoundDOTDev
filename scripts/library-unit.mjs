@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   parseFrontmatter, haruHidden, normaliseHaruManifest, parseHaruText, normaliseCardBound, cachedText, loadHaruManifest,
   loadHaruText, loadCardBound, guardMarkdown, MD_MAX_LINE, MD_MAX_QUOTE, clothIndex, continueAt, buildShelf, blankCoverSvg, READ_KEY, haruKey, cbKey, siteKey,
-  HARU_MANIFEST_URL, CARDBOUND_LIBRARY_URL, CARDBOUND_LIBRARY_PAGE, LIMITS,
+  HARU_MANIFEST_URL, CARDBOUND_LIBRARY_URL, CARDBOUND_LIBRARY_PAGE, LIMITS, warnText,
 } from "../src/library.js";
 
 /* ---- frontmatter ---- */
@@ -242,5 +242,13 @@ assert.equal(buildShelf().sections[0].tiles.length, 0, "empty input is fine");
   assert.equal(leadClass(`<p>\u201C${long}\u201D</p>`), "drop nodrop", "a quotation mark would be swallowed by the cap");
   assert.equal(leadClass("<p><strong>Bang!</strong></p><p>x</p>"), "drop nodrop", "a one-liner gets no cap");
 }
+
+/* ---- content warnings are plain text (Nils 17 Dec: no visible tags) ---- */
+assert.equal(warnText("FIXTURE warning: violence and <b>death</b>.", 200), "FIXTURE warning: violence and death.");
+assert.equal(warnText("**Content warning:** gore &amp; death", 200), "gore & death");
+assert.equal(warnText("> graphic violence, `blood`", 200), "graphic violence, blood");
+assert.equal(warnText("a &lt;script&gt;x&lt;/script&gt; b", 200), "a x b", "an encoded tag is removed too, not shown");
+assert.equal(warnText("graphic violence, body horror, blood/gore, death, and threat.", 200), "graphic violence, body horror, blood/gore, death, and threat.", "the real HaruReader warning is unchanged");
+assert.equal(warnText(42, 200), "");
 
 console.log("library-unit: ok");

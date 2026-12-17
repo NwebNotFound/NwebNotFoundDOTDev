@@ -41,6 +41,12 @@ const CB_URL = /^https:\/\/cardbound\.nwebnotfound\.dev\/[A-Za-z0-9._~\/?#=&%+-]
 const CLEAN_INLINE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]/g;
 
 const str = (v, max) => (typeof v === "string" ? v.replace(CLEAN_INLINE, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
+/* A content warning is shown as plain text: decode the common entities, then drop HTML tags and Markdown
+ * emphasis (**, __, `, a leading quote marker). Output is still escaped where it is printed. */
+const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", nbsp: " " };
+export const warnText = (v, max) => typeof v === "string"
+  ? str(v.replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/g, (_, k) => ENT[k]).replace(/<[^>]*>?/g, "").replace(/\*\*|__|`/g, "").replace(/^\s*>\s?/, "").replace(/^content warning:\s*/i, ""), max)
+  : "";
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const posInt = (v, max = 1e9) => (Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), max) : 0);
 const WORDS_PER_MINUTE = 200;
@@ -145,7 +151,7 @@ export function normaliseHaruManifest(json, now = Date.now()) {
     out.push({
       id, title, kind: str(it.kind, 40) || "story", path, textUrl: HARU_BASE + path,
       preview: str(it.preview ?? it.excerpt, LIMITS.preview), words, minutes: minutesFor(words), tags,
-      contentWarning: str(it.contentWarning, LIMITS.warning) || null, canon: it.canon === true,
+      contentWarning: warnText(it.contentWarning, LIMITS.warning) || null, canon: it.canon === true,
       lang: "en", cover: HARU_COVERS[id] || null, originalUrl: HARU_HOME,
       ...(typeof it.sequenceId === "string" && ID_SEQ.test(it.sequenceId) && posInt(Number(it.sequenceOrder), 999) ? { sequence: it.sequenceId, seqOrder: posInt(Number(it.sequenceOrder), 999) } : {}),
     });
@@ -200,7 +206,7 @@ export function parseHaruText(text, item, now = Date.now()) {
   if (haruHidden(meta, now) || !body) return { hidden: true, meta: {}, body: "" };
   const clean = cleanHaruBody(body);
   if (!clean.body) return { hidden: true, meta: {}, body: "" };
-  const warning = str(meta.contentwarning ?? meta["content-warning"], LIMITS.warning) || item?.contentWarning || str(clean.warning, LIMITS.warning) || null;
+  const warning = warnText(meta.contentwarning ?? meta["content-warning"], LIMITS.warning) || item?.contentWarning || warnText(clean.warning, LIMITS.warning) || null;
   return { hidden: false, meta, body: guardMarkdown(clean.body), contentWarning: warning };
 }
 
@@ -240,7 +246,7 @@ export function normaliseCardBound(json) {
       originalUrl: typeof b.url === "string" && CB_URL.test(b.url) ? b.url : CARDBOUND_LIBRARY_PAGE,
       // 96x80 landscape pixel art on the game's own host; anything else becomes a blank cover
       cover: typeof b.cover === "string" && CB_COVER.test(b.cover) ? { src: b.cover, width: 96, height: 80, pixel: true } : null,
-      contentWarning: str(b.contentWarning, LIMITS.warning) || null,
+      contentWarning: warnText(b.contentWarning, LIMITS.warning) || null,
       chapters, words, minutes: minutesFor(words), lang: "en",
     });
   }
