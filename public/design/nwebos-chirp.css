@@ -39,7 +39,12 @@
 .ch-tools{position:sticky;right:0;display:flex;margin-left:auto;padding-left:8px;background:var(--pn);box-shadow:6px 0 0 var(--pn)}
 /* Words that run under the tools fade out there, so a cut-off tab reads as "scrolls on" and not as broken. */
 .ch-tools::before{content:"";position:absolute;top:0;bottom:0;right:100%;width:22px;background:linear-gradient(90deg,transparent,var(--pn));pointer-events:none}
-@container chirp (max-width:600px){.ch-tools{padding-left:2px;border-left:1px solid var(--ch-rule)}}
+@container chirp (max-width:600px){.ch-tools{padding-left:2px;border-left:1px solid var(--ch-rule)}
+ /* on a phone the cue is wider and carries a chevron, so "Lesen/Reading" under the tools reads as "more this way" */
+ .ch-tools::before{content:"›"/"";display:flex;align-items:center;justify-content:flex-end;width:40px;padding-right:3px;box-sizing:border-box;color:var(--ch-link);font:700 18px/1 var(--f);background:linear-gradient(90deg,transparent,var(--pn) 55%)}}
+/* the cue goes away once the strip is scrolled to its end (browsers without scroll timelines keep it) */
+@supports (animation-timeline:scroll()){.ch-tools::before{animation:ch-cue linear both;animation-timeline:scroll(nearest x)}}
+@keyframes ch-cue{0%,92%{opacity:1}100%{opacity:0}}
 .ch-tools a{min-width:38px;padding:2px 8px}
 .ch-i{flex:none;width:14px;height:14px;fill:currentColor;shape-rendering:crispEdges}
 .ch-tools .ch-i{width:15px;height:15px}
