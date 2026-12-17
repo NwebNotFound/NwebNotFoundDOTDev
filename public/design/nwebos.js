@@ -836,9 +836,11 @@
         if (action.icon) b.prepend(action.icon);
         if (action.className) b.className = action.className;
         b.onclick = function (e) {
-          dismissWindowMenu(!e.detail);
-          if (e.detail) backToContent(el);
+          // The command runs with focus on its menu, so a dialog it opens returns there on close. Only a command
+          // that left focus on the menu (Maximize, a view toggle) hands it back to the content after a click.
+          dismissWindowMenu(true);
           action.run();
+          if (e.detail && document.activeElement === trigger) backToContent(el);
         };
         panel.appendChild(b);
       });

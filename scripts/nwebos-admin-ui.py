@@ -284,19 +284,19 @@ with sync_playwright() as p:
     shot(viewer, "chirp-1280-pinned.png"); shot(pg, "admin-1280-news-pinned.png")
     pin_b.click(); expect(pin_b).to_have_attribute("aria-pressed", "true"); expect(pin_a).to_have_attribute("aria-pressed", "false")
     expect(profile_pin()).to_contain_text("UI-Pin-B")
-    viewer.locator('.win.focus .ch-pin a').click(); viewer.wait_for_load_state("load")
+    viewer.locator('.win.focus .ch-pinned a.ch-ref').click(); viewer.wait_for_load_state("load")
     expect(viewer.locator(f'.win.focus [data-entry="release-{pinned_rows[1]}"]').first).to_be_visible()
     pin_b.click(); expect(pin_b).to_have_attribute("aria-pressed", "false"); expect(profile_pin()).to_have_count(0)
     # The local server has no game feed, so one Card Bound post is put into the answer the list reads.
     pg.route("**/api/changelog?view=chirp*", lambda r: r.fulfill(content_type="text/html", body='<ol class="ch-tl"><li><h3><time>1.11.2026</time></h3><ul><li class="ch-row" data-t="cardbound" data-entry="cardbound:updates:ui-pin"><b><a href="#">UI Pin Post</a></b></li></ul></li></ol>'))
     pg.locator('.win.focus [data-f="cardbound"]').click()
     pin_c = pg.locator('.win.focus [data-pin-id="cardbound:updates:ui-pin"]'); pin_c.click(); expect(pin_c).to_have_attribute("aria-pressed", "true")
-    assert API("GET", "/api/admin/home")["blocks"]["chirp.pins"]["*"]["data"] == {"website": "", "cardbound": "cardbound:updates:ui-pin"}
+    assert API("GET", "/api/admin/home")["blocks"]["chirp.pins"]["*"]["data"] == {"website": "", "cardbound": "cardbound:updates:ui-pin", "blog": "", "music": "", "stories": ""}
     pin_c.click(); expect(pin_c).to_have_attribute("aria-pressed", "false")
     pg.locator('.win.focus [data-f=""]').click(); pin_a.click(); expect(pin_a).to_have_attribute("aria-pressed", "true")
     for i in pinned_rows:
         assert remove(f"/api/admin/changelog/{i}")["deleted"] == 1
-    viewer.goto(f"https://{H}/chirp", wait_until="load"); expect(viewer.locator(".ch-pin")).to_have_count(0)
+    viewer.goto(f"https://{H}/chirp", wait_until="load"); expect(viewer.locator(".ch-row.is-pinned")).to_have_count(0)
     version = API("GET", "/api/admin/home")["blocks"]["chirp.pins"]["*"]["version"]
     API("PATCH", "/api/admin/home/chirp.pins", {"lang": "*", "version": version, "data": {"website": "", "cardbound": ""}})
     viewer_ctx.unroute_all(behavior="ignoreErrors"); viewer_ctx.close()
