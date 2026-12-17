@@ -1,0 +1,9 @@
+{
+  "name": "Fixture HaruReader",
+  "items": [
+    { "id": "src-stories-last-stop-md", "kind": "short story", "title": "Last Stop", "path": "src/stories/last-stop.md", "preview": "FIXTURE preview of the last stop.", "words": 900, "tags": ["train"], "contentWarning": "FIXTURE warning: violence and <b>death</b>.", "canon": false },
+    { "id": "src-skits-fixture-skit-md", "kind": "skit", "title": "Fixture Skit", "path": "src/skits/fixture-skit.md", "preview": "A skit without a cover.", "words": 300, "contentWarning": "FIXTURE skit warning.", "canon": false },
+    { "id": "src-stories-secret-md", "kind": "story", "title": "Fixture Secret", "path": "src/stories/secret.md", "words": 100, "published": false, "contentWarning": "x" },
+    { "id": "src-stories-soon-md", "kind": "story", "title": "Fixture Soon", "path": "src/stories/soon.md", "words": 100, "comingSoon": true, "contentWarning": "x" }
+  ]
+}

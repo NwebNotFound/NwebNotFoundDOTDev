@@ -162,8 +162,15 @@ if (await globalThis.fetch(BASE + "/", { headers: { host: HOST }, signal: AbortS
   console.log(`Port ${PORT} ist schon belegt (anderer wrangler dev?). Beenden oder E2E_PORT setzen.`); process.exit(2);
 }
 fs.rmSync(PERSIST, { recursive: true, force: true });
+// Bibliothek fixtures (T-83): a loopback server (own process: the browser scripts block this one) stands in for
+// HaruReader and Card Bound. The Worker reaches it only through LIBRARY_FIXTURE_ORIGIN (.dev.vars, loopback only,
+// see src/library-env.js); the e2e flips its state per check.
+const LIB_PORT = +(process.env.E2E_LIB_PORT || PORT + 40);
+const libServer = spawn(process.execPath, [ROOT + "scripts/library-fixture-server.mjs", String(LIB_PORT)], { stdio: "ignore" });
+for (let i = 0; i < 40 && !(await globalThis.fetch(`http://127.0.0.1:${LIB_PORT}/__mode`).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 100));
+const libMode = (s) => globalThis.fetch(`http://127.0.0.1:${LIB_PORT}/__mode?s=${encodeURIComponent(JSON.stringify(s))}`).then((r) => r.text());
 const hadDV = fs.existsSync(DV); if (hadDV) fs.copyFileSync(DV, DV + ".e2e-bak");
-fs.writeFileSync(DV, `MC_INGEST_TOKEN=${TOK}\nSESSION_SECRET=${SECRET}\nPIXELWAND_OWNER_DISCORD_ID=${D1}\nDISCORD_CLIENT_ID=1\nDISCORD_CLIENT_SECRET=x\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\nFEEDBACK_ADMIN_TOKEN=e2e-admin\nCHANGELOG_TOKEN=e2e-changelog\nPRICE_RESET_AT=${RESET}\n`);
+fs.writeFileSync(DV, `MC_INGEST_TOKEN=${TOK}\nSESSION_SECRET=${SECRET}\nPIXELWAND_OWNER_DISCORD_ID=${D1}\nDISCORD_CLIENT_ID=1\nDISCORD_CLIENT_SECRET=x\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\nFEEDBACK_ADMIN_TOKEN=e2e-admin\nCHANGELOG_TOKEN=e2e-changelog\nPRICE_RESET_AT=${RESET}\nLIBRARY_FIXTURE_ORIGIN=http://127.0.0.1:${LIB_PORT}\n`);
 console.log("Schema …"); execSync(`npx wrangler d1 execute DB --local --persist-to ${PERSIST} --file schema.sql`, { cwd: ROOT, stdio: "ignore" });
 { let okS = true; try { execSync(`bash scripts/schema-check.sh --local --persist-to ${PERSIST}`, { cwd: ROOT, stdio: "ignore" }); } catch { okS = false; } ok(okS, "schema.sql erfüllt scripts/schema-check.sh (deploy.sh-Vorabprüfung)"); }
 console.log((await localDb()) ? "Fixture-SQL: node:sqlite direkt auf die lokale D1" : "Fixture-SQL: wrangler d1 execute (node:sqlite fehlt)");
@@ -181,7 +188,7 @@ const wdTail = () => { try { return fs.readFileSync(WD_LOG, "utf8").slice(-2000)
 const GENERATED = ["src/generated/content.js", "src/generated/feeds.js"].map((rel) => ROOT + rel);
 const hadGenerated = GENERATED.map((file) => fs.existsSync(file));
 GENERATED.forEach((file, i) => { if (hadGenerated[i]) fs.copyFileSync(file, file + ".e2e-bak"); });
-const cleanup = () => { killTree(wd); fs.rmSync(DV, { force: true }); if (hadDV) fs.renameSync(DV + ".e2e-bak", DV); GENERATED.forEach((file, i) => { if (hadGenerated[i]) { try { fs.renameSync(file + ".e2e-bak", file); } catch {} } }); };
+const cleanup = () => { try { libServer.kill(); } catch {} killTree(wd); fs.rmSync(DV, { force: true }); if (hadDV) fs.renameSync(DV + ".e2e-bak", DV); GENERATED.forEach((file, i) => { if (hadGenerated[i]) { try { fs.renameSync(file + ".e2e-bak", file); } catch {} } }); };
 process.on("exit", () => { try { if (sqliteDb) sqliteDb.close(); } catch { /* closed */ } cleanup(); });
 for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129], ["SIGBREAK", 149]]) process.on(sig, () => process.exit(code));
 process.on("uncaughtException", (e) => { console.log("Fehler:", e?.stack || e); process.exit(1); });
@@ -924,10 +931,10 @@ try {
     const list = await hub("/writing");
     // Texte window (NwebOS only since fix/nwebos-no-optout): the series with its chapters, short texts below; no
     // kind/tag filters any more (Planner default), drafts never.
-    ok(list.s === 200 && list.t.includes('data-app="writing"') && list.t.includes("TEST FIXTURE Chapter one") && list.t.includes("TEST FIXTURE Hello world"), "GET /writing → 200, Texte-Fenster mit Serie und Kurztexten", list.s);
+    ok(list.s === 200 && list.t.includes('data-app="writing"') && list.t.includes("Test Fixture Series") && list.t.includes("TEST FIXTURE Hello world"), "GET /writing → 200, Regal mit Serie und Kurztexten", list.s);
     ok(list.t.includes("TEST FIXTURE English post") && !list.t.includes("TEST FIXTURE Draft post"), "Texte: kein draft");
     const en = await hub("/en/writing");
-    ok(en.s === 200 && /<html lang="en"/.test(en.t) && en.t.includes("Short texts"), "/en/writing → englische Oberfläche", en.s);
+    ok(en.s === 200 && /<html lang="en"/.test(en.t) && en.t.includes("Short text"), "/en/writing → englische Oberfläche", en.s);
 
     const post = await hub("/writing/test-fixture-hello");
     ok(post.s === 200 && post.t.includes('data-app="text"') && post.t.includes("TEST FIXTURE Hello world") && post.t.includes('<article class="page"') && post.t.includes("Min. Lesezeit"), "Text → 200 im Text-Fenster mit Reader und Lesezeit", post.s);
@@ -998,6 +1005,74 @@ try {
     // Feed links on the pages: the NwebOS head and the Abonnieren pills (#123); the old list footnote and the per-page
     // series/story links went with the old pages.
     ok(!/utm_|feedburner|feedproxy/i.test(rss.t), "Feed ohne Tracking-Parameter und ohne Drittanbieter-Dienst");
+  }
+  console.log("7d2) Bibliothek: Regal, Buchseiten, Leser (lokale Fixtures statt Netz)");
+  {
+    const hub = (path, opt = {}) => req(path, { testHost: "nwebnotfound.dev", ...opt });
+    await libMode({ cb: "live", haru: "ok" });
+    const shelf = await hub("/writing");
+    ok(shelf.s === 200 && shelf.t.includes('data-app="writing"') && ["nils", "cardbound", "haru"].every((x) => shelf.t.includes(`data-shelf="${x}"`)), "Regal /writing: Abschnitte Nils, Card Bound, Harutronic", String(shelf.s));
+    ok(shelf.t.includes('href="/writing/series/test-fixture-serie"') && shelf.t.includes("Test Fixture Series") && shelf.t.includes('href="/writing/test-fixture-hello"'), "Regal: eigene Serie (Serienseite) und Kurztext als Kacheln");
+    ok(shelf.t.includes("blank-cover cloth-") && /Roman · 3 Kapitel/.test(shelf.t), "Regal: Serie ohne Cover bekommt ein Stoff-Cover, Kapitelzahl");
+    ok(shelf.t.includes('href="/writing/cardbound/fixture-book"') && shelf.t.includes("Fixture Book") && shelf.t.includes('class="plate"') && shelf.t.includes("fixture-book.png") && shelf.t.includes("3 Kapitel"), "Regal: Card Bound-Buch mit Pixel-Plakette auf Stoff-Cover");
+    ok(shelf.t.includes('href="/writing/haru/src-stories-last-stop-md"') && shelf.t.includes("/content-assets/covers/haru-last-stop.jpg") && shelf.t.includes('href="/writing/haru/src-skits-fixture-skit-md"'), "Regal: Haru-Kacheln, Cover nach Item-ID, ohne Cover = Stoff");
+    ok(shelf.t.includes("FIXTURE warning: violence and &lt;b&gt;death&lt;/b&gt;.") && !shelf.t.includes("<b>death</b>"), "Regal: Inhaltshinweis steht an der Kachel (escaped)");
+    ok(!shelf.t.includes("Fixture Secret") && !shelf.t.includes("Fixture Soon"), "Regal: published:false und comingSoon fehlen");
+    ok(shelf.t.includes("Alle Texte sind auf Englisch"), "Regal (DE): sagt, dass die Haru-Texte englisch sind");
+    const shelfEn = await hub("/en/writing");
+    ok(shelfEn.s === 200 && shelfEn.t.includes(">Library<") && shelfEn.t.includes('href="/en/writing/haru/src-stories-last-stop-md"') && shelfEn.t.includes("Content warning") && shelfEn.t.includes("chapters") , "Regal (EN): Überschriften, Links mit /en, Inhaltshinweis");
+
+    const hb = await hub("/writing/haru/src-stories-last-stop-md");
+    ok(hb.s === 200 && hb.t.includes('data-app="lib-book"') && hb.t.includes("Inhaltshinweis") && hb.t.includes("FIXTURE warning") && hb.t.includes('href="/writing/haru/src-stories-last-stop-md/read"') && hb.t.includes("Dieser Text ist auf Englisch") && hb.t.includes("https://nwebnotfound.github.io/HaruReader/") && hb.t.includes("Harutronic / HaruReader"), "Haru-Buchseite: Cover, Warnung, Englisch-Hinweis, Quelle mit Link", String(hb.s));
+    const hr = await hub("/writing/haru/src-stories-last-stop-md/read");
+    const iw = hr.t.indexOf("FIXTURE warning"), it = hr.t.indexOf("FIXTURE-TEXT-ONE");
+    ok(hr.s === 200 && iw > 0 && it > iw && hr.t.includes('data-read="haru:src-stories-last-stop-md"'), "Haru-Leser: Inhaltshinweis steht vor dem Text, Lesefortschritt-Schlüssel", `${hr.s} ${iw} ${it}`);
+    ok(!hr.t.includes("alert(\"haru-xss\")") && !hr.t.includes("<script>alert") && !/href="javascript:/i.test(hr.t) && (hr.t.match(/<h1>Last Stop<\/h1>/g) || []).length === 1, "Haru-Text läuft durch den Sanitizer (kein Skript, kein javascript:-Link, Titel nur einmal)");
+    const hrEn = await hub("/en/writing/haru/src-stories-last-stop-md/read");
+    ok(hrEn.s === 200 && hrEn.t.includes("Content warning") && hrEn.t.includes("This text is in English") && hrEn.t.includes('href="/en/writing/haru/src-stories-last-stop-md"'), "Haru-Leser (EN)");
+    ok((await hub("/writing/haru/src-stories-secret-md")).s === 404 && (await hub("/writing/haru/src-stories-secret-md/read")).s === 404 && (await hub("/writing/haru/gibt-es-nicht")).s === 404, "Haru: versteckte und unbekannte Texte → 404-Fenster");
+
+    const cb = await hub("/writing/cardbound/fixture-book");
+    ok(cb.s === 200 && cb.t.includes('data-app="lib-book"') && cb.t.includes("The Second Page") && cb.t.includes('href="/writing/cardbound/fixture-book/1"') && cb.t.includes("FIXTURE summary") && cb.t.includes("01.12.2026"), "Card Bound-Buchseite: Kapitelliste, Zusammenfassung, Datum (DE)", String(cb.s));
+    ok((await hub("/en/writing/cardbound/fixture-book")).t.includes("1 Dec 2026"), "Card Bound-Buchseite (EN): Datum englisch");
+    const c1r = await hub("/writing/cardbound/fixture-book/1"), c2r = await hub("/writing/cardbound/fixture-book/2"), c3r = await hub("/writing/cardbound/fixture-book/3");
+    ok(c1r.s === 200 && c1r.t.includes("FIXTURE-CB-ONE") && c1r.t.includes("&lt;img src=x onerror=alert(1)&gt; escaped &amp; plain") && !c1r.t.includes("<img src=x"), "Card Bound-Kapitel: Absätze als escaped Klartext");
+    ok(c2r.t.includes('href="/writing/cardbound/fixture-book/1" data-prev') && c2r.t.includes('href="/writing/cardbound/fixture-book/3" data-next') && c2r.t.includes("Kapitel 2 von 3") && c2r.t.includes('data-read="cb:fixture-book:2"'), "Card Bound-Leser: zurück/weiter, n von N, Fortschrittsschlüssel");
+    ok(c3r.t.includes("Zurück zum Buch") && !c3r.t.includes("data-next") && (await hub("/writing/cardbound/fixture-book/4")).s === 404, "Card Bound-Leser: letztes Kapitel und Kapitel außerhalb → 404");
+    const num = await hub("/writing/cardbound/12");
+    ok(num.s === 200 && num.t.includes('data-app="lib-book"') && num.t.includes("FIXTURE-NUMBERED") === false && num.t.includes("Numbered Book"), "Buch mit Zahl als ID ist ein Buch, kein Kapitel einer Serie", String(num.s));
+
+    // old routes keep working next to the new ones
+    const oldS = await hub("/writing/series/test-fixture-serie"), oldC = await hub("/writing/test-fixture-serie/2"), alias = await hub("/writing/cardbound");
+    ok(oldS.s === 200 && oldS.t.includes("Chapter three (archived)") && oldC.s === 200 && alias.s === 302 && alias.h.get("location") === "/writing", "alte Adressen: Serienseite, Kapitel, /writing/cardbound → Regal");
+    const feedL = await hub("/writing/feed.xml");
+    ok(feedL.s === 200 && !feedL.t.includes("fixture-book") && !feedL.t.includes("last-stop"), "RSS-Feed enthält keine Bibliotheksbücher");
+
+    // Card Bound route not live yet: one honest link, no invented books
+    await libMode({ cb: "404" });
+    const s404 = await hub("/writing");
+    ok(s404.s === 200 && !s404.t.includes("Fixture Book") && s404.t.includes('href="https://cardbound.nwebnotfound.dev/updates"') && s404.t.includes("Diese Bibliothek liegt im Spiel selbst") && (await hub("/writing/cardbound/fixture-book")).s === 404, "Card Bound (Route noch 404): ein ehrlicher Link, keine Bücher, Buchseite 404");
+    // unreachable: message + link to the original, never a 500
+    await libMode({ cb: "down", haru: "down" });
+    const sd = await hub("/writing"), sdEn = await hub("/en/writing");
+    ok(sd.s === 200 && sd.t.includes("Gerade nicht erreichbar") && sd.t.includes("HaruReader/") && sd.t.includes("Test Fixture Series") && sdEn.t.includes("Not reachable right now"), "Quellen nicht erreichbar: Hinweis DE/EN mit Link, eigene Bücher bleiben", String(sd.s));
+    const hd = await hub("/writing/haru/src-stories-last-stop-md/read"), cd = await hub("/writing/cardbound/fixture-book/1");
+    ok(hd.s === 503 && hd.t.includes("Gerade nicht erreichbar") && hd.t.includes("https://nwebnotfound.github.io/HaruReader/") && cd.s === 503 && cd.t.includes("https://cardbound.nwebnotfound.dev/updates"), "Leser bei ausgefallener Quelle: 503-Fenster mit Original-Link, kein 500", `${hd.s} ${cd.s}`);
+    // a source that never answers: the Worker's own timeout ends the wait
+    await libMode({ cb: "live", haru: "hang" });
+    const t0 = Date.now(), sh = await hub("/writing");
+    ok(sh.s === 200 && sh.t.includes("Gerade nicht erreichbar") && Date.now() - t0 < 12000, "Quelle antwortet nie: Zeitlimit, Regal trotzdem 200", `${sh.s} ${Date.now() - t0} ms`);
+    await libMode({ cb: "live", haru: "ok" });
+
+    // progress keys: only for what exists
+    const P = (key, pct = 40) => req("/api/blog/progress", { method: "POST", cookie: c1, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { key, pct } });
+    const [pa, pb, pc, pd, pe] = [await P("haru:src-stories-last-stop-md", 40), await P("cb:fixture-book:2", 40), await P("cb:fixture-book:9"), await P("haru:gibt-es-nicht"), await P("haru:../x")];
+    ok(pa.s === 200 && pb.s === 200 && pc.s === 404 && pd.s === 404 && pe.s === 400, "Fortschritt haru:/cb: nur für Vorhandenes, falsche Form 400", [pa.s, pb.s, pc.s, pd.s, pe.s].join(" "));
+    const mine = await hub("/writing", { cookie: c1 });
+    ok(mine.t.includes("Weiterlesen · Kapitel 2") && mine.t.includes('<span class="cont">Weiterlesen</span>'), "Regal (angemeldet): Weiterlesen-Hinweis für Buch und Haru-Text");
+    const mineBook = await hub("/writing/cardbound/fixture-book", { cookie: c1 });
+    ok(mineBook.t.includes("Weiterlesen</a>") && mineBook.t.includes('href="/writing/cardbound/fixture-book/2"'), "Buchseite (angemeldet): Weiterlesen springt ins angefangene Kapitel");
+    sql("DELETE FROM blog_reads WHERE post_id LIKE 'haru:%' OR post_id LIKE 'cb:%'");
   }
   console.log("7e) Hub: Export (EPUB + Druckansicht)");
   {
@@ -1644,7 +1719,7 @@ try {
     const sec = (t, k) => { const a = t.indexOf(`id="app-${k}"`), b = t.indexOf('<section class="app"', a + 1); return a < 0 ? "" : t.slice(a, b < 0 ? undefined : b); };
     // D1 mirrors all chapters, but the short stories only exist in the build. Omit just
     // their heading and list so we compare the full window, including all closing tags.
-    const series = (t) => sec(t, "writing").replace(/<h3>Kurztexte<\/h3><ul class="dash">[\s\S]*?<\/ul>/, "");
+    const series = (t) => (/<li class="tile"><a href="\/writing\/series\/test-fixture-serie"[\s\S]*?<\/li>/.exec(sec(t, "writing")) || [""])[0];   // the series tile of the shelf
     const art = (t) => (t.match(/<article[\s\S]*?<\/article>/) || [""])[0].replace(/\n?<p class="rexpb">[\s\S]*?<\/aside>/, "").replace(/\n+/g, "\n");   // EPUBs exist only for built texts
     const md = (f) => fs.readFileSync(ROOT + "scripts/fixtures/content/" + f, "utf8").split(/^---$/m).slice(2).join("---").trim();
     const before = { list: series((await W("/writing")).t), ch1: art((await W("/writing/test-fixture-serie/1")).t), ch3: (await W("/writing/test-fixture-serie/3")).s, feed: (await req("/writing/feed.xml", { testHost: "nwebnotfound.dev" })).t };
@@ -1660,7 +1735,7 @@ try {
     const after = { list: series((await W("/writing")).t), ch1: art((await W("/writing/test-fixture-serie/1")).t), ch3: (await W("/writing/test-fixture-serie/3")).s, feed: (await req("/writing/feed.xml", { testHost: "nwebnotfound.dev" })).t };
     const diff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= a.length && a.length === b.length ? "=" : JSON.stringify([a.slice(Math.max(0, i - 80), i + 80), b.slice(Math.max(0, i - 80), i + 80)]); };
     const titles = (x) => [...x.matchAll(/<title>(?:<!\[CDATA\[)?([^<\]]*)/g)].map((m) => m[1]).filter((x) => /Chapter/.test(x)).join("|");   // the chapters (the built feed also carries the short-text fixtures)
-    ok(before.list.includes('href="/writing/test-fixture-serie/3"') && after.list === before.list && before.ch1.length > 0 && after.ch1 === before.ch1 && after.ch3 === 200 && before.ch3 === 200 && titles(after.feed) === titles(before.feed), "Texte (D1): Fenster, Kapiteltext, archiviertes Kapitel und Feed wie aus dem Build", [diff(before.list, after.list), diff(before.ch1, after.ch1), after.ch3, titles(after.feed)].join(" "));
+    ok(before.list.includes('href="/writing/series/test-fixture-serie"') && after.list === before.list && before.ch1.length > 0 && after.ch1 === before.ch1 && after.ch3 === 200 && before.ch3 === 200 && titles(after.feed) === titles(before.feed), "Texte (D1): Fenster, Kapiteltext, archiviertes Kapitel und Feed wie aus dem Build", [diff(before.list, after.list), diff(before.ch1, after.ch1), after.ch3, titles(after.feed)].join(" "));
     const ed = await WA("PATCH", `/api/admin/writing/${c1r.j.item.id}`, { title_de: "TEST FIXTURE Kapitel eins (neu)", version: 1 });
     const ch1b = await W("/writing/test-fixture-serie/1");
     const dr = await WA("POST", "/api/admin/writing", { series_id: se.j.item.id, kind: "story", chapter: 4, slug: "test-fixture-chapter-4", title_de: "Vier", body_de: "Viertes Kapitel." });
@@ -1928,6 +2003,8 @@ try {
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
   py("NwebOS: Abzeichen im Browser fehlgeschlagen", "scripts/nwebos-achievements-ui.py", BASE, await cookieFor("swordimport"));
   py("NwebOS-Apps im Browser fehlgeschlagen", "scripts/nwebos-apps-ui.py", BASE, c1);
+  await libMode({ cb: "live", haru: "ok" });
+  py("Bibliothek (Regal, Buchseiten, Leser, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-library-ui.py", BASE, process.env.E2E_SCREENS_DIR || "");
   py("NwebOS-Handy-Feinschliff im Browser fehlgeschlagen", "scripts/nwebos-phone-ui.py", BASE, c1);
   py("NwebOS-Handy-Sweep (Suche, Sheets, Toasts, Abonnieren) im Browser fehlgeschlagen", "scripts/nwebos-sweep-ui.py", BASE, c1);
   py("Mein Profil v3 (Tabs, Einstellungen, Spiele, Abzeichen, Einstiege) im Browser fehlgeschlagen", "scripts/nwebos-profile-ui.py", BASE, c1);

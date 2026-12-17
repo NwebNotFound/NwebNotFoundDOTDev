@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Bibliothek (T-83) in a real browser: the shelf at 1280/430/375 in day and night without horizontal overflow, a tile
+opens the book window without a page load, the Haru content warning is visible before the text, the reader remembers
+font size / wide column / paper in localStorage, the arrow keys move between chapters, tap targets are 44px on a phone,
+the shelf works without JavaScript. The Worker reads fixtures from the e2e's loopback server (no network).
+Args: BASE [SHOTS_DIR]."""
+import os
+import sys
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright
+
+BASE = sys.argv[1]
+SHOTS = sys.argv[2] if len(sys.argv) > 2 else ""
+H = "nwebnotfound.dev"
+fails = []
+
+
+def check(cond, msg):
+    print(("  ok  " if cond else "  FAIL ") + msg)
+    if not cond:
+        fails.append(msg)
+
+
+def ctx_for(br, width, night=False, js=True):
+    c = br.new_context(viewport={"width": width, "height": 800 if width > 700 else 760}, java_script_enabled=js)
+    c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast');%s}catch(e){}" % ("localStorage.setItem('summer-theme','summer-night');" if night else ""))
+
+    def route(r):
+        u = urlsplit(r.request.url)
+        if u.netloc != H:
+            r.abort(); return   # the cover plate of Card Bound lives on another host: blocked, the cloth cover stays
+        h = {k: v for k, v in r.request.all_headers().items() if not k.startswith(":")}
+        h["host"] = "mc.nwebnotfound.dev"; h["x-nnf-test-host"] = H
+        r.fulfill(response=r.fetch(url=BASE + u.path + ("?" + u.query if u.query else ""), headers=h, max_redirects=0))
+
+    c.route("**/*", route)
+    return c
+
+
+def shot(pg, name):
+    if SHOTS:
+        pg.wait_for_timeout(400); pg.screenshot(path=os.path.join(SHOTS, name))
+
+
+with sync_playwright() as p:
+    chrome = "/usr/bin/google-chrome"
+    br = p.chromium.launch(executable_path=chrome) if os.path.exists(chrome) else p.chromium.launch()
+    for width in (1280, 430, 375):
+        for night in (False, True):
+            c = ctx_for(br, width, night)
+            pg = c.new_page()
+            pg.goto("https://%s/writing" % H); pg.wait_for_selector(".shelf .tile")
+            tag = "%d %s" % (width, "night" if night else "day")
+            check(pg.locator(".shelf .tile").count() >= 5, "%s: shelf shows the tiles" % tag)
+            over = pg.evaluate("() => { const w = document.querySelector('.win.focus .wc, .wc') || document.body; return [w.scrollWidth, w.clientWidth]; }")
+            check(over[0] <= over[1] + 1, "%s: no horizontal overflow %s" % (tag, over))
+            ratio = pg.evaluate("() => { const b = document.querySelector('.shelf .cover').getBoundingClientRect(); return b.height / b.width; }")
+            check(abs(ratio - 1.5) < 0.05, "%s: covers are 2:3 (%.2f)" % (tag, ratio))
+            check(pg.locator(".shelf .tile a").first.bounding_box()["height"] >= 44, "%s: tiles are at least 44px tall" % tag)
+            shot(pg, "library-shelf-%d-%s.png" % (width, "n" if night else "d"))
+            c.close()
+
+    c = ctx_for(br, 1280)
+    pg = c.new_page()
+    pg.goto("https://%s/writing" % H); pg.wait_for_selector(".shelf .tile")
+    pg.locator('.wc .tile a[href="/writing/haru/src-stories-last-stop-md"]').click()
+    pg.wait_for_selector('.wc .lbook[data-source="haru"]')
+    check(pg.url.endswith("/writing/haru/src-stories-last-stop-md"), "tile opens the book window and the address follows")
+    check(pg.locator(".wc .lbook .cw").is_visible() and "FIXTURE warning" in pg.locator(".wc .lbook .cw").inner_text(), "book page: content warning visible")
+    pg.locator(".wc .lbook .btns a").click()
+    pg.wait_for_selector(".wc .rd[data-lib=haru] .drop")
+    warn_y = pg.locator(".wc .rd .cw").bounding_box()["y"]; text_y = pg.locator(".wc .rd .drop").bounding_box()["y"]
+    check(pg.locator(".wc .rd .cw").is_visible() and warn_y < text_y, "reader: warning sits above the text")
+    fs0 = float(pg.evaluate("() => parseFloat(getComputedStyle(document.querySelector('.wc .rd')).getPropertyValue('--fs'))") or 14)
+    pg.locator(".wc .rd [data-fs='1']").click(); pg.locator(".wc .rd [data-width]").click(); pg.locator(".wc .rd [data-paper]").click()
+    saved = pg.evaluate("() => JSON.parse(localStorage.getItem('nwebos.reader') || '{}')")
+    check(saved.get("fs") == fs0 + 1 and saved.get("wide") is True and saved.get("paper") == "night", "reader prefs saved in localStorage %s" % saved)
+    pg.reload(); pg.wait_for_selector(".wc .rd[data-lib=haru] .drop")
+    check(pg.locator(".wc .rd.wide").count() == 1 and pg.locator(".wc .rd.npaper").count() == 1, "reader prefs restored after reload")
+    c.close()
+
+    # chapters: arrow keys, tap targets on a phone
+    c = ctx_for(br, 375)
+    pg = c.new_page()
+    pg.goto("https://%s/writing/cardbound/fixture-book/2" % H); pg.wait_for_selector(".wc .rd[data-lib=cardbound] .drop")
+    for sel in (".wc .rd .rbar .tbtn", ".wc .rd .pn2 a"):
+        boxes = [b.bounding_box() for b in pg.locator(sel).all() if b.is_visible()]
+        check(boxes and all(b["height"] >= 43.5 for b in boxes), "phone: %s are 44px high" % sel)
+    pg.locator(".wc .rd .rscroll").focus(); pg.keyboard.press("ArrowRight")
+    pg.wait_for_function("() => location.pathname.endsWith('/fixture-book/3')")
+    check(True, "ArrowRight opens the next chapter")
+    pg.locator(".wc .rd .rscroll").focus(); pg.keyboard.press("ArrowLeft")
+    pg.wait_for_function("() => location.pathname.endsWith('/fixture-book/2')")
+    check(True, "ArrowLeft goes back")
+    shot(pg, "library-reader-375.png")
+    c.close()
+
+    # no JavaScript: the shelf and a reader are plain pages
+    c = ctx_for(br, 1280, js=False)
+    pg = c.new_page()
+    pg.goto("https://%s/writing" % H)
+    check(pg.locator(".shelf .tile").count() >= 5 and "FIXTURE warning" in pg.content(), "without JavaScript: shelf and warnings are in the page")
+    pg.goto("https://%s/writing/haru/src-stories-last-stop-md/read" % H)
+    html = pg.content()
+    check(0 < html.index("FIXTURE warning") < html.index("FIXTURE-TEXT-ONE"), "without JavaScript: warning before text")
+    c.close()
+    br.close()
+
+if fails:
+    print("FAILED:", *fails, sep="\n  ")
+    sys.exit(1)
