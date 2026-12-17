@@ -225,7 +225,7 @@ Dark theme = "summer night": deep navy `#141B33`, fireflies, stars, lanterns; sa
 - Posts and stories can embed or link photos, galleries, tracks and reviews (shortcodes, §4.3).
 - **Stories are a first-class section, not a side feature.** A serial story is published as a series with chapters, a series page (cover, blurb, status ongoing/complete, chapter list), previous/next navigation, reading progress and a comfortable reader mode (font size, light/night). Blog posts are the shorter, dated form.
 - Chapters are Markdown files (`content/writing/<series>/<nn>-<slug>.md`), so a whole story is versioned in git. Each chapter can be written in German or English and gets the automatic translation described above.
-- **Where stories come from (decided):** Nils writes **something new for the hub**. **Nothing from Harutronic or HaruReader is imported**; those projects stay separate and are never read by the site. Content is Markdown written in the studio editor or committed to the repo, and anything marked `draft` stays hidden.
+- **Where stories come from (decided):** Nils writes **something new for the hub**. ~~Nothing from Harutronic or HaruReader is imported~~ (superseded by Nils' 17 Dec decision, see "Bibliothek" below): the site shows only what HaruReader itself publishes, read live from its public manifest and never copied into the database, plus the Harutronic cover images for those items. Content is Markdown written in the studio editor or committed to the repo, and anything marked `draft` stays hidden.
 - The section has no content yet, so it launches with the first chapter Nils decides to publish; an empty state ("coming soon", with the mascot) covers the time until then.
 
 ### Export (EPUB and PDF)
@@ -322,7 +322,7 @@ Cut: Discord Activity, motion/video showcase.
 ### Answered (Nils, 2026-11-03, second round)
 - Photos: **yes.** Discord Activity: **skip.** Video: **no.** EPUB/PDF export: **yes.** Blog as RSS feed: **yes.** Look: **pixel-art anime blend.** Hermes MCP server: **wanted** (separate plan).
 
-- Harutronic: **not imported**; Nils writes a new story for the hub. HaruReader is no longer a source (questions 5 and 25 are closed). mc-stack is a **beta for Nils and his friends**, not a public server.
+- Harutronic: superseded on 17 Dec 2026 (see "Bibliothek"): HaruReader's published items appear on the shelf; Nils still writes his own new story for the hub. mc-stack is a **beta for Nils and his friends**, not a public server.
 
 ### Answered (Nils, 2026-11-03, third round)
 2. Theme: **summer day default, summer night dark mode.**
@@ -353,3 +353,12 @@ Also decided: Discord Activity and video stay cut; `/motion` becomes the element
 27. DOIs: OK to use Zenodo (free, permanent) for the works you choose, or no DOIs at all for now?
 28. Research author details: name only, or also affiliation (for example your university) and a contact address?
 22. Translations: should the original language always stay visible next to the translation, or only via a "show original" link?
+
+## Bibliothek (T-83, decided 17 Dec 2026)
+
+One library at `/writing`: a cover shelf with the sections Nils, Card Bound and Harutronic. A tile opens the book page, the book page opens the reader.
+
+- **Sources.** Nils' own series and short texts (D1, unchanged URLs, feeds, EPUBs). HaruReader: only what its public manifest lists as published (`published:false`, `listed:false`, `comingSoon` and a future `releaseAt` are skipped), read live, never stored; its texts are English and carry a content warning that is shown on the tile, the book page and above the text. Harutronic cover images for those items are part of this decision. Card Bound: `/updates/library.json` of the game's site, once it exists; until then the section is one honest link to the game's library (no invented books). The Card Bound library keeps existing; this is an additional way to read.
+- **Cost rules.** One fetch per source per hour through `caches.default` (five minutes after a failure), a timeout and a size cap; nothing is written to D1. External text goes through the Markdown sanitiser (Haru) or is escaped plain text (Card Bound).
+- **Addresses.** `/writing/series/<s>`, `/writing/<s>/<n>`, `/writing/<slug>` as before; new `/writing/cardbound/<id>` and `/writing/cardbound/<id>/<n>`, `/writing/haru/<id>` (book page) and `/writing/haru/<id>/read` (reader). Reading progress keys: `haru:<id>` and `cb:<id>:<n>` next to `writing:<s>:<n>`.
+- **Tests.** The e2e starts a loopback fixture server and passes `LIBRARY_FIXTURE_ORIGIN` through `.dev.vars` (see `src/library-env.js`): only a loopback origin is accepted and nothing in `wrangler.jsonc` sets it, so production always uses the real hosts.

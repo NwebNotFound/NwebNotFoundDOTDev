@@ -40,6 +40,7 @@
     var base = en ? "/en/admin" : "/admin";
     var SEC = {
       home: { icon: "about", t: T("Über mich", "About me") },
+      shelf: { icon: "book", t: T("Bibliothek-Regal", "Library shelf") },
       projects: { icon: "portfolio", t: T("Projekte", "Projects") },
       blog: { icon: "blog", t: "Blog", url: (en ? "/en" : "") + "/blog/admin" },
       writing: { icon: "writing", t: T("Texte & Kapitel", "Writing & chapters") },
@@ -54,7 +55,7 @@
     const newsTypes = { "":T("Ohne Kennzeichnung", "No label"), new:T("Neu", "New"),
       improved:T("Verbessert", "Improved"), fixed:T("Behoben", "Fixed") };
     const projectStates = { live:"Live", neu:T("In Arbeit", "WIP"), bald:T("Geplant", "Planned"), idee:T("Idee", "Idea") };
-    var ORDER = ["home", "projects", "blog", "writing", "studio", "changelog", "guestbook", "pixelwand", "mc"];
+    var ORDER = ["home", "projects", "blog", "writing", "shelf", "studio", "changelog", "guestbook", "pixelwand", "mc"];
     const owner = document.querySelector("#app-admin[data-owner]");
     if (!owner) ORDER = ORDER.filter(k => k !== "studio" && k !== "pixelwand");
     else if (!owner.hasAttribute("data-pixel-admin")) ORDER = ORDER.filter(k => k !== "pixelwand");
@@ -103,6 +104,7 @@
       if (k === "studio") return T("Tracks, Loops und FLP-Projekte", "Tracks, loops and FL projects");
       if (k === "mc") return T("VIP-Bereich öffnen", "Open VIP panel");
       if (k === "home") return T("Name, Steckbrief und Text", "Name, profile and bio");
+      if (k === "shelf") return T("Kategorien im Regal unter Texte", "Categories on the Writing shelf");
       const c = counts;
       if (!c) return ({
         projects: T("Projekte verwalten", "Manage projects"),
@@ -191,7 +193,7 @@
     }
     function open(p, editorLang) {
       if (closed) return;
-      var m = /^(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?$/.exec(p || "");
+      var m = /^(home|projects|changelog|guestbook|writing|series|shelf|studio)(?:\/(\d{1,9}|new))?$/.exec(p || "");
       if (m && m[1] === "writing" && m[2]) { toEditor(m[2], editorLang, editorLang ? "pv" : ""); return open("writing"); }
       leave(function () {
         view++;
@@ -209,6 +211,7 @@
           return;
         }
         if (m[1] === "home") return editHome();
+        if (m[1] === "shelf") return editShelf();
         if (m[1] === "guestbook") return guestbook("new");
         if (m[1] === "writing" || m[1] === "series") return m[2] ? editText(m[1], m[2], editorLang) : writingList();
         if (m[2]) return editItem(m[1], m[2]);
@@ -266,8 +269,8 @@
         });
         const recent = counts.recent;
         if (recent.length) activity.innerHTML = '<p class="admin-sec">' + T("Zuletzt bearbeitet", "Recently edited") + '</p><ul class="admin-list">' + recent.map(function (r) {
-            var s = SEC[r.section] || SEC.home, t = r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me"), "home.status": T("Status", "status"), "chirp.pins": T("Angeheftet in Chirp", "pinned in Chirp") }[r.title] || r.title) : itemTitle(r);
-            var target = r.section === "blog" ? ' data-url="' + esc((en ? "/en" : "") + "/blog/admin/" + r.id) + '"' : ' data-open-item="' + esc(r.section === "home" ? "home" : r.section + "/" + r.id) + '"';
+            var shelfRow = r.section === "home" && r.title === "library.shelf", s = SEC[shelfRow ? "shelf" : r.section] || SEC.home, t = shelfRow ? T("Bibliothek-Regal", "Library shelf") : r.section === "home" ? T("Startseite: ", "Home: ") + ({ "home.hero": T("Einleitung", "lead"), "home.facts": T("Steckbrief", "profile card"), "home.xp": "XP", "about.text": T("Über mich", "about me"), "home.status": T("Status", "status"), "chirp.pins": T("Angeheftet in Chirp", "pinned in Chirp") }[r.title] || r.title) : itemTitle(r);
+            var target = r.section === "blog" ? ' data-url="' + esc((en ? "/en" : "") + "/blog/admin/" + r.id) + '"' : ' data-open-item="' + esc(shelfRow ? "shelf" : r.section === "home" ? "home" : r.section + "/" + r.id) + '"';
             var visibility = r.section === "projects" ? projectVisibility(r.status === "live") : pill(r.status === "published" || r.status === "live" ? "live" : r.status === "withdrawn" ? "off" : r.status === "hidden" ? "hid" : "draft");
             return row(ic(s.icon, 28), t, s.t + " · " + when(r.updated_at), visibility, target);
           }).join("") + "</ul>";
@@ -706,6 +709,129 @@
         var ld = store.get(); show();
         if (ld && ld.data && JSON.stringify(ld.data) !== JSON.stringify(data)) banner(T("Ungespeicherte Änderungen von ", "Unsaved changes from ") + hm(ld.at) + ".", T("Wiederherstellen", "Restore"), function () { data = ld.data; show(); grab(); var b = $(".admin-banner"); if (b) b.remove(); });
         saveState("saved", Date.now());
+      });
+    }
+
+    /* ---------- the Bibliothek shelf (/writing): categories, "library.shelf" (one row, both languages) ---------- */
+    function editShelf() {
+      frame("shelf", bar({ back: T("Übersicht", "Overview"), pill: "live", primary: T("Speichern", "Save"), pv: true }) + '<div class="admin-scroll">' +
+        '<div class="admin-h"><h2>' + T("Bibliothek-Regal", "Library shelf") + "</h2><small>" + T("Kategorien unter „Texte“", "Categories in the Writing window") + "</small></div>" +
+        '<p class="admin-hint">' + T("Jedes Buch liegt in genau einer Kategorie: erst nach Einzelauswahl, dann nach Stichwort, dann nach Quelle. Was zu keiner Kategorie passt, landet in der letzten. Eine ausgeblendete Kategorie nimmt ihre Bücher vom Regal; die Adressen bleiben. Das Regal zeigt oben „Weiterlesen“ von selbst.", "Every book sits in exactly one category: first by single pick, then by tag, then by source. Whatever matches no category lands in the last one. A hidden category takes its books off the shelf; their addresses keep working. The shelf shows “Continue reading” on top by itself.") + "</p>" +
+        '<p class="vh" role="status" aria-live="polite" data-catsay></p><ol class="admin-cats" data-cats></ol><div class="admin-cats-act"><button type="button" class="xpbtn" data-addcat>' + spr("c-plus", 16) + " " + T("Kategorie", "Category") + '</button><button type="button" class="xpbtn" data-defcat>' + T("Standard wiederherstellen", "Restore default") + "</button></div></div>");
+      var cfg = { categories: [] }, srv = "", ver = 0, def = null, known = {}, busy = false;
+      var SRC = [["site", T("Eigene Texte und Serien", "My own texts and series")], ["haru", "Harutronic"], ["cardbound", "Card Bound"]];
+      var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
+      var cats = function () { return cfg.categories; };
+      var isDirty = function () { return JSON.stringify(cfg) !== srv; };
+      var mark = function () { saveState(isDirty() ? "dirty" : "saved", Date.now()); };
+      var refLabel = function (ref) { return known[ref] || ref; };
+      var say = function (msg) { var s = $("[data-catsay]"); if (s) s.textContent = msg; };
+      var paint = function (focus) {
+        var opened = {}; $$(".admin-cat").forEach(function (li) { var d = $(".admin-chk-d", li); if (d && d.open) opened[li.getAttribute("data-ci")] = 1; });
+        $("[data-cats]").innerHTML = cats().map(function (c, i) {
+          var n = "sc" + i, last = i === cats().length - 1, restIdx = cats().length - 1;
+          var refs = Object.keys(known).concat(c.items.filter(function (r) { return !(r in known); }));
+          var all = cats().reduce(function (a, x) { return a.concat(x.items); }, []);
+          refs = refs.concat(all.filter(function (r) { return refs.indexOf(r) < 0; })).filter(function (r, k, a) { return a.indexOf(r) === k; });
+          var name = c.title.de || c.title.en || T("Neue Kategorie", "New category");
+          return '<li class="admin-cat" data-ci="' + i + '"><div class="admin-cat-h"><b>' + esc(name) + "</b>" + (c.rest ? '<small>' + T("fängt alles andere auf", "catches everything else") + "</small>" : c.hidden ? "<small>" + T("ausgeblendet", "hidden") + "</small>" : "") +
+            '<span class="end">' + ib("c-back", T("Nach oben: ", "Move up: ") + name, ' data-cup' + (i === 0 || c.rest ? " disabled" : ""), "up") + ib("c-back", T("Nach unten: ", "Move down: ") + name, ' data-cdown' + (c.rest || i >= restIdx - 1 ? " disabled" : ""), "down") +
+            (c.rest ? "" : ib("c-del", T("Löschen: ", "Delete: ") + name, " data-cdel", "dz")) + "</span></div>" +
+            '<div class="admin-cat-f admin-f">' +
+            fl(T("Titel (DE)", "Title (DE)"), '<input class="admin-in" data-f="title.de" maxlength="60" value="' + esc(c.title.de) + '">') +
+            fl(T("Titel (EN)", "Title (EN)"), '<input class="admin-in" data-f="title.en" maxlength="60" value="' + esc(c.title.en) + '">') +
+            fl(T("Notiz (DE)", "Note (DE)"), '<input class="admin-in" data-f="note.de" maxlength="240" value="' + esc(c.note.de) + '">', "optional") +
+            fl(T("Notiz (EN)", "Note (EN)"), '<input class="admin-in" data-f="note.en" maxlength="240" value="' + esc(c.note.en) + '">', "optional") +
+            fl(T("Stichwörter", "Tags"), '<input class="admin-in" data-f="tags" maxlength="400" value="' + esc(c.tags.join(", ")) + '">', T("mit Komma getrennt", "comma separated")) +
+            '</div><fieldset class="admin-chk"><legend>' + T("Quellen", "Sources") + "</legend>" + SRC.map(function (s) { return '<label><input type="checkbox" data-src="' + s[0] + '"' + (c.sources.indexOf(s[0]) >= 0 ? " checked" : "") + "> " + esc(s[1]) + "</label>"; }).join("") + "</fieldset>" +
+            '<details class="admin-chk-d"><summary>' + T("Einzelne Bücher", "Single books") + " (" + c.items.length + ")</summary><div class=\"admin-chk\">" +
+            (refs.length ? refs.map(function (r) { return '<label><input type="checkbox" data-item="' + esc(r) + '"' + (c.items.indexOf(r) >= 0 ? " checked" : "") + "> " + esc(refLabel(r)) + (r in known ? "" : " <small>" + esc(r) + "</small>") + "</label>"; }).join("") : "<small>" + T("Keine Bücher gefunden.", "No books found.") + "</small>") + "</div></details>" +
+            (c.rest ? "" : '<label class="admin-chk one"><input type="checkbox" data-hid' + (c.hidden ? " checked" : "") + "> " + T("Auf dem Regal ausblenden", "Hide on the shelf") + "</label>") + "</li>";
+        }).join("");
+        wire();
+        $$(".admin-cat").forEach(function (li) { var d = $(".admin-chk-d", li); if (d && opened[li.getAttribute("data-ci")]) d.open = true; });
+        if (focus) {
+          var t = $(focus);
+          if (t && t.disabled) t = $(focus.replace(/\[data-c(up|down)\]$/, function (m, w) { return w === "up" ? "[data-cdown]" : "[data-cup]"; })) || t;   // at the end of the list: the other arrow
+          if (t && t.disabled) t = $(focus.replace(/\s.*$/, "") + " .admin-cat-h b");
+          if (t && !t.disabled) { if (!t.matches("input,button,select,textarea,summary")) t.tabIndex = -1; t.focus(); }
+        }
+        $("[data-addcat]").disabled = cats().length >= 12;
+        mark();
+      };
+      var wire = function () {
+        $$("[data-ci]").forEach(function (li) {
+          var i = +li.getAttribute("data-ci"), c = cats()[i];
+          $$("[data-f]", li).forEach(function (inp) {
+            inp.addEventListener("input", function () {
+              var f = inp.getAttribute("data-f");
+              if (f === "tags") c.tags = inp.value.split(",").map(function (x) { return x.trim().toLowerCase(); }).filter(function (x, k, a) { return x && a.indexOf(x) === k; }).slice(0, 12);
+              else { var p = f.split("."); c[p[0]][p[1]] = inp.value; if (f === "title.de") $(".admin-cat-h b", li).textContent = inp.value || T("Neue Kategorie", "New category"); }
+              mark();
+            });
+            inp.addEventListener("keydown", function (e) {   // Alt+Up / Alt+Down moves the category, like the arrow buttons
+              if (!e.altKey || !/^Arrow(?:Up|Down)$/.test(e.key)) return;
+              e.preventDefault(); move(i, e.key === "ArrowUp" ? -1 : 1, '[data-ci="' + (i + (e.key === "ArrowUp" ? -1 : 1)) + '"] [data-f="' + inp.getAttribute("data-f") + '"]');
+            });
+          });
+          $$("[data-src]", li).forEach(function (b) { b.onchange = function () { var s = b.getAttribute("data-src"); c.sources = c.sources.filter(function (x) { return x !== s; }); if (b.checked) c.sources.push(s); mark(); }; });
+          $$("[data-item]", li).forEach(function (b) { b.onchange = function () {
+            var r = b.getAttribute("data-item");
+            cats().forEach(function (x) { x.items = x.items.filter(function (y) { return y !== r; }); });
+            if (b.checked) c.items.push(r);
+            paint('[data-ci="' + i + '"] [data-item="' + r.replace(/"/g, "") + '"]'); var d = $('[data-ci="' + i + '"] .admin-chk-d'); if (d) d.open = true;
+          }; });
+          var hid = $("[data-hid]", li); if (hid) hid.onchange = function () { c.hidden = hid.checked; paint('[data-ci="' + i + '"] [data-hid]'); };
+          $("[data-cup]", li).onclick = function () { move(i, -1, '[data-ci="' + (i - 1) + '"] [data-cup]'); };
+          $("[data-cdown]", li).onclick = function () { move(i, 1, '[data-ci="' + (i + 1) + '"] [data-cdown]'); };
+          var del = $("[data-cdel]", li); if (del) del.onclick = function () {
+            NwebOS.ask({ title: T("Kategorie löschen?", "Delete this category?"), text: T("Ihre Bücher wandern in die Kategorien, die zu ihnen passen, sonst in die letzte. Gespeichert wird erst mit „Speichern“.", "Its books move to the categories that match them, otherwise to the last one. Nothing is saved until you press “Save”."), yes: T("Löschen", "Delete"), no: T("Abbrechen", "Cancel") })
+              .then(function (ok) { if (!ok) return; cats().splice(i, 1); paint("[data-addcat]"); });
+          };
+        });
+      };
+      var move = function (i, d, focus) {
+        var j = i + d; if (j < 0 || j >= cats().length - 1 || cats()[i].rest) return;
+        var t = cats()[i]; cats()[i] = cats()[j]; cats()[j] = t; paint(focus);
+        var nm = t.title.de || t.title.en || T("Neue Kategorie", "New category");
+        say(nm + ": " + T("Position ", "position ") + (j + 1) + T(" von ", " of ") + cats().length);
+      };
+      var save = function () {
+        if (busy) return Promise.resolve(false);
+        if (cats().some(function (c) { return !c.title.de.trim(); })) { fieldErr(["title_de"]); var e = $('[data-f="title.de"]'); if (e) e.focus(); saveState("err"); return Promise.resolve(false); }
+        if (!isDirty()) { saveState("saved"); return Promise.resolve(true); }
+        busy = true; saveState("ing"); fieldErr(null);
+        var data = clone(cfg); data.categories.forEach(function (c) { c.title.de = c.title.de.trim(); c.title.en = c.title.en.trim() || c.title.de; });
+        return call("PATCH", "/home/library.shelf", { lang: "*", version: ver, data: data }).then(function (r) {
+          busy = false;
+          if (r.s === 200) { stale(); ver = r.j.version; cfg = data; srv = JSON.stringify(cfg); paint(); saveState("saved", Date.now()); toast("ok", T("Regal gespeichert", "Shelf saved"), T("Das Regal ist jetzt live.", "The shelf is live now.")); return true; }
+          saveState("err");
+          if (r.s === 409) banner(T("In einem anderen Tab geändert.", "Changed in another tab."), T("Neu laden", "Reload"), function () { editShelf(); });
+          else if (r.j.error === "invalid") { var sc = $(".admin-scroll"), old = $(".admin-err", sc); if (old) old.remove(); sc.insertAdjacentHTML("afterbegin", '<p class="admin-err" role="alert">' + T("Bitte prüfen: Titel, Stichwörter und Einzelauswahl. Eine Kategorie muss alles andere auffangen und bleibt sichtbar.", "Please check: titles, tags and single picks. One category must catch everything else and stays visible.") + "</p>"); }
+          else toast("err", T("Nicht gespeichert", "Not saved"));
+          return false;
+        });
+      };
+      $("[data-primary]").onclick = save; $("[data-back]").onclick = function () { open(""); }; $("[data-pv]").onclick = function () { NwebOS.open((en ? "/en" : "") + "/writing", { fresh: true }); };
+      $("[data-addcat]").onclick = function () {
+        if (cats().length >= 12) return;
+        var id = "k" + Date.now().toString(36);
+        cats().splice(cats().length - 1, 0, { id: id, title: { de: "", en: "" }, note: { de: "", en: "" }, hidden: false, rest: false, sources: [], items: [], tags: [] });
+        paint('[data-ci="' + (cats().length - 2) + '"] [data-f="title.de"]');
+      };
+      $("[data-defcat]").onclick = function () { if (def) { cfg = clone(def); paint("[data-addcat]"); } };
+      cur = { dirty: isDirty, save: save, publish: save, back: function () { open(""); }, localOnly: true };
+      var shelfBooks = function () {   // the books on the shelf now (their data-ref), read from the public page
+        return fetch((en ? "/en" : "") + "/writing", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (h) {
+          new DOMParser().parseFromString(h, "text/html").querySelectorAll(".shelf-sec:not([data-shelf-cont]) .tile a[data-ref]").forEach(function (a) { var t = a.querySelector(".tt"); known[a.getAttribute("data-ref")] = t ? t.textContent : a.getAttribute("data-ref"); });
+        }).catch(function () {});
+      };
+      readView("shelf", ["/home"], function (result) {
+        var row = result.blocks["library.shelf"] && result.blocks["library.shelf"]["*"];
+        def = result.defaults["library.shelf"] && result.defaults["library.shelf"]["*"];
+        cfg = clone(row ? row.data : def || { categories: [] }); ver = row ? row.version : 0; srv = JSON.stringify(cfg);
+        paint(); saveState("saved", Date.now());
+        shelfBooks().then(function () { if (!closed && cur && cur.save === save && !busy) { var a = document.activeElement; if (!(a && el.contains(a) && a !== el && a.tagName !== "BODY" && !/^(?:DIV|SECTION)$/.test(a.tagName))) paint(); } });
       });
     }
 

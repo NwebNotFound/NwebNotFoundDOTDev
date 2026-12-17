@@ -165,12 +165,77 @@
       if (here && !h.parentElement.hidden && location.hash === "#" + h.id) h.scrollIntoView({ block: "start" });
     });
   }
+  // a Card Bound plate that does not load (offline, blocked, 404): drop it and show the plain cloth cover
+  function initPlate(img) {
+    function gone() { var c = img.closest(".cover"); img.remove(); if (c) c.classList.remove("has-plate"); }
+    if (img.complete && img.naturalWidth === 0) gone(); else img.addEventListener("error", gone, { once: true });
+  }
+  // shelf: a guest's "Continue reading" comes from the positions saved in this browser (a signed-in reader gets it from the
+  // server). The tiles are cloned from the categories below, most recently read first; nothing to show: the section stays hidden.
+  function initShelf(sh) {
+    var box = $("[data-guest]", sh);
+    if (!box) return;
+    var rows = [];
+    $$(".shelf-sec:not([data-shelf-cont]) .tile a[data-keys]", sh).forEach(function (a) {
+      var keys = a.dataset.keys.split(" "), urls = (a.dataset.urls || "").split(" "), best = null;
+      keys.forEach(function (k, i) {
+        var f = parseFloat(lsGet("nwebos.pos." + k));
+        if (!(f > 0 && f < 0.98)) return;
+        var at = Number(lsGet("nwebos.at." + k)) || 0;
+        if (!best || at > best.at || (at === best.at && i > best.i)) best = { i: i, at: at, f: f };
+      });
+      if (best) rows.push({ a: a, i: best.i, at: best.at, f: best.f, url: urls[best.i] || a.getAttribute("href"), n: Number(a.dataset.n) || 1 });
+    });
+    rows.sort(function (x, y) { return y.at - x.at; });
+    var list = $("ul", box), d = box.dataset;
+    rows.slice(0, Number(d.max) || 6).forEach(function (r) {
+      var li = r.a.closest(".tile").cloneNode(true), a = $("a", li), c = $(".cont", li);
+      ["data-ref", "data-keys", "data-urls", "data-n"].forEach(function (n) { a.removeAttribute(n); });
+      a.href = r.url;
+      c.textContent = d.lGo + " · " + (r.n > 1 ? d.lCh + " " + (r.i + 1) + " " + d.lOf + " " + r.n + " · " : "") + Math.max(1, Math.round(r.f * 100)) + " %";
+      c.hidden = false;
+      list.appendChild(li);
+    });
+    box.hidden = !rows.length;
+  }
+  // reader preferences (font size, wide column, paper) are remembered in this browser for every reader
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function prefs() { try { var p = JSON.parse(lsGet("nwebos.reader") || "{}"); return p && typeof p === "object" ? p : {}; } catch (e) { return {}; } }
+  function savePref(name, value) { var p = prefs(); p[name] = value; lsSet("nwebos.reader", JSON.stringify(p)); }
+  function applyPrefs(rd) {
+    var p = prefs(), fs = Number(p.fs);
+    if (fs >= 12 && fs <= 20) rd.style.setProperty("--fs", fs + "px");
+    if (p.wide) { rd.classList.add("wide"); var w = $("[data-width]", rd); if (w) w.setAttribute("aria-pressed", "true"); }
+  }
   // reader: progress bar (CSS scroll timeline where supported, else this passive listener), TOC, saved progress
   function initReader(rd) {
     var sc = $(".rscroll", rd), bar = $(".prog i", rd), toc = $$(".toc [data-jump]", rd), key = rd.dataset.read, best = 0, sendT = 0, sent = 0;
     if (!sc) return;
     if (toc.length && rd.clientWidth < 666) $(".toc", rd).open = false;
-    var k = key && (key.indexOf("writing:") === 0 ? key : "blog:" + key);
+    var k = key && (/^(?:writing|haru|cb):/.test(key) ? key : "blog:" + key);
+    applyPrefs(rd);
+    if (sc.querySelector("[data-prev],[data-next]") && !sc.hasAttribute("tabindex")) sc.tabIndex = 0;
+    rd.addEventListener("keydown", function (e) {   /* left/right arrow: previous / next chapter */
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Arrow(?:Left|Right)$/.test(e.key) || /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+      var a = $(e.key === "ArrowLeft" ? "a[data-prev]" : "a[data-next]", rd);
+      if (a) { e.preventDefault(); a.click(); }
+    });
+    if (k) {   /* resume position (per browser): the fraction scrolled, restored once the window has its size */
+      var pk = "nwebos.pos." + k, posT = 0, restored = false;
+      var restore = function (n) {
+        var max = sc.scrollHeight - sc.clientHeight, f = parseFloat(lsGet(pk));
+        if (max < 40 && n < 10) return setTimeout(function () { restore(n + 1); }, 80);
+        if (f > 0 && f < 0.98 && max > 0 && sc.scrollTop === 0 && !location.hash) sc.scrollTop = Math.round(f * max);
+        restored = true;
+      };
+      setTimeout(function () { restore(0); }, 60);
+      sc.addEventListener("scroll", function () {
+        if (!restored) return;
+        clearTimeout(posT);
+        posT = setTimeout(function () { var m = sc.scrollHeight - sc.clientHeight, f = m > 0 ? sc.scrollTop / m : 0, on = f > 0.01 && f < 0.98; lsSet(pk, on ? f.toFixed(4) : null); lsSet("nwebos.at." + k, on ? String(Date.now()) : null); }, 400);
+      }, { passive: true });
+    }
     var upd = function () {
       var max = sc.scrollHeight - sc.clientHeight, p = max > 0 ? Math.min(1, sc.scrollTop / max) : 0;
       if (!CSS_PROGRESS && bar) bar.style.setProperty("--p", p);
@@ -197,7 +262,7 @@
     sc.addEventListener("scroll", upd, { passive: true }); upd();
     var paper = $("[data-paper]", rd);
     if (paper) {
-      var nightPaper = document.documentElement.dataset.theme === "summer-night";
+      var pp = prefs(), nightPaper = pp.paper === "night" ? true : pp.paper === "day" ? false : document.documentElement.dataset.theme === "summer-night";
       rd.classList.toggle("npaper", nightPaper);
       paper.setAttribute("aria-pressed", String(nightPaper));
     }
@@ -315,7 +380,7 @@
     });
     locate(query);
   }
-  function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
+  function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$(".shelf", w).forEach(initShelf); $$(".cover.has-plate img.plate", w).forEach(initPlate); $$("[data-p3]", w).forEach(initProfile); }
 
   /* ---------- Chirp: one timeline, filters (?f=), views (?tab=search|saved|rss), grouped posts, copy buttons ----------
      The server renders the chosen filter and view; links keep every one reachable without JS. Here every change goes
@@ -826,8 +891,9 @@
       });
       return;
     }
-    if ((b = t.closest("[data-fs]"))) { var rd = b.closest(".rd"), cur = parseFloat(getComputedStyle(rd).getPropertyValue("--fs")) || 14; rd.style.setProperty("--fs", Math.max(12, Math.min(20, cur + +b.dataset.fs)) + "px"); return; }
-    if ((b = t.closest(".rd button[data-paper]"))) { var rd2 = b.closest(".rd"), on2 = rd2.classList.toggle("npaper"); b.setAttribute("aria-pressed", String(on2)); return; }
+    if ((b = t.closest("[data-fs]"))) { var rd = b.closest(".rd"), cur = parseFloat(getComputedStyle(rd).getPropertyValue("--fs")) || 14; var nfs = Math.max(12, Math.min(20, cur + +b.dataset.fs)); rd.style.setProperty("--fs", nfs + "px"); savePref("fs", nfs); return; }
+    if ((b = t.closest(".rd button[data-width]"))) { var rdw = b.closest(".rd"), onw = rdw.classList.toggle("wide"); b.setAttribute("aria-pressed", String(onw)); savePref("wide", onw); return; }
+    if ((b = t.closest(".rd button[data-paper]"))) { var rd2 = b.closest(".rd"), on2 = rd2.classList.toggle("npaper"); b.setAttribute("aria-pressed", String(on2)); savePref("paper", on2 ? "night" : "day"); return; }
     if ((b = t.closest("[data-jump]"))) { e.preventDefault(); var rd3 = b.closest(".rd"), h = rd3.querySelector("#" + CSS.escape(b.dataset.jump)), sc = $(".rscroll", rd3); if (h) sc.scrollTo({ top: h.offsetTop - sc.offsetTop - 8, behavior: RM ? "auto" : "smooth" }); return; }
     if ((b = t.closest("[data-print]"))) { if (window.NwebOS && NwebOS.closeSheet) NwebOS.closeSheet(); window.print(); return; }
     if ((b = t.closest("[data-rexp]"))) {   /* phone: EPUB + print as sheet actions (Planner 08.11.) */

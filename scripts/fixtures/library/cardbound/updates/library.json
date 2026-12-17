@@ -1,0 +1,14 @@
+{
+  "books": [
+    {
+      "id": "fixture-book", "title": "Fixture Book", "summary": "FIXTURE summary of the book.", "publishedAt": "2026-12-01T10:00:00Z",
+      "url": "https://cardbound.nwebnotfound.dev/updates#fixture-book", "cover": "https://cardbound.nwebnotfound.dev/updates/fixture-book.png",
+      "chapters": [
+        { "id": "one", "title": "The First Page", "paragraphs": ["FIXTURE-CB-ONE first paragraph.", "<img src=x onerror=alert(1)> escaped & plain"] },
+        { "id": "two", "title": "The Second Page", "paragraphs": ["FIXTURE-CB-TWO second chapter text."] },
+        { "id": "three", "title": "The Third Page", "paragraphs": ["FIXTURE-CB-THREE last."] }
+      ]
+    },
+    { "id": "12", "title": "Numbered Book", "summary": "", "publishedAt": "2026-12-02T10:00:00Z", "chapters": [ { "id": "a", "title": "Only", "paragraphs": ["FIXTURE-NUMBERED."] } ] }
+  ]
+}

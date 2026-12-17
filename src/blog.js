@@ -10,6 +10,7 @@
 //     same rule as the VIP panel) and fails closed. Writes need the site's own Origin.
 //     Post data is JSON, the optional cover is a bounded JPEG (migration 0028).
 //   - Drafts are only readable by the admin or with the post's secret preview token.
+import { READ_KEY } from "./library.js";
 import { renderMarkdown, escapeHtml as esc, htmlToText } from "./markdown.js";
 import { xmlEscape, cdata, rfc822, feedEtag, matchesEtag } from "./feed.js";
 import { AV } from "./asset-version.js";
@@ -137,7 +138,7 @@ const fmtDate = (ms, lang) => (ms ? new Date(ms).toLocaleDateString(lang === "en
 /** Most reading-progress rows one user can have (every post and chapter they open; Gatekeeper #115). */
 export const READS_CAP = 500;
 
-export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, chapterExists = () => false, onReadEnd = async () => {} }) {
+export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, chapterExists = () => false, libraryKeyExists = async () => false, onReadEnd = async () => {} }) {
   const SITE = `https://${MAIN}`;
   // ---- admin check (fails closed) ----
   const admin = (req, env) => isAdmin(req, env, getUser);   // shared with the Verwaltung (src/admin.js)
@@ -495,10 +496,11 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       return json({ ok: true, on: rx.mine.has(kind), counts: { heart: rx.heart, star: rx.star, sun: rx.sun } });
     }
     const key = String(r.body?.key || ""), pct = Math.round(Number(r.body?.pct));
-    if (!/^(?:blog:[a-z0-9-]{1,80}|writing:[a-z0-9-]{1,80}:\d{1,3})$/.test(key) || !(pct >= 0 && pct <= 100)) return deny(400, "invalid");
+    if (!READ_KEY.test(key) || !(pct >= 0 && pct <= 100)) return deny(400, "invalid");
     // only for something that exists: a published post or a chapter in content/ (no free-form keys)
     const post = key.startsWith("blog:") ? await bySlug(env, key.slice(5)) : null;
     if (key.startsWith("blog:")) { if (post?.status !== "published") return deny(404, "not_found"); }
+    else if (/^(?:haru|cb):/.test(key)) { if (!(await libraryKeyExists(env, key).catch(() => false))) return deny(404, "not_found"); }
     else { const [, s, n] = key.split(":"); if (!(await chapterExists(env, s, Number(n)))) return deny(404, "not_found"); }
     const known = await env.DB.prepare("SELECT 1 FROM blog_reads WHERE discord_id = ? AND post_id = ?").bind(String(u.id), key).first();
     if (!known) {
