@@ -290,3 +290,5 @@ html.edb .live .wc [data-category=other] .cl-entry .chip{display:none}
  html.edb #startm :is(a,button,#smq){min-height:44px}
  html.edb #desk .dicons{height:calc(100% - 48px)}
 }
+/* Shell icons now point straight at the texture (no /mc-icon redirect), so the attribute selectors on /mc-icon/ no longer match. */
+html.edb img.tx{image-rendering:pixelated;image-rendering:crisp-edges;aspect-ratio:1/1;object-fit:cover;object-position:50% 0}

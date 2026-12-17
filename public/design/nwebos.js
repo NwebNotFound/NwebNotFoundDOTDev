@@ -568,6 +568,12 @@
     });
   }
   var newsWindow = null, newsTimer, newsRequest;
+  // Live refresh: every 3 minutes, every 5 minutes after 10 minutes without pointer or key input. Focus and
+  // visibility still check at once (see the listeners below).
+  var lastInput = Date.now();
+  function noteInput() { lastInput = Date.now(); }
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach(function (t) { window.addEventListener(t, noteInput, { passive: true, capture: true }); });
+  function newsDelay() { return Date.now() - lastInput > 600000 ? 300000 : 180000; }
   async function checkChangelog(force) {
     var o = open.get("chirp");
     if (document.hidden || !o || !o.el.classList.contains("focus")) o = null;
@@ -576,7 +582,7 @@
     clearTimeout(newsTimer);
     if (newsRequest) newsRequest.abort();
     if (!o) return;
-    newsTimer = setTimeout(function () { checkChangelog(true); }, 120000);
+    newsTimer = setTimeout(function () { checkChangelog(true); }, newsDelay());
     newsRequest = new AbortController();
     var signal = newsRequest.signal, source = APPS.chirp;
     try {

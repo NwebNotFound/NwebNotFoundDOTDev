@@ -338,13 +338,13 @@ def changelog(browser):
     expect(view).to_have_attribute("data-f", "updates")
     expect(website).to_have_attribute("aria-current", "page")
     website.focus()
-    p.clock.fast_forward(120001)
+    p.clock.fast_forward(180001)
     p.wait_for_function("newsResponses.length >= 2")
     assert live.conditional > 0
     expect(website).to_be_focused()
     assert p.evaluate("newsResponses.every(r => r[0] === 'omit')")
     live.version = 2
-    p.clock.fast_forward(120001)
+    p.clock.fast_forward(180001)
     expect(updates).to_contain_text("Update 2")
     expect(website).to_be_focused()
     # Publications of the same day sit in the same timeline, but the Updates filter hides them; release notes keep their PR link.
@@ -368,7 +368,7 @@ def changelog(browser):
     y = marker.bounding_box()["y"]
     history = p.evaluate("[location.href, history.length]")
     live.version = 3
-    p.clock.fast_forward(120001)
+    p.clock.fast_forward(180001)
     expect(updates).to_contain_text("Update 3")
     expect(feed.locator('a[href="/en/music?track=abc"]')).to_have_count(0)
     expect(p.locator(".win .wm-panel:not([hidden])")).to_be_visible()
@@ -380,13 +380,13 @@ def changelog(browser):
     marker.evaluate("e => getSelection().selectAllChildren(e)")
     live.version = 4
     n = p.evaluate("newsResponses.length")
-    p.clock.fast_forward(120001)
+    p.clock.fast_forward(180001)
     p.wait_for_function("n => newsResponses.length > n", arg=n)
     assert "Build 12" in p.evaluate("getSelection().toString()")
     p.evaluate("getSelection().removeAllRanges()")
     expect(updates).to_contain_text("Update 4")
     live.state = "failed"
-    p.clock.fast_forward(120001)
+    p.clock.fast_forward(180001)
     p.wait_for_function("newsResponses.some(r => r[1] === 503)")
     expect(updates).to_contain_text("Update 4")
     live.state = "start"

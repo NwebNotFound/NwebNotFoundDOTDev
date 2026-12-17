@@ -8,6 +8,8 @@ const NAMES = {
   en: ["Ink", "White", "Light grey", "Grey", "Red", "Orange", "Yellow", "Cream", "Green", "Dark green", "Turquoise", "Blue", "Dark blue", "Purple", "Pink", "Brown"],
 };
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+// Same ?v=<AV> stamp as this module (the mount loads it versioned), so the sprite URL changes with every release.
+const SPRITE = "/design/nwebos-icons.svg" + new URL(import.meta.url).search;
 
 export function mountPixelwand(root, { lang, source, controls, store, keyboardLaunch, preview = false }) {
   const T = (de, en) => lang === "en" ? en : de;
@@ -83,7 +85,7 @@ export function mountPixelwand(root, { lang, source, controls, store, keyboardLa
           <h3>${T("Nils’ Katzenstempel", "Nils’ cat stamp")}</h3>
           <p>${T("Setzt eine Katze am letzten Strich oder in der Mitte ab.", "Adds a cat at the last point you drew, or in the center.")}</p>
           <button type="button" class="xpbtn" data-pw="cat" aria-keyshortcuts="C">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="/design/nwebos-icons.svg#i-cat"/></svg>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="${SPRITE}#i-cat"/></svg>
             ${T("Katze stempeln", "Stamp a cat")} <kbd aria-hidden="true">C</kbd>
           </button>
         </section>
