@@ -57,6 +57,12 @@ with sync_playwright() as p:
             ratio = pg.evaluate("() => { const b = document.querySelector('.shelf .cover').getBoundingClientRect(); return b.height / b.width; }")
             check(abs(ratio - 1.5) < 0.05, "%s: covers are 2:3 (%.2f)" % (tag, ratio))
             check(pg.locator(".shelf .tile a").first.bounding_box()["height"] >= 44, "%s: tiles are at least 44px tall" % tag)
+            # the small grey lines under a cover (kind, length, warning) stay readable in both themes (WCAG AA 4.5:1)
+            cr = pg.evaluate("""() => { const lum = (c) => { const m = c.match(/[\\d.]+/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * m[0] + .7152 * m[1] + .0722 * m[2]; };
+                const bgOf = (e) => { for (; e; e = e.parentElement) { const b = getComputedStyle(e).backgroundColor; if (b && !/rgba\\(.*, 0\\)$|transparent/.test(b)) return b; } return 'rgb(255,255,255)'; };
+                const e = document.querySelector('.shelf .tm'); const f = getComputedStyle(e).color, b = bgOf(e); const [x, y] = [lum(f), lum(b)].sort((p, q) => q - p);
+                return [(x + .05) / (y + .05), f, b]; }""")
+            check(cr[0] >= 4.5, "%s: shelf meta text contrast %.2f (%s on %s)" % (tag, cr[0], cr[1], cr[2]))
             shot(pg, "library-shelf-%d-%s.png" % (width, "n" if night else "d"))
             c.close()
 

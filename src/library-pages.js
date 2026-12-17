@@ -87,7 +87,7 @@ export function cardboundBook(lang, book, progress = {}) {
   const when = book.publishedAt ? ` · <time datetime="${dateIso(book.publishedAt)}">${esc(dateLong(book.publishedAt, lang))}</time>` : "";
   return `<div class="lib lbook" data-source="cardbound">${back(de, lang)}<header class="bkh">${coverHtml({ cover: book.cover, plate: !!book.cover, blank: { colour: 0, title: book.title, author: "Card Bound" }, title: book.title })}<div>
 <small>${kindName("book", de)} · Card Bound${when}</small><h1>${esc(book.title)}</h1>
-<p class="meta">${book.chapters.length} ${de ? "Kapitel" : book.chapters.length === 1 ? "chapter" : "chapters"} · ${book.minutes} ${de ? "Min. Lesezeit" : "min read"} · <span lang="en">EN</span></p>
+<p class="bmeta">${book.chapters.length} ${de ? "Kapitel" : book.chapters.length === 1 ? "chapter" : "chapters"} · ${book.minutes} ${de ? "Min. Lesezeit" : "min read"} · <span lang="en">EN</span></p>
 ${cwBox(de, book.contentWarning)}${book.summary ? `<p class="sum" lang="en">${esc(book.summary)}</p>` : ""}${englishNote(de)}
 <p class="btns"><a class="xpbtn go" href="${go.url}">${go.label}</a></p></div></header>
 <h2 class="h3">${de ? "Kapitel" : "Chapters"}</h2><ol class="chs">${rows}</ol>${credit(de, book.originalUrl, "Card Bound")}</div>`;
@@ -100,7 +100,7 @@ export function haruBook(lang, item, progress = {}, warning = null) {
   const go = p > 0 && p < 100 ? { url: read, label: de ? "Weiterlesen" : "Continue" } : { url: read, label: de ? "Lesen" : "Read" };
   return `<div class="lib lbook" data-source="haru">${back(de, lang)}<header class="bkh">${coverHtml({ cover: item.cover, blank: { colour: item.colour ?? 0, title: item.title, author: "Harutronic" }, title: item.title })}<div>
 <small>${kindName(item.kind, de)} · Harutronic</small><h1>${esc(item.title)}</h1>
-<p class="meta">${item.minutes} ${de ? "Min. Lesezeit" : "min read"} · <span lang="en">EN</span>${item.tags?.length ? ` · ${item.tags.map((t) => "#" + esc(t)).join(" ")}` : ""}</p>
+<p class="bmeta">${item.minutes} ${de ? "Min. Lesezeit" : "min read"} · <span lang="en">EN</span>${item.tags?.length ? ` · ${item.tags.map((t) => "#" + esc(t)).join(" ")}` : ""}</p>
 ${cwBox(de, warning || item.contentWarning)}${item.preview ? `<p class="sum" lang="en">${esc(item.preview)}</p>` : ""}${englishNote(de)}
 <p class="btns"><a class="xpbtn go" href="${go.url}">${go.label}</a></p></div></header>${credit(de, item.originalUrl)}</div>`;
 }
