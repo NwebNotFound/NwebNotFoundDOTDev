@@ -535,7 +535,8 @@ with sync_playwright() as p:
     closed.click(button="right")
     assert "f" in (closed.get_attribute("class") or "").split() and pg.locator("[data-m]").inner_text() in ("009", "010"), "flag"
     pg.wait_for_timeout(1300); t1 = pg.locator("[data-t]").inner_text(); assert t1 != "000", "timer runs while playing"
-    pg.locator('.win.focus .mn').click(); pg.wait_for_timeout(2300)
+    # .min lands after the minimise animation; a tick inside that window is fine, so read the time once it is minimised
+    pg.locator('.win.focus .mn').click(); pg.locator(".win.min .g-mines").wait_for(state="attached"); t1 = pg.locator("[data-t]").inner_text(); pg.wait_for_timeout(2300)
     assert pg.locator("[data-t]").inner_text() == t1, "no timer tick while minimised"
     shot(pg, "games-mines-1280.png")
     pg.locator(".tbb").first.click(); pg.wait_for_timeout(300)

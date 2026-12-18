@@ -553,7 +553,7 @@ button.about-picture:hover .av {bottom:5px}
 
 /* ---------- phone dock (T-76): four equal labelled slots instead of a squeezed desktop taskbar ----------
    Start (home), Windows (sheet of open windows), Search (the launcher field), the clock (quick menu).
-   Portrait phones (<=700px) get a 56px dock, a phone on its side a 48px one. Desktop and tablet keep the taskbar. */
+   Portrait phones (<=700px) get a 56px dock, a phone on its side (<=500px high) a 48px one. Desktop and tablet keep the taskbar. */
 @media (max-width:700px), (min-width:701px) and (max-width:1024px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse){
  .nwebos:not(.edb) #desk .task{background:var(--xp-bar)}
  .nwebos:not(.edb) #desk .task .mbar{display:flex;flex:1;min-width:0;height:auto;align-items:stretch;gap:0;padding:0;font:12px Tahoma,"Segoe UI",sans-serif}
@@ -599,8 +599,14 @@ button.about-picture:hover .av {bottom:5px}
 @media (max-width:700px){
  .nwebos:not(.edb){--shell-bar:calc(56px + env(safe-area-inset-bottom))}
 }
-/* a phone on its side: the same dock as a 48px bar, icon beside its label */
-@media (min-width:701px) and (max-width:1024px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+/* a phone on its side: the same dock as a 48px bar, icon beside its label (also a small phone on its side, <=700px wide) */
+@media (max-width:700px) and (max-height:500px) and (orientation:landscape){
+ .nwebos:not(.edb){--shell-bar:calc(48px + env(safe-area-inset-bottom))}
+ .nwebos:not(.edb) #desk .task{height:var(--shell-bar)}
+ .nwebos:not(.edb) #wins{bottom:var(--shell-bar)}
+ .nwebos:not(.edb) #desk .desktop-scene .dicons{max-height:calc(100% - var(--shell-bar))}
+}
+@media (max-width:700px) and (max-height:500px) and (orientation:landscape), (min-width:701px) and (max-width:1024px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse){
  .nwebos:not(.edb) #desk .task :is(#startb,#tbtns,.tray){display:none}
  .nwebos:not(.edb) #desk .mbar>.dk{flex-direction:row;gap:8px;padding:0 6px;font-size:13px}
  .nwebos:not(.edb) #desk .mbar>.dk .dl{max-width:calc(100% - 40px)}

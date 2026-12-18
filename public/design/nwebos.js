@@ -1810,6 +1810,11 @@
     var focusSearch = function () { var q = $("#hq"); if (q) { q.focus(); q.scrollIntoView({ block: "nearest" }); } };
     if (OSNAV) setTimeout(focusSearch, 60); else focusSearch();
   };
+  /* on its side the Search slot opens the Start menu, so its name says so (the visible label stays "Suche"/"Search") */
+  if (ms && $("[data-wins]")) {
+    var msName = function () { if (!PHONE() && DOCK()) ms.setAttribute("aria-label", lang === "en" ? "Search – Start menu" : "Suche – Startmenü"); else ms.removeAttribute("aria-label"); };
+    msName(); var landMq = matchMedia(LANDQ); if (landMq.addEventListener) landMq.addEventListener("change", msName);
+  }
   /* ---------- phone dock (T-76): a toolbar of four slots; Windows opens a sheet of the open windows ---------- */
   var dockBar = $(".mbar[role=toolbar]"), winsBtn = $("[data-wins]");
   function dockCount() {
@@ -1899,7 +1904,7 @@
   function syncTheme() { thm.setAttribute("aria-pressed", String(night())); R.toggleAttribute("data-night", night()); if (L.dayTip) thm.title = night() ? L.nightTip : L.dayTip; }
   thm.onclick = function () { var n = night() ? "summer-day" : "summer-night"; R.dataset.theme = n; try { localStorage.setItem("summer-theme", n); } catch (e) {} syncTheme(); sound.click(); savePref({ theme: n === "summer-night" ? "night" : "day" }); };
   syncTheme();
-  var tick = function () { var t = new Date().toLocaleTimeString(lang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); $("#clock").textContent = t; $("#mclock").textContent = t; var qc = $("[data-qclock]"); if (qc) { qc.textContent = t; if (qb && L.quick) qb.setAttribute("aria-label", t + " – " + L.quick); };
+  var tick = function () { var t = new Date().toLocaleTimeString(lang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); $("#clock").textContent = t; $("#mclock").textContent = t; var qc = $("[data-qclock]"); if (qc) { qc.textContent = t; if (qb && L.quick && document.activeElement !== qb) qb.setAttribute("aria-label", t + " – " + L.quick); };   /* not while focused: a changing name is re-announced */
     /* the date as the clock's tooltip, in the visitor's local time like the clock itself (no timeZone) */
     var ck = $("#clock"); if (ck && !OSS) ck.title = new Date().toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
   tick(); setTimeout(function () { tick(); setInterval(tick, 60000); }, 60000 - (Date.now() % 60000));

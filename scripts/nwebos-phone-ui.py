@@ -46,6 +46,8 @@ SMALL = """() => [...document.querySelectorAll('.win.focus .wt .wb, .mbar button
   .filter((b) => b.offsetParent).map((b) => [b.getAttribute('aria-label') || b.textContent.trim().slice(0, 20), Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)])
   .filter(([, w, h]) => w < 40 || h < 36)"""
 
+PREFS = "(b) => fetch('/api/profile/prefs', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json()).then(j => j.prefs || {})"
+
 # ---------- T-76 phone dock: four labelled slots instead of a squeezed desktop taskbar ----------
 DOCK_LABELS = {"de": ["Start", "Fenster", "Suche"], "en": ["Start", "Windows", "Search"]}
 DOCK_GEOM = """() => [...document.querySelectorAll('.mbar > .dk')].map(b => { const r = b.getBoundingClientRect();
@@ -92,8 +94,9 @@ def dock_slots(pg, lang, width, height):
 def dock(br):
     for lang in ("de", "en"):
         pre = "/en" if lang == "en" else ""
-        for width, height in ((375, 812), (390, 844), (430, 932), (844, 390)):
+        for width, height in ((375, 812), (390, 844), (430, 932), (844, 390), (667, 375)):
             portrait = width < height
+            phone = width <= 700   # phone layout: the launcher has its own search field (also on its side)
             c = dock_ctx(br, width, height); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"https://{H}{pre}/", wait_until="load"); pg.locator("[data-qclock]").wait_for()
             pg.wait_for_function("() => /\\d\\d:\\d\\d/.test(document.querySelector('[data-qclock]').textContent)")
@@ -104,8 +107,12 @@ def dock(br):
             expect(pg.locator("[data-wins]")).to_have_accessible_name("Fenster, keine offen" if lang == "de" else "Windows, none open")
             # Search: focuses the launcher field (home screen); on its side the phone has no launcher field, so the
             # Start menu opens at its search field and Escape hands focus back to the dock
+            if phone:
+                expect(pg.locator("[data-msearch]")).to_have_accessible_name(DOCK_LABELS[lang][2])
+            else:   # on its side the slot opens the Start menu, so its name says so
+                expect(pg.locator("[data-msearch]")).to_have_accessible_name("Suche – Startmenü" if lang == "de" else "Search – Start menu")
             pg.locator("[data-msearch]").tap()
-            if portrait:
+            if phone:
                 expect(pg.locator("#hq")).to_be_focused()
                 pg.locator(".hsearch .cnl").tap(); pg.wait_for_timeout(150)
             else:
@@ -150,7 +157,7 @@ def dock(br):
             # Search over an app: goes home and focuses the field
             pg.locator('.dicon[data-open="about"]').tap(); pg.locator(".win.focus .wc").wait_for()
             pg.locator("[data-msearch]").tap()
-            if portrait:
+            if phone:
                 expect(pg.locator("#hq")).to_be_focused()
                 assert pg.locator(".win:not(.min)").count() == 0, "Search shows the home screen"
                 pg.locator(".hsearch .cnl").tap(); pg.wait_for_timeout(150)
@@ -181,11 +188,12 @@ def dock(br):
             assert pg.locator(".mbar .achievement-notice, .mbar .toast").count() == 0, "nothing borrows the dock"
             top = pg.locator(".task").bounding_box()["y"]
             for n in pg.locator("body > .achievement-notice, body > .toast").all():
-                nb = n.bounding_box(); assert nb["y"] + nb["height"] <= top + 1, ("notice overlaps the dock", nb, top)
+                nb = n.bounding_box()   # None: a notice that already faded out (the real "First Boot" one)
+                assert not nb or nb["y"] + nb["height"] <= top + 1, ("notice overlaps the dock", nb, top)
             if SHOTS:
                 pg.screenshot(path=os.path.join(SHOTS, f"phone-dock-{lang}-{width}x{height}.png"))
             c.unroute_all(behavior="ignoreErrors"); c.close()
-        print(f"PASS dock {lang}: 4 labelled slots >= 44px at 375x812, 390x844, 430x932 and 844x390; Windows sheet, Search, clock, toolbar keys, toasts above")
+        print(f"PASS dock {lang}: 4 labelled slots >= 44px at 375x812, 390x844, 430x932, 844x390 and 667x375; Windows sheet, Search, clock, toolbar keys, toasts above")
     # signed-in avatar replaces the guest icon in the clock slot (class set by the session)
     c = dock_ctx(br, 390, 844); pg = c.new_page()
     pg.goto(f"https://{H}/en", wait_until="load")
@@ -284,7 +292,20 @@ with sync_playwright() as p:
     if COOKIE:
         for width in (375, 390, 430):
             c = ctx_for(br, width, True, COOKIE); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+            if width == 375:
+                # the account's stored theme wins over this device's night, and an earlier script may have left it at day
+                pg.goto(f"https://{H}/profile", wait_until="load"); pg.locator(".win.focus .pf").wait_for()
+                prev_theme = pg.evaluate(PREFS, {})["theme"]   # put back afterwards: later scripts share the account
+                assert pg.evaluate(PREFS, {"theme": "night"})["theme"] == "night", "store night for the account"
             pg.goto(f"https://{H}/profile", wait_until="load"); pg.locator(".win.focus .pf").wait_for(); pg.wait_for_timeout(500)
+            assert pg.evaluate("document.documentElement.dataset.theme") == "summer-night", "signed in at night"
+            # T-76: signed in, the clock slot shows the loaded avatar (framed, with the online pip) instead of the guest icon
+            expect(pg.locator("[data-quick]")).to_have_class(re.compile(r"\bin\b"))
+            expect(pg.locator("[data-quick] .mav")).to_be_visible(); expect(pg.locator("[data-quick] .tguest")).to_be_hidden()
+            pg.wait_for_function("() => { const i = document.querySelector('[data-qav]'); return i.complete && i.naturalWidth > 0 && !i.src.startsWith('data:'); }")
+            av = pg.locator("[data-qav]").bounding_box(); bar = pg.locator(".task").bounding_box()
+            assert av["width"] >= 24 and bar["y"] <= av["y"] and av["y"] + av["height"] <= bar["y"] + bar["height"], ("avatar sits in the dock", av, bar)
+            if SHOTS: pg.screenshot(path=os.path.join(SHOTS, f"phone-dock-signedin-night-{width}.png"))
             low = pg.evaluate(CONTRAST, [".win.focus .p3-tag b", ".win.focus .p3-stat", ".win.focus .p3-priv", ".win.focus .p3-card h3", ".win.focus .p3-tabs button", ".win.focus .p3-card h3 a"])   # profile v3
             assert not low, ("profile night contrast", width, low)
             if SHOTS: pg.screenshot(path=os.path.join(SHOTS, f"phone-profile-signedin-night-{width}.png"))
@@ -299,8 +320,9 @@ with sync_playwright() as p:
             pg.goto(f"https://{H}/chirp?f=updates", wait_until="load"); pg.locator(".win.focus .chirp").wait_for(); pg.wait_for_timeout(300)
             low = pg.evaluate(CONTRAST, [".win.focus .ch-tl h3", ".win.focus .ch-row:not([hidden]) b", ".win.focus .ch-row:not([hidden]) p", ".win.focus .ch-row .ctag", ".win.focus .ch-tabs a", ".win.focus .ch-tools a"])
             assert not low, ("Chirp night contrast", width, low)
+            if width == 430 and prev_theme and prev_theme != "night": pg.evaluate(PREFS, {"theme": prev_theme})
             c.unroute_all(behavior="ignoreErrors"); c.close()
-        print("PASS 375/390/430 night signed in: profile and guestbook text contrast >= 4.5:1, night composer")
+        print("PASS 375/390/430 night signed in: profile and guestbook text contrast >= 4.5:1, night composer, avatar in the dock clock slot")
     assert not errs, errs
     print("PASS 375: Musik icons + empty state, title-bar icons, guestbook Discord button, zero counts hidden, bottom-bar search")
     br.close()

@@ -55,7 +55,8 @@ Rules:
 - **Screens:**
   - Up to 700px wide is the phone layout: full-screen apps, the phone dock at the bottom, a quick sheet instead of the tray.
   - A workspace under 440px high (a phone on its side) opens windows maximised.
-  - A phone on its side (701 to 1024px wide, at most 500px high, coarse pointer) gets the same dock as a 48px bar.
+  - A phone on its side (at most 500px high: up to 700px wide, or 701 to 1024px wide with a coarse pointer) gets the
+    same dock as a 48px bar.
   - Coarse pointers get 44px targets and a 48px bar. Fine pointers get the compact 36px bar.
 - **Language:** every string exists in German and English. The first visit follows the browser language. The switch
   is `DE | EN` in the Start menu footer (left of Sign out) and in the phone quick sheet. It keeps the open app.
@@ -412,10 +413,16 @@ Markup in `src/nwebos.js`, behaviour in `public/design/nwebos.js`, styles at the
 - **Phone dock (T-76; ≤700px, and a phone on its side):** a toolbar (`role=toolbar`, one Tab stop, arrow keys,
   Home/End) of four equal slots with icon and label, 56px high in portrait, 48px on its side: green **Start** (the cat;
   minimises the open windows), **Fenster/Windows** (count chip; opens a sheet of the open windows, switch on tap, close
-  box per row), **Suche/Search** (focuses the launcher field; on its side it opens the Start menu at its search field)
-  and the **clock** on the lighter tray blue (its time is the label; guest icon or the framed avatar; opens the quick
-  sheet, which repeats Nils' status as a cream note). No sun, speaker or language glyphs on the dock. Achievement notices
-  float above the dock and never change its shape. Desktop and tablet keep the taskbar above.
+  box per row), **Suche/Search** (focuses the launcher field) and the **clock** on the lighter tray blue, like the XP
+  notification area (its time is the label; guest icon or the framed avatar; opens the quick sheet, which repeats Nils'
+  status as a cream note). No sun, speaker or language glyphs on the dock.
+  - 701 to 1024px on its side there is no launcher field, so Search opens the Start menu at its search field (the only
+    way to the Start menu there); its name says so: "Suche – Startmenü" / "Search – Start menu". Open question Q-37.
+  - Achievement notices float above the dock and never change its shape; the other toasts stay at the top of the
+    screen as before. The Windows and quick sheets cover the dock like every phone sheet; Close or Escape returns to
+    the slot that opened them.
+  - Without JS the dock is hidden like the taskbar; the page shows the apps as a plain readable page.
+  - Desktop and tablet keep the taskbar above.
 
 ---
 
