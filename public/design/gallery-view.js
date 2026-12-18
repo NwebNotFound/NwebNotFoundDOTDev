@@ -77,7 +77,11 @@ export function visibleCollections(data) {
 export function itemsIn(data, slug) {
   const col = data.collections.find((c) => c.slug === slug);
   if (!col) return [];
-  return col.smart === "wallpaper" ? data.items.filter((it) => it.c === slug || it.wall) : data.items.filter((it) => it.c === slug);
+  if (col.smart !== "wallpaper") return data.items.filter((it) => it.c === slug);
+  // Addresses here are the slug alone, so the first piece with a slug wins (the admin refuses a second wallpaper with
+  // the same address; this keeps the list, its count and prev/next consistent if one slips through anyway).
+  const seen = new Set();
+  return data.items.filter((it) => (it.c === slug || it.wall) && !seen.has(it.s) && seen.add(it.s));
 }
 export function search(data, q, tag) {
   const words = norm(q).split(/\s+/).filter(Boolean);

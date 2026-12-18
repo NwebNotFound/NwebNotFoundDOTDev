@@ -26,6 +26,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
     not_image: T("Kein Bild, das der Browser lesen kann (PNG, JPEG, WebP oder GIF).", "Not a picture this browser can read (PNG, JPEG, WebP or GIF)."),
     invalid_image: T("Der Server hat das Bild nicht erkannt.", "The server didn’t recognise the picture."),
     invalid_dimensions: T("Das Bild hat zu große Abmessungen.", "The picture is too large in pixels."),
+    too_many: T("Die Galerie hat schon " + LIMITS.items + " Bilder. Lösche Bilder im Papierkorb endgültig.", "The gallery already has " + LIMITS.items + " pictures. Delete pictures in the trash for good."),
     storage_full: T("Der Galerie-Speicher ist voll. Lösche Bilder im Papierkorb endgültig.", "The gallery storage is full. Delete pictures in the trash for good."),
     invalid_fields: T("Bitte die markierten Felder prüfen.", "Please check the marked fields."),
     conflict: T("In einem anderen Tab geändert. Die Liste wurde neu geladen.", "Changed in another tab. The list was reloaded."),
@@ -247,7 +248,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
       if (q.thumb) fd.append("thumb", q.thumb, "thumb");
       const r = await api("POST", "/artworks", fd);
       if (r.s === 201) { q.state = "done"; done++; if (r.j.usage) data.usage = r.j.usage; }
-      else { q.state = "error"; q.error = say(r.j.error); failed++; if (r.j.error === "storage_full") { todo.filter((x) => x.state === "ready").forEach((x) => { x.state = "error"; x.error = say("storage_full"); }); paintQueue(); break; } }
+      else { q.state = "error"; q.error = say(r.j.error); failed++; if (r.j.error === "storage_full" || r.j.error === "too_many") { todo.filter((x) => x.state === "ready").forEach((x) => { x.state = "error"; x.error = say(r.j.error); }); paintQueue(); break; } }
       paintQueue();
     }
     queue.filter((q) => q.state === "done").forEach(forget);
@@ -403,7 +404,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
     if (r.s === 409 && r.j.error === "conflict") { toast("err", say("conflict")); return load(); }
     err.hidden = false;
     const N = { title_de: T("Titel (Deutsch)", "Title (German)"), slug: T("Adresse", "Address"), created_on: T("Entstanden am", "Created on"), publish_at: T("Veröffentlichen am", "Publish on"), collection: T("Ordner", "Folder"), tags: T("Schlagwörter", "Tags") };
-    err.textContent = r.j.taken ? T("Diese Adresse ist in dem Ordner schon vergeben.", "That address is taken in this folder.") : r.j.fields ? say("invalid_fields") + " " + r.j.fields.map((x) => N[x] || x).join(", ") : say(r.j.error);
+    err.textContent = r.j.wallpapers ? T("Ein anderer Hintergrund hat schon diese Adresse. Wähle eine andere, damit er im Ordner „Hintergründe“ eindeutig ist.", "Another wallpaper already has this address. Pick another so it is unique in the Wallpapers folder.") : r.j.taken ? T("Diese Adresse ist in dem Ordner schon vergeben.", "That address is taken in this folder.") : r.j.fields ? say("invalid_fields") + " " + r.j.fields.map((x) => N[x] || x).join(", ") : say(r.j.error);
   }
   async function act(kind) {
     const i = editing; if (!i) return;

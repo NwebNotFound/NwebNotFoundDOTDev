@@ -239,4 +239,43 @@ let A, B;
   assert.ok(it.dl && it.o === "/api/gallery/img/" + "b".repeat(64) && it.x === "webp");
   assert.equal(rowToItem({ collection: "c", slug: "s", title_de: "T", kind: "pixel", width: 1, height: 1, thumb_key: "a".repeat(64), display_key: "b".repeat(64), download_ok: 0 }).o, "");
 }
+// 8. Review fixes: a folder hidden after its picture was announced, wallpaper addresses, the item cap, chunked uploads.
+{
+  const note = (id) => db.prepare("SELECT status FROM changelog WHERE source = ?").get("gallery:" + id)?.status;
+  await call("POST", "/collections", { slug: "mappe", title_de: "Mappe" });
+  let P = (await call("POST", "/artworks", undefined, { raw: form({ collection: "mappe", title_de: "Stadt", slug: "stadt", kind: "pixel" }, png) })).j.item;
+  let r = await call("PATCH", "/artworks/" + P.id, { updated_at: P.updated_at, status: "published", announce: true, wallpaper_ok: true });
+  assert.ok(r.j.item.public && note(P.id) === "live");
+  await call("PATCH", "/collections/mappe", { hidden: true });
+  assert.equal(note(P.id), "draft", "hiding the folder takes the note out of Chirp and the feeds");
+  assert.equal(db.prepare("SELECT announce FROM gallery_artworks WHERE id = ?").get(P.id).announce, 1, "and it is due again");
+  await call("PATCH", "/collections/mappe", { hidden: false });
+  assert.equal(note(P.id), "live", "showing the folder brings it back");
+  // A second wallpaper with the same address in another folder (or a built-in wallpaper's address) is refused.
+  let Q = (await call("POST", "/artworks", undefined, { raw: form({ collection: "landscapes", title_de: "Stadt", slug: "stadt", kind: "pixel" }, png) })).j.item;
+  r = await call("PATCH", "/artworks/" + Q.id, { updated_at: Q.updated_at, status: "published", wallpaper_ok: true });
+  assert.equal(r.s, 400); assert.ok(r.j.wallpapers && r.j.taken, "wallpaper address must be unique");
+  r = await call("PATCH", "/artworks/" + Q.id, { updated_at: Q.updated_at, status: "published", wallpaper_ok: false });
+  assert.equal(r.s, 200, "without the wallpaper flag the folder address is enough");
+  Q = r.j.item;
+  r = await call("PATCH", "/artworks/" + Q.id, { updated_at: Q.updated_at, slug: "meadow-day", wallpaper_ok: true });
+  assert.ok(r.s === 400 && r.j.wallpapers, "a built-in wallpaper's address is taken too");
+  assert.equal((await call("POST", "/artworks", undefined, { raw: form({ collection: "landscapes", title_de: "S", slug: "stadt-w", kind: "pixel", wallpaper_ok: true }, png) })).s, 201);
+  assert.ok((await call("POST", "/artworks", undefined, { raw: form({ collection: "personal", title_de: "S", slug: "stadt", kind: "pixel", wallpaper_ok: true }, png) })).j.wallpapers, "also at upload");
+  // The cap on artworks.
+  const items = U.LIMITS.items; U.LIMITS.items = db.prepare("SELECT COUNT(*) AS n FROM gallery_artworks").get().n;
+  r = await call("POST", "/artworks", undefined, { raw: form({ collection: "landscapes", title_de: "Z", slug: "z", kind: "pixel" }, png) });
+  U.LIMITS.items = items;
+  assert.equal(r.s, 507); assert.equal(r.j.error, "too_many");
+  // A body without Content-Length (chunked) is read only up to the request limit.
+  const fd = await new Request(O, { method: "POST", body: form({ collection: "landscapes", title_de: "Z", slug: "z", kind: "pixel" }, new Uint8Array(U.LIMITS.request * 3).fill(7)) });
+  const ct = fd.headers.get("content-type"), bytes = new Uint8Array(await fd.arrayBuffer());
+  let sent = 0;
+  const stream = new ReadableStream({ pull(c) { if (sent >= bytes.length) return c.close(); c.enqueue(bytes.subarray(sent, sent + 65536)); sent += 65536; } });
+  const req = new Request(O + "/api/admin/gallery/artworks", { method: "POST", headers: { origin: O, "content-type": ct }, body: stream, duplex: "half" });
+  assert.equal(req.headers.get("content-length"), null);
+  const res = await admin.api(req, env, new URL(req.url));
+  assert.equal(res.status, 413, "chunked oversize body refused");
+  assert.ok(sent < bytes.length, "and not read to the end");
+}
 console.log("gallery admin unit ok");

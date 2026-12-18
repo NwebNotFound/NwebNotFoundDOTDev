@@ -235,7 +235,7 @@ try {
       "Galerie: Bildseite mit Pixel-Darstellung, Datum DE, Download, og:image", `${item.s}`);
     ok(itemEn.s === 200 && itemEn.t.includes("1 December 2026") && itemEn.t.includes('<link rel="canonical" href="https://nwebnotfound.dev/en/gallery/cyberpunk/e2e-neon">'), "Galerie: Hintergründe-Ordner zeigt das Bild, canonical zeigt auf seinen Ordner", `${itemEn.s}`);
     ok([draft, later2, gone, placeholder, junk].every((r) => r.s === 404 && r.t.includes('data-app="notfound"') && !secret.test(r.t.replace(/\/gallery\/cyberpunk\/e2e-\w+/g, ""))), "Galerie: Entwurf, geplant, zurückgezogen, leerer Platzhalter, falsche Adresse → 404-Fenster", [draft.s, later2.s, gone.s, placeholder.s, junk.s].join(" "));
-    ok(img.s === 200 && img.h.get("content-type") === "image/png" && /public, max-age=86400/.test(img.h.get("cache-control") || "") && [imgDraft, imgLater, imgGone].every((r) => r.s === 404), "Galerie: Bilddateien nur für öffentliche Bilder, gecacht", [img.s, imgDraft.s, imgLater.s, imgGone.s].join(" "));
+    ok(img.s === 200 && img.h.get("content-type") === "image/png" && /^public, max-age=3600$/.test(img.h.get("cache-control") || "") && [imgDraft, imgLater, imgGone].every((r) => r.s === 404), "Galerie: Bilddateien nur für öffentliche Bilder, gecacht", [img.s, imgDraft.s, imgLater.s, imgGone.s].join(" "));
     ok(wall.s === 302 && wall.h.get("location") === `/api/gallery/img/${K("a")}` && wallDraft.s === 404 && wallBuiltin.s === 404, "Galerie: Hintergrund nur für erlaubte, öffentliche Bilder", [wall.s, wallDraft.s, wallBuiltin.s].join(" "));
     ok(home.s === 200 && home.t.includes('data-open="gallery"') && !secret.test(home.t) && !secret.test(feed.t), "Galerie: Desktop-Symbol; nichts Unveröffentlichtes auf dem Desktop oder im Feed");
   }

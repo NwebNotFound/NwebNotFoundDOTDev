@@ -23,7 +23,7 @@ The Gallery window (`/gallery`) shows pictures from Nils' projects in an XP Expl
 | `/gallery?fav=1` | Favourites (needs JS: they live in the browser) |
 | `/gallery/<folder>` | One folder |
 | `/gallery/<folder>/<picture>` | The viewer. Prev/next stay in that folder. |
-| `/gallery/wallpapers/<picture>` | The same picture inside the Wallpapers folder. Its canonical address is its own folder. |
+| `/gallery/wallpapers/<picture>` | The same picture inside the Wallpapers folder. Its canonical address is its own folder. The address is the slug alone, so the admin refuses a second wallpaper with an address another wallpaper (built-in ones too) already uses; if one slips through, the first one wins there and the other stays in its own folder. |
 | `/api/gallery/img/<key>` | A picture from D1 (public artwork only) |
 | `/api/gallery/wall/<folder>/<picture>` | 302 to the picture, while it is public and allowed as a wallpaper |
 
@@ -41,7 +41,7 @@ An artwork is public when it is not deleted, its folder is shown, and either `st
 
 Only public artwork reaches the page HTML, the JSON the window uses, the og tags, the picture route, the wallpaper route and the gallery search. There is no gallery feed, sitemap or site-search entry for single pictures yet, so nothing else can leak.
 
-A picture file (`gallery_images`) is served only while a public artwork uses it as thumbnail or display picture, or as original with `download_ok = 1`. The site keeps no originals, so an allowed download is the display copy (with its real file extension). Public answers are cached for a day (`public, max-age=86400`, ETag = key, edge cache through the Cache API). Withdrawing a piece therefore removes it from pages at once (after the 30 s list memo) and from caches within a day.
+A picture file (`gallery_images`) is served only while a public artwork uses it as thumbnail or display picture, or as original with `download_ok = 1`. The site keeps no originals, so an allowed download is the display copy (with its real file extension). Keys are the SHA-256 of the bytes, so a cached copy is never wrong, only perhaps no longer allowed. Browsers keep a picture for an hour (`public, max-age=3600`, ETag = key) and the edge for ten minutes (Cache API, `max-age=600`). Withdrawing, trashing, deleting or hiding the folder removes it from pages at once (after the 30 s list memo) and drops the edge copies in the data centre the owner's request runs through; elsewhere an edge copy lasts at most ten minutes, and a browser that already loaded the picture may show it for up to an hour. The wallpaper redirect is cached for ten minutes.
 
 ## Storage
 
@@ -80,11 +80,11 @@ Drop pictures on the box or choose them (PNG, JPEG, WebP, GIF, up to 30 at once,
 
 The orientation is applied (`imageOrientation: "from-image"`), and re-encoding on a canvas drops EXIF, GPS and every other text block. The list shows each file's size before and after, its pixel size and the detected kind. The title comes from the file name (`neon_street-02.png` → "Neon street 02"), the address from the title, the date from the file's date, the folder is the one that is open. Every upload is a **draft**; the Worker ignores any other status in the upload.
 
-The Worker checks everything again: it sniffs the bytes, strips metadata, checks the pixel size and the file size, and stores the copies under their SHA-256 (the same bytes are stored once). A taken address gets `-2`, `-3` ….
+The Worker checks everything again: it sniffs the bytes, strips metadata (JPEG: APP1/APP13/APP3-12/APP15 and comments, also between progressive scans, and everything after the end of the image such as appended thumbnails, MPF or motion-photo data; GIF: comments, plain text and application blocks except the loop), checks the pixel size the header declares and the file size, and stores the copies under their SHA-256 (the same bytes are stored once). A taken address gets `-2`, `-3` ….
 
 ### Limits and storage
 
-`public/design/gallery-upload.js` `LIMITS`: display copy 1.5 MB, thumbnail 200 KB, one request 1.8 MB, all gallery pictures together 200 MB (D1's free plan allows 500 MB per database; the rest stays for the site). The top of the section shows the gallery's use, the number of files and, when D1 reports it, the size of the whole database. A full budget refuses new bytes (`507 storage_full`); re-using stored bytes still works. The originals stay on Nils' PC and in his Google Drive; the site never stores them (`original_key` stays empty).
+`public/design/gallery-upload.js` `LIMITS`: display copy 1.5 MB, thumbnail 200 KB, one request 1.8 MB, all gallery pictures together 200 MB (D1's free plan allows 500 MB per database; the rest stays for the site), at most 500 artworks in all, trash included (`507 too_many`; the public pages and the admin list read that many rows). An upload body is read with a cap, so a request without `Content-Length` cannot make the Worker buffer more than 1.8 MB. The top of the section shows the gallery's use, the number of files and, when D1 reports it, the size of the whole database. A full budget refuses new bytes (`507 storage_full`); re-using stored bytes still works. The originals stay on Nils' PC and in his Google Drive; the site never stores them (`original_key` stays empty).
 
 ### Editing
 
@@ -95,7 +95,7 @@ Each picture: title and description in German and English, folder, address, tags
 - **Announce in Chirp once it is public**: one What's new entry (`changelog`, area `website`, label New, `source = gallery:<id>`), titled "Neu in der Galerie: …" / "New in the Gallery: …", text from the description or a sentence naming the folder. It is written when the picture is public: at once, or for a scheduled picture by the hourly cron (and whenever the owner opens the section). Withdrawing, trashing or unticking turns the entry back into a draft, so it leaves Chirp and every feed with the picture; publishing again brings the same entry back. Deleting for good removes it. Gallery pictures have no feed of their own.
 - **Ctrl+S** saves, **Esc** goes back to the list (the Verwaltung's keys).
 
-Folders: **New folder** adds a row to `gallery_collections` (name and description in both languages, address). Extra folders can be renamed and hidden; the built-in folders live in code and cannot be renamed here.
+Folders: **New folder** adds a row to `gallery_collections` (name and description in both languages, address). Extra folders can be renamed and hidden; the built-in folders live in code and cannot be renamed here. Hiding a folder takes the Chirp entries of its pictures back to draft (and drops their edge copies); showing it again writes them once more.
 
 Order: drag a row, use its arrows, or **Alt+↑ / Alt+↓** on a row. The order saves half a second after the last move (`POST /api/admin/gallery/order`, the whole folder in one statement).
 

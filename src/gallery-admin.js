@@ -5,7 +5,7 @@
 // The browser compresses and strips the picture (public/design/gallery-admin.js); this module trusts none of that: it
 // sniffs the bytes, strips metadata again (stripMetadata), checks the sizes and the storage budget and stores the
 // copies under their SHA-256 key. Uploads become drafts. Nothing here makes a picture public except an explicit status.
-import { COLLECTIONS, PUBLIC_SQL, isPublicRow, sniffImage, stripMetadata, clearGalleryMemo } from "./gallery.js";
+import { COLLECTIONS, BUILTIN, PUBLIC_SQL, isPublicRow, sniffImage, stripMetadata, clearGalleryMemo, purgeGalleryImages } from "./gallery.js";
 import { LIMITS, KINDS, STATUSES, cleanTags, okDay, uniqueSlug } from "../public/design/gallery-upload.js";
 import { SMART_WALLPAPERS } from "../public/design/gallery-view.js";
 import { isSiteOwner } from "./studio-api.js";
@@ -63,6 +63,12 @@ export function cleanArtwork(b, folders, now = Date.now()) {
   if (o.status === "draft" || o.status === "withdrawn") o.publish_at = o.publish_at ?? null;
   return { val: o };
 }
+/** The Wallpapers folder lists pieces from every folder by their address alone, so a wallpaper's address must be unique
+ *  among all wallpapers (built-in ones too), not only within its own folder. */
+async function wallTaken(env, v, id) {
+  if (BUILTIN.some((b) => b.wall && b.s === v.slug && b.c !== v.collection)) return true;
+  return !!(await env.DB.prepare("SELECT 1 AS x FROM gallery_artworks WHERE slug = ? AND collection <> ? AND wallpaper_ok = 1 AND deleted_at IS NULL AND id <> ? LIMIT 1").bind(v.slug, v.collection, id).first());
+}
 const FIELDS = ["collection", "slug", "title_de", "title_en", "desc_de", "desc_en", "provenance_de", "provenance_en", "artist", "created_on", "tags", "kind", "status", "publish_at", "sort", "featured", "wallpaper_ok", "download_ok"];
 
 /** The Chirp note for a picture (Verwaltung › What's new mechanism, table changelog, one row per artwork by `source`). */
@@ -104,6 +110,23 @@ export async function announceDue(env, now = Date.now()) {
   await env.DB.batch(st);
   purgeSite("changelog");
   return rows.length;
+}
+
+/** The request body as bytes, or "too_large" as soon as it passes `max` (the rest is not read). */
+async function readCapped(req, max) {
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { reader.cancel().catch(() => {}); return "too_large"; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.length; }
+  return all;
 }
 
 async function readPicture(file, max, maxSide) {
@@ -168,8 +191,11 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
   async function create(req, env, who, now) {
     if (Number(req.headers.get("content-length")) > LIMITS.request) return out({ error: "too_large" }, 413);
     if (!/^multipart\/form-data\b/i.test(req.headers.get("content-type") || "")) return out({ error: "multipart_expected" }, 415);
+    // The body is read with a cap, so a request without a length (chunked) cannot make the Worker buffer more.
+    const body = await readCapped(req, LIMITS.request);
+    if (body === "too_large") return out({ error: "too_large" }, 413);
     let form;
-    try { form = await req.formData(); } catch { return out({ error: "invalid_form" }, 400); }
+    try { form = await new Response(body, { headers: { "content-type": req.headers.get("content-type") } }).formData(); } catch { return out({ error: "invalid_form" }, 400); }
     let meta;
     try { meta = JSON.parse(String(form.get("meta") || "")); } catch { return out({ error: "invalid_json" }, 400); }
     if (!meta || typeof meta !== "object") return out({ error: "invalid_json" }, 400);
@@ -180,11 +206,15 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
     const thumb = t && typeof t !== "string" ? await readPicture(t, LIMITS.thumb, LIMITS.thumbSide) : (Math.max(display.width, display.height) <= LIMITS.thumbSide && display.size <= LIMITS.thumb ? display : { err: "missing" });
     if (thumb.err) return out({ error: thumb.err, file: "thumb" }, thumb.err === "too_large" ? 413 : 400);
     if (kind === "animated" && !["image/gif", "image/webp"].includes(display.mime)) return out({ error: "invalid_fields", fields: ["kind"] }, 400);
+    // The public pages and the admin list read at most LIMITS.items rows: refuse more instead of losing pictures silently.
+    const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM gallery_artworks").first())?.n ?? 0;
+    if (count >= LIMITS.items) return out({ error: "too_many", limit: LIMITS.items }, 507);
     const folders = await folderSlugs(env);
     const taken = new Set(((await env.DB.prepare("SELECT slug FROM gallery_artworks WHERE collection = ?").bind(String(meta.collection || "")).all()).results || []).map((r) => r.slug));
     const sort = ((await env.DB.prepare("SELECT MAX(sort) AS m FROM gallery_artworks WHERE collection = ? AND deleted_at IS NULL").bind(String(meta.collection || "")).first())?.m ?? 0) + 1;
     const c = cleanArtwork({ ...meta, kind, status: "draft", publish_at: null, sort, slug: typeof meta.slug === "string" && SLUG.test(meta.slug) ? uniqueSlug(meta.slug, taken) : meta.slug }, folders, now);
     if (c.err) return out({ error: "invalid_fields", fields: c.err }, 400);
+    if (c.val.wallpaper_ok && await wallTaken(env, c.val, 0)) return out({ error: "invalid_fields", fields: ["slug"], taken: true, wallpapers: true }, 400);
     // The budget counts what is new: a picture already stored (same bytes) costs nothing.
     const fresh = [display, ...(thumb === display ? [] : [thumb])];
     const known = new Set(((await env.DB.prepare(`SELECT key FROM gallery_images WHERE key IN (${fresh.map(() => "?").join(", ")})`).bind(...fresh.map((p) => p.key)).all()).results || []).map((r) => r.key));
@@ -216,6 +246,7 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
     if (c.err) return out({ error: "invalid_fields", fields: c.err }, 400);
     const v = c.val;
     if (v.status === "published" && cur.status === "published" && cur.publish_at && cur.publish_at <= now) v.publish_at = cur.publish_at;
+    if (v.wallpaper_ok && await wallTaken(env, v, cur.id)) return out({ error: "invalid_fields", fields: ["slug"], taken: true, wallpapers: true }, 400);
     if (v.collection !== cur.collection && !Object.hasOwn(b, "sort")) v.sort = ((await env.DB.prepare("SELECT MAX(sort) AS m FROM gallery_artworks WHERE collection = ?").bind(v.collection).first())?.m ?? 0) + 1;
     const after = { ...cur, ...v, deleted_at: null };
     const pub = isPublicRow(after, now) && (BUILTIN_SLUGS.has(after.collection) || !!(await env.DB.prepare("SELECT 1 AS x FROM gallery_collections WHERE slug = ? AND hidden = 0").bind(after.collection).first()));
@@ -236,18 +267,20 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
     catch (e) { if (/UNIQUE constraint failed/i.test(String(e?.message))) return out({ error: "invalid_fields", fields: ["slug"], taken: true }, 400); throw e; }
     if (!res[0].meta?.changes) return out({ error: "conflict", item: await one(env, cur.id) }, 409);
     changed(); purgeSite("changelog");
+    if (wasPub && !pub) await purgeGalleryImages(req, [cur.thumb_key, cur.display_key, cur.original_key]);
     return out({ ok: true, item: { ...(await one(env, cur.id)), public: pub } });
   }
 
   /** Safe delete: only a piece that is not public goes to the trash (withdraw first); restore brings it back as withdrawn;
    *  only a piece in the trash can be deleted for good, and only with its address typed as confirmation. */
-  async function trash(env, who, cur, now) {
+  async function trash(req, env, who, cur, now) {
     if (cur.deleted_at != null) return out({ ok: true, unchanged: true, item: cur });
     if (isPublicRow(cur, now)) return out({ error: "withdraw_first" }, 409);
     const st = [env.DB.prepare("UPDATE gallery_artworks SET deleted_at = ?, status = CASE WHEN status = 'scheduled' THEN 'withdrawn' ELSE status END, featured = 0, updated_at = ? WHERE id = ? AND deleted_at IS NULL").bind(now, Math.max(now, cur.updated_at + 1), cur.id),
       noteOff(env, cur.id, now), log(env, who, cur.id, "trash", { status: cur.status, publish_at: cur.publish_at }, now)];
     logWrites("admin-gallery", await env.DB.batch(st));
     changed();
+    await purgeGalleryImages(req, [cur.thumb_key, cur.display_key, cur.original_key]);
     return out({ ok: true, item: await one(env, cur.id) });
   }
   async function restore(env, who, cur, now) {
@@ -272,6 +305,7 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
       log(env, who, cur.id, "delete", before, now),
     ]));
     changed();
+    await purgeGalleryImages(req, keys);
     return out({ ok: true, deleted: 1, usage: await usage(env) });
   }
 
@@ -317,10 +351,21 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
       sort: Object.hasOwn(b, "sort") ? o.sort : cur.sort, hidden: Object.hasOwn(b, "hidden") ? o.hidden : cur.hidden };
     const bad = Object.keys(m).filter((k) => m[k] === undefined);
     if (bad.length) return out({ error: "invalid_fields", fields: bad }, 400);
-    logWrites("admin-gallery", await env.DB.batch([
-      env.DB.prepare("UPDATE gallery_collections SET title_de = ?, title_en = ?, desc_de = ?, desc_en = ?, sort = ?, hidden = ? WHERE slug = ?").bind(m.title_de, m.title_en, m.desc_de, m.desc_en, m.sort, m.hidden, slug),
-      log(env, who, slug, "folder", cur, now)]));
+    const hiding = m.hidden && !cur.hidden, showing = !m.hidden && cur.hidden;
+    const st = [env.DB.prepare("UPDATE gallery_collections SET title_de = ?, title_en = ?, desc_de = ?, desc_en = ?, sort = ?, hidden = ? WHERE slug = ?").bind(m.title_de, m.title_en, m.desc_de, m.desc_en, m.sort, m.hidden, slug),
+      log(env, who, slug, "folder", cur, now)];
+    let keys = [];
+    if (hiding) {
+      // Its pictures stop being public, so their Chirp notes go back to draft; a note that was out is written again
+      // when the folder is shown (announce 2 -> 1, announceDue).
+      st.push(env.DB.prepare("UPDATE changelog SET status = 'draft', version = version + 1, updated_at = ? WHERE status <> 'draft' AND source IN (SELECT 'gallery:' || id FROM gallery_artworks WHERE collection = ?)").bind(now, slug),
+        env.DB.prepare("UPDATE gallery_artworks SET announce = 1 WHERE collection = ? AND announce = 2").bind(slug));
+      keys = ((await env.DB.prepare("SELECT thumb_key, display_key, original_key FROM gallery_artworks WHERE collection = ?").bind(slug).all()).results || []).flatMap((r) => [r.thumb_key, r.display_key, r.original_key]);
+    }
+    logWrites("admin-gallery", await env.DB.batch(st));
     changed();
+    if (hiding) { purgeSite("changelog"); await purgeGalleryImages(req, keys); }
+    if (showing) await announceDue(env, now).catch(() => 0);
     return out({ ok: true, collection: { ...cur, ...m } });
   }
 
@@ -357,7 +402,7 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
         if (!/^\d{1,9}$/.test(id)) return out({ error: "not_found" }, 404);
         const cur = await one(env, +id);
         if (!cur) return out({ error: "not_found" }, 404);
-        if (action === "trash" && method === "POST") return await trash(env, a.user, cur, now);
+        if (action === "trash" && method === "POST") return await trash(req, env, a.user, cur, now);
         if (action === "restore" && method === "POST") return await restore(env, a.user, cur, now);
         if (!action && method === "PATCH") return await update(req, env, a.user, cur, now);
         if (!action && method === "DELETE") return await destroy(req, env, a.user, cur, now);

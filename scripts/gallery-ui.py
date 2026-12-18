@@ -239,6 +239,24 @@ def run(p):
                     pg.wait_for_url("**/gallery/nwebos/hillside-studio-phone-day")
                     check(True, f"{tag}: swipe left shows the next picture")
                 close(ctx)
+
+    # 4. Phone held sideways with the studio paper: the Gallery icon is one more desktop shortcut; every shortcut and the
+    # cat on the fence stay on screen and tappable (nwebos-desktop.css slides the landscape left in this size).
+    ctx = browser.new_context(viewport={"width": 390, "height": 340}, has_touch=True, is_mobile=True, reduced_motion="reduce", locale="de-DE")
+    ctx.add_init_script("localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','me');localStorage.setItem('nwebos.wallpaper','studio')")
+    ctx.route("**/*", lambda route: route.abort() if urlsplit(route.request.url).hostname != HOST else route.fulfill(response=route.fetch(
+        url=BASE + urlsplit(route.request.url).path, headers={**{k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}, "host": "mc.nwebnotfound.dev", "x-nnf-test-host": HOST})))
+    pg = ctx.new_page()
+    pg.goto(SITE + "/")
+    pg.wait_for_selector('.desktop-scene[data-paper="studio"] [data-hill-cat]', state="visible", timeout=15000)
+    pg.wait_for_timeout(300)
+    hidden = pg.evaluate("""() => { const bar = document.querySelector('.task').getBoundingClientRect();
+        return [...document.querySelectorAll('.dicon,[data-hill-cat]')].filter(el => { const b = el.getBoundingClientRect();
+            return !(b.left >= 0 && b.right <= innerWidth && b.bottom <= bar.top + 1 && el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))); })
+            .map(el => el.textContent.trim() || el.getAttribute('aria-label') || 'cat'); }""")
+    check(not hidden and pg.locator(".dicon[data-open='gallery']").count() == 1, f"390x340 landscape: Gallery icon, every shortcut and the cat tappable {hidden}")
+    shot(pg, "desktop-390x340-landscape-studio")
+    close(ctx)
     browser.close()
 
 

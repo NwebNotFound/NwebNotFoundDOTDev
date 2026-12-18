@@ -15,6 +15,7 @@ export const LIMITS = {
   pixelSide: 2048,               // pixel art keeps its native size up to this
   pixelColors: 256,              // at most this many colours (and small enough) counts as pixel art
   batch: 30,                     // files per drop
+  items: 500,                    // artworks in all (trash included): the public pages and the admin list read this many
 };
 export const KINDS = ["pixel", "illustration", "animated"];
 export const STATUSES = ["draft", "scheduled", "published", "withdrawn"];
@@ -154,7 +155,8 @@ export function sniffImage(b) {
 }
 const concat = (parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
 /** The same picture without camera, location, author or editing metadata: JPEG APP1 (EXIF/XMP), APP13 (IPTC) and
- *  comments; PNG text, time and EXIF chunks; GIF comments and unknown application blocks (the loop block stays);
+ *  comments and anything after the end of the image (appended thumbnails, MPF or motion-photo data); PNG text, time and
+ *  EXIF chunks; GIF comments, plain text and unknown application blocks (the loop block stays);
  *  WebP EXIF and XMP chunks. Pixels and colour profiles are untouched. Returns null for anything it cannot parse. */
 export function stripMetadata(b) {
   const kind = sniffImage(b)?.mime;
@@ -174,10 +176,20 @@ export function stripMetadata(b) {
   if (kind === "image/jpeg") {
     const parts = [b.subarray(0, 2)];
     let i = 2;
-    while (i + 4 <= b.length) {
+    while (i + 2 <= b.length) {
       if (b[i] !== 0xff) return null;
       const m = b[i + 1];
-      if (m === 0xda) { parts.push(b.subarray(i)); return concat(parts); }   // start of scan: the rest is image data
+      if (m === 0xd9) { parts.push(b.subarray(i, i + 2)); return concat(parts); }   // end of image: anything after it goes
+      if (i + 4 > b.length) return null;
+      if (m === 0xda) {
+        // A scan: its header, then entropy-coded data up to the next marker that is not a stuffed byte (FF00) or a
+        // restart (FFD0-FFD7). Progressive files have several scans with tables between them.
+        const len = (b[i + 2] << 8) | b[i + 3];
+        let j = i + 2 + len;
+        while (j + 1 < b.length && !(b[j] === 0xff && b[j + 1] !== 0 && !(b[j + 1] >= 0xd0 && b[j + 1] <= 0xd7) && b[j + 1] !== 0xff)) j++;
+        if (j + 1 >= b.length) { parts.push(b.subarray(i)); return concat(parts); }   // cut short: keep what is there
+        parts.push(b.subarray(i, j)); i = j; continue;
+      }
       const len = (b[i + 2] << 8) | b[i + 3], end = i + 2 + len;
       if (end > b.length) return null;
       if (!(m === 0xe1 || m === 0xed || m === 0xfe || (m >= 0xe3 && m <= 0xec) || m === 0xef)) parts.push(b.subarray(i, end));
@@ -220,7 +232,7 @@ export function stripMetadata(b) {
       if (t === 0x21) {
         const label = b[i + 1], j = blocks(i + 2);
         const loop = label === 0xff && ascii(b, i + 3, 11) === "NETSCAPE2.0";
-        if (label === 0xf9 || label === 0x01 || loop) parts.push(b.subarray(i, j));
+        if (label === 0xf9 || loop) parts.push(b.subarray(i, j));   // graphic control and the loop block; text and comments go
         i = j; continue;
       }
       return null;

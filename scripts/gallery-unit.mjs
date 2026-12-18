@@ -99,6 +99,18 @@ const data = await loadGallery(env, NOW);
   clearGalleryMemo();
 }
 
+// 2b. The Wallpapers folder addresses pieces by slug alone: a clash keeps the first, so list, count and prev/next agree.
+{
+  const row = (c, s) => ({ collection: c, slug: s, title_de: s, status: "published", publish_at: null, kind: "pixel", width: 1, height: 1, thumb_key: key(1), display_key: key(1), wallpaper_ok: 1, sort: 1 });
+  const d = assemble([row("cyberpunk", "city"), row("landscapes", "city"), row("landscapes", "meadow-day")], [], NOW);
+  const walls = itemsIn(d, "wallpapers");
+  assert.equal(walls.filter((it) => it.s === "city").length, 1);
+  assert.equal(walls.filter((it) => it.s === "meadow-day").length, 1, "a built-in wallpaper keeps its address");
+  assert.equal(new Set(walls.map((it) => it.s)).size, walls.length);
+  assert.equal(d.collections.find((c) => c.slug === "wallpapers").count, walls.length);
+  assert.equal(d.items.filter((it) => it.s === "city").length, 2, "both stay in their own folders");
+}
+
 // 3. Routes and views.
 {
   const P = (q) => new URLSearchParams(q);
@@ -169,7 +181,7 @@ const data = await loadGallery(env, NOW);
   const ok = await get(pub.thumb_key);
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get("content-type"), "image/png");
-  assert.match(ok.headers.get("cache-control"), /^public, max-age=86400/);
+  assert.match(ok.headers.get("cache-control"), /^public, max-age=3600$/);
   assert.equal((await ok.arrayBuffer()).byteLength, png.length);
   assert.equal((await get(pub.thumb_key, { "if-none-match": `"${pub.thumb_key}"` })).status, 304);
   for (const r of [draft, schedFuture, withdrawn, deleted, pubFuture, orphan, hiddenCol]) assert.equal((await get(r.thumb_key)).status, 404, "picture of " + r.slug);
@@ -213,7 +225,18 @@ const data = await loadGallery(env, NOW);
   const jpgOut = stripMetadata(jpgIn);
   assert.ok(!Buffer.from(jpgOut).includes("GPS") && !Buffer.from(jpgOut).includes("Exif") && Buffer.from(jpgOut).includes("JFIF"));
   assert.deepEqual(sniffImage(jpgOut), { mime: "image/jpeg", width: 7, height: 5 });
+  // Data after the end of the image (appended thumbnails, MPF, motion photos) goes; progressive scans and tables stay,
+  // stuffed bytes and restart markers inside a scan are image data, an APP1 between scans goes.
+  const tail = cat(new TextEncoder().encode("MPF\0"), gps);
+  const prog = cat(new Uint8Array([0xff, 0xd8]), seg(0xc2, sof), new Uint8Array([0xff, 0xda, 0, 2, 1, 0xff, 0, 2, 0xff, 0xd3, 4]), seg(0xe1, cat(new TextEncoder().encode("Exif\0\0"), gps)),
+    seg(0xc4, new Uint8Array([0, 1])), new Uint8Array([0xff, 0xda, 0, 2, 5, 0xff, 0xff, 0xd9]), tail);
+  const progOut = stripMetadata(prog);
+  assert.ok(progOut && !Buffer.from(progOut).includes("GPS") && !Buffer.from(progOut).includes("MPF"), "no metadata after EOI or between scans");
+  assert.deepEqual([...progOut.slice(-2)], [0xff, 0xd9], "ends at EOI");
+  assert.ok(Buffer.from(progOut).includes(Buffer.from([0xff, 0, 2, 0xff, 0xd3, 4])) && Buffer.from(progOut).includes(Buffer.from([0xff, 0xc4, 0, 4, 0, 1])), "scan data and tables kept");
+  assert.equal(stripMetadata(cat(jpgIn, tail)).length, jpgOut.length, "appended data dropped");
   const gifIn = cat(new TextEncoder().encode("GIF89a"), new Uint8Array([7, 0, 5, 0, 0, 0, 0]), new Uint8Array([0x21, 0xfe, gps.length]), gps, new Uint8Array([0]),
+    new Uint8Array([0x21, 0x01, 12, 0, 0, 0, 0, 7, 0, 5, 0, 1, 1, 0, 0, gps.length]), gps, new Uint8Array([0]),
     new Uint8Array([0x21, 0xff, 11]), new TextEncoder().encode("NETSCAPE2.0"), new Uint8Array([3, 1, 0, 0, 0]),
     new Uint8Array([0x2c, 0, 0, 0, 0, 7, 0, 5, 0, 0, 2, 2, 0x44, 0x01, 0, 0x3b]));
   const gifOut = stripMetadata(gifIn);

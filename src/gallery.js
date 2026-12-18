@@ -4,7 +4,7 @@
 // Only public artwork leaves this module: status 'published' (publish_at empty or past) or 'scheduled' with a past
 // publish_at, not deleted, in a collection that exists and is not hidden. Drafts, future scheduled pieces and
 // withdrawn ones never reach a page, the JSON in a page, a picture address, a wallpaper or the search.
-import { render, esc, SMART_WALLPAPERS } from "../public/design/gallery-view.js";
+import { render, esc, SMART_WALLPAPERS, itemsIn } from "../public/design/gallery-view.js";
 
 /** Built-in folders. `placeholder`: hidden until something public is in it. `smart: "wallpaper"`: also shows every
  *  picture from other folders that may be used as a wallpaper. */
@@ -104,8 +104,9 @@ export function assemble(rows = [], extraCollections = [], now = Date.now()) {
   const rank = new Map(cols.map((c) => [c.slug, c.sort]));
   items.sort((a, b) => (rank.get(a.c) - rank.get(b.c)) || (a.sort - b.sort) || String(b.date).localeCompare(String(a.date)) || a.s.localeCompare(b.s));
   cols.sort((a, b) => a.sort - b.sort || a.slug.localeCompare(b.slug));
-  for (const c of cols) c.count = c.smart === "wallpaper" ? items.filter((it) => it.c === c.slug || it.wall).length : items.filter((it) => it.c === c.slug).length;
-  return { collections: cols, items };
+  const data = { collections: cols, items };
+  for (const c of cols) c.count = itemsIn(data, c.slug).length;
+  return data;
 }
 
 // One query each for rows and collections, no picture bytes. Kept for 30 s per Worker instance, so a busy gallery does
@@ -162,7 +163,9 @@ export function osGallery(lang, data, view, sprite) {
 const SHOWN_FOLDER = `(a.collection IN (${COLLECTIONS.map((c) => `'${c.slug}'`).join(", ")}) OR a.collection IN (SELECT slug FROM gallery_collections WHERE hidden = 0))`;
 const PUBLIC_IMAGE = `SELECT 1 AS x FROM gallery_artworks AS a WHERE ${PUBLIC_SQL} AND ${SHOWN_FOLDER} AND (a.thumb_key = ?2 OR a.display_key = ?2 OR (a.download_ok = 1 AND a.original_key = ?2)) LIMIT 1`;
 /** GET/HEAD /api/gallery/img/<key>: only while a public artwork uses the picture (an original only when downloads are
- *  allowed). Public answers are cached for a day in the browser and at the edge; a 304 needs no BLOB read. */
+ *  allowed). A key is the SHA-256 of the bytes, so a cached copy is never wrong, only possibly no longer allowed: browsers
+ *  keep it for an hour and the edge for ten minutes (IMG_EDGE), and withdrawing a picture also drops it from the cache of
+ *  the data centre the owner works through (purgeGalleryImages). A 304 needs no BLOB read. */
 export async function serveGalleryImage(req, env, ctx, key) {
   const head = req.method === "HEAD";
   const base = { "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
@@ -174,13 +177,25 @@ export async function serveGalleryImage(req, env, ctx, key) {
   const now = Date.now(), etag = `"${key}"`;
   const ok = await env.DB.prepare(PUBLIC_IMAGE).bind(now, key).first().catch(() => null);
   if (!ok) return missing();
-  const cc = "public, max-age=86400";
+  const cc = IMG_BROWSER;
   if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { ...base, etag, "cache-control": cc } });
   const row = await env.DB.prepare(`SELECT mime, ${head ? "NULL AS bytes" : "bytes"} FROM gallery_images WHERE key = ?`).bind(key).first().catch(() => null);
   if (!row) return missing();
   const res = new Response(head ? null : new Uint8Array(row.bytes), { headers: { ...base, "content-type": row.mime, "cache-control": cc, etag } });
-  if (cache && !head && ctx?.waitUntil) ctx.waitUntil(cache.put(ck, res.clone()).catch(() => {}));
+  if (cache && !head && ctx?.waitUntil) {
+    const edge = res.clone();
+    ctx.waitUntil(cache.put(ck, new Response(edge.body, { headers: { ...Object.fromEntries(edge.headers), "cache-control": IMG_EDGE } })).catch(() => {}));
+  }
   return res;
+}
+const IMG_BROWSER = "public, max-age=3600", IMG_EDGE = "public, max-age=600";
+/** Drop the edge copies of pictures that stopped being public (withdraw, trash, delete, hidden folder). The Cache API
+ *  only reaches the data centre this request runs in; elsewhere a copy lasts at most IMG_EDGE. */
+export async function purgeGalleryImages(req, keys) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (!cache) return;
+  const list = [...new Set((keys || []).filter((k) => KEY.test(k || "")))];
+  await Promise.all(list.map((k) => cache.delete(new Request(new URL(imagePath(k), req.url).toString())).catch(() => false)));
 }
 
 /** GET /api/gallery/wall/<collection>/<slug>: the display picture of a public artwork that may be a wallpaper. The desktop
@@ -191,7 +206,7 @@ export async function galleryWall(req, env, c, s) {
   const data = await loadGallery(env);
   const it = data.items.find((x) => x.c === c && x.s === s && x.wall);
   if (!it) return no;
-  return new Response(null, { status: 302, headers: { location: it.d, "cache-control": "public, max-age=3600" } });
+  return new Response(null, { status: 302, headers: { location: it.d, "cache-control": "public, max-age=600" } });
 }
 
 /* ---------- uploads: what a picture is and how its private metadata goes (shared with the admin window) ---------- */
