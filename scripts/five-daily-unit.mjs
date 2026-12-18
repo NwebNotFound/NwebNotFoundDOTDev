@@ -18,8 +18,13 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 const at = (iso) => Date.parse(iso);
 eq(berlinDate(at("2026-12-18T00:30:00+01:00")), "2026-12-18", "Berlin date just after midnight");
 eq(berlinDate(at("2026-12-17T23:30:00Z")), "2026-12-18", "23:30 UTC is already the next Berlin day in winter");
-eq(dayOf(at("2026-12-18T12:00:00+01:00")), 1, "#1 on the epoch day");
-eq(dayOf(at("2026-12-19T00:00:01+01:00")), 2, "#2 one second after midnight");
+eq(EPOCH_DATE, "2026-12-19", "launch day is #1");
+eq(dayOf(at("2026-12-19T00:00:00+01:00")), 1, "#1 from launch midnight (Berlin)");
+eq(dayOf(at("2026-12-19T23:59:59+01:00")), 1, "#1 all launch day");
+eq(dayOf(at("2026-12-18T20:00:00+01:00")), 1, "the evening before launch already shows #1");
+eq(dayOf(at("2026-12-01T12:00:00+01:00")), 1, "any day before launch counts as #1, never 0 or negative");
+eq(dayOf(at("2026-12-19T23:30:00Z")), 2, "23:30 UTC on launch day is already #2 in Berlin");
+eq(dayOf(at("2026-12-20T00:00:01+01:00")), 2, "#2 one second after midnight");
 eq(dateOfDay(1), EPOCH_DATE, "dateOfDay(1)");
 eq(dateOfDay(dayOf(at("2027-07-01T12:00:00+02:00"))), "2027-07-01", "dateOfDay round trip in summer");
 eq(nextWordAt(at("2026-12-18T21:00:00+01:00")), at("2026-12-19T00:00:00+01:00"), "next word: winter midnight");
@@ -44,6 +49,14 @@ for (const lang of ["de", "en"]) {
   else eq(d.filter((w) => ["APPLE", "PRINT", "HENRY", "LAURA", "DEATH", "DRUGS", "CRIME", "BOMBS", "KILLS", "VIRUS", "WALES"].includes(w)), [], "en: blocklisted words are not daily words");
   for (let i = 1; i <= 30; i++) ok(d.includes(dailyWord(real[lang], lang, i)), `${lang}: day ${i} comes from [daily]`);
 }
+/* everyday words the first build had missed are valid guesses now; the offensive filter still holds */
+ok(real.de.ok.size >= 9150 && real.en.ok.size >= 15870, `guess lists grew (${real.de.ok.size} DE, ${real.en.ok.size} EN)`);
+ok(real.de.daily.length >= 450 && real.en.daily.length >= 466, `daily lists grew (${real.de.daily.length} DE, ${real.en.daily.length} EN)`);
+for (const w of ["GABEL", "JACKE", "NEBEL", "FLUSS", "MONAT", "KNOPF", "MAUER", "TASSE", "NICHT", "LICHT", "WEISS", "GROSS", "BESEN", "KANNE"]) ok(real.de.ok.has(w), `de: ${w} is a valid guess`);
+for (const w of ["GABEL", "NEBEL", "FLUSS", "MAUER", "KNOPF", "JACKE"]) ok(real.de.daily.includes(w), `de: ${w} can be a word of the day`);
+for (const w of ["EMOJI", "INBOX", "LATTE", "PESTO", "RAMEN", "DECAF"]) ok(real.en.ok.has(w), `en: ${w} is a valid guess`);
+for (const w of ["NAZIS", "NAZIR", "AFTER", "FRANK", "JAUCH"]) ok(!real.de.ok.has(w), `de: ${w} stays out of the guesses`);
+for (const w of ["NOODS", "NAZIS"]) ok(!real.en.ok.has(w), `en: ${w} stays out of the guesses`);
 ok(!real.de.daily.some((w) => BAD.includes(w)) && !real.en.daily.includes("APPLE"), "sample bad words absent");
 eq(dailyWord({ sol: ["ALPHA"], ok: new Set(["ALPHA"]), daily: [] }, "de", 1), "ALPHA", "no [daily]: falls back to [solutions]");
 for (const lang of ["de", "en"]) {
@@ -82,7 +95,7 @@ const getUser = async (req) => USERS[req.headers.get("x-user")] || null;
 const api = makeFiveDaily({ json, getUser, MAIN });
 const DB = makeD1();
 const env = { DB, FIVE_LISTS: real, SESSION_SECRET: "s".repeat(40) };
-const NOW = at("2026-12-20T15:00:00+01:00"), DAY = dayOf(NOW);   // #3
+const NOW = at("2026-12-21T15:00:00+01:00"), DAY = dayOf(NOW);   // #3
 const ansDe = dailyWord(real.de, "de", DAY), ansEn = dailyWord(real.en, "en", DAY);
 const wrongDe = real.de.sol.find((w) => w !== ansDe && marks(w, ansDe) !== "ttttt");
 const wrongs = real.de.sol.filter((w) => w !== ansDe).slice(0, 6);
@@ -94,7 +107,7 @@ const J = async (res) => ({ s: res.status, j: await res.json().catch(() => null)
 
 // guest: today, a guess, no answer before the end, and the end reveals it
 let r = await J(await api.today(R("/api/five/daily"), env, NOW));
-eq([r.s, r.j.day, r.j.signed, r.j.date], [200, DAY, false, "2026-12-20"], "guest GET");
+eq([r.s, r.j.day, r.j.signed, r.j.date], [200, DAY, false, "2026-12-21"], "guest GET");
 ok(!JSON.stringify(r.j).includes(ansDe) && !JSON.stringify(r.j).includes(ansEn), "GET never carries an answer");
 eq(r.h.get("cache-control"), "private, no-store", "GET is private");
 const guess = async (body, extra = {}, e = env) => J(await api.guess(R("/api/five/daily/guess", { method: "POST", body, ...extra }), e, NOW));
@@ -187,7 +200,7 @@ ok(page.status === 400 && /nicht gefunden/.test(await page.text()), "invalid tok
 /* ---------- the cron ---------- */
 DB.raw.exec("DELETE FROM five_streak");
 const ins = DB.raw.prepare("INSERT INTO five_streak (discord_id, current, best, last_day, lang, remind, reminded_day, stop, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)");
-const T = (h) => at(`2026-12-20T${String(h).padStart(2, "0")}:23:00+01:00`);
+const T = (h) => at(`2026-12-21T${String(h).padStart(2, "0")}:23:00+01:00`);
 ins.run("400000000000000001", 4, 4, DAY - 1, "de", 1, null, "stoptoken-aaaaaaaaaaaa");   // due
 ins.run("400000000000000002", 4, 4, DAY, "de", 1, null, "stoptoken-bbbbbbbbbbbb");       // solved today
 ins.run("400000000000000003", 1, 4, DAY - 1, "de", 1, null, "stoptoken-cccccccccccc");   // streak too short
@@ -224,8 +237,8 @@ const failing = cinderSender({ CINDER: { fetch: async () => new Response("no", {
 eq(await failing({ user: "1" }), "error", "an old Cinder (404) is an error, not closed");
 
 DB.raw.prepare("INSERT INTO five_daily (discord_id, day, lang, guesses, updated_at) VALUES ('x', ?, 'de', '', 1)").run(DAY - 5);
-eq(await fivePurge(env, at("2026-12-20T12:00:00+01:00")), 0, "purge only at 04:xx");
-eq(await fivePurge(env, at("2026-12-20T04:23:00+01:00")), 1, "purge drops old rounds");
+eq(await fivePurge(env, at("2026-12-21T12:00:00+01:00")), 0, "purge only at 04:xx");
+eq(await fivePurge(env, at("2026-12-21T04:23:00+01:00")), 1, "purge drops old rounds");
 
 // missing tables (Worker before migration 0036): signed-in players play as guests, the cron is off
 const bare = { DB: makeD1({ schema: false }), FIVE_LISTS: real, SESSION_SECRET: env.SESSION_SECRET };

@@ -7,10 +7,11 @@
 // Cost (D1 free tier, #126): a guest costs no D1 query at all; a signed-in player one read per open and one batched
 // write per guess. The reminder runs inside the existing hourly cron and does nothing outside 16:00-16:59 Berlin.
 
-/** Wort des Tages #1: the Berlin day of the launch. Set this one constant to the release day before deploying (the
- *  schedule, the "#N" in the game and the streak day numbers all count from it; changing it after launch renumbers
- *  every day and breaks running streaks, so set it once). */
-export const EPOCH_DATE = "2026-12-18";
+/** Wort des Tages #1: the Berlin day of the launch (19 Dec 2026). The schedule, the "#N" in the game and the streak day
+ *  numbers all count from it; changing it after launch renumbers every day and breaks running streaks, so never change
+ *  it again. Days before it (a deploy the evening before) are treated as #1 as well (dayOf clamps), so the game already
+ *  shows #1 and that round simply carries into the launch day. Keep public/design/nwebos-games.js EPOCH5 in step. */
+export const EPOCH_DATE = "2026-12-19";
 const EPOCH = Date.parse(EPOCH_DATE + "T00:00:00Z");
 const TZ = "Europe/Berlin";
 export const MAX_GUESSES = 6;
@@ -31,8 +32,8 @@ function parts(now) {
 /** The Berlin calendar date ("2026-12-18") and hour of an instant. */
 export function berlinDate(now = Date.now()) { const p = parts(now); return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`; }
 export function berlinHour(now = Date.now()) { return parts(now).hour % 24; }
-/** The day number of an instant: #1 on EPOCH_DATE, +1 every Berlin midnight. */
-export function dayOf(now = Date.now()) { return Math.round((Date.parse(berlinDate(now) + "T00:00:00Z") - EPOCH) / 864e5) + 1; }
+/** The day number of an instant: #1 on EPOCH_DATE (and any day before it), +1 every Berlin midnight. */
+export function dayOf(now = Date.now()) { return Math.max(1, Math.round((Date.parse(berlinDate(now) + "T00:00:00Z") - EPOCH) / 864e5) + 1); }
 export function dateOfDay(day) { return new Date(EPOCH + (day - 1) * 864e5).toISOString().slice(0, 10); }
 /** The instant of the next Berlin midnight (when the next word starts). Handles the DST switch days. */
 export function nextWordAt(now = Date.now()) {

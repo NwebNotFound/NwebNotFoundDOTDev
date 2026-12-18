@@ -410,10 +410,11 @@
      After the daily (or "Endless") the endless mode below runs exactly as before. */
   var fiveOff = new WeakMap();
   let pausedFive = null;
-  var EPOCH5 = Date.UTC(2026, 11, 18);   // Wort des Tages #1 (src/five-daily.js EPOCH_DATE)
+  var EPOCH5 = Date.UTC(2026, 11, 19);   // Wort des Tages #1 (src/five-daily.js EPOCH_DATE); days before it count as #1 too
   function berlinDay() {
     var d = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-    return { date: d, n: Math.round((Date.parse(d + "T00:00:00Z") - EPOCH5) / 864e5) + 1 };
+    // date stays the real Berlin day (this browser's daily state is kept per day); n is never below #1, as on the server
+    return { date: d, n: Math.max(1, Math.round((Date.parse(d + "T00:00:00Z") - EPOCH5) / 864e5) + 1) };
   }
   function five(el, ctx) {
     css();

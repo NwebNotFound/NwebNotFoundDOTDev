@@ -4,7 +4,7 @@ Code: `src/five-daily.js` (server), `public/design/nwebos-games.js` (client, "F�
 
 ## What players see
 
-- Opening Fünf (`/five`, `/en/five`, desktop icon) starts with **Wort des Tages #N** / **Word of the day #N**: one word per Berlin day and language for everyone. #1 is the day in `EPOCH_DATE` at the top of `src/five-daily.js` (currently 18 Dec 2026): set that one constant to the launch day before the release, and never change it afterwards (it renumbers every day and breaks running streaks). The DE and EN words differ.
+- Opening Fünf (`/five`, `/en/five`, desktop icon) starts with **Wort des Tages #N** / **Word of the day #N**: one word per Berlin day and language for everyone. #1 is the day in `EPOCH_DATE` at the top of `src/five-daily.js` (the launch day, 19 Dec 2026; `EPOCH5` in `public/design/nwebos-games.js` must match). Never change it again (it renumbers every day and breaks running streaks). Days before it count as #1 too, so a deploy the evening before already shows #1 and that round carries into the launch day. The DE and EN words differ.
 - **Endlos** / **Endless** leaves the daily for the endless mode (random words, as before). Fünf remembers that for the rest of the day; the link "‹ Wort des Tages #N" brings it back. Once today's daily in a language is finished, Fünf opens straight in endless with that link (✓ solved, ✗ missed).
 - After the daily: the result, the **day streak** (current and best), its definition, a countdown to the next word, **Ergebnis teilen** / **Share result** (an emoji grid without letters plus the link; Web Share on phones, the clipboard elsewhere) and **Endlos weiterspielen**.
 - The day streak counts **days in a row on which the word of the day was solved**, in German or English. Playing and missing does not count, and solving both languages on one day counts once. The streak stays alive until a whole Berlin day passes without a solve.
@@ -18,7 +18,7 @@ The page never receives today's answer. `GET /api/five/daily` returns the day nu
 
 Guests have no server state, so their round and their day streak travel as **signed tokens** (`<value>.<HMAC-SHA-256>`, key derived from `SESSION_SECRET` with its own label, no new secret): each guess returns the round token for the next one, and a solve returns the next streak token. A browser cannot claim guesses it never made or a streak it never earned, so the answer is never one request away. What stays possible, as in any word-of-the-day game: someone can burn six real guesses in a second browser to see the word, then solve it elsewhere. Without `SESSION_SECRET` guests cannot play the daily (they get endless).
 
-The schedule is secret-free but not readable at a glance: each language walks through its whole `[daily]` list in an order reshuffled every cycle (Fisher-Yates driven by a small PRNG seeded with `fuenf:<lang>:<cycle>:<list length>`). No word repeats within a cycle (392 days in German, 473 in English with the current lists). The site's code is public, so anyone who reads `src/five-daily.js` can compute future words; the game itself never carries them. **Changing a `[daily]` list reshuffles the remaining schedule** (and can change today's word): only edit it right after midnight, or not at all. `[solutions]` and `[allowed]` can change freely (they only feed endless mode and the guess check), as long as every `[daily]` word stays a valid guess.
+The schedule is secret-free but not readable at a glance: each language walks through its whole `[daily]` list in an order reshuffled every cycle (Fisher-Yates driven by a small PRNG seeded with `fuenf:<lang>:<cycle>:<list length>`). No word repeats within a cycle (453 days in German, 466 in English with the current lists). The site's code is public, so anyone who reads `src/five-daily.js` can compute future words; the game itself never carries them. **Changing a `[daily]` list reshuffles the remaining schedule** (and can change today's word): only edit it right after midnight, or not at all. `[solutions]` and `[allowed]` can change freely (they only feed endless mode and the guess check), as long as every `[daily]` word stays a valid guess.
 
 ## The daily word list
 
@@ -29,7 +29,7 @@ The word of the day comes only from the `[daily]` section at the end of `public/
 - nothing about death, violence or weapons, illness, religion or ethnicity, politics, sex, drugs or alcohol, and no word with a common rude second meaning;
 - every `[daily]` word must also be a valid guess (in `[solutions]` or `[allowed]`); the client ignores `[daily]`, so it never adds guesses.
 
-`node scripts/five-daily-unit.mjs` checks that each list has at least 365 words, five letters, no duplicates, only valid guesses, and none of a sample blocklist (PRINT, APPLE, KLAUS, JUDEN, HAMAS, MESSI, HÖCKE and more). Current size: 392 German, 473 English words, so the first cycle lasts more than a year in both languages.
+`node scripts/five-daily-unit.mjs` checks that each list has at least 365 words, five letters, no duplicates, only valid guesses, and none of a sample blocklist (PRINT, APPLE, KLAUS, JUDEN, HAMAS, MESSI, HÖCKE and more). Current size: 453 German, 466 English words, so the first cycle lasts more than a year in both languages.
 
 ## Guests and accounts
 
