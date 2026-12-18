@@ -13,7 +13,7 @@ export const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${si
 const href = (lang, p) => (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p);
 
 export const CATS = [["bauen", "Devlogs", "Devlogs"], ["server", "Server", "Server"], ["musik", "Musik", "Music"]];
-const catName = (k, lang) => { const c = CATS.find((x) => x[0] === k); return c ? c[lang === "en" ? 2 : 1] : k; };
+export const catName = (k, lang) => { const c = CATS.find((x) => x[0] === k); return c ? c[lang === "en" ? 2 : 1] : k; };
 // Preserve existing categories, but new posts have optional, author-defined topics.
 const topic = (p) => p.category && p.category !== "notizen" ? p.category : p.tags[0] ? "#" + p.tags[0] : "";
 const rxc = (n) => `<span class="rxc">${ic("heart", 12)}${Number(n) || 0}</span>`;
@@ -200,6 +200,29 @@ ${blogCover(post, preview ? previewToken : "")}${post.summary ? `<p class="lead"
 ${preview ? "" : author}${preview ? "" : react}${preview || !(older || newer) ? "" : pn}${preview ? "" : rel}</article></div></div></div>`;
 }
 
+/**
+ * A published post as an article document (/blog/<slug> for readers, see blogDocument in nwebos.js): one article with h1,
+ * byline, time, cover, lede and body, then tags, the neighbours and the way to all posts. No reader chrome, reactions
+ * or progress: those are the desktop window (`blogPost`).
+ */
+export function blogArticle(lang, post, { older = null, newer = null } = {}) {
+  const de = lang !== "en", tl = post.text_lang || post.lang;
+  const when = post.published_at ? `<time datetime="${new Date(post.published_at).toISOString()}">${dateLong(post.published_at, lang)}</time>` : "";
+  const cat = post.category && post.category !== "notizen" ? `<span class="cp-type">${esc(catName(post.category, lang))}</span>` : "";
+  const meta = [`<span class="byline author"><a rel="author" href="${href(lang, "/about")}">Nils</a></span>`, when, cat, `${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}`].filter(Boolean).join(" · ");
+  const c = post.cover;
+  const cover = c?.key ? `<figure class="cp-fig"><img src="${esc(blogCoverPath(post))}" width="${Number(c.width)}" height="${Number(c.height)}" alt="${esc(c.alt)}" decoding="async"></figure>` : "";
+  const nav = (p, cls, label) => p ? `<a class="${cls}" href="${href(lang, "/blog/" + p.slug)}"><small>${label}</small>${esc(p.title)}</a>` : "";
+  const pn = older || newer ? `<nav class="cp-pn" aria-label="${de ? "Weitere Beiträge" : "More posts"}">${nav(older, "prev", "‹ " + (de ? "Älter" : "Older"))}${nav(newer, "next", (de ? "Neuer" : "Newer") + " ›")}</nav>` : "";
+  return `<div class="cpost"><article class="cp-art" aria-labelledby="cp-title" lang="${tl}">
+<header class="cp-head"><h1 id="cp-title">${esc(post.title)}</h1>
+<p class="cp-meta"><span class="cp-av" aria-hidden="true">${ic("cat", 32)}</span><span>${meta}</span></p></header>
+<div class="cp-text">${cover}${post.summary ? `<p class="cp-lede">${esc(post.summary)}</p>` : ""}<div class="cp-body">${post.html}</div></div>
+${post.tags.length ? `<p class="cp-tags">${post.tags.map((t) => "#" + esc(t)).join(" ")}</p>` : ""}
+${pn}<p class="cp-more"><a href="${href(lang, "/blog")}">${de ? "Alle Beiträge" : "All posts"} ›</a></p>
+</article></div>`;
+}
+
 // ---------------- Changelog ----------------
 // Site entries: the merged main-site PRs (real), newest first. Server entries come from the mc changelog.
 const SITE_LOG = [
@@ -321,7 +344,7 @@ export const factsHtml = (s, x) => { const t = x(s.facts); return s.pr ? t.repla
 /** A clean one-line summary for a reader's grey line and og:description: the lede, else the facts. */
 export const newsSummary = (lang, e, max = 240) => { const s = newsStory(lang, e); return newsExcerpt(s.lede.join(" ") || s.facts, max); };
 /** The Chirp profile of a source (/chirp/@nwebos …): the byline's link. */
-const SOURCE_HANDLE = { website: "nwebos", server: "nwebos", pixelwall: "nwebos", blog: "blog", music: "music", stories: "writing" };
+const SOURCE_HANDLE = { website: "nwebos", server: "minecraft", pixelwall: "pixelwall", blog: "blog", music: "music", stories: "writing" };
 export const newsAuthorPath = (lang, t) => SOURCE_HANDLE[t] ? `${lang === "en" ? "/en" : ""}/chirp/@${SOURCE_HANDLE[t]}` : "";
 
 /**

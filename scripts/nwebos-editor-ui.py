@@ -412,7 +412,7 @@ with sync_playwright() as p:
     # the published post is the reader window
     pub = c.new_page()
     rp = pub.goto(f"https://{H}/blog/editor-im-fenster", wait_until="load")
-    assert rp.status == 200 and pub.locator("#app-blog-post .post h1").inner_text() == "Editor im Fenster"
+    assert rp.status == 200 and pub.locator("#app-blog-post article h1").inner_text() == "Editor im Fenster"   # a public post is an article page for reader views (blog-article-ui.py); the window is ?view=desktop
     pub.close()
     print("PASS editor: new post, autosave, sanitised preview, tags, publish, post address in the window")
 

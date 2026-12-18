@@ -19,10 +19,10 @@ export const CHIRP_VIEWS = ["search", "saved", "rss"];
 /** Which filter a source belongs to. */
 export const FILTER_OF = { cardbound: "games", music: "music", blog: "reading", stories: "reading", website: "updates", server: "updates", pixelwall: "updates", guestbook: "guestbook" };
 /** Profile pages: /chirp/@handle. A fixed table, never taken from the visitor. */
-export const HANDLE = { nwebos: "website", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
+export const HANDLE = { nwebos: "website", minecraft: "server", pixelwall: "pixelwall", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
 const HANDLE_OF = Object.fromEntries(Object.entries(HANDLE).map(([h, a]) => [a, h]));
-/** The sources a profile shows: NwebOS is the site, the Minecraft server and the pixel wall (they are releases, not own accounts). */
-const PROFILE_SRC = { website: ["website", "server", "pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
+/** The sources a profile shows: one each (the Minecraft server and the pixel wall have accounts of their own, so their names open a profile too). */
+const PROFILE_SRC = { website: ["website"], server: ["server"], pixelwall: ["pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
 /** Each source's own feed shows at most this many entries, so a count of this many means "at least". */
 const FEED_CAP = 30;
 const MAIN = "https://nwebnotfound.dev";
@@ -72,6 +72,10 @@ const PROFILES = {
     link: CARD_BOUND, open: ["Spielen", "Play"], feed: () => CARD_BOUND_FEED },
   website: { f: "updates", name: "NwebOS", bio: ["Der Desktop, auf dem du gerade bist. Hier steht, was sich daran ändert.", "The desktop you are on right now. This is what changes on it."],
     link: "https://github.com/NwebNotFound/NwebNotFoundDOTDev", open: ["GitHub", "GitHub"], feed: lang => FEED_URL.topic(lang, "nwebos") },
+  server: { f: "updates", name: ["Minecraft-Server", "Minecraft server"], bio: ["Nils’ Minecraft-Server: neue Features, Regeln und Änderungen.", "Nils’ Minecraft server: new features, rules and changes."],
+    link: "https://mc.nwebnotfound.dev", open: ["Zum Server", "Open the server"], feed: lang => FEED_URL.follow(lang, ["server"]) },
+  pixelwall: { f: "updates", name: ["Pixelwand", "Pixel Wall"], bio: ["Die gemeinsame Pixelwand: Neuigkeiten zur Wand.", "The shared pixel wall: news about the wall."],
+    link: "/pixelwand", open: ["Zur Pixelwand", "Open the pixel wall"], feed: lang => FEED_URL.topic(lang, "pixelwall") },
   music: { f: "music", name: ["Musik", "Music"], bio: ["Tracks und Loops von Nils. Hier abspielen oder im Media Player öffnen.", "Tracks and loops by Nils. Play them here or open the Media Player."],
     link: "/music", open: ["Media Player", "Media Player"], feed: lang => FEED_URL.topic(lang, "music") },
   blog: { f: "reading", name: "Blog", bio: ["Nils schreibt über das, woran er gerade baut und was ihn beschäftigt.", "Nils writes about what he is building and what is on his mind."],
@@ -80,7 +84,7 @@ const PROFILES = {
     link: "/writing", open: ["Lesen", "Read"], feed: () => FEED_URL.writing() },
 };
 const profileName = (p, L) => Array.isArray(p.name) ? p.name[L] : p.name;
-const PROFILE_AV = { cardbound: null, website: "cat", music: "music", blog: "blog", stories: "writing" };
+const PROFILE_AV = { cardbound: null, website: "cat", server: "terminal", pixelwall: "soon", music: "music", blog: "blog", stories: "writing" };
 /** The profile's page address: /chirp/@blog, /en/chirp/@blog. */
 export const profilePath = (lang, area) => href(lang, "/chirp") + "/@" + HANDLE_OF[area];
 /** Head data for a profile page (title, description, share card, own feed), or null for an unknown handle. */
@@ -88,7 +92,7 @@ export function profileMeta(handle, lang) {
   const area = Object.hasOwn(HANDLE, handle) ? HANDLE[handle] : "";
   if (!area) return null;
   const p = PROFILES[area], L = lang === "en" ? 1 : 0;
-  return { area, handle, name: profileName(p, L), bio: p.bio[L], card: { website: "chirp", cardbound: "chirp", music: "music", blog: "blog", stories: "writing" }[area], feed: p.feed(lang) };
+  return { area, handle, name: profileName(p, L), bio: p.bio[L], card: { website: "chirp", server: "chirp", pixelwall: "chirp", cardbound: "chirp", music: "music", blog: "blog", stories: "writing" }[area], feed: p.feed(lang) };
 }
 
 /**
@@ -281,13 +285,13 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
   }).join("");
   const empty = de ? "Hier ist noch nichts. Bald zwitschert’s." : "Nothing here yet. The bird is warming up.";
   const foot = `<p data-f="games" class="hint">${de ? "Alle Artikel zu Card Bound findest du im" : "Every Card Bound article is on the"} <a href="${CARD_BOUND}/updates" target="_blank" rel="noopener">${de ? "Card-Bound-Archiv" : "Card Bound updates page"}</a>.</p><p data-f="updates" class="hint">${de ? "Mehr vom Minecraft-Server auf" : "More from the Minecraft server on"} <a href="https://mc.nwebnotfound.dev/changelog">mc.nwebnotfound.dev</a>.</p>`;
-  // The five profiles sit hidden in the feed (so live refresh keeps their numbers and pins fresh); a profile page or the
+  // The profiles sit hidden in the feed (so live refresh keeps their numbers and pins fresh); a profile page or the
   // window shows one of them and the rows of its sources.
   const pinRow = a => { const x = pinned(a); return x ? `<ul class="ch-pinned">${row(x, isoOf.get(x.id) || "", true)}</ul>` : ""; };
   const heads = Object.keys(PROFILES).map(a => profileArticle(a, lang, pinRow(a), stats[a], false)).join("");
   const ends = Object.keys(PROFILES).map(a => { const p = PROFILES[a], inside = p.link.startsWith("/");
     return `<p class="hint ch-end" data-ch-end="${a}" hidden>${de ? "Das sind die neuesten Beiträge. Mehr gibt es hier:" : "These are the newest posts. There is more here:"} <a href="${esc(inside ? href(lang, p.link) : p.link)}"${inside ? "" : ' target="_blank" rel="noopener"'}>${p.open[L]}</a> · <a href="${esc(p.feed(lang))}">RSS</a></p>`; }).join("");
-  const home = `<div class="ch-feed" data-ch-feed="home" data-total="${counts.all}" data-counts="${esc(JSON.stringify(counts))}">${heads}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Hier ist gerade nichts." : "Nothing here right now."}" data-follow="${de ? "Folge einem Profil (Card Bound, NwebOS, Musik, Blog, Texte), dann landet sein Neues hier." : "Follow a profile (Card Bound, NwebOS, Music, Blog, Writing) and its news lands here."}"></p>${foot}${ends}</div>`;
+  const home = `<div class="ch-feed" data-ch-feed="home" data-total="${counts.all}" data-counts="${esc(JSON.stringify(counts))}">${heads}${list ? `<ol class="ch-tl">${list}</ol>` : `<p class="ch-empty">${empty}</p>`}<p class="ch-none" role="status" data-message="${de ? "Hier ist gerade nichts." : "Nothing here right now."}" data-follow="${de ? "Folge einem Profil (Card Bound, NwebOS, Minecraft, Pixelwand, Musik, Blog, Texte), dann landet sein Neues hier." : "Follow a profile (Card Bound, NwebOS, Minecraft, Pixel Wall, Music, Blog, Writing) and its news lands here."}"></p>${foot}${ends}</div>`;
   // Search covers official and visitor posts. Every word has to appear in the name, the title or the text.
   const search = q => {
     const words = q.toLowerCase().split(" ").filter(Boolean), hits = [];

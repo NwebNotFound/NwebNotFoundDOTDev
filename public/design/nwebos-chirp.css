@@ -199,7 +199,7 @@ a.ch-av{text-decoration:none;cursor:pointer}a.ch-av:hover img,a.ch-av:hover svg{
 .ch-back:hover{text-decoration:underline;text-underline-offset:.2em}
 .ch-ban{height:72px;border-block:1px solid var(--xp-well);background:#3d83dc url(/design/desktop/meadow.webp) var(--bx,50%) var(--by,62%)/230% auto no-repeat}
 [data-theme=summer-night] .ch-ban{background-color:#16224a;background-image:url(/design/desktop/meadow-night.webp)}
-.p-website .ch-ban{--bx:90%;--by:10%}.p-music .ch-ban{--bx:20%;--by:76%}.p-blog .ch-ban{--bx:84%;--by:68%}.p-stories .ch-ban{--bx:52%;--by:30%}
+.p-website .ch-ban{--bx:90%;--by:10%}.p-music .ch-ban{--bx:20%;--by:76%}.p-blog .ch-ban{--bx:84%;--by:68%}.p-stories .ch-ban{--bx:52%;--by:30%}.p-server .ch-ban{--bx:38%;--by:90%}.p-pixelwall .ch-ban{--bx:6%;--by:44%}
 /* Card Bound: the night sky of the wallpaper under a violet wash, so it reads as the game's own colours. */
 .p-cardbound .ch-ban,[data-theme=summer-night] .p-cardbound .ch-ban{--bx:72%;--by:24%;background-color:#14182f;background-image:linear-gradient(rgba(74,36,112,.55),rgba(30,22,64,.45)),url(/design/desktop/meadow-night.webp)}
 /* avatar and name share a row; the bio runs the full width; stats and actions share the last row */
