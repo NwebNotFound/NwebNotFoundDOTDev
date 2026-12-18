@@ -235,7 +235,7 @@ def cross_tab(browser):
     expect(results).to_contain_text("Harmonica 3")
     listing.keyboard.press("Enter")
     expect(listing.locator(".win.focus .rd .post h1")).to_have_text("Harmonica 3")
-    assert listing.url.endswith("/en/blog/two")
+    assert listing.url.endswith("/en/blog/two?view=desktop")
     blog.publish(listing, "withdrawn")
     expect(listing.locator(".win.focus .wc")).to_contain_text("no longer public")
     expect(listing.locator(".win .rd, #app-blog-post .rd")).to_have_count(0)
@@ -537,7 +537,7 @@ def session_restore(browser):
     p.evaluate("releaseHeld()")
     expect(p.locator(".win.focus .rd .post h1")).to_have_text("Harmonica 3")
     expect(p.locator(".win.min .lib")).to_have_count(1)
-    assert p.evaluate(snapshot) == before and p.url.endswith("/en/blog/two")
+    assert p.evaluate(snapshot) == before and p.url.endswith("/en/blog/two?view=desktop")
     fixture.close()
 
     # Home must stay usable while a delayed app and a removed article arrive.

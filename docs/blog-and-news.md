@@ -4,6 +4,10 @@ The Blog editor and Writing both accept [Markdown files](markdown-files.md). Rev
 
 English readers can subscribe to [Blog in English](https://nwebnotfound.dev/en/blog/feed.xml). [The original subscription](https://nwebnotfound.dev/blog/feed.xml) keeps its existing German links. The English feed falls back to the original for posts without an English body. Both use the current published cover, if any, and support conditional requests.
 
+**Dates and language in the Blog feed.** Every item has a `pubDate`: the first publication, else the time of the last change, else creation; an item never prints `null`. (Until 18 Dec every item did: the full time was handed to a day-only formatter. GUIDs and titles were never affected.) `dc:language` is the language of the text served, found from its words (`detectLang` in `src/blog.js`), not from the column: English text in a German field says `en`. The channel `<language>` stays the feed's own language. Only the Blog feed had this fault; the Chirp, What's New, topic and "Your feed" feeds build their dates from the stored timestamp.
+
+**A post is an article page.** `/blog/<slug>` (and `/en`) is a document, like a news article: one `<article>` with h1, byline (Nils), `<time>`, cover, summary as lede, body, tags and neighbours, `BlogPosting` JSON-LD and `og:`/`article:` tags, no desktop script. That is what a feed reader (Feeeed, Safari Reader, Readability) shows. The desktop reader window (reactions, reading progress, contents) is `/blog/<slug>?view=desktop`, the page the shell fetches for its own windows (request header `x-nwebos-section`) and the page of a draft preview (`?preview=`). The page has a link "Open in the NwebOS desktop".
+
 ## Adding a picture
 
 Open the [blog editor](https://nwebnotfound.dev/en/blog/admin) and open a post. Choose **Cover** next to Summary. On a phone, open **Details → Cover**. Drop a JPEG, PNG or WebP into the dialog or use **Choose picture**.

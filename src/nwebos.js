@@ -12,7 +12,7 @@ import { renderMarkdown } from "./markdown.js";
 import { WIKI } from "./mc-hub.js";
 import { blogCoverPath } from "./blog-cover.js";
 import { SHARE } from "./share.js";
-import { badgeNames, FEED_URL, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
+import { badgeNames, FEED_URL, trophy, music, trash, soon, ic2, catName as blogSection } from "./nwebos-apps.js";
 import { isProjectHref } from "./admin.js";
 
 export const MAIN_HOST = "nwebnotfound.dev";
@@ -262,8 +262,10 @@ function searchIndex(lang, admin = false, pixelwand = false, game = null) {
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
-export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null, news = null } = {}) {
+export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null, news = null, doc = false } = {}) {
   lang = lang === "en" ? "en" : "de";
+  // `doc`: a published blog post served as a document (like a news article), see blogDocument.
+  const blogDoc = doc && app === "blog-post" && article?.status === "published";
   const t = T[lang];
   const cur = ALL.find((a) => a.k === app) || null;
   const curTitle = winTitle || (cur ? cur[lang] : "");
@@ -288,7 +290,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
     // A news article is one entry and nothing else, also for a reader's article view and without JS: the desktop's other
     // windows stay in the page for the shell (it copies their contents into windows) but are hidden.
     // Its own heading is the article's h1, so the no-JS window heading would only repeat it (and read as a second title).
-    const aside = app === "chirp-post" && !isCur ? " hidden" : "", ownHead = a.k === "chirp-post" ? " hidden" : "";
+    const asDoc = app === "chirp-post" || blogDoc, aside = asDoc && !isCur ? " hidden" : "", ownHead = asDoc && isCur ? " hidden" : "";
     return `<section class="app"${aside}${isCur && profile ? ` data-sub="/@${profile.handle}"` : ""}${a.k === "admin" && owner ? " data-owner" + (pixelwand === "public" ? " data-pixel-admin" : "") : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}"${ownHead}>${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
   const sections = ordered.filter((a) => content[a.k] !== undefined).map(sec).join("\n");
   // routes the shell may open without a full page load (fetches their section from the address)
@@ -334,6 +336,8 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
     !post ? "" : `<meta property="og:type" content="article"><meta name="author" content="Nils">
 ${post.published_at ? `<meta property="article:published_time" content="${new Date(post.published_at).toISOString()}">` : ""}
 <meta property="og:url" content="https://${MAIN_HOST}/${post.lang === "en" ? "en" : "de"}/blog/${encodeURIComponent(post.slug)}">
+<meta property="og:locale" content="${(post.text_lang || post.lang) === "en" ? "en_GB" : "de_DE"}">${post.updated_at ? `<meta property="article:modified_time" content="${new Date(post.updated_at).toISOString()}">` : ""}
+<meta property="article:author" content="Nils">${post.category && post.category !== "notizen" ? `<meta property="article:section" content="${esc(blogSection(post.category, post.lang))}">` : ""}${(post.tags || []).map((g) => `<meta property="article:tag" content="${esc(g)}">`).join("")}
 ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${esc(blogCoverPath(post))}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="${Number(post.cover.width)}"><meta property="og:image:height" content="${Number(post.cover.height)}">
@@ -357,6 +361,8 @@ ${profile ? `<link rel="alternate" type="application/rss+xml" title="${esc(profi
   // A news article (/chirp/post/<id>) is what an RSS item opens: a plain document a reader view converts (Safari, Feeeed,
   // Readability), in the NwebOS look, with the ways back to the desktop and Chirp. Not the desktop shell.
   if (item) return newsDocument({ lang, meta, item, path, oneLang, section: sec(cur) });
+  // A published blog post is the same kind of page: an article a reader view converts, with a way into the desktop.
+  if (blogDoc) return blogDocument({ lang, meta, post, path, section: sec(cur) });
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${meta}
@@ -399,27 +405,53 @@ ${stBalloon}<div class="mbar" role="toolbar" aria-label="${t.dock}"><button type
  * The article stays in `#apps > section.app` (data-app="chirp-post"), so the shell can still open it as a window.
  */
 function newsDocument({ lang, meta, item, path, oneLang, section }) {
-  const en = lang === "en", url = `https://${MAIN_HOST}${href(oneLang || lang, path)}`;
+  const url = `https://${MAIN_HOST}${href(oneLang || lang, path)}`;
   const ld = { "@context": "https://schema.org", "@type": "NewsArticle", headline: item.title, description: item.desc, inLanguage: lang,
     image: [`https://${MAIN_HOST}/design/share/${item.card || "chirp"}-${lang}.jpg`], datePublished: item.published, dateModified: item.published,
     author: { "@type": "Organization", name: item.author, ...(item.authorPath ? { url: `https://${MAIN_HOST}${item.authorPath}` } : {}) },
     publisher: { "@type": "Organization", name: "NwebNotFound", url: `https://${MAIN_HOST}/`, logo: { "@type": "ImageObject", url: `https://${MAIN_HOST}/design/desktop/cat-180.png` } },
     mainEntityOfPage: url };
-  const chirp = href(lang, "/chirp"), desk = `${chirp}?post=${encodeURIComponent(item.id || "")}`;
+  const chirp = href(lang, "/chirp");
+  return articleDocument({ lang, meta, ld, path, section, extra: `<meta property="article:section" content="${esc(item.section || "Chirp")}"><meta property="article:author" content="${esc(item.author)}">`,
+    app: { icon: "chirp", name: "Chirp", href: chirp }, desk: `${chirp}?post=${encodeURIComponent(item.id || "")}`,
+    rss: { href: `${lang === "en" ? "/en" : ""}/changelog/feed.xml`, de: "Neuigkeiten als RSS", en: "What’s new as RSS" } });
+}
+
+/**
+ * A published blog post (/blog/<slug>) as a document, the same way: one article with h1, byline, time, cover and body,
+ * BlogPosting JSON-LD, and a way into the desktop (`?view=desktop` serves the reader window page, which the shell also
+ * fetches). A reader view shows the post like any blog; the language of the text is the language of the page.
+ */
+function blogDocument({ lang, meta, post, path, section }) {
+  const tl = (post.text_lang || post.lang) === "en" ? "en" : "de", url = `https://${MAIN_HOST}${href(post.lang === "en" ? "en" : "de", path)}`;
+  const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title, description: post.summary || undefined, inLanguage: tl, ...(post.cover?.key ? { image: [`https://${MAIN_HOST}${blogCoverPath(post)}`] } : {}),
+    ...(post.published_at ? { datePublished: new Date(post.published_at).toISOString() } : {}),
+    ...(post.updated_at || post.published_at ? { dateModified: new Date(post.updated_at || post.published_at).toISOString() } : {}),
+    author: { "@type": "Person", name: "Nils", url: `https://${MAIN_HOST}${href(lang, "/about")}` },
+    publisher: { "@type": "Organization", name: "NwebNotFound", url: `https://${MAIN_HOST}/`, logo: { "@type": "ImageObject", url: `https://${MAIN_HOST}/design/desktop/cat-180.png` } },
+    ...(post.category && post.category !== "notizen" ? { articleSection: blogSection(post.category, post.lang) } : {}), ...(post.tags?.length ? { keywords: post.tags.join(", ") } : {}), mainEntityOfPage: url };
+  return articleDocument({ lang, htmlLang: tl, meta, ld, path, section, extra: "",
+    app: { icon: "blog", name: "Blog", href: href(lang, "/blog") }, desk: `${href(lang, path)}?view=desktop`,
+    rss: { href: href(lang, "/blog/feed.xml"), de: "Blog als RSS", en: "Blog as RSS" } });
+}
+
+/** The shared document frame of newsDocument and blogDocument: bar, one Luna window with the article, ways back. */
+function articleDocument({ lang, htmlLang = lang, meta, ld, path, section, extra, app, desk, rss }) {
+  const en = lang === "en";
   return `<!doctype html>
-<html lang="${lang}" class="no-js nwebos ndoc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${htmlLang}" class="no-js nwebos ndoc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${meta}
-<meta property="article:section" content="${esc(item.section || "Chirp")}"><meta property="article:author" content="${esc(item.author)}">
+${extra}
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="stylesheet" href="/design/nwebos-article.css?v=${AV}">
 </head><body class="ndoc">
-<a class="skip" href="#cp-title">${en ? "Skip to the article" : "Zum Artikel springen"}</a>
-<header class="nd-bar"><a class="nd-home" href="${href(lang, "/")}">${ic("cat", 22)}<span><b>Nweb</b>OS</span></a>
-<nav class="nd-nav" aria-label="NwebOS"><a href="${chirp}">${ic("chirp", 16)}<span>Chirp</span></a><span class="nd-lang"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${en ? "" : ' aria-current="true"'}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${en ? ' aria-current="true"' : ""}>EN</a></span></nav></header>
-<div class="nd-win"><div class="nd-tb" aria-hidden="true">${ic("chirp", 16)}<span>Chirp</span></div>
+<a class="skip" href="#cp-title" lang="${lang}">${en ? "Skip to the article" : "Zum Artikel springen"}</a>
+<header class="nd-bar" lang="${lang}"><a class="nd-home" href="${href(lang, "/")}">${ic("cat", 22)}<span><b>Nweb</b>OS</span></a>
+<nav class="nd-nav" aria-label="NwebOS"><a href="${app.href}">${ic(app.icon, 16)}<span>${app.name}</span></a><span class="nd-lang"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${en ? "" : ' aria-current="true"'}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${en ? ' aria-current="true"' : ""}>EN</a></span></nav></header>
+<div class="nd-win"><div class="nd-tb" aria-hidden="true">${ic(app.icon, 16)}<span>${app.name}</span></div>
 <main id="apps" class="nd-main">${section}</main></div>
-<footer class="nd-foot"><a class="nd-btn" href="${esc(desk)}">${ic("cat", 16)}<span>${en ? "Open in the NwebOS desktop" : "Im NwebOS-Desktop öffnen"}</span></a>
-<a class="nd-rss" href="${en ? "/en" : ""}/changelog/feed.xml">${en ? "What’s new as RSS" : "Neuigkeiten als RSS"}</a></footer>
+<footer class="nd-foot" lang="${lang}"><a class="nd-btn" href="${esc(desk)}">${ic("cat", 16)}<span>${en ? "Open in the NwebOS desktop" : "Im NwebOS-Desktop öffnen"}</span></a>
+<a class="nd-rss" href="${rss.href}">${rss[lang]}</a></footer>
 </body></html>`;
 }
 
