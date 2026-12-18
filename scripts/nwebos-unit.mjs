@@ -719,6 +719,13 @@ console.log("chirp unit ok");
     }
   }
   // Admin items never reach a visitor; the shared tails are always there and never on a phone where they make no sense.
+  const aboutRow = (title, lang = "de") => M.build("blog-post", { ...ctxFor(lang, false), title }).menus.at(-1).items.find((it) => it.id === "about").label[lang === "en" ? 1 : 0];
+  assert.equal(M.label(aboutRow("Q&A: Tom & Jerry")).text, "Über diese Seite …", "reader title never leaks into the About row");
+  assert.equal(M.label(aboutRow("Q&A", "en")).text, "About this window …");
+  assert.equal(M.label(aboutRow("Über mich")).text, "Über mich …", "About app: no doubled Über");
+  assert.equal(M.label(aboutRow("Über mich")).key, "b");
+  assert.equal(M.label(aboutRow("About me", "en")).text, "About me …");
+  assert.equal(M.label(aboutRow("About Q&A", "en")).text, "About Q&A …", "& in a title stays literal");
   assert.ok(!M.build("about", ctxFor("de", false)).menus.some((m) => m.id === "edit"), "About: no Edit menu for visitors");
   assert.ok(M.build("about", ctxFor("de", true)).menus.some((m) => m.id === "edit"), "About: Edit for the owner");
   const phone = M.build("blog-post", ctxFor("de", false, true)).menus;

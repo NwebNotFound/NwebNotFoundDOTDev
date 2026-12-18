@@ -943,10 +943,12 @@
     // XP: with one menu open, pointing at another title opens that one; pointing at a row makes it the hot row.
     bar.addEventListener("mouseover", function (e) {
       if (!matchMedia("(hover:hover)").matches || !windowMenu || !bar.contains(windowMenu)) return;
+      if (bar.classList.contains("wm-kb")) return;   // a menu opened by key under a parked pointer keeps its focus
       var trigger = e.target.closest(".wm-trigger"), item = e.target.closest(".wm-item");
       if (trigger && trigger !== windowMenu) openMenu(trigger);
       else if (item && item.parentElement.contains(document.activeElement) && document.activeElement !== item) item.focus({ preventScroll: true });
     });
+    bar.addEventListener("mousemove", function (e) { if (e.movementX || e.movementY) bar.classList.remove("wm-kb"); });   // a real pointer move hands the menu back to the mouse
     bar.addEventListener("focusout", function (e) { if (!bar.contains(e.relatedTarget)) bar.classList.remove("wm-kb"); });
     bar.addEventListener("keydown", function (e) {
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1089,7 +1091,8 @@
       if (c === "KeyX") { close(k); return true; }
       if (c === "KeyL") {
         var link = null; menuTree(k).menus.forEach(function (m) { m.items.forEach(function (it) { if (it.id === "copy-link" && (!it.enabled || it.enabled())) link = it; }); });
-        if (link) link.run(); else if (APPS[k]) copyText(linkOf(k)); else return false;
+        if (!link) return false;   // no guessing a URL: a preview window's address carries a token
+        link.run();
         return true;
       }
     }
@@ -1099,6 +1102,7 @@
     if (plain && !e.shiftKey && e.key === "F1") { showShortcuts(k); return true; }
     if (plain && e.key === "?" && !inField && !t.closest(".wm")) { showShortcuts(k); return true; }
     if (t.closest && t.closest(".wm")) return false;
+    if (inField || /^(Shift|Control|Alt|Meta|AltGraph|CapsLock)$/.test(e.key)) return false;   // typing and bare modifiers never match: skip building the tree
     var hit = null;
     menuTree(k).menus.forEach(function (m) {
       m.items.forEach(function (it) {

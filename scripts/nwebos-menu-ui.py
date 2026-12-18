@@ -361,6 +361,13 @@ def about_projects_edit(browser):
                 win = page.get_by_role("dialog", name=title, exact=True)
                 expect(win.locator(content)).to_be_visible()
                 expect(win.locator(".wb.ed")).to_have_count(0)
+                if width == 1280 and cookie is None:
+                    # Help > About names the window once ("Über mich …"), never "Über Über mich …".
+                    command(win, "Help").click()
+                    expect(command(win, title + " …" if app == "about" else ("About this window …" if en else "Über diese Seite …"))).to_be_visible()
+                    expect(win.locator(".wm-panel:not([hidden])")).not_to_contain_text("Über Über")
+                    expect(win.locator(".wm-panel:not([hidden])")).not_to_contain_text("About About")
+                    page.keyboard.press("Escape")
                 menu = command(win, label)
                 row = row_en if en else row_de
                 more = win.locator(".wt .wb.more")

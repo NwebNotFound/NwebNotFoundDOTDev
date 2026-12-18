@@ -103,6 +103,13 @@
     return { id: "copy-link", label: ["&Link kopieren", "Copy &link"], keys: "Alt+Shift+KeyL", handled: true, run: run || function () { ctx.copy(); } };
   }
 
+  /* Help > About: the About app's own title already says it ("Über mich"); other windows get a fixed phrase. A title is data: "&" is escaped. */
+  function aboutLabel(title) {
+    var t = String(title || "").replace(/&/g, "&&");
+    if (/^(Über|About)\s/i.test(title || "")) { var own = /^Über/i.test(title) ? "Ü&" + t.slice(1) + " …" : "&" + t + " …"; return [own, own]; }
+    return ["Ü&ber diese Seite …", "&About this window …"];
+  }
+
   /* The full tree for one window: app menus, shared tails, fixed order, invisible items and empty menus removed. */
   function build(k, ctx) {
     var def = defs[k], got = def ? def(ctx) : [], menus = Array.isArray(got) ? got : got.menus || [];
@@ -115,7 +122,7 @@
       { id: "max", label: ctx.isMax() ? ["&Wiederherstellen", "&Restore"] : ["Ma&ximieren", "Ma&ximise"], keys: "Alt+Shift+ArrowUp", handled: true, cls: "wm-size", run: ctx.toggleMax, phone: false });
     menu("help").items.push(
       { id: "keys", label: ["&Tastenkürzel", "&Keyboard shortcuts"], keys: "F1", handled: true, phone: false, run: ctx.shortcuts },
-      { id: "about", label: ["Ü&ber " + ctx.title + " …", "&About " + ctx.title + " …"], run: ctx.about });
+      { id: "about", label: aboutLabel(ctx.title), run: ctx.about });
     var rank = function (m) { var i = ORDER.indexOf(m.id); return m.id === "help" ? 99 : i < 0 ? 10 : i; };
     menus.sort(function (a, b) { return rank(a) - rank(b); });
     menus.forEach(function (m) {

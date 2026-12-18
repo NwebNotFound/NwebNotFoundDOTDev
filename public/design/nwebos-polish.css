@@ -237,7 +237,7 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 html[data-night] .nwebos:not(.edb) .wm-panel .wm-item[aria-disabled=true]{color:#9aa0a8}
 .nwebos .wm .wm-trigger:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
 .nwebos:not(.edb) .wm-panel .wm-item+.wm-item,.nwebos:not(.edb) .wm-panel .wm-sep+.wm-item{border-top:0}
-@media (any-pointer:coarse){.wm-item .sc{display:none}}
+@media (pointer:coarse) and (hover:none){.wm-item .sc{display:none}}
 /* Phone: no bar; ⋯ in the title bar opens the same commands as a sheet */
 .wt .wb.more{display:none}
 @media (max-width:700px){
@@ -268,4 +268,7 @@ html[data-night] .nwebos:not(.edb) .wm-panel .wm-item[aria-disabled=true]{color:
 @media (forced-colors:active){
  .nwebos:not(.edb) .wm-panel .wm-item:is(:hover,:focus){background:Highlight;color:HighlightText;forced-color-adjust:none}
  .wm-sep{border-color:CanvasText}
+ .wm-item[role=menuitemradio][aria-checked=true] .ck::before{content:"●";width:auto;height:auto;background:none;color:inherit;font-size:10px}
+ .shx.wms .wms-row[aria-pressed=true] .wms-ck{background:Highlight;border-color:Highlight;color:HighlightText;forced-color-adjust:none}
+ .shx.wms .wms-row[aria-pressed=true] .wms-ck.r::before{content:"●";width:auto;height:auto;background:none;color:HighlightText;font-size:10px}
 }
