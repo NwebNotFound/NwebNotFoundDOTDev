@@ -491,7 +491,7 @@
   .wc .bl.blt :is(.bl-prof,.bl-tl,.nohit:not([hidden])) { background:var(--pn) }
   .wc .bl.blt .nohit:not([hidden]) { margin-block:0;padding:20px 14px;border:1px solid var(--ch-rule);border-top:0 }
   .wc .bl.blt > .bl-main { flex:1 0 auto;width:100%;max-width:none }
-  .wc .bl.blt :is(.bl-prof,.bl-side,.bl-main > *) { box-sizing:border-box;width:100%;max-width:640px;margin-inline:auto }
+  .wc .bl.blt :is(.bl-prof,.bl-side,.bl-main > *) { box-sizing:border-box;width:100%;max-width:720px;margin-inline:auto }
   .wc .bl.blt .bl-prof { border-inline:1px solid var(--ch-rule);border-bottom:1px solid var(--ch-rule) }
   .wc .bl.blt .bl-prof .ch-ban { border-top:0 }
   .wc .bl.blt .ch-pav > svg { shape-rendering:crispEdges }

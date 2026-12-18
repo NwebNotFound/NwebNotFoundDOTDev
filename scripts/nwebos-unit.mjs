@@ -165,8 +165,8 @@ assert.ok(!bl.includes("<img src=x>") && bl.includes("&lt;img src=x&gt;") && !bl
   assert.match(de, /class="bl journal blt"/);
   assert.match(de, /<header class="ch-pp p-blog bl-prof">\s*<div class="ch-ban" aria-hidden="true"><\/div>[\s\S]*class="ch-pav"><svg[^>]*>[\s\S]*#i-cat[\s\S]*<h1 class="ch-pn">[\s\S]*Nils’ Blog[\s\S]*class="ch-ok"[\s\S]*@blog · von Nils[\s\S]*class="ch-bio">Was ich baue, was schiefging/, "profile header: banner, cat, name with the mark, handle, tagline");
   assert.match(de, /<dt>Beiträge<\/dt><dd>3<\/dd>[\s\S]*<dt>Zuletzt<\/dt><dd><time datetime="2026-12-14">14\.12\.2026<\/time>/, "post count and latest day");
-  assert.match(de, /href="\/chirp\/@blog" data-open="chirp">In Chirp folgen<\/a><a class="xpbtn bl-rss" href="\/blog\/feed\.xml">/);
-  assert.match(en, /href="\/en\/chirp\/@blog" data-open="chirp">Follow in Chirp<\/a><a class="xpbtn bl-rss" href="\/en\/blog\/feed\.xml"/);
+  assert.match(de, /href="\/chirp\/@blog" data-open="chirp">In Chirp öffnen<\/a><a class="xpbtn bl-rss" href="\/blog\/feed\.xml">/);
+  assert.match(en, /href="\/en\/chirp\/@blog" data-open="chirp">Open in Chirp<\/a><a class="xpbtn bl-rss" href="\/en\/blog\/feed\.xml"/);
   assert.match(en, /<dt>Posts<\/dt><dd>3<\/dd>[\s\S]*14 Dec 2026/);
   assert.match(de, /<nav class="cats"[\s\S]*data-cat="">Alle<\/button>/, "category tabs in Chirp's style");
   assert.match(de, /<label class="bl-arch"><span>Archiv<\/span><select name="month"/);

@@ -162,6 +162,8 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
 
   // ---- reads ----
   const LIST_CAP = 50;
+  // Newest posts "Read next" picks from (same category and shared tags first).
+  const RELATED_POOL = 12;
   const olderThan = (env, at) => env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at < ? ORDER BY published_at DESC LIMIT 1").bind(at).first().catch(() => null);
   async function listPublished(env, { q = "", cat = "" } = {}) {
     let sql = `SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published'`;
@@ -468,19 +470,15 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const rx = got.priv ? { heart: 0, star: 0, sun: 0, mine: new Set() } : await reactions(env, got.row.id, u && u.id).catch(() => ({ heart: 0, star: 0, sun: 0, mine: new Set() }));
       let older = null, newer = null, related = [];
       if (!got.priv && got.row.published_at) {
-        // One read of the published list (the same query as the Blog window) gives Older/Newer and related posts.
-        const all = await listPublished(env).catch(() => null);
-        const at = got.row.published_at, here = all ? all.findIndex((r) => r.slug === got.row.slug) : -1;
-        if (here >= 0) {
-          older = all.find((r) => r.published_at < at) || null;
-          newer = all.filter((r) => r.published_at > at).at(-1) || null;
-          related = relatedPosts(got.row, all, lang);
-          // The list is capped: with no older post inside a full list, the next one may lie past the cap.
-          if (!older && all.length >= LIST_CAP) older = await olderThan(env, at);
-        } else {
-          older = await olderThan(env, at);
-          newer = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(at).first().catch(() => null);
-        }
+        // Two index lookups (one row each) for Older/Newer and one short newest-first read for "Read next":
+        // about RELATED_POOL rows per view instead of the whole 50-post list (Cloudflare free tier).
+        const at = got.row.published_at;
+        [older, newer, related] = await Promise.all([
+          olderThan(env, at),
+          env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(at).first().catch(() => null),
+          env.DB.prepare(`SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published' AND p.slug <> ? ORDER BY published_at DESC LIMIT ${RELATED_POOL}`).bind(got.row.slug).all()
+            .then(({ results }) => relatedPosts(got.row, results.map(withCover), lang)).catch(() => []),
+        ]);
       }
       const t = (r) => r && { slug: r.slug, title: lang === "en" && r.title_en ? r.title_en : r.title_de };
       const body = p.lang === "en" ? got.row.body_en : got.row.body_de;

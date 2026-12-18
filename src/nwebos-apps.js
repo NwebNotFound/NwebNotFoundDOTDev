@@ -60,7 +60,7 @@ const BLOG_ART = { bauen: "terminal", server: "admin", musik: "music", notizen: 
 const blogArt = (p) => { const k = Object.hasOwn(BLOG_ART, p.category) ? p.category : "notizen"; return `<span class="bart" data-art="${k}" aria-hidden="true">${ic(BLOG_ART[k], 16, "ic bart-ic")}</span>`; };
 const thumbOf = (p) => p.cover?.key ? blogCover(p, "", true) : blogArt(p);
 export const BLOG_TAGLINE = ["Was ich baue, was schiefging und was ich dabei gelernt habe.", "What I build, what went wrong and what I learned."];
-const BLOG_NAME = ["Nils’ Blog", "Nils’ blog"];
+const BLOG_NAME = "Nils’ Blog";
 const postDate = (p, lang) => dateLong(p.published_at, lang);
 // Chirp's 14 px pixel icons and official mark, drawn the same way as in src/chirp.js (kept here: chirp.js imports this file).
 const BICON = {
@@ -76,7 +76,7 @@ const nilsName = (de, lg = false) => `<span class="ch-nm${lg ? " ch-nm--lg" : ""
 const readTime = (p, de) => `${minutes(p.body_len)} ${de ? "Min. Lesezeit" : "min read"}`;
 const COUNT = (n, de) => `${n} ${de ? (n === 1 ? "Beitrag" : "Beiträge") : (n === 1 ? "post" : "posts")}`;
 
-/** The profile header: banner, cat, name, handle, tagline, numbers, Follow in Chirp and RSS. */
+/** The profile header: banner, cat, name, handle, tagline, numbers, Open in Chirp and RSS. */
 function blogHead(lang, posts) {
   const de = lang !== "en", L = de ? 0 : 1;
   const latest = posts[0]?.published_at;
@@ -84,7 +84,7 @@ function blogHead(lang, posts) {
   const st = posts.length ? `<dl class="ch-st"><div><dt>${de ? "Beiträge" : "Posts"}</dt><dd>${posts.length}${posts.length >= 50 ? "+" : ""}</dd></div>${latest ? `<div><dt>${de ? "Zuletzt" : "Latest"}</dt><dd><time datetime="${new Date(latest).toISOString().slice(0, 10)}">${postDate({ published_at: latest }, lang)}</time></dd></div>` : ""}</dl>` : "";
   return `<header class="ch-pp p-blog bl-prof">
 <div class="ch-ban" aria-hidden="true"></div>
-<div class="ch-top"><span class="ch-pav">${ic("cat", 48)}</span><div class="ch-who"><h1 class="ch-pn"><span class="ch-nm ch-nm--lg"><b>${BLOG_NAME[L]}</b>${okMark(de)}</span></h1><p class="ch-hd"><span class="sr">${de ? "Benutzername " : "Handle "}</span>@blog · ${de ? "von Nils" : "by Nils"}</p></div><p class="ch-bio">${BLOG_TAGLINE[L]}</p><div class="ch-meta">${st}<div class="ch-pa"><a class="xpbtn" href="${href(lang, "/chirp")}/@blog" data-open="chirp">${de ? "In Chirp folgen" : "Follow in Chirp"}</a><a class="xpbtn bl-rss" href="${FEED_URL.blog(lang)}">${RSSI}RSS</a></div></div></div>
+<div class="ch-top"><span class="ch-pav">${ic("cat", 48)}</span><div class="ch-who"><h1 class="ch-pn"><span class="ch-nm ch-nm--lg"><b>${BLOG_NAME}</b>${okMark(de)}</span></h1><p class="ch-hd"><span class="sr">${de ? "Benutzername " : "Handle "}</span>@blog · ${de ? "von Nils" : "by Nils"}</p></div><p class="ch-bio">${BLOG_TAGLINE[L]}</p><div class="ch-meta">${st}<div class="ch-pa"><a class="xpbtn" href="${href(lang, "/chirp")}/@blog" data-open="chirp">${de ? "In Chirp öffnen" : "Open in Chirp"}</a><a class="xpbtn bl-rss" href="${FEED_URL.blog(lang)}">${RSSI}RSS</a></div></div></div>
 </header>`;
 }
 
