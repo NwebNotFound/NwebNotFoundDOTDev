@@ -324,9 +324,9 @@
   var FILTER_OF = { cardbound: "games", music: "music", blog: "reading", stories: "reading", website: "updates", server: "updates", pixelwall: "updates", guestbook: "guestbook" };
   /* Profile pages (/chirp/@blog): the window shows one profile's header and its sources' posts. Same table as HANDLE and
      PROFILE_SRC in src/chirp.js. The address is the window's path plus data-sub on #app-chirp. */
-  var PROF_OF = { nwebos: "website", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
-  var HANDLE_OF = { website: "nwebos", music: "music", blog: "blog", stories: "writing", cardbound: "cardbound" };
-  var PROF_SRC = { website: ["website", "server", "pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
+  var PROF_OF = { nwebos: "website", minecraft: "server", pixelwall: "pixelwall", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
+  var HANDLE_OF = { website: "nwebos", server: "minecraft", pixelwall: "pixelwall", music: "music", blog: "blog", stories: "writing", cardbound: "cardbound" };
+  var PROF_SRC = { website: ["website"], server: ["server"], pixelwall: ["pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
   var CHIRP_AT = /\/chirp(?:\/@[a-z]+)?\/?$/;
   function chirpProf(root) {
     var here = CHIRP_AT.test(location.pathname);   // the address is Chirp's: it names the profile (or none)
@@ -485,7 +485,9 @@
       // Older than the timeline: what was stored when it was saved. Only addresses this site or the game could have given.
       var li = document.createElement("li"), body = document.createElement("div"), by = document.createElement("p"), who = document.createElement("b"), b = document.createElement("b"), act = document.createElement("div"), rm = document.createElement("button");
       li.className = "ch-row ch-old"; li.dataset.entry = x.id; body.className = "ch-body"; by.className = "ch-by"; b.className = "ch-ti";
-      who.textContent = String(x.tag || ""); by.appendChild(who);
+      who.textContent = String(x.tag || "");
+      if (Object.prototype.hasOwnProperty.call(HANDLE_OF, x.t)) { var pa = document.createElement("a"); pa.href = (EN ? "/en" : "") + "/chirp/@" + HANDLE_OF[x.t]; pa.dataset.chProfGo = x.t; pa.appendChild(who.firstChild || document.createTextNode("")); who.appendChild(pa); }   // an older saved post still opens its source's profile
+      by.appendChild(who);
       if (x.day) { var small = document.createElement("small"); small.className = "ch-day"; small.textContent = String(x.day); by.appendChild(small); }
       if (/^(\/(?!\/)|https:\/\/cardbound\.nwebnotfound\.dev\/)/.test(x.href || "")) {
         var a = document.createElement("a"); a.href = x.href; a.textContent = x.title;
@@ -555,7 +557,7 @@
     var post = chirpMark(root, q.get("post"));
     if (post) state = { f: "all", view: "" };
     // An old link (#prof-blog on the filter) opens the profile page: the server cannot see the fragment.
-    var oldProf = /^#prof-(website|music|blog|stories|cardbound)$/.exec(location.hash), prof = chirpProf(root);
+    var oldProf = /^#prof-(website|music|blog|stories|cardbound|server|pixelwall)$/.exec(location.hash), prof = chirpProf(root);
     if (!prof && oldProf && /\/chirp\/?$/.test(location.pathname) && root.closest(".win") && root.closest(".win").classList.contains("focus")) {
       prof = oldProf[1];
       history.replaceState(history.state, "", (EN ? "/en" : "") + "/chirp/@" + HANDLE_OF[prof]);

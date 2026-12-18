@@ -22,7 +22,7 @@ assert.match(nwebosChoice(U("?nwebos=1")).setCookie, /Max-Age=0/);
 assert.deepEqual(OS_PATHS, ["/", "/about", "/portfolio", "/blog", "/music", "/writing", "/chirp", "/trash", "/profile", "/pixelwand"]);
 assert.equal(nwebosApp("/"), ""); assert.equal(nwebosApp("/chirp"), "chirp"); assert.equal(nwebosApp("/guestbook"), null); assert.equal(nwebosApp("/changelog"), null); assert.equal(nwebosApp("/blog"), "blog");
 // Chirp profiles: /chirp/@handle is the Chirp window on that profile; only the five handles are routes
-for (const h of ["nwebos", "music", "blog", "writing", "cardbound"]) { const r = nwebosRoute("/chirp/@" + h); assert.deepEqual([r.k, r.m[1]], ["chirp", h]); }
+for (const h of ["nwebos", "minecraft", "pixelwall", "music", "blog", "writing", "cardbound"]) { const r = nwebosRoute("/chirp/@" + h); assert.deepEqual([r.k, r.m[1]], ["chirp", h]); }
 for (const p of ["/chirp/@nobody", "/chirp/@Blog", "/chirp/@blog/", "/chirp/@", "/chirp/blog", "/chirp/@blog/x", "/chirp/@constructor"]) assert.equal(nwebosRoute(p), null, p);
 { const pr = profileMeta("blog", "en"), pg = nwebosPage({ lang: "en", app: "chirp", path: "/chirp/@blog", content: { chirp: "<p>x</p>" }, profile: pr });
   assert.ok(pg.includes("<title>Blog (@blog) · Chirp · NwebOS</title>") && pg.includes('data-path="/chirp"') && pg.includes('data-sub="/@blog"'), "the window stays /chirp; the profile is its sub-path");
@@ -418,8 +418,8 @@ console.log("nwebos-unit ok");
   assert.match(page, /<a class="ch-av" href="\/en\/chirp\/@cardbound" data-ch-prof-go="cardbound" tabindex="-1" aria-hidden="true">/, "the picture links the profile page");
   assert.match(page, /<span class="ch-nm"><b><a href="\/en\/chirp\/@cardbound" data-ch-prof-go="cardbound" aria-label="Profile: Card Bound">Card Bound<\/a><\/b><span class="ch-ok" role="img"/, "the name links the profile; the mark sits in the same run, outside the link");
   assert.ok(!page.includes('class="ch-prof') && !page.includes("#prof-"), "no profile cards in the feed any more");
-  assert.equal((page.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length, 5, "the five profiles wait hidden for the window, shown only on their own page");
-  assert.deepEqual(Object.keys(HANDLE), ["nwebos", "music", "blog", "writing", "cardbound"]);
+  assert.equal((page.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length, 7, "the seven profiles wait hidden for the window, shown only on their own page");
+  assert.deepEqual(Object.keys(HANDLE), ["nwebos", "minecraft", "pixelwall", "music", "blog", "writing", "cardbound"]);
   assert.equal(profilePath("de", "stories"), "/chirp/@writing"); assert.equal(profilePath("en", "website"), "/en/chirp/@nwebos");
   assert.equal(profileMeta("evil", "de"), null); assert.equal(profileMeta("constructor", "de"), null);
   assert.deepEqual([profileMeta("writing", "en").area, profileMeta("writing", "en").name, profileMeta("writing", "en").card], ["stories", "Writing", "writing"]);
@@ -427,7 +427,7 @@ console.log("nwebos-unit ok");
     assert.ok(!mf.includes("ch-pp p-music\" id=\"prof-music\" data-ch-prof=\"music\" tabindex=\"-1\" aria-labelledby=\"pn-music\">"), "a filter does not open a profile");
     const m = chirp("en", { news: n, profile: "music" }), d = chirp("de", { news: chirpNews("de", now, rows, [...cb, ...music2]), profile: "music" });
     assert.match(m, /<article class="ch-pp p-music" id="prof-music" data-ch-prof="music" tabindex="-1" aria-labelledby="pn-music">/, "the open profile is not hidden");
-    assert.equal((m.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length, 4, "the other four wait hidden for the window");
+    assert.equal((m.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length, 6, "the other six wait hidden for the window");
     assert.match(m, /data-prof="music"/); assert.ok(!/<nav class="ch-tabs"[^>]*>.*aria-current="page".*<span class="ch-tools">/s.test(m.replace(/<span class="ch-tools">.*/s, '<span class="ch-tools">')), "no filter is marked");
     assert.match(m, /<h2 class="ch-pn" id="pn-music"><span class="ch-nm ch-nm--lg"><b>Music<\/b><span class="ch-ok"/, "name with the mark in the header");
     assert.match(m, /@music<\/p>/); assert.match(m, /href="\/en\/music">Media Player<\/a>/, "the profile opens the Media Player inside the desktop");
@@ -448,6 +448,19 @@ console.log("nwebos-unit ok");
   // The name and the mark: one helper, the mark outside the link, the seal's box is its visible 12 by 12.
   assert.match(chirpName("Blog", true, { link: { href: "/chirp/@blog", area: "blog", label: "Profil: Blog" } }), /^<span class="ch-nm"><b><a [^>]*>Blog<\/a><\/b><span class="ch-ok"/);
   assert.match(chirpName("Nils <b>", false), /<b>Nils &lt;b&gt;<\/b>/); assert.match(chirpOfficial(true), /viewBox="1 1 12 12" width="12" height="12"/);
+  // Every official source (also the Minecraft server and the pixel wall) has a profile: picture and name of every row are links.
+  { const srcs = ["website", "server", "pixelwall", "blog", "music", "stories"], href = a => a === "blog" ? "/blog/x" : a === "music" ? "/music?track=x" : "/writing/x";
+    const ex = ["blog", "music", "stories"].map((a, i) => ({ day: "2026-12-16", area: a, title: "Src " + a, text: "", href: href(a), id: a + "-e2e", published_at: now.getTime() - i }));
+    const rel = ["website", "server", "pixelwall"].map((a, i) => ({ id: 900 + i, day: "2026-12-16", area: a, title_de: "Rel " + a, title_en: "Rel " + a, text_de: "", text_en: "", change_type: "new", pr_url: "" }));
+    for (const lang of ["de", "en"]) { const html = chirp(lang, { news: chirpNews(lang, now, rel, ex) }), p = lang === "en" ? "/en" : "";
+      for (const a of srcs) {
+        assert.match(html, new RegExp(`<a class="ch-av" href="${p}/chirp/@\\w+" data-ch-prof-go="${a}"`), a + ": picture links " + lang);
+        assert.match(html, new RegExp(`<b><a href="${p}/chirp/@\\w+" data-ch-prof-go="${a}"`), a + ": name links " + lang); }
+      assert.ok(!/<span class="ch-av" aria-hidden/.test(html.replace(/<article class="ch-pp.*?<\/article>/gs, "")), "no source row keeps a plain picture " + lang);
+      assert.ok(!/<p class="ch-by"><span class="ch-nm"><b>[^<]/.test(html.replace(/<article class="ch-pp.*?<\/article>/gs, "")), "no source row keeps a plain name " + lang); }
+    assert.equal(profilePath("en", "server"), "/en/chirp/@minecraft"); assert.equal(profilePath("de", "pixelwall"), "/chirp/@pixelwall");
+    assert.deepEqual([profileMeta("minecraft", "en").area, profileMeta("minecraft", "en").name, profileMeta("pixelwall", "de").name], ["server", "Minecraft server", "Pixelwand"]);
+    for (const h of Object.keys(HANDLE)) assert.ok(profileMeta(h, "de") && profileMeta(h, "de").feed, "profile meta: " + h); }
   assert.match(page, /<nav class="ch-tabs" aria-label="Chirp">/);
   for (const f of CHIRP_FILTERS) assert.match(page, new RegExp(`href="/en/chirp${f === "all" ? "" : "\\?f=" + f}" data-ch-f="${f}"`), "a link per filter: " + f);
   assert.match(page, /data-ch-f="all" aria-current="page"/);

@@ -246,7 +246,21 @@ try {
       ok(area.every(([r, to]) => r.s === 301 && r.h.get("location") === to), "Chirp: ?area= der Profile → 301 auf /chirp/@handle", area.map(([r]) => r.h.get("location")).join(" "));
       ok(post.s === 200 && srv.s === 200, "Chirp: ?post= gewinnt vor ?area=, ?area=server bleibt ein Filter", `${post.s} ${srv.s}`);
       ok(unknown.s === 404 && unknown.t.includes("data-app=\"notfound\""), "Chirp: unbekanntes Profil → 404-Fenster", String(unknown.s));
-      const feed = await g("/api/changelog?lang=de&view=chirp"); ok(feed.s === 200 && (feed.t.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length === 5 && !feed.t.includes('class="ch-prof'), "Chirp-Fragment: fünf versteckte Profile, keine Karten");
+      const feed = await g("/api/changelog?lang=de&view=chirp"); ok(feed.s === 200 && (feed.t.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length === 7 && !feed.t.includes('class="ch-prof'), "Chirp-Fragment: sieben versteckte Profile, keine Karten");
+      // T-102: the picture and the name of every official row are real links to a profile that exists (All, Search, a profile page, both languages, no JS).
+      { const pages = ["/chirp", "/en/chirp", "/chirp?tab=search&q=e", "/en/chirp?tab=search&q=e", "/chirp/@nwebos", "/en/chirp/@pixelwall", "/chirp/@minecraft", "/chirp/@music"];
+        const bad = [], targets = new Set(); let rows = 0;
+        for (const path of pages) {
+          const r = await g(path), body = r.t.replace(/<article class="ch-pp[^>]*>.*?<\/article>/gs, ""), lis = body.match(/<li (?:hidden )?(?:data-f="\w+" )?class="ch-(?:row|grp)[^"]*" data-t="(?!guestbook)\w+"[^>]*>.*?<div class="ch-body">.*?<\/p>/gs) || [];
+          for (const li of lis) {
+            if (/ hidden /.test(li.slice(0, 40))) continue;
+            rows++;
+            const av = /<a class="ch-av" href="([^"]+)"/.exec(li), nm = /<p class="ch-by"><span class="ch-nm"><b><a href="([^"]+)"/.exec(li);
+            if (!av || !nm || av[1] !== nm[1] || !/\/chirp\/@[a-z]+$/.test(av[1])) bad.push(path + " " + li.slice(0, 90)); else targets.add(av[1]);
+          }
+        }
+        const codes = await Promise.all([...targets].map(async t => [t, (await g(t)).s]));
+        ok(!bad.length && rows > 10 && targets.size >= 3 && codes.every(([, c]) => c === 200), "Chirp: Bild und Name jeder offiziellen Zeile (Alle, Suche, Profil, DE/EN) sind Links auf ein vorhandenes Profil", `${rows} Zeilen, ${[...targets].join(" ")} ${codes.filter(([, c]) => c !== 200).join(" ")} ${bad.slice(0, 3).join(" | ")}`); }
     }
   { const r = await req("/api/mc-parkour"); ok(r.s === 200 && r.j && Object.keys(r.j.courses).length === 0, "Parkour-API leer → courses {}", r.t); const pg = await req("/parkour"); ok(pg.s === 200 && pg.t.includes("/api/mc-parkour") && pg.t.includes("Noch keine Zeiten"), "GET /parkour leer → 200 mit Leerzustand"); }
   console.log("1) Ingest");
@@ -1722,7 +1736,7 @@ try {
       const art1 = (t) => t.match(/<section class="app" id="app-chirp-post"[\s\S]*?<\/section>/)?.[0] || "";
       ok(de.s === 200 && en.s === 200 && only(de.t) && only(en.t) && chirpPage.t.includes("e2e-besucher-text"),
         "News-Artikel: /chirp/post/release-N und /en/… → 200, genau ein Eintrag, keine anderen Beiträge, Besucher-Posts oder Antworten", `${de.s} ${en.s} ${only(de.t)} ${only(en.t)}`);
-      ok(art1(de.t).includes('<h1 id="cp-title">E2E-Artikel</h1>') && art1(de.t).includes('<a rel="author" href="/chirp/@nwebos">Minecraft-Server</a></span> · <time') && art1(de.t).includes('<span class="cp-type">Verbessert</span>') && art1(de.t).includes('<p class="cp-lede">Erste Zeile.</p><p>Zweite Zeile.</p>')
+      ok(art1(de.t).includes('<h1 id="cp-title">E2E-Artikel</h1>') && art1(de.t).includes('<a rel="author" href="/chirp/@minecraft">Minecraft-Server</a></span> · <time') && art1(de.t).includes('<span class="cp-type">Verbessert</span>') && art1(de.t).includes('<p class="cp-lede">Erste Zeile.</p><p>Zweite Zeile.</p>')
         && art1(de.t).includes("Eine Verbesserung für den Minecraft-Server, veröffentlicht am") && art1(en.t).includes("An improvement for the Minecraft server, released on")
         && art1(de.t).includes("/design/share/chirp-de.jpg") && art1(de.t).includes("pull/4242") && art1(de.t).includes(`href="/chirp?post=release-${art}"`) && art1(en.t).includes('<h1 id="cp-title">E2E article</h1>') && art1(en.t).includes('<span class="cp-type">Improved</span>') && art1(en.t).includes("More in Chirp"),
         "News-Artikel: Titel, Quelle, Datum, Typ, Absätze, Bild, PR und Chirp-Link, ohne JavaScript im HTML (DE/EN)");
