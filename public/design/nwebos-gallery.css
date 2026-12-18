@@ -63,26 +63,45 @@
 
 .gal-status { margin:0;padding:3px 10px;font:12px/1.4 var(--f);color:var(--txt);background:var(--xp-pane);border-top:1px solid var(--xp-well);white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
 
-/* viewer */
-.gv { display:grid;grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:minmax(0,1fr) auto;min-height:0 }
-.gv-stage { grid-column:1;grid-row:1;min-height:0;overflow:auto;display:grid;place-items:center;padding:10px;background:var(--gal-stage) }
-.gv-stage img { max-width:100%;height:auto }
+/* gallery 404 (a picture or folder that is not public) */
+.gal-nf { display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0 }
+.gal-nf .xpbtn { display:inline-flex;align-items:center;min-height:30px;padding:2px 12px;color:var(--txt);text-decoration:none }
+
+/* viewer: the picture is the hero. The stage takes every pixel the one-row toolbar and the info pane leave. */
+.gv { display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,28%,280px);grid-template-rows:minmax(0,1fr) auto;min-height:0 }
+.gv-stage { position:relative;grid-column:1;grid-row:1;min-height:0;overflow:hidden;background:var(--gal-stage) }
+/* Before the window module runs, the picture already sits where the fitted picture will be (no jump when it arrives) */
+html:not(.no-js) .gv-stage .gv-img { position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain }
 .gv-stage:focus { outline:none }
 .gv-stage:focus-visible { outline:2px solid var(--xp-hot);outline-offset:-3px }
-.gv-stage.gv-js { position:relative;display:block;padding:0;overflow:hidden;touch-action:none;cursor:zoom-in;user-select:none;-webkit-user-select:none }
+.gv-stage.gv-js { display:block;padding:0;touch-action:none;cursor:zoom-in;user-select:none;-webkit-user-select:none }
 .gv-stage.gv-js.gv-pan { cursor:grab }
 .gv-stage.gv-js.gv-pan:active { cursor:grabbing }
 .gv-js picture { display:contents }
-.gv-js .gv-img { position:absolute;left:50%;top:50%;max-width:none;max-height:none;transform-origin:center;transition:opacity .2s }
+html:not(.no-js) .gv-js .gv-img { inset:auto;left:50%;top:50%;max-width:none;max-height:none;object-fit:fill;transform-origin:center;transition:opacity .2s }
 .gv-img.gv-fade { opacity:0 }
-.gv-tools { grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;padding:6px;background:var(--xp-pane);border-top:1px solid var(--xp-well) }
-.gv-tools .xpbtn { display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:32px;min-height:30px;padding:2px 8px;font:12px var(--f);color:var(--txt);text-decoration:none }
-.gv-tools .xpbtn[hidden] { display:none }
-.gv-tools .xpbtn:has(svg):not([data-gv-wall],[data-gv-dl]) span { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap }
+.gv-tools { position:relative;grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;padding:5px 6px;background:var(--xp-pane);border-top:1px solid var(--xp-well) }
+.gv-tools .xpbtn { display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:32px;min-height:30px;padding:2px 8px;font:12px var(--f);color:var(--txt);text-decoration:none;white-space:nowrap }
+.gv-tools .xpbtn[hidden], .gv-tools .gv-up { display:none }
+.gv-tools .xpbtn:has(svg) span { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap }
 .gv-tools .xpbtn[aria-pressed=true] { background:var(--xp-selection);color:#fff;box-shadow:inset 1px 2px 3px #0005 }
 .gv-tools .xpbtn[aria-disabled=true] { opacity:.45 }
-.gv-tools [data-gv-fav][aria-pressed=false] svg { filter:grayscale(1);opacity:.7 }
 .gv-sep { width:1px;align-self:stretch;margin:2px 4px;background:var(--xp-well) }
+/* More: an XP drop-down menu above the toolbar (a <details>: without JS it still opens and holds Download) */
+.gv-more { position:relative;display:inline-flex }
+.gv-more[hidden] { display:none }
+.gv-more > summary { list-style:none;cursor:default;user-select:none;-webkit-user-select:none }
+.gv-more > summary::-webkit-details-marker { display:none }
+.gv-more > summary b { font-size:10px;line-height:1 }
+.gv-more[open] > summary { background:var(--xp-selection);color:#fff;box-shadow:inset 1px 2px 3px #0005 }
+.gv-menu { position:absolute;right:0;bottom:calc(100% + 6px);z-index:20;display:grid;min-width:13rem;max-width:min(18rem,calc(100vw - 24px));padding:2px;background:var(--pn);border:1px solid var(--menu-line, var(--edge, #375678));box-shadow:inset 1px 1px #ffffff50,2px 3px #10162955 }
+.gv-mi { display:flex;align-items:center;gap:8px;width:100%;min-height:30px;margin:0;padding:3px 10px 3px 6px;border:0;border-radius:0;background:none;color:var(--txt);font:12px/1.3 var(--f);text-align:left;text-decoration:none;cursor:pointer;touch-action:manipulation }
+.gv-mi + .gv-mi { border-top:1px solid var(--line) }
+.gv-mi[hidden] { display:none }
+.gv-mi svg { flex:none;image-rendering:pixelated }
+.gv-mi:is(:hover,:focus-visible) { background:var(--xp-selection);color:#fff;outline:0 }
+.gv-mi[data-gv-fav][aria-pressed=false] svg { filter:grayscale(1);opacity:.7 }
+.gv-mi[data-gv-fav][aria-pressed=true]::after { content:"✓";margin-left:auto;font-weight:700 }
 .gv-info { grid-column:2;grid-row:1 / 3;min-height:0;overflow:auto;padding:12px 14px;background:var(--pn);border-left:1px solid var(--line) }
 .gv-info[hidden] { display:none }
 .gv:has(.gv-info[hidden]) { grid-template-columns:minmax(0,1fr) }
@@ -95,36 +114,78 @@
 .gv-info dd { margin:0;overflow-wrap:anywhere }
 .gv-info a { color:var(--gal-link) }
 .gv-links { margin:0;padding-left:18px }
-.gv-pos { margin:14px 0 0;font-size:12px;color:var(--mut2) }
 .gv:fullscreen { background:#000;grid-template-columns:minmax(0,1fr) }
 .gv:fullscreen .gv-info { display:none }
 .gv:fullscreen .gv-stage { background:#000 }
+@media (min-width:701px) {
+  .gv-tools .xpbtn[data-gv-show] span { position:static;width:auto;height:auto;overflow:visible;clip:auto }   /* room for the word */
+}
+/* without JS: one column, the picture in the flow of the page */
 .no-js .gv { grid-template-columns:minmax(0,1fr);grid-template-rows:auto }
 .no-js .gv-stage, .no-js .gv-tools, .no-js .gv-info { grid-column:1;grid-row:auto;border-left:0 }
-.no-js .gv-stage { max-height:none }
+.no-js .gv-stage { display:grid;place-items:center;padding:10px }
+.no-js .gv-stage img { max-width:100%;height:auto }
 
 /* phones: one column, the folders as a strip, bigger targets */
 @media (max-width:700px) {
   .gal-body { grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) }
-  .gal-tree { padding:6px;border-right:0;border-bottom:1px solid var(--gal-pane-line);overflow-x:auto;overflow-y:hidden }
-  .gal-tree ul { display:flex;gap:4px;width:max-content }
+  .gal-tree { padding:6px;border-right:0;border-bottom:1px solid var(--gal-pane-line);overflow-x:auto;overflow-y:hidden;
+    -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(to right,#000 calc(100% - 28px),#0000) }   /* more folders to the right */
+  .gal-tree ul { display:flex;gap:4px;width:max-content;padding-right:24px }
   .gal-tree a { min-height:44px;padding:4px 10px;white-space:nowrap }
   .gal-main { padding:10px 12px 14px }
   .gal-grid { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)) }
   .gal-th { width:96px;height:96px }
   .gal-find input, .gal-find select, .gal-find .xpbtn, .gal-up { min-height:44px }
   .gal-find select { max-width:none;flex:1 1 120px }
-  .gv { grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(260px,58vh) auto auto;overflow:auto }
-  #desk .wc:has(> .gal) .gv { min-height:0 }
-  .gal[data-view=item] { grid-template-rows:auto minmax(0,1fr) auto }
-  .gal[data-view=item] .gv { overflow:auto }
-  .gv-stage { grid-row:1 }
-  .gv-tools { grid-row:2;gap:6px }
+  .gal-nf .xpbtn { min-height:44px }
+  /* Viewing a picture: no search row (the bar keeps "Back to the folder"). The stage keeps the picture's shape, at
+     least 200 px and never more than leaves the toolbar on screen; the details follow below and scroll. */
+  .gal[data-view=item] .gal-find { display:none }
+  html:not(.no-js) .gv { display:block;overflow:auto;overscroll-behavior:contain;container-type:size }
+  html:not(.no-js) .gv-stage { height:clamp(min(200px, 100cqh - 58px), 100cqw * var(--gv-ar, .75), 100cqh - 58px) }
+  .gv-stage.gv-js:not(.gv-pan) { touch-action:pan-y }   /* drag up and down scrolls to the details; sideways swipes page */
+  .gv-tools { gap:6px;flex-wrap:nowrap }
+  .gv-tools .gv-step { display:none }   /* pinch, double tap and View > Zoom do this on a phone */
   .gv-tools .xpbtn { min-width:44px;min-height:44px }
-  .gv-info { grid-column:1;grid-row:3;border-left:0;border-top:1px solid var(--line);overflow:visible }
-  .gv:has(.gv-info[hidden]) { grid-template-rows:minmax(260px,1fr) auto }
+  .gv-mi { min-height:44px;font-size:14px }
+  .gv-info { border-left:0;border-top:1px solid var(--line);overflow:visible }
+}
+@media (max-width:360px) {   /* the smallest phones: the same row, tighter */
+  .gv-tools { gap:3px;padding:5px 3px }
+  .gv-tools .xpbtn { padding:2px 5px }
+  .gv-sep { margin:2px 1px }
 }
 @media (pointer:coarse) {
   .gal-tree a, .gal-up, .gal-find :is(input,select,.xpbtn), .gv-tools .xpbtn { min-height:44px }
   .gv-tools .xpbtn { min-width:44px }
+  .gv-mi { min-height:44px;font-size:14px }
+}
+/* A phone on its side (any phone, also the desktop-style window of a big one): height is what is scarce. The menu bar
+   and the search row go, the toolbar gets the way back, the info pane moves beside the picture. The stage keeps about
+   three quarters of the window. */
+@media (max-height:500px) and (orientation:landscape) {
+  .gal[data-view=item] { grid-template-rows:minmax(0,1fr) auto }
+  .gal[data-view=item] .gal-bar { display:none }
+  .gv-tools .gv-up { display:inline-flex }
+  html:not(.no-js) .gv { display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,30%,260px);grid-template-rows:minmax(0,1fr) auto;overflow:hidden;container-type:normal }
+  html:not(.no-js) .gv:has(.gv-info[hidden]) { grid-template-columns:minmax(0,1fr) }
+  html:not(.no-js) .gv-stage { height:auto }
+  .gv-stage.gv-js:not(.gv-pan) { touch-action:none }
+  .gv-tools { padding:4px 6px;flex-wrap:nowrap }
+  .gv-info { grid-column:2;grid-row:1 / 3;padding:8px 10px;overflow:auto;border-top:0;border-left:1px solid var(--line) }
+  .gv-info h1 { font-size:14px }
+  .gv-desc { font-size:13px }
+  .gal-body { grid-template-columns:170px minmax(0,1fr);grid-template-rows:minmax(0,1fr) }
+  .gal-tree { padding:6px;border-right:1px solid var(--gal-pane-line);border-bottom:0;overflow:auto;-webkit-mask-image:none;mask-image:none }
+  .gal-tree ul { display:grid;width:auto;padding-right:0 }
+  .gal-tree a { min-height:40px }
+  .gal-main { padding:8px 12px 12px }
+  .gal-main h1 { font-size:16px }
+}
+@media (max-height:500px) and (orientation:landscape) and (pointer:coarse) {
+  #wins .win:has(.gal) .wm { display:none }   /* File/Edit/View on a touch screen held sideways: the toolbar has it all */
+}
+@media (prefers-reduced-motion:reduce) {
+  .gv-js .gv-img { transition:none }
 }

@@ -20,6 +20,7 @@ const L = {
     wall: "Als Hintergrund", dl: "Herunterladen", viewer: "Bildbetrachter", made: "Erstellt", artist: "Künstler", source: "Herkunft", folder: "Ordner", size: "Größe",
     tags: "Stichwörter", related: "Mehr dazu", kinds: { pixel: "Pixel-Art", illustration: "Illustration", animated: "Animation" }, motion: "Animation ist pausiert (weniger Bewegung). Das Standbild ist zu sehen.",
     play: "Animation zeigen", treeLabel: "Ordner der Galerie", nojs: "Zoom, Diashow und Favoriten brauchen JavaScript. Mit den Links wechselst du die Bilder.",
+    more: "Mehr", moreLabel: "Weitere Aktionen", nf: "Bild nicht gefunden", nfText: "Dieses Bild gibt es nicht oder nicht mehr. Vielleicht ist es in einem anderen Ordner.", nfDir: "Ordner nicht gefunden", nfDirText: "Diesen Ordner gibt es nicht oder er ist noch leer.", nfFolder: (f) => `Zum Ordner „${f}“`,
   },
   en: {
     app: "Gallery", intro: "Pictures from Nils’ projects: wallpapers, pixel art and game art. Pick a folder or open a picture.",
@@ -32,6 +33,7 @@ const L = {
     wall: "Set as wallpaper", dl: "Download", viewer: "Picture viewer", made: "Created", artist: "Artist", source: "Source", folder: "Folder", size: "Size",
     tags: "Tags", related: "Related", kinds: { pixel: "Pixel art", illustration: "Illustration", animated: "Animation" }, motion: "Animation paused (reduced motion). You see the still picture.",
     play: "Show the animation", treeLabel: "Gallery folders", nojs: "Zoom, slideshow and favourites need JavaScript. Use the links to change pictures.",
+    more: "More", moreLabel: "More actions", nf: "Picture not found", nfText: "This picture does not exist or is no longer here. It may be in another folder.", nfDir: "Folder not found", nfDirText: "This folder does not exist or is still empty.", nfFolder: (f) => `Open the folder “${f}”`,
   },
 };
 export const labels = (lang) => L[lang === "en" ? "en" : "de"];
@@ -125,11 +127,13 @@ function small(it, img) {
  *  there, but `sizes` deliberately says 320 px, so even a 3× screen asks for 960 px: about 2.4 device pixels per CSS
  *  pixel, which looks the same as 3 on a phone and saves the 1600 px download. Nothing is scaled up in the file; the
  *  browser just draws 960 px across the screen. Bigger windows load the display copy, and zooming in switches to it
- *  (nwebos-gallery.js). An AVIF thumbnail never occurs any more (thumbnails are WebP); small() still covers one. */
-export const VIEW_SIZES = "(max-width: 700px) 320px, 100vw";
+ *  (nwebos-gallery.js). Bigger windows: the stage is at most about three quarters of the screen wide (the info pane
+ *  takes the rest), and the window module narrows `sizes` to the measured stage. An AVIF thumbnail never occurs any
+ *  more (thumbnails are WebP); small() still covers one. */
+export const VIEW_SIZES = "(max-width: 700px) 320px, 75vw";
 function bigImg(it, cls, alt) {
   const set = it.m && it.mw ? ` srcset="${esc(it.m)} ${it.mw}w, ${esc(it.d)} ${it.w}w" sizes="${VIEW_SIZES}"` : "";
-  const img = (src, srcset) => `<img class="${cls}" src="${esc(src)}"${srcset} alt="${esc(alt)}" width="${it.w}" height="${it.h}" decoding="async" draggable="false" data-gv-full="${esc(it.d)}">`;
+  const img = (src, srcset) => `<img class="${cls}" src="${esc(src)}"${srcset} alt="${esc(alt)}" width="${it.w}" height="${it.h}" decoding="async" draggable="false" data-gv-hires="${esc(it.d)}">`;
   if (!it.av || !it.fb || !(it.av.includes("d") || it.av.includes("m"))) return img(it.d, set);
   // AVIF: the <source> lists the copies for browsers that read AVIF; the others show the WebP copy.
   return `<picture><source type="image/avif"${set || ` srcset="${esc(it.d)}"`}>${img(it.fb, "")}</picture>`;
@@ -168,7 +172,12 @@ function viewer(r, lang, sprite) {
   const pic = it.kind === "animated" && it.t !== it.d ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${esc(it.t)}">${img}</picture>` : img;
   const nav = (o, k, rel, label) => o ? `<a class="xpbtn gv-nav" href="${esc(galleryHref(lang, folder, o.s))}" rel="${rel}" data-gv-${k} aria-label="${label}" title="${label}">${icon(sprite, "c-" + k)}</a>`
     : `<span class="xpbtn gv-nav" aria-disabled="true" title="${label}">${icon(sprite, "c-" + k)}</span>`;
-  const btn = (attr, ic, label, extra = "") => `<button type="button" class="xpbtn" ${attr} title="${label}" aria-label="${label}" hidden${extra}>${ic ? icon(sprite, ic) : ""}<span>${label}</span></button>`;
+  // JS-only controls carry `hidden` in the page (no dead buttons without JS); the window module shows them. The
+  // toolbar is one row at every size: the main controls, then "More" (a <details>, so Download works without JS) with
+  // the actions that need a word to be clear on a touch screen, where a tooltip never shows.
+  const btn = (attr, ic, label, extra = "", cls = "") => `<button type="button" class="xpbtn${cls}" ${attr} title="${label}" aria-label="${label}" hidden${extra}>${ic ? icon(sprite, ic) : ""}<span>${label}</span></button>`;
+  const item = (attr, ic, label, extra = "") => `<button type="button" class="gv-mi" ${attr} hidden${extra}>${icon(sprite, ic)}<span>${label}</span></button>`;
+  const dl = it.dl && it.o ? `<a class="gv-mi" href="${esc(it.o)}" download="${esc(it.s + "." + (it.x || extOf(it.o)))}" data-gv-dl>${icon(sprite, "c-down")}<span>${t.dl}</span></a>` : "";
   const tagLinks = it.tags.map((g) => `<a href="${esc(galleryHref(lang, "", "", "tag=" + encodeURIComponent(g)))}" rel="tag">${esc(tagLabel(g, lang))}</a>`).join(", ");
   const rows = [
     it.date && [t.made, `<time datetime="${esc(it.date)}">${esc(fmtDate(it.date, lang))}</time>`],
@@ -179,19 +188,21 @@ function viewer(r, lang, sprite) {
     tagLinks && [t.tags, tagLinks],
   ].filter(Boolean);
   const links = (it.links || []).filter((l) => l && l.href);
-  return `<article class="gv" data-kind="${esc(it.kind)}" data-gv-key="${esc(it.c + "/" + it.s)}" data-gv-paper="${esc(wallValue(it))}" aria-label="${esc(name)}">
+  // --gv-ar (height / width) lets the stage keep the picture's shape before the picture or the script arrives.
+  const ar = Math.round((it.h / Math.max(1, it.w)) * 10000) / 10000 || 1;
+  return `<article class="gv" data-kind="${esc(it.kind)}" data-gv-key="${esc(it.c + "/" + it.s)}" data-gv-paper="${esc(wallValue(it))}" aria-label="${esc(name)}" style="--gv-ar:${ar}">
 <div class="gv-stage" data-gv-stage>${pic}</div>
-<div class="gv-tools" role="toolbar" aria-label="${t.viewer}">${nav(prev, "prev", "prev", t.prev)}${nav(next, "next", "next", t.next)}<span class="gv-sep" aria-hidden="true"></span>`
-    + btn('data-gv-zoom="out"', "c-minus", t.zoomOut) + btn('data-gv-zoom="fit"', "", t.fit) + btn('data-gv-zoom="in"', "c-plus", t.zoomIn)
-    + btn("data-gv-show", "c-play", t.show, ' aria-pressed="false"') + btn("data-gv-full", "c-max", t.full) + btn("data-gv-info", "about", t.info, ' aria-pressed="true"')
-    + btn("data-gv-fav", "star", t.favAdd, ' aria-pressed="false"') + btn("data-gv-share", "c-ext", t.share)
-    + (it.wall ? btn("data-gv-wall", "gallery", t.wall) : "")
-    + (it.dl && it.o ? `<a class="xpbtn" href="${esc(it.o)}" download="${esc(it.s + "." + (it.x || extOf(it.o)))}" data-gv-dl title="${t.dl}">${icon(sprite, "c-down")}<span>${t.dl}</span></a>` : "")
-    + `</div>
+<div class="gv-tools" role="toolbar" aria-label="${t.viewer}"><a class="xpbtn gv-up" href="${esc(galleryHref(lang, folder))}" data-gv-up title="${t.upFolder}" aria-label="${t.upFolder}">${icon(sprite, "c-up")}<span>${t.upFolder}</span></a>`
+    + `${nav(prev, "prev", "prev", t.prev)}${nav(next, "next", "next", t.next)}<span class="gv-sep" aria-hidden="true"></span>`
+    + btn('data-gv-zoom="out"', "c-minus", t.zoomOut, "", " gv-step") + btn('data-gv-zoom="fit"', "", t.fit) + btn('data-gv-zoom="in"', "c-plus", t.zoomIn, "", " gv-step")
+    + btn("data-gv-show", "c-play", t.show, ' aria-pressed="false"') + btn("data-gv-info", "", t.info, ' aria-pressed="true"')
+    + `<details class="gv-more"${dl ? "" : " hidden"} data-gv-more><summary class="xpbtn" title="${t.moreLabel}">${t.more}<b aria-hidden="true">▾</b></summary><div class="gv-menu">`
+    + item("data-gv-fav", "star", t.favAdd, ' aria-pressed="false"') + item("data-gv-share", "c-ext", t.share) + item("data-gv-full", "c-max", t.full)
+    + (it.wall ? item("data-gv-wall", "gallery", t.wall) : "") + dl
+    + `</div></details></div>
 <aside class="gv-info" data-gv-infopane><h1>${esc(name)}</h1>${d ? `<p class="gv-desc">${esc(d)}</p>` : ""}${it.kind === "animated" ? `<p class="gv-motion">${t.motion}</p>` : ""}
 <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
 ${links.length ? `<h2>${t.related}</h2><ul class="gv-links">${links.map((l) => `<li><a href="${esc(l.href)}"${/^https?:/.test(l.href) ? ' rel="noopener"' : ""}>${esc(lang === "en" ? l.en || l.de : l.de || l.en)}</a></li>`).join("")}</ul>` : ""}
-<p class="gv-pos">${t.pos(r.i + 1, n)} · <a href="${esc(galleryHref(lang, folder))}" data-gv-up>${t.upFolder}</a></p>
 <noscript><p class="gv-nojs">${t.nojs}</p></noscript></aside>
 </article>`;
 }
@@ -226,13 +237,19 @@ export function render(data, lang, view, opts = {}) {
     status = t.pics(r.list.length);
   } else if (r.type === "item") {
     name = title(r.item, lang);
-    status = `${t.pos(r.i + 1, r.list.length)} · ${r.item.w} × ${r.item.h} px`;
+    status = t.pos(r.i + 1, r.list.length);   // the size is in the info pane
+  } else {
+    // A picture or folder that is not (or no longer) public: the gallery's own 404, with a way back.
+    const col = view.c ? cols.find((x) => x.slug === view.c) : null;
+    name = col || view.s ? t.nf : t.nfDir;
+    main = `<h1>${name}</h1><p class="gal-intro">${col || view.s ? t.nfText : t.nfDirText}</p><p class="gal-nf">${col ? `<a class="xpbtn" href="${esc(galleryHref(lang, col.slug))}">${esc(t.nfFolder(tx(col, lang)))}</a> ` : ""}<a class="xpbtn" href="${esc(galleryHref(lang))}">${t.up}</a></p>`;
+    r.nfCol = col;
   }
   const up = r.type === "item" ? galleryHref(lang, r.col.slug) : r.type !== "root" ? galleryHref(lang) : "";
   const upLabel = r.type === "item" ? t.upFolder : t.up;
   const bar = `<div class="gal-bar">${up ? `<a class="xpbtn gal-up" href="${esc(up)}" data-gal-up title="${upLabel}">${icon(sprite, "c-up")}<span>${upLabel}</span></a>` : ""}${finder(data, lang, view)}</div>`;
   const body = r.type === "item" ? viewer(r, lang, sprite)
-    : `<div class="gal-body">${tree(data, lang, sprite, r.col?.slug || "", r)}<div class="gal-main">${main}</div></div>`;
+    : `<div class="gal-body">${tree(data, lang, sprite, r.col?.slug || r.nfCol?.slug || "", r)}<div class="gal-main">${main}</div></div>`;
   const qs = new URLSearchParams([...(view.q ? [["q", view.q]] : []), ...(view.tag ? [["tag", view.tag]] : []), ...(view.fav ? [["fav", "1"]] : [])]).toString();
   const shown = "/gallery" + (view.c ? "/" + view.c : "") + (view.c && view.s ? "/" + view.s : "") + (qs ? "?" + qs : "");
   const html = `<div class="gal" data-gal data-view="${r.type}" data-gal-path="${esc(shown)}">${bar}${body}<p class="gal-status" role="status">${esc(status)}</p></div>`;

@@ -51,7 +51,7 @@ export const APPS = [
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 646, x: 190, y: 60, win: true, inline: true, module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 546, x: 300, y: 50, win: true },
   // Gallery (T-99, src/gallery.js): Explorer folders and a picture viewer. /gallery/<folder>[/<picture>] is the same window.
-  { k: "gallery", path: "/gallery", re: /^\/gallery\/([a-z0-9][a-z0-9-]{0,39})(?:\/([a-z0-9][a-z0-9-]{0,79}))?$/, de: "Galerie", en: "Gallery", w: 900, h: 620, x: 160, y: 30, win: true, module: "/design/nwebos-gallery.js", keywords: "galerie gallery bilder pictures fotos art kunst artwork wallpaper hintergrund pixel pixel-art illustration" },
+  { k: "gallery", path: "/gallery", re: /^\/gallery\/([a-z0-9][a-z0-9-]{0,39})(?:\/([a-z0-9][a-z0-9-]{0,79}))?$/, de: "Galerie", en: "Gallery", w: 1060, h: 720, x: 120, y: 24, win: true, module: "/design/nwebos-gallery.js", keywords: "galerie gallery bilder pictures fotos art kunst artwork wallpaper hintergrund pixel pixel-art illustration" },
   // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
   // redirect to it (worker.js), so old links, feeds and bookmarks land on the matching tab.
   { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|minecraft|pixelwall|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },

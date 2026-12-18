@@ -155,6 +155,20 @@ const data = await loadGallery(env, NOW);
   assert.ok(!/<button[^>]*data-gv-wall/.test(cat.html), "only allowed pictures offer the wallpaper");
   // no-JS: JS-only controls are hidden in the markup, links work
   assert.ok(/data-gv-zoom="in"[^>]*hidden/.test(one.html) && /<a [^>]*data-gv-next/.test(one.html));
+  // Only the Full screen button carries data-gv-full: the picture once did too, and the iPhone guard hid the picture.
+  assert.equal((one.html.match(/data-gv-full/g) || []).length, 1);
+  assert.ok(/<button[^>]*data-gv-full/.test(one.html) && !/<img[^>]*data-gv-full/.test(one.html));
+  // One row: secondary actions in More (a <details>, so Download works without JS); More is hidden when only JS fills it.
+  assert.ok(/<details class="gv-more" data-gv-more>[\s\S]*data-gv-dl/.test(px.html), "download inside More, shown without JS");
+  assert.ok(/<details class="gv-more" hidden data-gv-more>/.test(one.html), "no download: More waits for JS");
+  assert.ok(/style="--gv-ar:0\.5628"/.test(one.html), "the stage knows the picture's shape");
+  assert.ok(one.html.includes('class="gal-status" role="status">Bild 1 von 8<'), "status bar: the position only (size is in the pane)");
+  assert.equal((one.html.match(/data-gv-up/g) || []).length, 1, "one way back in the viewer markup besides the bar");
+  // The gallery's own 404: back to the folder when the folder exists.
+  const nf = render(data, "en", { c: "cyberpunk", s: "secret-draft" }, {});
+  assert.equal(nf.status, 404);
+  assert.ok(nf.html.includes('data-view="notfound"') && nf.html.includes("Picture not found") && nf.html.includes('href="/en/gallery/cyberpunk"'));
+  assert.ok(render(data, "de", { c: "nope", s: "" }, {}).html.includes("Ordner nicht gefunden"));
 }
 
 // 4. Page: osGallery + nwebosPage (og meta, canonical, JSON without drafts, 404 shapes).

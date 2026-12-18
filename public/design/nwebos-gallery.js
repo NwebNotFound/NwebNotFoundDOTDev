@@ -52,13 +52,20 @@
   function navigate(g, view, opt) {
     opt = opt || {};
     var favs = readFavs();
+    // A picture that is not (or no longer) public shows the gallery's own 404 view, with the way back to its folder.
     var out = g.V.render(g.data, g.ctx.lang, view, { sprite: g.sprite, favs: favs });
-    if (out.status === 404) { if (window.NwebOS && NwebOS.open) NwebOS.open(g.V.galleryHref(g.ctx.lang, view.c, view.s)); return; }
     if (out.r.type !== "item") stopShow(g);
     var old = g.wc.querySelector("[data-gal]"), box = document.createElement("div");
+    // Folder lists keep their scroll position: back from a picture lands where the visitor was.
+    var oldMain = old.querySelector(".gal-main");
+    if (oldMain && old.dataset.galPath) g.scroll[old.dataset.galPath] = oldMain.scrollTop;
+    var ae = document.activeElement, keep = ae && old.contains(ae) && ae.matches("[data-gal-q],[data-gal-tag]") ? (ae.matches("[data-gal-q]") ? "[data-gal-q]" : "[data-gal-tag]") : "";
     box.innerHTML = out.html;
-    old.replaceWith(box.firstElementChild);
+    var fresh = box.firstElementChild;
+    old.replaceWith(fresh);
     g.view = view;
+    var main = fresh.querySelector(".gal-main"), was = g.scroll[fresh.dataset.galPath];
+    if (main && was) main.scrollTop = was;
     // The window's address, title and the language links follow the view (the shell pushes the history entry).
     var sec = document.getElementById("app-gallery");
     var path = "/gallery" + (view.c ? "/" + view.c : "") + (view.c && view.s ? "/" + view.s : "");
@@ -69,8 +76,9 @@
     if (g.ctx.window.classList.contains("focus")) document.title = name + " · NwebOS";
     setup(g);
     if (opt.focus !== false) {
-      var target = out.r.type === "item" ? g.wc.querySelector("[data-gv-stage]") : opt.from === "find" ? null : g.wc.querySelector(".gal-main h1");
-      if (target) { if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1"); try { target.focus({ preventScroll: true }); } catch (e) {} }
+      var target = out.r.type === "item" ? g.wc.querySelector("[data-gv-stage]") : opt.from === "find" ? (keep ? g.wc.querySelector(keep) : null) : g.wc.querySelector(".gal-main h1");
+      if (target && !target.matches("input,select") && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      if (target) { try { target.focus({ preventScroll: true }); } catch (e) {} }
     }
     if (g.ctx.window && window.NwebOS && NwebOS.refreshMenus) NwebOS.refreshMenus("gallery");
   }
@@ -83,7 +91,8 @@
     var gv = root.querySelector(".gv");
     if (!gv) return;
     root.querySelectorAll(".gv-tools [hidden]").forEach(function (b) { b.hidden = false; });
-    if (!document.fullscreenEnabled) { var fb = root.querySelector("[data-gv-full]"); if (fb) fb.hidden = true; }
+    // Only the button: the picture never carries this attribute (it once did, and iPhone Safari hid the picture here).
+    if (!document.fullscreenEnabled) { var fb = root.querySelector("button[data-gv-full]"); if (fb) fb.hidden = true; }
     var key = gv.dataset.gvKey, fav = root.querySelector("[data-gv-fav]");
     var on = favs.indexOf(key) >= 0;
     fav.setAttribute("aria-pressed", String(on)); label(fav, on ? t.favDel : t.favAdd);
@@ -103,6 +112,7 @@
     // The site's own reduced-motion setting (not only the system's): animated work shows its still picture.
     if (gv.dataset.kind === "animated" && reduced()) { var src = gv.querySelector("source"); if (src) img.src = src.getAttribute("srcset"); }
     stage.classList.add("gv-js");
+    if (!stage.hasAttribute("tabindex")) stage.setAttribute("tabindex", "-1");   // a click on the picture keeps the keys here
     img.style.width = w + "px"; img.style.height = h + "px";
     var z = { s: 1, x: 0, y: 0, fit: true };
     function fitScale() {
@@ -130,7 +140,7 @@
     // Phones load the 960 px copy (srcset/sizes, gallery-view.js); zooming past the fitted size asks for the full one.
     var full = false;
     function sharp(s) {
-      if (full || s <= fitScale() * 1.01 || !img.hasAttribute("data-gv-full")) return;
+      if (full || s <= fitScale() * 1.01 || !img.hasAttribute("data-gv-hires")) return;
       full = true;
       var pic = img.parentNode && img.parentNode.tagName === "PICTURE" ? img.parentNode : null;
       [img].concat(pic ? [].slice.call(pic.querySelectorAll("source")) : []).forEach(function (el) { if (el.getAttribute("srcset")) el.setAttribute("sizes", w + "px"); });
@@ -143,6 +153,12 @@
     }
     gv._zoom = { in: function () { step(1); }, out: function () { step(-1); }, fit: function () { z.fit = true; apply(); }, actual: function () { zoomTo(1); } };
     apply();
+    // The page's `sizes` is a guess (75vw); the stage is known now. Narrower means a smaller download, wider a sharper one.
+    // Phones keep their deliberate 320px (gallery-view.js VIEW_SIZES: the 960 px copy).
+    if (!full && img.hasAttribute("data-gv-hires") && stage.clientWidth > 0 && !matchMedia("(max-width:700px)").matches) {
+      var want = Math.ceil(Math.min(w, stage.clientWidth)) + "px", pic0 = img.parentNode && img.parentNode.tagName === "PICTURE" ? img.parentNode : null;
+      [img].concat(pic0 ? [].slice.call(pic0.querySelectorAll("source")) : []).forEach(function (el) { if (el.getAttribute("srcset")) el.setAttribute("sizes", want); });
+    }
     if (g.ro) g.ro.disconnect();
     if (window.ResizeObserver) { g.ro = new ResizeObserver(function () { apply(); }); g.ro.observe(stage); }
     stage.addEventListener("wheel", function (e) {
@@ -197,7 +213,7 @@
       if (document.hidden || g.ctx.window.classList.contains("min")) { schedule(g); return; }
       var next = g.wc.querySelector("a[data-gv-next]");
       if (!next) { stopShow(g); return; }
-      go(g, next.getAttribute("href"), { replace: false, focus: false });
+      go(g, next.getAttribute("href"), { replace: true, focus: false });
       var img = g.wc.querySelector(".gv-img");
       if (img && !reduced()) { img.classList.add("gv-fade"); requestAnimationFrame(function () { requestAnimationFrame(function () { img.classList.remove("gv-fade"); }); }); }
     }, reduced() ? 7000 : 4500);
@@ -212,9 +228,18 @@
 
   function toast(kind, text) { if (window.NwebOS && NwebOS.toast) NwebOS.toast(kind, text); }
 
+  function closeMore(g, focus) {
+    var d = g.wc.querySelector("details[data-gv-more][open]");
+    if (!d) return false;
+    d.open = false;
+    if (focus) { var s = d.querySelector("summary"); if (s) s.focus({ preventScroll: true }); }
+    return true;
+  }
   function act(g, b) {
     var t = g.V.labels(g.ctx.lang), gv = g.wc.querySelector(".gv");
     if (!gv) return;
+    // An action from the More list closes it (focus back on More, so the keyboard stays in the toolbar).
+    if (b.closest("details[data-gv-more]")) closeMore(g, b.contains(document.activeElement));
     if (b.hasAttribute("data-gv-zoom")) { stopShow(g); gv._zoom[b.getAttribute("data-gv-zoom")](); return; }
     if (b.hasAttribute("data-gv-show")) {
       if (slide.on) { stopShow(g); return; }
@@ -245,7 +270,9 @@
     }
     if (b.hasAttribute("data-gv-wall")) {
       var value = gv.dataset.gvPaper;
-      if (value && window.NwebOS && NwebOS.setWallpaper && NwebOS.setWallpaper(value)) toast("ok", g.ctx.lang === "en" ? "Wallpaper changed" : "Hintergrund geändert");
+      var en = g.ctx.lang === "en";
+      if (value && window.NwebOS && NwebOS.setWallpaper && NwebOS.setWallpaper(value)) toast("ok", en ? "Wallpaper changed" : "Hintergrund geändert", en ? "You see it on the desktop." : "Du siehst ihn auf dem Desktop.");
+      else toast("err", en ? "The wallpaper could not be changed." : "Der Hintergrund ließ sich nicht ändern.");
     }
   }
 
@@ -259,29 +286,54 @@
       var L = document.getElementById("os-l"), sprite = "/design/nwebos-icons.svg";
       try { sprite = JSON.parse(L.textContent).sprite || sprite; } catch (e) {}
       var sec = document.getElementById("app-gallery");
-      var g = { wc: wc, ctx: ctx, V: V, data: data, sprite: sprite, view: viewOf(sec ? sec.dataset.path : "/gallery", sec ? sec.dataset.q : "") || { c: "", s: "", q: "", tag: "" } };
+      // The address bar is the truth when it is a gallery address (a direct /gallery?q=… load has no section query yet).
+      var here = viewOf(location.pathname, location.search);
+      var g = { wc: wc, ctx: ctx, V: V, data: data, sprite: sprite, scroll: {}, view: here || viewOf(sec ? sec.dataset.path : "/gallery", sec ? sec.dataset.q : "") || { c: "", s: "", q: "", tag: "" } };
       live = g;
       g.onClick = function (e) {
         var b = e.target.closest("button[data-gv-zoom],button[data-gv-show],button[data-gv-full],button[data-gv-info],button[data-gv-fav],button[data-gv-share],button[data-gv-wall]");
         if (b && wc.contains(b)) { act(g, b); return; }
+        if (!e.target.closest("details[data-gv-more]")) closeMore(g, false);
         var a = e.target.closest("a[href]");
+        if (a && a.hasAttribute("data-gv-dl")) closeMore(g, false);
         if (!a || !wc.contains(a) || a.hasAttribute("download") || a.target || e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         var u = new URL(a.getAttribute("href"), location.href);
         if (u.origin !== location.origin || !viewOf(u.pathname, u.search)) return;
         e.preventDefault();
         if (!a.hasAttribute("data-gv-next") || !slide.on) stopShow(g);
-        go(g, a.getAttribute("href"));
+        // Paging through a folder (buttons, arrow keys, swipe) replaces the history entry: Back leaves the picture
+        // instead of stepping back through every picture seen.
+        go(g, a.getAttribute("href"), { replace: a.hasAttribute("data-gv-next") || a.hasAttribute("data-gv-prev") });
       };
       g.onSubmit = function (e) {
         var f = e.target.closest(".gal-find"); if (!f) return;
         e.preventDefault();
-        navigate(g, { c: "", s: "", q: (f.q.value || "").trim().slice(0, 80), tag: f.tag.value || "" }, { from: "find" });
+        var shown = g.wc.querySelector("[data-gal]"), refine = g.filtering && shown && shown.dataset.view === "search";
+        g.filtering = false;
+        navigate(g, { c: "", s: "", q: (f.q.value || "").trim().slice(0, 80), tag: f.tag.value || "" }, { from: "find", replace: !!refine });
       };
-      g.onChange = function (e) { if (e.target.matches("[data-gal-tag]")) e.target.form.requestSubmit ? e.target.form.requestSubmit() : g.onSubmit({ target: e.target.form, preventDefault: function () {} }); };
+      // Picking a tag filters at once; refining a search that is already shown replaces its history entry.
+      g.onChange = function (e) { if (e.target.matches("[data-gal-tag]")) { g.filtering = true; e.target.form.requestSubmit ? e.target.form.requestSubmit() : g.onSubmit({ target: e.target.form, preventDefault: function () {} }); } };
+      // Escape in the viewer steps back one level: the More list, the slideshow, the zoom, then the folder. It never
+      // closes the whole window from a picture (the shell's Escape only runs when nothing here took the key).
+      g.onKey = function (e) {
+        if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
+        if (closeMore(g, true)) { e.preventDefault(); return; }
+        var gv = wc.querySelector(".gv");
+        if (!gv || (e.target.closest && e.target.closest("input,select,textarea")) || document.fullscreenElement) return;
+        e.preventDefault();
+        var st = gv.querySelector("[data-gv-stage]"), up = gv.querySelector("a[data-gv-up]");
+        if (slide.on) stopShow(g);
+        else if (st && st.dataset.zoom !== "fit" && gv._zoom) gv._zoom.fit();
+        else if (up) up.click();
+      };
+      g.onOutside = function (e) { if (!wc.contains(e.target)) closeMore(g, false); };
       g.onSync = function (e) { if (e.detail && e.detail.ns === "desk" && live === g) setup(g); };
       wc.addEventListener("click", g.onClick);
       wc.addEventListener("submit", g.onSubmit);
       wc.addEventListener("change", g.onChange);
+      wc.addEventListener("keydown", g.onKey);
+      document.addEventListener("pointerdown", g.onOutside, true);
       document.addEventListener("nwebos:sync", g.onSync);
       wc._gal = g;
       // The section can hold an older view than its address (the window was reopened after moving on): show the address's.
@@ -294,6 +346,7 @@
   function unmount(wc) {
     var g = wc._gal; if (!g) return;
     wc.removeEventListener("click", g.onClick); wc.removeEventListener("submit", g.onSubmit); wc.removeEventListener("change", g.onChange);
+    wc.removeEventListener("keydown", g.onKey); document.removeEventListener("pointerdown", g.onOutside, true);
     document.removeEventListener("nwebos:sync", g.onSync);
     if (g.ro) g.ro.disconnect();
     stopShow(null);
@@ -314,8 +367,6 @@
       if (!live) return false;
       var v = viewOf(u.pathname, u.search);
       if (!v) return false;
-      var out = live.V.render(live.data, live.ctx.lang, v, { sprite: live.sprite, favs: readFavs() });
-      if (out.status === 404) return false;
       stopShow(live);
       navigate(live, v);
       return true;

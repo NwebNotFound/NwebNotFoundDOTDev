@@ -175,7 +175,7 @@ function avif({ items = ["av01"], w = 37, h = 21, brands = ["avif", "mif1", "mia
   const data = { collections: [{ slug: "cyberpunk", de: "Cyberpunk", en: "Cyberpunk", sort: 1, count: 1 }], items: [it] };
   const view = render(data, "de", { c: "cyberpunk", s: "neon" }).html;
   assert.ok(view.includes(`<picture><source type="image/avif" srcset="${it.m} 960w, ${it.d} 1600w" sizes="${VIEW_SIZES}">`), "viewer: AVIF source with both sizes");
-  assert.ok(view.includes(`src="${it.fb}"`) && view.includes(`data-gv-full="${it.d}"`), "viewer: WebP img for older browsers");
+  assert.ok(view.includes(`src="${it.fb}"`) && view.includes(`data-gv-hires="${it.d}"`), "viewer: WebP img for older browsers");
   const grid = render(data, "de", { c: "cyberpunk" }).html;
   assert.ok(grid.includes(`<picture><source type="image/avif" srcset="${it.t}"><img class="" src="${it.fb}"`), "grid: AVIF thumbnail with the WebP copy as img");
   const d2 = { ...data, items: [{ ...plain, m: "/api/gallery/img/" + K("c"), mw: 960 }] };

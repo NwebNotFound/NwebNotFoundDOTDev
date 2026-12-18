@@ -1220,8 +1220,10 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     // Public artwork only (src/gallery.js): an unknown folder or picture, a draft or a withdrawn piece is the 404 window.
     const view = galleryRoute(route.m, url.searchParams);
     const g = view && osGallery(lang, await loadGallery(env), view, `/design/nwebos-icons.svg?v=${AV}`);
-    if (!g || g.status === 404) k = "notfound";
-    else { content.gallery = g.html; galleryShare = g.share; if (g.type === "item" || g.type === "folder") title = `${g.title} · ${de ? "Galerie" : "Gallery"}`; }
+    // A gallery address of a picture or folder that is not public is the gallery's own 404 (a way back to the folder);
+    // an address that is not a gallery address at all is the desktop's 404 window.
+    if (!g) k = "notfound";
+    else { content.gallery = g.html; galleryShare = g.share; if (g.type === "item" || g.type === "folder" || g.status === 404) title = `${g.title} · ${de ? "Galerie" : "Gallery"}`; if (g.status === 404) status = 404; }
   }
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
   // The desktop contains the same Projects folder as its direct route. Check
