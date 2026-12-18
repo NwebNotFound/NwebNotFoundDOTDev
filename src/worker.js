@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsArticleId, newsAuthorPath, newsPost as osNewsPost, newsSource as osNewsSource, newsSummary, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { blogList, blogPost, blogArticle, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsArticleId, newsAuthorPath, newsPost as osNewsPost, newsSource as osNewsSource, newsSummary, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -1110,7 +1110,7 @@ function osLegacy(bare, all) {
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
-  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null, newsItem = null;
+  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null, newsItem = null, blogDoc = false;
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
   // Verwaltung: the window and every entry point (icon, start menu, quick sheet, ✎) exist only for admins. Only a
   // session cookie costs the check (no cookie: no D1 read).
@@ -1135,10 +1135,15 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
     if (d) {
-      content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
       title = d.post.title; priv = d.priv;
       if (!d.post.has_en) oneLang = "de";
       if (!d.priv && d.post.status === "published") article = d.post;
+      // A public post is an article page (what an RSS item opens, readable in a reader view and without JS), like a news
+      // article. The desktop's reader window comes with ?view=desktop and for the shell's own fetches (it opens windows
+      // from the page of their address and marks the request); drafts (preview) stay the window page.
+      blogDoc = !!article && url.searchParams.get("view") !== "desktop" && !req.headers.has("x-nwebos-section");
+      content["blog-post"] = blogDoc ? blogArticle(lang, d.post, { older: d.older, newer: d.newer })
+        : blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
     }
     else k = "notfound";
   } else if (k === "profile") {
@@ -1212,8 +1217,8 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const profile = k === "chirp" && route.m ? profileMeta(route.m[1], lang) : null;
   if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams), profile: profile?.area || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null });
-  return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
+  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null, doc: blogDoc });
+  return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language, x-nwebos-section", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
 function entryQueries(env, about = true) {

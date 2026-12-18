@@ -48,12 +48,33 @@ body.ndoc{margin:0;min-height:100vh;display:flex;flex-direction:column;backgroun
 .ndoc .cp-pr{margin:0 0 6px;font-size:15px}
 .ndoc .cp-more{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:15px}
 .ndoc .cp-pr a,.ndoc .cp-more a{display:inline-flex;align-items:center;min-height:32px}
+/* a blog post: the body as Markdown renders it (src/blog.js renderBody) */
+.ndoc .cp-body{overflow-wrap:anywhere}
+.ndoc .cp-body h2,.ndoc .cp-body h3,.ndoc .cp-body h4{margin:26px 0 10px;font:700 22px/1.3 var(--f);text-wrap:balance}
+.ndoc .cp-body h3{font-size:19px}.ndoc .cp-body h4{font-size:17px}
+.ndoc .cp-body p,.ndoc .cp-body ul,.ndoc .cp-body ol,.ndoc .cp-body pre,.ndoc .cp-body blockquote,.ndoc .cp-body table{margin:0 0 14px}
+.ndoc .cp-body ul,.ndoc .cp-body ol{padding-left:1.4em}
+.ndoc .cp-body li{margin:0 0 4px}
+.ndoc .cp-body blockquote{padding:2px 0 2px 14px;border-left:3px solid var(--rule);color:var(--mut)}
+.ndoc .cp-body img{display:block;max-width:100%;height:auto;margin:0 0 14px;border:1px solid var(--rule)}
+.ndoc .cp-body code{padding:1px 4px;background:var(--win);border:1px solid var(--rule);font:14px/1.4 Consolas,"Courier New",monospace}
+.ndoc .cp-body pre{padding:10px 12px;overflow-x:auto;background:var(--win);border:1px solid var(--rule)}
+.ndoc .cp-body pre code{padding:0;border:0;background:none}
+.ndoc .cp-body table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}
+.ndoc .cp-body th,.ndoc .cp-body td{padding:4px 8px;border:1px solid var(--rule)}
+.ndoc .cp-body hr{margin:22px 0;border:0;border-top:1px solid var(--rule)}
+.ndoc .cp-tags{margin:0 0 6px;color:var(--mut);font-size:14px}
+.ndoc .cp-pn{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:15px}
+.ndoc .cp-pn a{flex:1 1 14em;display:block;padding:6px 10px;border:1px solid var(--rule);text-decoration:none;min-height:32px}
+.ndoc .cp-pn a:hover{border-color:var(--xp-hot)}
+.ndoc .cp-pn small{display:block;color:var(--mut);font-size:13px}
+.ndoc .cp-pn .next{text-align:right}
 /* ways back: the desktop and the feed */
 .nd-foot{width:min(760px,calc(100% - 32px));margin:0 auto 28px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 12px;background:var(--win);border:3px solid var(--frame);border-top:0;font-size:14px}
 .nd-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border:1px solid var(--xp-border);border-radius:3px;background:linear-gradient(#fff,#e3dfd1);color:#1b1f2a;text-decoration:none;font-weight:700}
 .nd-btn:hover{border-color:var(--xp-hot)}
 .nd-rss{color:var(--link)}
-@media (any-pointer:coarse){.nd-bar a,.nd-btn,.ndoc .cp-pr a,.ndoc .cp-more a{min-height:44px}}
+@media (any-pointer:coarse){.nd-bar a,.nd-btn,.ndoc .cp-pr a,.ndoc .cp-more a,.ndoc .cp-pn a{min-height:44px}}
 /* phone: the article is the screen, no wallpaper around it */
 @media (max-width:700px){
   body.ndoc{background:var(--win)}

@@ -11,7 +11,7 @@
 //     Post data is JSON, the optional cover is a bounded JPEG (migration 0028).
 //   - Drafts are only readable by the admin or with the post's secret preview token.
 import { renderMarkdown, escapeHtml as esc, htmlToText } from "./markdown.js";
-import { xmlEscape, cdata, rfc822, feedEtag, matchesEtag } from "./feed.js";
+import { xmlEscape, cdata, rfc822Time, feedEtag, matchesEtag } from "./feed.js";
 import { AV } from "./asset-version.js";
 import { isAdmin, WRITING_BODY_MAX } from "./admin.js";
 import { changeCover, blogCoverPath } from "./blog-cover.js";
@@ -106,16 +106,35 @@ export function renderBody(md) {
 const parseTags = (s) => { try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const likeEscape = (s) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 
+// Words only one of the two languages uses (no "die", "in", "was", "an"), to tell which language the served text is
+// really in. A German-field body can hold English text (and the other way round): the feed's dc:language and the
+// page's lang attribute follow the text, not the column.
+const EN_WORDS = new Set("the and of to that you with are this but have your they what for not from will would about can it its his her been".split(" "));
+const DE_WORDS = new Set("der die das und nicht ich ein eine mit für auf ist wir auch sich dass wenn aber oder von zu den dem sind war wird noch nur mir mich".split(" "));
+/** "de" or "en" for a text, or `fallback` when it is too short or not clear. Markup, code fences and links are ignored. */
+export function detectLang(text, fallback = "de") {
+  const words = String(text || "").replace(/```[\s\S]*?```|<[^>]*>|https?:\/\/\S+/g, " ").slice(0, 6000).toLowerCase().match(/[a-zäöüß']+/g) || [];
+  let en = 0, de = 0;
+  for (const w of words) { if (EN_WORDS.has(w)) en++; else if (DE_WORDS.has(w)) de++; }
+  if (en + de < 12) return fallback;
+  return en >= de * 2 ? "en" : de >= en * 2 ? "de" : fallback;
+}
+
+/** The time of a post: first publication, else the last change, else creation (never nothing for a published post). */
+export const postTime = (row) => Number(row.published_at) > 0 ? Number(row.published_at) : Number(row.updated_at) > 0 ? Number(row.updated_at) : Number(row.created_at) > 0 ? Number(row.created_at) : null;
+
 /** A post in the reader's language: EN only when it has an EN title and body, else DE. */
 export function localized(row, lang) {
   const en = lang === "en" && !!row.title_en && !!(row.body_en || "").trim();
+  const body = en ? row.body_en : row.body_de;
   return {
     slug: row.slug, category: row.category, tags: parseTags(row.tags), status: row.status, cover: row.cover ?? null,
     lang: en ? "en" : "de", has_en: !!row.title_en && !!(row.body_en || "").trim(),
     title: en ? row.title_en : row.title_de,
     summary: (en ? row.summary_en : row.summary_de) || "",
-    body: en ? row.body_en : row.body_de,
-    published_at: row.published_at || null, updated_at: row.updated_at,
+    body,
+    text_lang: (body || "").length >= 200 ? detectLang(body, en ? "en" : "de") : en ? "en" : "de",
+    published_at: row.status === "published" ? postTime(row) : row.published_at || null, updated_at: row.updated_at,
   };
 }
 
@@ -390,8 +409,8 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   async function feed(req, env, lang) {
     if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status: 405, headers: { Allow: "GET, HEAD" }});
     const { results } = await env.DB.prepare(`SELECT p.slug, p.title_de, p.title_en, p.body_de, p.body_en,
-      p.tags, p.category, p.published_at, ${COVER_COLS} FROM ${POST_ROWS}
-      WHERE p.status='published' ORDER BY p.published_at DESC, p.id DESC LIMIT 30`).all();
+      p.tags, p.category, p.status, p.published_at, p.updated_at, p.created_at, ${COVER_COLS} FROM ${POST_ROWS}
+      WHERE p.status='published' ORDER BY coalesce(p.published_at, p.updated_at) DESC, p.id DESC LIMIT 30`).all();
     const base = SITE + href(lang, "/blog");
     const lines = ['<?xml version="1.0" encoding="utf-8"?>',
       '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">', "<channel>",
@@ -403,7 +422,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const u = xmlEscape(base + "/" + p.slug);
       const picture = p.cover ? `<p><img src="${esc(SITE + blogCoverPath(p))}" alt="${esc(p.cover.alt)}"></p>` : "";
       lines.push("<item>", `<title>${xmlEscape(p.title)}</title>`, `<link>${u}</link>`, `<guid isPermaLink="true">${u}</guid>`,
-        `<pubDate>${rfc822(new Date(p.published_at).toISOString())}</pubDate>`, "<dc:creator>Nils</dc:creator>", `<dc:language>${p.lang}</dc:language>`,
+        ...(rfc822Time(p.published_at) ? [`<pubDate>${rfc822Time(p.published_at)}</pubDate>`] : []), "<dc:creator>Nils</dc:creator>", `<dc:language>${p.text_lang}</dc:language>`,
         `<description>${cdata(picture + renderBody(p.body).html)}</description>`,
         ...[...(p.category === "notizen" ? [] : [catLabel(p.category, p.lang)]), ...p.tags].map(tag => `<category>${xmlEscape(tag)}</category>`), "</item>");
     }

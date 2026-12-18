@@ -13,7 +13,7 @@ export const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${si
 const href = (lang, p) => (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p);
 
 export const CATS = [["bauen", "Devlogs", "Devlogs"], ["server", "Server", "Server"], ["musik", "Musik", "Music"]];
-const catName = (k, lang) => { const c = CATS.find((x) => x[0] === k); return c ? c[lang === "en" ? 2 : 1] : k; };
+export const catName = (k, lang) => { const c = CATS.find((x) => x[0] === k); return c ? c[lang === "en" ? 2 : 1] : k; };
 // Preserve existing categories, but new posts have optional, author-defined topics.
 const topic = (p) => p.category && p.category !== "notizen" ? p.category : p.tags[0] ? "#" + p.tags[0] : "";
 const rxc = (n) => `<span class="rxc">${ic("heart", 12)}${Number(n) || 0}</span>`;
@@ -144,6 +144,29 @@ export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, 
 <p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at, lang) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
 ${blogCover(post, preview ? previewToken : "")}${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}<div class="pbody">${post.html}</div>
 ${preview ? "" : react}${preview || !(older || newer) ? "" : pn}</article></div></div></div>`;
+}
+
+/**
+ * A published post as an article document (/blog/<slug> for readers, see blogDocument in nwebos.js): one article with h1,
+ * byline, time, cover, lede and body, then tags, the neighbours and the way to all posts. No reader chrome, reactions
+ * or progress: those are the desktop window (`blogPost`).
+ */
+export function blogArticle(lang, post, { older = null, newer = null } = {}) {
+  const de = lang !== "en", tl = post.text_lang || post.lang;
+  const when = post.published_at ? `<time datetime="${new Date(post.published_at).toISOString()}">${dateLong(post.published_at, lang)}</time>` : "";
+  const cat = post.category && post.category !== "notizen" ? `<span class="cp-type">${esc(catName(post.category, lang))}</span>` : "";
+  const meta = [`<span class="byline author"><a rel="author" href="${href(lang, "/about")}">Nils</a></span>`, when, cat, `${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}`].filter(Boolean).join(" · ");
+  const c = post.cover;
+  const cover = c?.key ? `<figure class="cp-fig"><img src="${esc(blogCoverPath(post))}" width="${Number(c.width)}" height="${Number(c.height)}" alt="${esc(c.alt)}" decoding="async"></figure>` : "";
+  const nav = (p, cls, label) => p ? `<a class="${cls}" href="${href(lang, "/blog/" + p.slug)}"><small>${label}</small>${esc(p.title)}</a>` : "";
+  const pn = older || newer ? `<nav class="cp-pn" aria-label="${de ? "Weitere Beiträge" : "More posts"}">${nav(older, "prev", "‹ " + (de ? "Älter" : "Older"))}${nav(newer, "next", (de ? "Neuer" : "Newer") + " ›")}</nav>` : "";
+  return `<div class="cpost"><article class="cp-art" aria-labelledby="cp-title" lang="${tl}">
+<header class="cp-head"><h1 id="cp-title">${esc(post.title)}</h1>
+<p class="cp-meta"><span class="cp-av" aria-hidden="true">${ic("cat", 32)}</span><span>${meta}</span></p></header>
+<div class="cp-text">${cover}${post.summary ? `<p class="cp-lede">${esc(post.summary)}</p>` : ""}<div class="cp-body">${post.html}</div></div>
+${post.tags.length ? `<p class="cp-tags">${post.tags.map((t) => "#" + esc(t)).join(" ")}</p>` : ""}
+${pn}<p class="cp-more"><a href="${href(lang, "/blog")}">${de ? "Alle Beiträge" : "All posts"} ›</a></p>
+</article></div>`;
 }
 
 // ---------------- Changelog ----------------

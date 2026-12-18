@@ -58,6 +58,14 @@ export function rfc822(iso) {
   return `${WEEKDAYS[d.getUTCDay()]}, ${p(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} 00:00:00 GMT`;
 }
 
+/** A moment in ms since 1970 → `Fri, 18 Dec 2026 05:08:25 GMT` (RFC 822, UTC). `null` for anything that is not a usable time. */
+export function rfc822Time(ms) {
+  const t = Number(ms);
+  if (!(t > 0) || !Number.isFinite(t) || t > 8.64e15) return null;
+  const d = new Date(t), p = (n) => String(n).padStart(2, "0");
+  return `${WEEKDAYS[d.getUTCDay()]}, ${p(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} GMT`;
+}
+
 /** `2026-11-03` → `2026-11-03T00:00:00Z` (RFC 3339). `null` for garbage. */
 export function rfc3339(iso) {
   return dayOf(iso) ? `${iso}T00:00:00Z` : null;

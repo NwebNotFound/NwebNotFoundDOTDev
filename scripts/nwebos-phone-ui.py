@@ -15,7 +15,7 @@ SHOTS = (sys.argv[3] if len(sys.argv) > 3 else sys.argv[2] if len(sys.argv) > 2 
 H = "nwebnotfound.dev"
 GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000000000100010000020144003b")
 PAGES = [("/music", "music"), ("/", "home"), ("/blog", "blog"), ("/profile", "profile"), ("/chirp", "chirp"), ("/chirp?tab=rss", "chirp-rss"), ("/writing", "writing"),
-         ("/chirp?tab=guestbook", "guestbook"), ("/about", "about"), ("/portfolio", "portfolio"), ("/trash", "trash"), ("/sommerfest", "404"), ("/pixelwand", "soon"), ("/blog/eine-navigation-fuer-zwei-seiten", "post")]
+         ("/chirp?tab=guestbook", "guestbook"), ("/about", "about"), ("/portfolio", "portfolio"), ("/trash", "trash"), ("/sommerfest", "404"), ("/pixelwand", "soon"), ("/blog/eine-navigation-fuer-zwei-seiten?view=desktop", "post")]
 
 
 def ctx_for(br, width, night, cookie=""):

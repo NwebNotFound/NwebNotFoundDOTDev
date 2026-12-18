@@ -396,7 +396,7 @@
     return o;
   }
   function fetchSection(u, fresh) {
-    var options = { credentials: "include", headers: { accept: "text/html" } };
+    var options = { credentials: "include", headers: { accept: "text/html", "x-nwebos-section": "1" } };
     if (fresh) {
       options.cache = "no-store";
       options.referrerPolicy = "no-referrer";

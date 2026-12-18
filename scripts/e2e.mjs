@@ -1946,6 +1946,36 @@ try {
     ok(can(bd.t) === "https://nwebnotfound.dev/blog" && can(be.t) === "https://nwebnotfound.dev/en/blog" && hl(bd.t) === hl(be.t) && hl(be.t) === ["de https://nwebnotfound.dev/blog", "en https://nwebnotfound.dev/en/blog", "x-default https://nwebnotfound.dev/blog"].sort().join("|"), "Blog: canonical je Sprache selbstreferenzierend, hreflang de/en/x-default", `${can(bd.t)} ${can(be.t)} ${hl(be.t)}`);
     ok(be.t.includes('<nav class="cats" aria-label="Topics">') && !be.t.includes('aria-label="Themen"') && bd.t.includes('<nav class="cats" aria-label="Themen">'), "Blog: /en/blog hat englische Themen + aria-label, /blog deutsche");
     ok(bp.s === 200 && can(bp.t) === "https://nwebnotfound.dev/blog/e2e-beitrag" && hl(bp.t) === "", "Blog: Beitrag nur auf Deutsch → canonical auf die deutsche URL, kein hreflang", `${bp.s} ${can(bp.t)}`);
+    // A post is an article page for reader views (18 Dec, like /chirp/post/<id>): one article, BlogPosting JSON-LD, no desktop
+    // script; the desktop window stays at ?view=desktop and for the shell's own fetches. The feed has a date for every post.
+    { const longBody = "## Anfang\n\nDies ist ein längerer Beitrag für den Lesemodus, damit ein Reader genug Text findet und ihn als Artikel erkennt. Er hat mehrere Sätze, einen Absatz nach dem anderen und ganz normalen Fließtext, so wie ein Beitrag auf einem Blog aussieht.\n\nDer zweite Absatz erzählt ein bisschen mehr: was gebaut wurde, was dabei schiefging und warum es sich trotzdem gelohnt hat, die Sache bis zum Ende durchzuziehen und zu veröffentlichen.\n\n- erstens\n- zweitens\n\n## Ende\n\nUnd noch ein dritter Absatz, damit der Text auch nach dem Abzug von Überschriften und Listen deutlich über der Mindestlänge der Lesemodi bleibt.";
+      const rc = await b("/api/blog/admin/posts", { method: "POST", cookie: c1, origin: MO, body: { slug: "e2e-lesemodus", title_de: "E2E Lesemodus", summary_de: "Ein kurzer Anreißer.", category: "bauen", tags: ["e2e", "lesen"], body_de: longBody } });
+      const rp = await b(`/api/blog/admin/posts/${rc.j?.id}/status`, { method: "POST", cookie: c1, origin: MO, body: { status: "published", base: rc.j?.updated_at } });
+      const doc = await b("/blog/e2e-lesemodus"), desk = await b("/blog/e2e-lesemodus?view=desktop"), seg = await b("/blog/e2e-lesemodus", { headers: { "x-nwebos-section": "1" } });
+      const ld = (t) => { try { return JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(t)?.[1] || "null"); } catch { return null; } };
+      const L = ld(doc.t);
+      ok(rc.s === 201 && rp.s === 200 && doc.s === 200 && doc.t.includes("nwebos ndoc") && !doc.t.includes("/design/nwebos.js") && !doc.t.includes('id="desk"') && doc.t.includes("/design/nwebos-article.css")
+        && (doc.t.match(/<article /g) || []).length === 1 && (doc.t.match(/<h1[ >]/g) || []).length === 1 && doc.t.includes('<h1 id="cp-title">E2E Lesemodus</h1>') && /<time datetime="20\d\d-/.test(doc.t) && doc.t.includes('<a rel="author"')
+        && L?.["@type"] === "BlogPosting" && L.headline === "E2E Lesemodus" && L.inLanguage === "de" && L.author?.name === "Nils" && !!L.datePublished && L.mainEntityOfPage === "https://nwebnotfound.dev/blog/e2e-lesemodus"
+        && doc.t.includes('<meta property="article:published_time"') && doc.t.includes('<meta property="article:tag" content="lesen">') && doc.t.includes('<meta property="og:type" content="article">') && doc.t.includes('href="/blog/e2e-lesemodus?view=desktop"') && doc.t.includes("Im NwebOS-Desktop öffnen"),
+        "Blogbeitrag: Dokument für Lesemodus (ein Artikel, h1, Datum, Autor, BlogPosting-JSON-LD, kein Desktop-Skript) mit Weg in den Desktop", `${rc.s} ${rp.s} ${doc.s} ${(doc.t.match(/<article /g) || []).length} ${(doc.t.match(/<h1[ >]/g) || []).length} ${JSON.stringify(L)?.slice(0, 200)} ${doc.t.slice(doc.t.indexOf("<h1") - 80, doc.t.indexOf("<h1") + 400)}`);
+      ok(desk.s === 200 && desk.t.includes('id="desk"') && desk.t.includes('class="rd"') && desk.t.includes("/design/nwebos.js") && seg.s === 200 && seg.t.includes('class="rd"') && !seg.t.includes("nwebos ndoc"),
+        "Blogbeitrag: ?view=desktop und der Abruf der Shell liefern das Lese-Fenster des Desktops", `${desk.s} ${seg.s}`);
+      let R = null; try { const rq = createRequire(import.meta.url); R = { ...rq("@mozilla/readability"), JSDOM: rq("jsdom").JSDOM }; } catch { /* not installed */ }
+      if (!R) console.log("  – Readability nicht installiert (NODE_PATH): Lesemodus-Extraktion des Blogbeitrags übersprungen");
+      else {
+        const rd = await b("/en/blog/e2e-lesemodus"); const read = (t, u) => { const d = new R.JSDOM(t, { url: u }).window.document; return { able: R.isProbablyReaderable(d), a: new R.Readability(d).parse() }; };
+        const r = read(doc.t, "https://nwebnotfound.dev/blog/e2e-lesemodus");
+        ok(r.able && r.a?.title === "E2E Lesemodus" && r.a.byline === "Nils" && r.a.length >= 300 && /<h2/.test(r.a.content) && (r.a.content.match(/<p[ >]/g) || []).length >= 3 && /<li>/.test(r.a.content) && r.a.lang === "de",
+          "Blogbeitrag: Readability erkennt den Artikel (Titel, Autor, Absätze, Liste, Sprache, ≥ 300 Zeichen)", JSON.stringify([r.able, r.a?.title, r.a?.byline, r.a?.length, r.a?.lang]));
+      }
+      // a post without a publication date still has one in the feed (its last change) and never prints "null"
+      sql("UPDATE blog_posts SET published_at = NULL WHERE slug = 'e2e-lesemodus'");
+      const nd = await b("/blog/feed.xml"), ndPage = await b("/blog/e2e-lesemodus"), ndApi = await b("/api/blog?q=lesemodus");
+      const ndItem = nd.t.split("<item>").find((i) => i.includes("e2e-lesemodus")) || "";
+      ok(/<pubDate>[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} 20\d\d \d\d:\d\d:\d\d GMT<\/pubDate>/.test(ndItem) && !/>null<|undefined|NaN/.test(nd.t.replace(/<description><!\[CDATA\[[\s\S]*?\]\]><\/description>/g, "")) && ndPage.s === 200 && /<time datetime="20\d\d-/.test(ndPage.t) && ndApi.j?.posts?.[0]?.published_at > 0,
+        "Blog-RSS: Beitrag ohne Veröffentlichungsdatum bekommt die Zeit der letzten Änderung, nie \"null\" (Feed, Seite, API)", ndItem.slice(0, 260));
+      sql("DELETE FROM blog_posts WHERE slug = 'e2e-lesemodus'"); }
     await b(`/api/blog/admin/posts/${cr.j?.id}/status`, { method: "POST", cookie: c1, origin: MO, body: { status: "withdrawn", base: pb.j?.updated_at } });
     const adm = await b("/blog/admin", { cookie: c1, os: true });
     const admOld = await b("/blog/admin", { cookie: c1 }), admGuest = await b("/blog/admin", { os: true }), admOther = await b("/blog/admin", { cookie: c2, os: true });
@@ -1969,6 +1999,7 @@ try {
   py("Blog reading, return and filters failed", "scripts/nwebos-journal-ui.py", BASE);
   py("Blog and Chirp window refresh failed", "scripts/nwebos-blog-refresh-ui.py", BASE);
   py("Blog cover editor failed", "scripts/blog-cover-ui.py", BASE, c1);
+  py("Blog article page failed", "scripts/blog-article-ui.py", BASE);
   // Verwaltung (still admin here): the browser flows, then the tap guard on its views (signed-in only)
   const releaseTest = spawnSync(process.execPath, ["scripts/studio-archive-test.mjs"], { cwd: ROOT, stdio: "inherit" });
   ok(releaseTest.status === 0, "Studio: SHA-256, GitHub-Archiv und Wiederherstellung mit isolierter SQLite-Datenbank");
@@ -2023,7 +2054,7 @@ try {
     // #nwebos-apps: every main-site page is a window; HTTP status and caching stay honest.
     const osOn = (r) => r.t.includes('class="no-js nwebos"');
     const blog = await n("/blog"), post = await n("/blog/eine-navigation-fuer-zwei-seiten"), miss = await n("/blog/gibt-es-nicht"), prof = await n("/profile"), profIn = await n("/profile", { cookie: c1 }), chl = await n("/chirp"), mc = await req("/");
-    ok([blog, post, prof, chl].every((r) => r.s === 200 && osOn(r)) && blog.t.includes('id="app-blog"') && post.t.includes('id="app-blog-post"') && miss.s === 404 && osOn(miss) && miss.t.includes('id="app-notfound"') && mc.t.includes('class="no-js nwebos edb mc"') && !mc.t.includes('id="app-blog"'), "NwebOS: Blog, Beitrag, Profil, Chirp als Fenster, unbekannter Beitrag = 404-Fenster, mc.* = Block Edition (eigene Apps)", `${blog.s} ${post.s} ${miss.s} ${prof.s} ${chl.s} ${mc.s}`);
+    ok([blog, prof, chl].every((r) => r.s === 200 && osOn(r)) && post.s === 200 && post.t.includes('class="no-js nwebos ndoc"') && blog.t.includes('id="app-blog"') && post.t.includes('id="app-blog-post"') && miss.s === 404 && osOn(miss) && miss.t.includes('id="app-notfound"') && mc.t.includes('class="no-js nwebos edb mc"') && !mc.t.includes('id="app-blog"'), "NwebOS: Blog, Beitrag, Profil, Chirp als Fenster, unbekannter Beitrag = 404-Fenster, mc.* = Block Edition (eigene Apps)", `${blog.s} ${post.s} ${miss.s} ${prof.s} ${chl.s} ${mc.s}`);
     ok(/private/.test(prof.h.get("cache-control") || "") && prof.h.get("x-robots-tag") === "noindex" && !prof.t.includes("Weiterlesen") && profIn.t.includes("Nils"), "NwebOS: Profil privat (private, noindex), Gast ohne Daten");
     const other = await Promise.all(["/music", "/writing", "/trash", "/pixelwand", "/en/blog", "/de/blog"].map((p) => n(p)));
     const unk = await n("/sommerfest"), ws = await n("/writing/series/x"), w1 = await n("/writing/gibt-es-nicht"), feed = await n("/blog/feed.xml"), css = await n("/design/nwebos-apps.css");
