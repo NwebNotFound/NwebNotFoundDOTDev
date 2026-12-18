@@ -534,6 +534,8 @@ with sync_playwright() as p:
     closed = pg.locator(".g-mines .c:not(.o)").first   # the first click can flood-open cell 0: flag a closed one
     closed.click(button="right")
     assert "f" in (closed.get_attribute("class") or "").split() and pg.locator("[data-m]").inner_text() in ("009", "010"), "flag"
+    assert pg.locator(".g-mines").evaluate("el => [el, el.querySelector('.c'), el.querySelector('.mngrid'), el.querySelector('progress')].every(n => { const s = getComputedStyle(n); return (s.userSelect || s.webkitUserSelect) === 'none'; })"), "T-98: mines board, cells and bar cannot be selected (no iOS callout on long press)"
+    assert pg.locator(".g-mines .mngrid").evaluate("g => { const e = new Event('selectstart', { bubbles: true, cancelable: true }); g.querySelector('.c').dispatchEvent(e); return e.defaultPrevented; }"), "T-98: selectstart is cancelled on the board"
     pg.wait_for_timeout(1300); t1 = pg.locator("[data-t]").inner_text(); assert t1 != "000", "timer runs while playing"
     pg.locator('.win.focus .mn').click(); pg.wait_for_timeout(2300)
     assert pg.locator("[data-t]").inner_text() == t1, "no timer tick while minimised"

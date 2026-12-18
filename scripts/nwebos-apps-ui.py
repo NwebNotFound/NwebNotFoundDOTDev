@@ -145,7 +145,7 @@ with sync_playwright() as p:
     pg.locator(".win.focus .rd .post h1").wait_for()
     assert urlsplit(pg.url).path == "/blog/vip-welten" and pg.locator("#startm").is_hidden()
     pg.locator("#startb").click(); pg.locator("#smq").fill("faq")
-    assert pg.locator("#smres button", has_text="Wiki: FAQ").locator(".kind").inner_text() == "Wiki ↗"   # phone audit A1: kind chip
+    assert pg.locator("#smres button", has_text="Wiki: FAQ").locator(".kind").inner_text() == "Wiki ↗\ufe0e"   # phone audit A1: kind chip
     pg.locator("#smq").fill("zzzqq"); assert "Nichts gefunden" in pg.locator("#smres").inner_text()
     shot(pg, "x-search-1280.png")
     c.unroute_all(behavior="ignoreErrors"); c.close()

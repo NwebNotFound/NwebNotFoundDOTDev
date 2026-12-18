@@ -232,7 +232,7 @@ export function newsPost(lang, e) {
 <h1 id="cp-title">${esc(e.title)}</h1></header>
 ${card ? `<figure class="cp-fig"><img src="/design/share/${card}-${lang}.jpg?v=${AV}" width="1200" height="630" alt="" decoding="async"></figure>` : ""}
 <div class="cp-text">${text}</div>
-${pr ? `<p class="cp-pr"><a href="${esc(e.pr)}" target="_blank" rel="noopener noreferrer">${de ? "Änderung auf GitHub" : "Change on GitHub"}: #${pr[1]} ↗</a></p>` : ""}
+${pr ? `<p class="cp-pr"><a href="${esc(e.pr)}" target="_blank" rel="noopener noreferrer">${de ? "Änderung auf GitHub" : "Change on GitHub"}: #${pr[1]} ↗︎</a></p>` : ""}
 <p class="cp-more"><a href="${esc(chirpLink)}">${de ? "Mehr in Chirp" : "More in Chirp"} ›</a></p>
 </article></div>`;
 }
@@ -296,7 +296,7 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
   const item = x => {
     const title = x.href ? `<a href="${esc(x.href)}">${esc(x.title)}</a>` : esc(x.title);
     const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
-    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
+    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗︎</a>` : "";
     const type = Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][de ? 0 : 1]}</strong>` : "";
     const detail = type || x.text ? `<p>${type}${type && x.text ? " " : ""}${esc(x.text || "")}</p>` : "";
     return `<li data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${detail}</li>`;
@@ -689,8 +689,8 @@ export function profile(lang, d) {
   const gbCard = e ? `<div class="p3-paper paper"><span class="stamp">${esc(de ? String(e.created_at).slice(0, 10).split("-").reverse().join(".") : new Date(String(e.created_at).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }))}</span><p>${esc(e.message)}</p><small>– ${esc(d.user.name)}</small></div>`
     : `<div class="p3-empty">${PX(ART.heart, 40)}${T("Du hast noch nicht ins Gästebuch geschrieben.", "You haven’t signed the guestbook yet.")}<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("Gästebuch öffnen", "Open the guestbook")}</a></div>`;
   const link = d.link && d.link.verified ? d.link : null;
-  const mcCard = link ? `<div class="p3-row">${'<span class="p3-ok">✓</span>'}<span><b>${esc(link.mc_name)}</b><small>${T("verknüpft · Rang, Stats und VIP-Welten auf mc.nwebnotfound.dev", "linked · rank, stats and VIP worlds on mc.nwebnotfound.dev")}</small></span><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Öffnen ↗", "Open ↗")}</a></div>`
-    : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗", "Link on mc ↗")}</a>`;
+  const mcCard = link ? `<div class="p3-row">${'<span class="p3-ok">✓</span>'}<span><b>${esc(link.mc_name)}</b><small>${T("verknüpft · Rang, Stats und VIP-Welten auf mc.nwebnotfound.dev", "linked · rank, stats and VIP worlds on mc.nwebnotfound.dev")}</small></span><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Öffnen ↗︎", "Open ↗︎")}</a></div>`
+    : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗︎", "Link on mc ↗︎")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
 <section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
 <section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-stat="streak">${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
@@ -722,7 +722,7 @@ ${grp(T("Per RSS abonnieren", "Subscribe via RSS"), [
   ].map(([key,title]) => row(PX(ART.rss, 24), title, "", "<em>›</em>", { href: FEED_URL[key](lang), attrs: ` data-sub="${key}" role="button"` })))}
 ${grp(T("Verbundene Konten", "Connected accounts"), [
     row(avImg("p3-acc", 24), `Discord · @${esc(d.user.username || d.user.name)}`, T("Name und Bild kommen von Discord", "name and picture come from Discord"), `<span class="p3-ok">✓ ${T("verbunden", "connected")}</span>`),
-    link ? row(PX(ART.mc, 24), `Minecraft · ${esc(link.mc_name)}`, T("verknüpft · auf mc verwalten", "linked · manage on mc"), "<em>↗</em>", { href: "https://mc.nwebnotfound.dev/profile" }) : row(PX(ART.mc, 24), "Minecraft", T("noch nicht verknüpft", "not linked yet"), `<em>${T("Verknüpfen ↗", "Link ↗")}</em>`, { href: "https://mc.nwebnotfound.dev/profile" }),
+    link ? row(PX(ART.mc, 24), `Minecraft · ${esc(link.mc_name)}`, T("verknüpft · auf mc verwalten", "linked · manage on mc"), "<em>↗︎</em>", { href: "https://mc.nwebnotfound.dev/profile" }) : row(PX(ART.mc, 24), "Minecraft", T("noch nicht verknüpft", "not linked yet"), `<em>${T("Verknüpfen ↗︎", "Link ↗︎")}</em>`, { href: "https://mc.nwebnotfound.dev/profile" }),
   ])}
 ${grp(T("Sitzung", "Session"), [row(ic("profile", 24), T("Angemeldet auf diesem Gerät", "Signed in on this device"), since ? `${T("seit", "since")} ${since}${days != null ? ` · ${T("läuft ab in", "expires in")} ${days} ${days === 1 ? T("Tag", "day") : T("Tagen", "days")}` : ""}` : "", `<button type="button" class="xpbtn" data-egg="logout">${T("Abmelden", "Sign out")}</button>`)])}
 ${grp(T("Deine Daten", "Your data"), [
