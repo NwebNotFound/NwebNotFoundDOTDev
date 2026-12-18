@@ -658,11 +658,13 @@
     .wc .ieb .ie-lt { display:none }
     .wc .ieb .ie-addr .ie-go span { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%) }
     .wc .ieb .ie-addr .ie-go { min-width:var(--read-hit);justify-content:center;padding:2px 6px }
-    .wc .bl.ieb .bl-banner { min-height:92px;gap:10px;padding:12px }
-    .wc .bl.ieb .bl-av { width:50px;height:54px }
-    .wc .bl.ieb .bl-av svg { width:48px;height:48px }
-    .wc .bl.ieb .bl-bt b { font-size:20px }
-    .wc .bl.ieb .bl-bt small { font-size:13px }
+    /* Phones: a slim banner, so the newest post starts in the first screen (review of T-100). */
+    .wc .bl.ieb .bl-banner { min-height:0;align-items:center;gap:8px;padding:8px 10px;background-position:center 30% }
+    .wc .bl.ieb .bl-av { width:40px;height:42px;border-width:2px }
+    .wc .bl.ieb .bl-av svg { width:36px;height:36px }
+    .wc .bl.ieb .bl-bt { padding:3px 8px 4px }
+    .wc .bl.ieb .bl-bt b { font-size:17px }
+    .wc .bl.ieb .bl-bt small { font-size:12px;line-height:1.35 }
     .wc .bl.ieb .bl-grid { gap:10px;padding:12px }
     .wc .bl.ieb .bl-arch span { display:none }
   }

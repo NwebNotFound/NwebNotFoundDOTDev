@@ -112,8 +112,14 @@
   function iePaint() {
     $$("#wins .win .ieb").forEach(function (root) {
       var back = $('[data-ie="back"]', root), fwd = $('[data-ie="fwd"]', root), field = $(".ie-addr input", root);
+      var had = document.activeElement;
       if (back && back.tagName === "BUTTON") back.disabled = ieHist.i <= 0;
       if (fwd) fwd.disabled = ieHist.i < 0 || ieHist.i >= ieHist.s.length - 1;
+      // A focused button that just became disabled would drop focus to the page: hand it to the other arrow or the field.
+      if (had && had.disabled && (had === back || had === fwd)) {
+        var other = had === back ? fwd : back;
+        (other && !other.disabled ? other : field || root).focus();
+      }
       if (field && document.activeElement !== field) field.value = location.host + ieAddress(root);
     });
   }

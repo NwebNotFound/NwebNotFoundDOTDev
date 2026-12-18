@@ -158,6 +158,20 @@ if (sqlite) {
     const pv2 = await B.os.post(new Request("https://nwebnotfound.dev/blog/x"), env, "mein-haus-b", null, "de");
     assert.equal(pv2.related.length, r.related.length);
   }
+  // Older past the 50-post list cap: the 50th newest still links to the 51st (review of T-100).
+  {
+    const ins = db.prepare("INSERT INTO blog_posts (id, slug, status, category, title_de, body_de, created_at, updated_at, published_at) VALUES (?, ?, 'published', 'notizen', ?, 'b', 1, 1, ?)");
+    for (let i = 0; i < 60; i++) ins.run(`cap-${i}`, `cap-${i}`, `Cap ${i}`, 10 + i);
+    const list = (await call("GET", "/api/blog")).j.posts.map((p) => p.slug);
+    assert.equal(list.length, 50);
+    const edge = list.at(-1), n = Number(edge.slice(4));
+    const r = await B.os.post(new Request(`https://nwebnotfound.dev/blog/${edge}`), env, edge, null, "de");
+    assert.equal(r.older && r.older.slug, `cap-${n - 1}`, "older past the list cap");
+    assert.equal(r.newer && r.newer.slug, `cap-${n + 1}`);
+    const last = await B.os.post(new Request("https://nwebnotfound.dev/blog/cap-0"), env, "cap-0", null, "de");
+    assert.equal(last.older, null, "the oldest post has no Older");
+    db.exec("DELETE FROM blog_posts WHERE id LIKE 'cap-%'");
+  }
   const lp = await page("/blog?q=%3Cscript%3E");
   assert.ok(lp.s === 200 && !lp.t.includes("<script>") && lp.t.includes("&lt;script&gt;"));
 }

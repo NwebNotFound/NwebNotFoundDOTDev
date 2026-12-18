@@ -161,6 +161,8 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   const deny = (s, e) => json({ error: e }, s);
 
   // ---- reads ----
+  const LIST_CAP = 50;
+  const olderThan = (env, at) => env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at < ? ORDER BY published_at DESC LIMIT 1").bind(at).first().catch(() => null);
   async function listPublished(env, { q = "", cat = "" } = {}) {
     let sql = `SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published'`;
     const args = [];
@@ -171,7 +173,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       sql += " AND (lower(title_de) LIKE ? ESCAPE '\\' OR lower(coalesce(title_en, '')) LIKE ? ESCAPE '\\' OR lower(tags) LIKE ? ESCAPE '\\')";
       args.push(like, like, like);
     }
-    sql += " ORDER BY published_at DESC LIMIT 50";
+    sql += ` ORDER BY published_at DESC LIMIT ${LIST_CAP}`;
     const { results } = await env.DB.prepare(sql).bind(...args).all();
     return results.map(withCover);
   }
@@ -473,8 +475,10 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
           older = all.find((r) => r.published_at < at) || null;
           newer = all.filter((r) => r.published_at > at).at(-1) || null;
           related = relatedPosts(got.row, all, lang);
+          // The list is capped: with no older post inside a full list, the next one may lie past the cap.
+          if (!older && all.length >= LIST_CAP) older = await olderThan(env, at);
         } else {
-          older = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at < ? ORDER BY published_at DESC LIMIT 1").bind(at).first().catch(() => null);
+          older = await olderThan(env, at);
           newer = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(at).first().catch(() => null);
         }
       }

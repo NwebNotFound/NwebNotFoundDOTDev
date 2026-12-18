@@ -142,8 +142,11 @@ def check(browser, lang, width):
             # The reader opens in the list's frame, like one browser window.
             box = p.locator(".win.focus").bounding_box()
             assert all(abs(box[k]-frame[k]) <= 1 for k in ("x","y","width","height")), (box, frame)
-        bar.locator('[data-ie="back"]').click()
+        # Keyboard: Back by Enter; focus stays in the window, never falls back to the page (review of T-100).
+        bar.locator('[data-ie="back"]').focus()
+        p.keyboard.press("Enter")
         expect(entries).to_have_count(3)
+        p.wait_for_function("() => document.activeElement && document.activeElement !== document.body && !!document.activeElement.closest('.win')")
         assert urlsplit(p.url).path == prefix+"/blog"
         expect(bar.locator('[data-ie="fwd"]')).to_be_enabled()
         bar.locator('[data-ie="fwd"]').click()
