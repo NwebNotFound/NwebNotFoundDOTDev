@@ -208,6 +208,8 @@
   }, true);
   window.NwebOS.subscribe = subscribe;
   window.NwebOS.open = function (url, options) { return openUrl(url, { fresh: !!options?.fresh }); };
+  /* a module changed its view (the Gallery): rebuild that window's menu bar */
+  window.NwebOS.refreshMenus = function (k) { var o = open.get(k); if (o && o.refreshMenus) o.refreshMenus(); };
   function ctxFor(k, el, keyboardLaunch) { return { key: k, lang: lang, window: el, keyboardLaunch: keyboardLaunch, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
     session: function () {
       // A score refresh or a finished round may be the first action after an outage.
@@ -286,7 +288,7 @@
   var icon16 = function (k) { var t = $("#ic-" + k) || (OSS && $("template[id^=ic-]")); return t ? t.innerHTML : ""; };
   /* a window's address; `data-q` keeps the query of the address it was opened on (a draft's ?preview= token) */
   var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; if (k === "blog-post" && !q) q = "?view=desktop"; /* the bare address is the article document (reader views); a reload must come back to this window */ return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
-  var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; p = p.replace(/^(\/chirp)\/@[a-z]+$/, "$1"); var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); return hit; };
+  var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; p = p.replace(/^(\/chirp)\/@[a-z]+$/, "$1"); var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); if (!hit && APPS.gallery && /^\/gallery(?:\/|$)/.test(p)) hit = "gallery"; return hit; };   /* /gallery/<folder>/<picture>: one window (nwebos-gallery.js shows the view) */
   var langHref = function (code) { var b = bare(location.pathname); return "/" + (code === "en" ? "en" : "de") + (b === "/" ? "" : b) + location.search + location.hash; };
   var syncLangLinks = function () { $$(".lang a[hreflang], .qs a[hreflang]").forEach(function (a) { var c = a.getAttribute("hreflang"); if (c === "de" || c === "en") a.setAttribute("href", langHref(c)); }); };
   // Keep deep links, language links and restored windows in sync when an app changes its own view.
@@ -699,6 +701,11 @@
       var chirpWin = openWin("chirp", opt);
       if (chirpWin && NwebOS.chirp) NwebOS.chirp.sync(chirpWin.el);
       return Promise.resolve("chirp");
+    }
+    // The open Gallery shows another of its folders or pictures itself, from the data it already has.
+    if (!OSS && APPS.gallery && open.has("gallery") && /^\/gallery(?:\/|$)/.test(b) && u.origin === location.origin && !opt.fresh && !opt.restore && window.NwebOSGallery && window.NwebOSGallery.show(u)) {
+      openWin("gallery", opt);
+      return Promise.resolve("gallery");
     }
     if (have && !u.search && !opt.fresh && have !== "notfound" && !privateReader(APPS[have]) && have !== "portfolio") {
       openWin(have, opt);
@@ -1734,34 +1741,63 @@
       (DOCK() ? $("[data-quick]") : sb)?.focus({preventScroll:true});
     }
     const current=scene.dataset.paper;
+    const choices=Object.assign({}, papers, current==="gallery" ? { gallery: en ? "Gallery picture" : "Galerie-Bild" } : {});
     const box=sheet({ cls:"display-options",label:title,html:
       '<h2>'+icon16("about")+title+'</h2><div class="wall-crt" aria-hidden="true"><div data-sample="'+current+'"></div></div>'+
       '<fieldset><legend>'+(en?"Wallpaper":"Hintergrundbild")+'</legend>'+
-      Object.entries(papers).map(([id,name])=>'<label><input type="radio" name="wall" value="'+id+'" '+(current===id?"checked":"")+'>'+name+'</label>').join("")+
+      Object.entries(choices).map(([id,name])=>'<label><input type="radio" name="wall" value="'+id+'" '+(current===id?"checked":"")+'>'+name+'</label>').join("")+
       '</fieldset><p>'+(en?"NwebOS by Nils · Saved in this browser":"NwebOS von Nils · In diesem Browser gespeichert")+'</p>'+
       '<div class="acts two"><button type="button" class="xpbtn go" data-save-paper>OK</button><button type="button" class="xpbtn" data-x>'+(en?"Cancel":"Abbrechen")+'</button></div>'
     });
     box.querySelector("input:checked").focus({preventScroll:true});
+    box.querySelector("[data-sample]").style.setProperty("--gallery-wall",scene.style.getPropertyValue("--gallery-wall"));
     box.onchange=()=>{
       const option=box.querySelector("input:checked");
       box.querySelector("[data-sample]").dataset.sample=option.value;
       option.focus({preventScroll:true});
     };
     box.querySelector("[data-save-paper]").onclick=()=>{
-      scene.dataset.paper=box.querySelector("input:checked").value;
-      store.set("wallpaper",scene.dataset.paper);
+      const picked=box.querySelector("input:checked").value, value=picked==="gallery" ? scene.dataset.gallery : picked;
+      showPaper(value);
+      store.set("wallpaper",value);
       window.NwebSync?.touch("desk");
       closeSheet();
       fitCat();
     };
   }
+  // A Gallery picture as wallpaper (T-99): "g:<folder>/<slug>" or "gp:" for pixel art. Only its address is stored;
+  // /api/gallery/wall/ answers with the picture while it is public and allowed as a wallpaper (else the plain colour shows).
+  const GALLERY_WALL=/^gp?:([a-z0-9][a-z0-9-]{0,39})\/([a-z0-9][a-z0-9-]{0,79})$/;
+  function showPaper(value) {
+    const g=GALLERY_WALL.exec(value || "");
+    if (g) {
+      scene.dataset.paper="gallery";
+      scene.dataset.gallery=value;
+      scene.style.setProperty("--gallery-wall",'url("/api/gallery/wall/'+g[1]+"/"+g[2]+'")');
+      scene.classList.toggle("wall-px", value.startsWith("gp:"));
+      return;
+    }
+    delete scene.dataset.gallery;
+    scene.style.removeProperty("--gallery-wall");
+    scene.classList.remove("wall-px");
+    scene.dataset.paper=Object.hasOwn(papers,value) ? value : "meadow";
+  }
+  const paperValue=()=>scene.dataset.paper==="gallery" ? scene.dataset.gallery : scene.dataset.paper;
+  /* The Gallery's "Set as wallpaper": a built-in paper id or a gallery picture. True when it was applied. */
+  window.NwebOS.setWallpaper = function (value) {
+    if (!scene || OSS || !pet || !(Object.hasOwn(papers,value) || GALLERY_WALL.test(value || ""))) return false;
+    showPaper(value);
+    store.set("wallpaper",value);
+    window.NwebSync?.touch("desk");
+    fitCat();
+    return true;
+  };
   if (scene && !OSS && pet) {
-    const stored=store.get("wallpaper");
-    scene.dataset.paper=Object.hasOwn(papers,stored) ? stored : "meadow";
+    showPaper(store.get("wallpaper"));
     // Another device chose a wallpaper (nwebos-sync.js stored it).
     document.addEventListener("nwebos:sync", e=>{
       const next=store.get("wallpaper");
-      if (e.detail?.ns === "desk" && Object.hasOwn(papers,next) && next !== scene.dataset.paper) { scene.dataset.paper=next; fitCat(); }
+      if (e.detail?.ns === "desk" && next && next !== paperValue() && (Object.hasOwn(papers,next) || GALLERY_WALL.test(next))) { showPaper(next); fitCat(); }
     });
     const watch=new ResizeObserver(fitCat);
     watch.observe(scene);
@@ -2388,7 +2424,9 @@
     if (k) {
       APPS[k].dataset.q = location.search;
       if (k === "chirp") { var at = /\/chirp\/@([a-z]+)\/?$/.exec(location.pathname); if (at) APPS.chirp.dataset.sub = "/@" + at[1]; else delete APPS.chirp.dataset.sub; }
+      if (k === "gallery") APPS.gallery.dataset.path = bare(location.pathname);   /* the module renders that view (no request) */
       openWin(k, { noPush: true });
+      if (k === "gallery" && window.NwebOSGallery) window.NwebOSGallery.sync();
       if (k === "profile") NwebOS.profileTab?.(open.get(k).el);
       syncLangLinks(); return;
     }

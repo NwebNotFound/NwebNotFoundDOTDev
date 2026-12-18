@@ -41,6 +41,8 @@ The Blog window is the blog's own profile in Chirp's look (Nils preferred it to 
 
 [Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It is one timeline: Card Bound articles, blog posts, music, writing, the pixel wall, website and Minecraft server releases and guestbook posts, newest day first. Each post shows its source’s picture and name, its text and plain actions underneath.
 
+A Gallery picture can announce itself here: **Verwaltung › Galerie** writes one What’s new entry (“Neu in der Galerie: …”) when the picture goes public and turns it back into a draft when the picture is withdrawn ([gallery.md](gallery.md#editing)).
+
 Filter words above the timeline narrow it down. Each has its own address and works without JavaScript, because the server hides the other posts:
 
 - **All** (`/chirp`) shows everything.

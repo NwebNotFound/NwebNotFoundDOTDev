@@ -18,6 +18,9 @@ import "./epub-unit.mjs";
 import "./worker-robust-unit.mjs";
 import "./dos-unit.mjs";
 import "./queue-unit.mjs";
+import "./gallery-unit.mjs";
+import "./gallery-admin-unit.mjs";
+import "./gallery-encode-unit.mjs";
 import "./nwebos-unit.mjs";
 import "./handoff-unit.mjs";
 import "./blog-unit.mjs";
@@ -203,6 +206,41 @@ for (let i = 0; i < 60; i++) { try { await fetch(BASE + "/", { headers: { host: 
 try {
   sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES ('s1','${D1}','nils','Nils',datetime('now','+1 day')),('s2','${D2}','seller','Seller',datetime('now','+1 day'))`);
   const c1 = await cookieFor("s1"), c2 = await cookieFor("s2");
+  // Gallery (T-99, migration 0035): local fixtures only. One public pixel piece (wallpaper + download allowed) and a
+  // draft, a future scheduled and a withdrawn piece that must never show. Seeded before any request reads the gallery
+  // (src/gallery.js keeps its list for 30 s per Worker instance).
+  {
+    const T = { testHost: "nwebnotfound.dev" };
+    const png = (f) => fs.readFileSync(ROOT + f).toString("hex");
+    const K = (n) => n.repeat(64);
+    sql(`INSERT OR REPLACE INTO gallery_images (key, mime, width, height, bytes, created_at) VALUES
+      ('${K("a")}', 'image/png', 8, 8, X'${png("public/mc/heads/creeper.png")}', 1), ('${K("b")}', 'image/png', 8, 8, X'${png("public/mc/heads/zombie.png")}', 1),
+      ('${K("c")}', 'image/png', 8, 8, X'${png("public/mc/heads/pig.png")}', 1), ('${K("d")}', 'image/png', 8, 8, X'${png("public/mc/heads/cow.png")}', 1)`);
+    const later = Date.now() + 864e5;
+    sql(`DELETE FROM gallery_artworks WHERE slug LIKE 'e2e-%';
+      INSERT INTO gallery_artworks (collection, slug, title_de, title_en, desc_de, desc_en, created_on, artist, tags, kind, width, height, status, publish_at, sort, featured, wallpaper_ok, download_ok, thumb_key, display_key, original_key, created_at, updated_at) VALUES
+      ('cyberpunk', 'e2e-neon', 'E2E Neonkopf', 'E2E neon head', 'Ein Testbild aus der lokalen Datenbank.', 'A test picture from the local database.', '2026-12-01', 'E2E', 'cyberpunk,pixel-art', 'pixel', 8, 8, 'published', NULL, 1, 1, 1, 1, '${K("a")}', '${K("a")}', '${K("a")}', 1, 1),
+      ('cyberpunk', 'e2e-draft', 'E2E Entwurf geheim', 'E2E secret draft', '', '', NULL, '', 'cyberpunk', 'pixel', 8, 8, 'draft', NULL, 2, 1, 1, 1, '${K("b")}', '${K("b")}', '${K("b")}', 1, 1),
+      ('cyberpunk', 'e2e-later', 'E2E Später geheim', 'E2E secret later', '', '', NULL, '', 'cyberpunk', 'pixel', 8, 8, 'scheduled', ${later}, 3, 1, 1, 1, '${K("c")}', '${K("c")}', '${K("c")}', 1, 1),
+      ('cyberpunk', 'e2e-gone', 'E2E Zurückgezogen geheim', 'E2E secret withdrawn', '', '', NULL, '', 'cyberpunk', 'pixel', 8, 8, 'withdrawn', NULL, 4, 1, 1, 1, '${K("d")}', '${K("d")}', '${K("d")}', 1, 1)`);
+    const [root, en, folder, item, itemEn, draft, later2, gone, placeholder, junk, img, imgDraft, imgLater, imgGone, wall, wallDraft, wallBuiltin, home, feed] = await Promise.all([
+      "/gallery", "/en/gallery", "/gallery/cyberpunk", "/gallery/cyberpunk/e2e-neon", "/en/gallery/wallpapers/e2e-neon", "/gallery/cyberpunk/e2e-draft", "/gallery/cyberpunk/e2e-later",
+      "/gallery/cyberpunk/e2e-gone", "/gallery/my-cardbound", "/gallery/nwebos/meadow-day/x", `/api/gallery/img/${K("a")}`, `/api/gallery/img/${K("b")}`, `/api/gallery/img/${K("c")}`,
+      `/api/gallery/img/${K("d")}`, "/api/gallery/wall/cyberpunk/e2e-neon", "/api/gallery/wall/cyberpunk/e2e-draft", "/api/gallery/wall/nwebos/nwebos-cat", "/", "/changelog/feed.xml",
+    ].map((p) => req(p, T)));
+    const secret = /e2e-(draft|later|gone)|Entwurf geheim|Später geheim|Zurückgezogen geheim|E2E secret/;
+    ok(root.s === 200 && root.t.includes('data-app="gallery"') && root.t.includes('class="gal"') && root.t.includes("e2e-neon") && root.t.includes('href="/gallery/nwebos"') && !secret.test(root.t),
+      "Galerie: /gallery 200, Ordner, öffentliches Bild, keine Entwürfe/geplanten/zurückgezogenen (auch nicht im JSON)", `${root.s}`);
+    ok(en.s === 200 && en.t.includes("Pictures from Nils") && en.t.includes('href="/en/gallery/nwebos"') && !secret.test(en.t), "Galerie: /en/gallery auf Englisch", `${en.s}`);
+    ok(folder.s === 200 && folder.t.includes("E2E Neonkopf") && folder.t.includes("<title>Cyberpunk · Galerie · NwebOS</title>") && !secret.test(folder.t), "Galerie: Ordner /gallery/cyberpunk", `${folder.s}`);
+    ok(item.s === 200 && item.t.includes('class="gv-img px"') && item.t.includes("1. Dezember 2026") && item.t.includes(`download="e2e-neon.png"`) && item.t.includes(`og:image" content="https://nwebnotfound.dev/api/gallery/img/${K("a")}"`) && !secret.test(item.t),
+      "Galerie: Bildseite mit Pixel-Darstellung, Datum DE, Download, og:image", `${item.s}`);
+    ok(itemEn.s === 200 && itemEn.t.includes("1 December 2026") && itemEn.t.includes('<link rel="canonical" href="https://nwebnotfound.dev/en/gallery/cyberpunk/e2e-neon">'), "Galerie: Hintergründe-Ordner zeigt das Bild, canonical zeigt auf seinen Ordner", `${itemEn.s}`);
+    ok([draft, later2, gone, placeholder, junk].every((r) => r.s === 404 && r.t.includes('data-app="notfound"') && !secret.test(r.t.replace(/\/gallery\/cyberpunk\/e2e-\w+/g, ""))), "Galerie: Entwurf, geplant, zurückgezogen, leerer Platzhalter, falsche Adresse → 404-Fenster", [draft.s, later2.s, gone.s, placeholder.s, junk.s].join(" "));
+    ok(img.s === 200 && img.h.get("content-type") === "image/png" && /^public, max-age=3600$/.test(img.h.get("cache-control") || "") && [imgDraft, imgLater, imgGone].every((r) => r.s === 404), "Galerie: Bilddateien nur für öffentliche Bilder, gecacht", [img.s, imgDraft.s, imgLater.s, imgGone.s].join(" "));
+    ok(wall.s === 302 && wall.h.get("location") === `/api/gallery/img/${K("a")}` && wallDraft.s === 404 && wallBuiltin.s === 404, "Galerie: Hintergrund nur für erlaubte, öffentliche Bilder", [wall.s, wallDraft.s, wallBuiltin.s].join(" "));
+    ok(home.s === 200 && home.t.includes('data-open="gallery"') && !secret.test(home.t) && !secret.test(feed.t), "Galerie: Desktop-Symbol; nichts Unveröffentlichtes auf dem Desktop oder im Feed");
+  }
 
   console.log("0) Parkour leer");
   execSync("node scripts/pixelwand-d1.mjs", { cwd: ROOT, stdio: "inherit" });
@@ -2043,12 +2081,44 @@ try {
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-01', 'website', 'Guard-Neuigkeit', 'x', 'live', 0, 1, 0)");
-  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/blog/admin,/about"; process.env.GUARD_WHO = "owner";
+  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/gallery,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/blog/admin,/about"; process.env.GUARD_WHO = "owner";
   phoneGuard("NwebOS-Stil-Wächter Verwaltung (Tippflächen) fehlgeschlagen", c1);
   delete process.env.GUARD_ROUTES; delete process.env.GUARD_WHO;
   sql("DELETE FROM projects WHERE title_de = 'Guard-Projekt'"); sql("DELETE FROM changelog WHERE title_de = 'Guard-Neuigkeit'");
   py("NwebOS-UX-Regressionen (Sprache, Icons, Selektion, Musik, Edit-Stift) fehlgeschlagen", "scripts/nwebos-ux-ui.py", BASE, c1);
   py("NwebOS: Fenstermenüs fehlgeschlagen", "scripts/nwebos-menu-ui.py", BASE, c1, c2);
+  // Gallery admin (T-99 part 2): owner only, Origin checked, uploads are drafts, publishing (with a Chirp note) and
+  // withdrawing reach the public page and the feed at once, safe delete. Local D1 only; every row is removed again.
+  {
+    const T = { testHost: "nwebnotfound.dev" }, own = { ...T, cookie: c1 }, O = "https://nwebnotfound.dev";
+    const [anon, seller, owner] = await Promise.all([req("/api/admin/gallery", T), req("/api/admin/gallery", { ...T, cookie: c2 }), req("/api/admin/gallery", own)]);
+    ok(anon.s === 404 && seller.s === 404 && owner.s === 200 && Array.isArray(owner.j?.items) && owner.j.usage?.quota > 0 && /private, no-store/.test(owner.h.get("cache-control") || ""),
+      "Galerie-Verwaltung: nur der Inhaber (Gast und Nicht-Inhaber 404), privat", [anon.s, seller.s, owner.s].join(" "));
+    const noOrigin = await req("/api/admin/gallery/collections", { ...own, method: "POST", body: { slug: "e2e-x", title_de: "X" } });
+    const evil = await req("/api/admin/gallery/collections", { ...own, method: "POST", body: { slug: "e2e-x", title_de: "X" }, origin: "https://evil.example" });
+    ok(noOrigin.s === 403 && evil.s === 403, "Galerie-Verwaltung: Schreiben nur mit eigener Origin", `${noOrigin.s} ${evil.s}`);
+    const fd = new FormData(), png = fs.readFileSync(ROOT + "public/design/desktop/cat-180.png");
+    fd.append("meta", JSON.stringify({ collection: "personal", title_de: "E2E Upload Katze", slug: "e2e-upload", kind: "pixel", status: "published" }));
+    fd.append("display", new Blob([png], { type: "image/png" }), "d");
+    const up = await fetch(BASE + "/api/admin/gallery/artworks", { method: "POST", body: fd, headers: { host: HOST, "x-nnf-test-host": "nwebnotfound.dev", cookie: c1, origin: O } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+    const id = up.j?.item?.id;
+    const draftPage = await req("/gallery/personal/e2e-upload", T), draftImg = up.j?.item ? await req("/api/gallery/img/" + up.j.item.display_key, T) : { s: 0 };
+    ok(up.s === 201 && up.j.item.status === "draft" && draftPage.s === 404 && draftImg.s === 404, "Galerie-Verwaltung: Upload ist ein Entwurf, Seite und Bilddatei bleiben 404", `${up.s} ${draftPage.s} ${draftImg.s}`);
+    const pub = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "PATCH", origin: O, body: { updated_at: up.j?.item?.updated_at, status: "published", announce: true, title_en: "E2E upload cat" } });
+    const [page, feed, chirp] = await Promise.all([req("/gallery/personal/e2e-upload", T), req("/changelog/feed.xml", T), req("/chirp", T)]);
+    ok(pub.s === 200 && pub.j.item.public && page.s === 200 && page.t.includes("E2E Upload Katze") && feed.t.includes("Neu in der Galerie: E2E Upload Katze") && chirp.t.includes("Neu in der Galerie: E2E Upload Katze"),
+      "Galerie-Verwaltung: Veröffentlichen zeigt das Bild sofort, die Ankündigung steht in Chirp und im Feed", `${pub.s} ${page.s}`);
+    const off = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "PATCH", origin: O, body: { updated_at: pub.j?.item?.updated_at, status: "withdrawn" } });
+    const [page2, feed2, chirp2] = await Promise.all([req("/gallery/personal/e2e-upload", T), req("/changelog/feed.xml", T), req("/chirp", T)]);
+    ok(off.s === 200 && !off.j.item.public && page2.s === 404 && !feed2.t.includes("E2E Upload Katze") && !chirp2.t.includes("E2E Upload Katze"), "Galerie-Verwaltung: Zurückziehen nimmt Bild und Ankündigung sofort heraus", `${off.s} ${page2.s}`);
+    const keep = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "DELETE", origin: O, body: { confirm: "e2e-upload" } });
+    const trash = await req(`/api/admin/gallery/artworks/${id}/trash`, { ...own, method: "POST", origin: O, body: {} });
+    const gone = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "DELETE", origin: O, body: { confirm: "e2e-upload" } });
+    ok(keep.s === 409 && trash.s === 200 && gone.s === 200 && sqlRows(`SELECT COUNT(*) AS n FROM gallery_artworks WHERE id = ${Number(id) || 0}`)[0].n === 0 && sqlRows("SELECT COUNT(*) AS n FROM changelog WHERE source LIKE 'gallery:%'")[0].n === 0,
+      "Galerie-Verwaltung: endgültig löschen erst aus dem Papierkorb", [keep.s, trash.s, gone.s].join(" "));
+  }
+  py("Gallery admin: upload, edit, publish, order, trash and phone failed", "scripts/gallery-admin-ui.py", BASE, c1);
+  py("Gallery: routes, no-JS pages, viewer keys, favourites, wallpaper and phone failed", "scripts/gallery-ui.py", BASE, c1);
   // Nils' tray status: the script writes home.status through the admin API (local D1, c1 is still admin here) and lets it expire again at the end.
   py("NwebOS: XP-Taskleiste (Status-Sprechblase, geparkte Fenster, Uhr, Sprachlinks) fehlgeschlagen", "scripts/nwebos-status-ui.py", BASE, c1);
   sql("DELETE FROM mc_player_ranks WHERE name = 'Nils' AND rank = 'admin' AND weight = 100 AND updated_at = 0");

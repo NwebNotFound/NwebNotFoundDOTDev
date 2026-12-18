@@ -31,6 +31,9 @@ SELECT discord_id, lang, theme, sound, boot, reduced_motion FROM user_prefs LIMI
 SELECT post_id, cover_key, alt, width, height, jpeg FROM blog_covers LIMIT 0;
 SELECT id, key, post_id, item_id, alt, width, height, jpeg, created_at FROM content_images LIMIT 0;
 SELECT id, kind, item_id, lang, title, body, saved_at FROM text_versions LIMIT 0;
+SELECT slug, title_de, title_en, desc_de, desc_en, sort, hidden, created_at FROM gallery_collections LIMIT 0;
+SELECT key, mime, width, height, bytes, created_at FROM gallery_images LIMIT 0;
+SELECT id, collection, slug, title_de, title_en, desc_de, desc_en, created_on, artist, provenance_de, provenance_en, tags, links, kind, width, height, status, publish_at, sort, featured, wallpaper_ok, download_ok, thumb_key, display_key, original_key, medium_key, fallback_key, encoding, created_at, updated_at, deleted_at, source_bytes, announce FROM gallery_artworks LIMIT 0;
 SELECT discord_id, game, variant, played, won, best, streak, best_streak, dist FROM game_stats LIMIT 0;
 SELECT discord_id, badge, earned_at FROM user_badges LIMIT 0;
 SELECT key, lang, json, version FROM site_blocks LIMIT 0;

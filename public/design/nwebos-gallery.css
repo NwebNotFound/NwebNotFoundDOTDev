@@ -1,0 +1,129 @@
+/* Gallery (T-99): an XP Explorer folder view and a Picture and Fax Viewer style viewer. Markup: public/design/gallery-view.js.
+   Loaded by the page head on /gallery addresses and by public/design/nwebos-gallery.js when the window opens elsewhere. */
+.gal {
+  --gal-pane:#d6dff5; --gal-pane-line:#9db2e0; --gal-link:#174798; --gal-stage:#f4f3ee; --gal-well:#fff; --gal-cap:var(--txt);
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;min-height:0;background:var(--pn);color:var(--txt);font:13px/1.4 var(--f);
+}
+[data-theme=summer-night] .gal { --gal-pane:#1c2546; --gal-pane-line:#34427a; --gal-link:#c6dbff; --gal-stage:#0e1226; --gal-well:#171d38 }
+@media (prefers-color-scheme:dark) { :root:not([data-theme=summer-day]) .gal { --gal-pane:#1c2546; --gal-pane-line:#34427a; --gal-link:#c6dbff; --gal-stage:#0e1226; --gal-well:#171d38 } }
+.gal, .gal * { box-sizing:border-box }
+#desk .wc:has(> .gal) { overflow:hidden; padding:0 }
+.no-js .gal { height:auto; border:1px solid var(--xp-well) }
+
+/* bar: up, search, tag */
+.gal-bar { display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:5px 8px;background:var(--xp-pane);border-bottom:1px solid var(--xp-well) }
+.gal-up { display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 10px;text-decoration:none;color:var(--txt) }
+.gal-find { display:flex;flex:1 1 300px;flex-wrap:wrap;gap:6px;min-width:0;margin:0 }
+.gal-find input { flex:1 1 150px;min-width:0;min-height:28px;padding:3px 6px;font:13px var(--f);color:var(--txt);background:var(--pn);border:1px solid var(--xp-border, #375678);border-radius:2px }
+.gal-find select { min-height:28px;max-width:180px;font:13px var(--f);color:var(--txt);background:var(--pn);border:1px solid var(--xp-border, #375678);border-radius:2px }
+.gal-find .xpbtn { min-height:28px;padding:2px 12px }
+
+/* folders on the left, pictures on the right */
+.gal-body { display:grid;grid-template-columns:200px minmax(0,1fr);min-height:0 }
+.gal-tree { min-height:0;overflow:auto;padding:10px 8px;background:var(--gal-pane);border-right:1px solid var(--gal-pane-line) }
+.gal-tree ul { margin:0;padding:0;list-style:none;display:grid;gap:1px }
+.gal-tree li[hidden] { display:none }
+.gal-tree a { display:flex;align-items:center;gap:7px;min-height:28px;padding:3px 7px;color:var(--gal-link);text-decoration:none;border-radius:2px }
+.gal-tree a span { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.gal-tree a small { font:11px var(--f);color:inherit;opacity:.8 }
+.gal-tree a:hover span { text-decoration:underline }
+.gal-tree a[aria-current] { background:var(--xp-selection);color:#fff }
+.gal-tree svg, .gal-bar svg, .gv-tools svg { flex:none;image-rendering:pixelated }
+.gal-main { min-height:0;overflow:auto;padding:12px 16px 16px }
+.gal-main h1 { margin:0 0 4px;font:700 18px/1.3 var(--f) }
+.gal-main h1:focus { outline:none }
+.gal-main h1:focus-visible { outline:2px solid var(--xp-hot);outline-offset:2px }
+.gal-main h2 { margin:16px 0 8px;font:700 13px/1.3 var(--f);color:var(--mut2);border-bottom:1px solid var(--line);padding-bottom:3px }
+.gal-intro { margin:0 0 4px;max-width:62ch;color:var(--mut2) }
+.gal-empty { margin:16px 0;color:var(--mut2) }
+.gal-main a { color:var(--gal-link) }
+
+.gal-folders, .gal-grid { margin:0;padding:0;list-style:none;display:grid;gap:8px }
+.gal-folders { grid-template-columns:repeat(auto-fill,minmax(118px,1fr)) }
+.gal-grid { grid-template-columns:repeat(auto-fill,minmax(124px,1fr)) }
+.gal-folders a, .gal-grid a { display:grid;justify-items:center;gap:4px;padding:6px 4px;color:var(--gal-cap);text-decoration:none;border:1px solid transparent;border-radius:2px;touch-action:manipulation }
+.gal-folders a:hover, .gal-grid a:hover { background:var(--pn2);border-color:var(--line) }
+.gal :is(a,button,input,select):focus-visible { outline:2px solid var(--xp-hot);outline-offset:1px }
+.gal-folders a:focus-visible .gal-cap, .gal-grid a:focus-visible .gal-cap { background:var(--xp-selection);color:#fff }
+.gal-fth { position:relative;display:grid;place-items:center;width:96px;height:72px;background:var(--gal-well);border:1px solid var(--xp-well) }
+.gal .gal-fth img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover }
+.gal .gal-fth img.px { object-position:center 30% }
+.gal-fth svg { position:absolute;left:-6px;bottom:-6px;z-index:1 }
+.gal-fth:not(:has(img)) svg { position:static }
+.gal-folders b { font:700 13px/1.3 var(--f);text-align:center }
+.gal-folders small { font:12px var(--f);color:var(--mut2) }
+.gal-th { display:grid;place-items:center;width:112px;height:112px;padding:4px;background:var(--gal-well);border:1px solid var(--xp-well) }
+.gal-th img { max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain }
+.gal-cap { max-width:100%;padding:0 3px;font:12px/1.35 var(--f);text-align:center;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical }
+/* AVIF copies sit in a <picture> (WebP for older browsers): the wrapper takes no box, so the img lays out as before */
+.gal picture { display:contents }
+.gal img.px, .gal .gv-img.px { image-rendering:pixelated;image-rendering:crisp-edges }
+@supports (image-rendering:pixelated) { .gal img.px, .gal .gv-img.px { image-rendering:pixelated } }
+
+.gal-status { margin:0;padding:3px 10px;font:12px/1.4 var(--f);color:var(--txt);background:var(--xp-pane);border-top:1px solid var(--xp-well);white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+
+/* viewer */
+.gv { display:grid;grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:minmax(0,1fr) auto;min-height:0 }
+.gv-stage { grid-column:1;grid-row:1;min-height:0;overflow:auto;display:grid;place-items:center;padding:10px;background:var(--gal-stage) }
+.gv-stage img { max-width:100%;height:auto }
+.gv-stage:focus { outline:none }
+.gv-stage:focus-visible { outline:2px solid var(--xp-hot);outline-offset:-3px }
+.gv-stage.gv-js { position:relative;display:block;padding:0;overflow:hidden;touch-action:none;cursor:zoom-in;user-select:none;-webkit-user-select:none }
+.gv-stage.gv-js.gv-pan { cursor:grab }
+.gv-stage.gv-js.gv-pan:active { cursor:grabbing }
+.gv-js picture { display:contents }
+.gv-js .gv-img { position:absolute;left:50%;top:50%;max-width:none;max-height:none;transform-origin:center;transition:opacity .2s }
+.gv-img.gv-fade { opacity:0 }
+.gv-tools { grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;padding:6px;background:var(--xp-pane);border-top:1px solid var(--xp-well) }
+.gv-tools .xpbtn { display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:32px;min-height:30px;padding:2px 8px;font:12px var(--f);color:var(--txt);text-decoration:none }
+.gv-tools .xpbtn[hidden] { display:none }
+.gv-tools .xpbtn:has(svg):not([data-gv-wall],[data-gv-dl]) span { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap }
+.gv-tools .xpbtn[aria-pressed=true] { background:var(--xp-selection);color:#fff;box-shadow:inset 1px 2px 3px #0005 }
+.gv-tools .xpbtn[aria-disabled=true] { opacity:.45 }
+.gv-tools [data-gv-fav][aria-pressed=false] svg { filter:grayscale(1);opacity:.7 }
+.gv-sep { width:1px;align-self:stretch;margin:2px 4px;background:var(--xp-well) }
+.gv-info { grid-column:2;grid-row:1 / 3;min-height:0;overflow:auto;padding:12px 14px;background:var(--pn);border-left:1px solid var(--line) }
+.gv-info[hidden] { display:none }
+.gv:has(.gv-info[hidden]) { grid-template-columns:minmax(0,1fr) }
+.gv-info h1 { margin:0 0 6px;font:700 16px/1.3 var(--f) }
+.gv-info h2 { margin:14px 0 4px;font:700 13px/1.3 var(--f) }
+.gv-desc { margin:0 0 10px;font-size:14px;line-height:1.5 }
+.gv-motion, .gv-nojs { margin:0 0 10px;padding:6px 8px;font-size:12px;background:var(--xp-balloon, #ffffe1);color:#1b1f2a;border:1px solid #c9b968 }
+.gv-info dl { display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:0 }
+.gv-info dt { color:var(--mut2) }
+.gv-info dd { margin:0;overflow-wrap:anywhere }
+.gv-info a { color:var(--gal-link) }
+.gv-links { margin:0;padding-left:18px }
+.gv-pos { margin:14px 0 0;font-size:12px;color:var(--mut2) }
+.gv:fullscreen { background:#000;grid-template-columns:minmax(0,1fr) }
+.gv:fullscreen .gv-info { display:none }
+.gv:fullscreen .gv-stage { background:#000 }
+.no-js .gv { grid-template-columns:minmax(0,1fr);grid-template-rows:auto }
+.no-js .gv-stage, .no-js .gv-tools, .no-js .gv-info { grid-column:1;grid-row:auto;border-left:0 }
+.no-js .gv-stage { max-height:none }
+
+/* phones: one column, the folders as a strip, bigger targets */
+@media (max-width:700px) {
+  .gal-body { grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) }
+  .gal-tree { padding:6px;border-right:0;border-bottom:1px solid var(--gal-pane-line);overflow-x:auto;overflow-y:hidden }
+  .gal-tree ul { display:flex;gap:4px;width:max-content }
+  .gal-tree a { min-height:44px;padding:4px 10px;white-space:nowrap }
+  .gal-main { padding:10px 12px 14px }
+  .gal-grid { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)) }
+  .gal-th { width:96px;height:96px }
+  .gal-find input, .gal-find select, .gal-find .xpbtn, .gal-up { min-height:44px }
+  .gal-find select { max-width:none;flex:1 1 120px }
+  .gv { grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(260px,58vh) auto auto;overflow:auto }
+  #desk .wc:has(> .gal) .gv { min-height:0 }
+  .gal[data-view=item] { grid-template-rows:auto minmax(0,1fr) auto }
+  .gal[data-view=item] .gv { overflow:auto }
+  .gv-stage { grid-row:1 }
+  .gv-tools { grid-row:2;gap:6px }
+  .gv-tools .xpbtn { min-width:44px;min-height:44px }
+  .gv-info { grid-column:1;grid-row:3;border-left:0;border-top:1px solid var(--line);overflow:visible }
+  .gv:has(.gv-info[hidden]) { grid-template-rows:minmax(260px,1fr) auto }
+}
+@media (pointer:coarse) {
+  .gal-tree a, .gal-up, .gal-find :is(input,select,.xpbtn), .gv-tools .xpbtn { min-height:44px }
+  .gv-tools .xpbtn { min-width:44px }
+}

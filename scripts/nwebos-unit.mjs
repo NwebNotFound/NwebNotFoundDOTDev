@@ -19,7 +19,7 @@ assert.match(nwebosChoice(U("?nwebos=0")).setCookie, /^nnf_os=; Path=\/; Max-Age
 assert.equal(nwebosChoice(U("?nwebos=0")).on, true, "?nwebos=0 no longer opts out");
 assert.match(nwebosChoice(U("?nwebos=1")).setCookie, /Max-Age=0/);
 // /guestbook and /changelog are permanent redirects to Chirp (worker.js), not OS windows any more.
-assert.deepEqual(OS_PATHS, ["/", "/about", "/portfolio", "/blog", "/music", "/writing", "/chirp", "/trash", "/profile", "/pixelwand"]);
+assert.deepEqual(OS_PATHS, ["/", "/about", "/portfolio", "/blog", "/music", "/writing", "/gallery", "/chirp", "/trash", "/profile", "/pixelwand"]);
 assert.equal(nwebosApp("/"), ""); assert.equal(nwebosApp("/chirp"), "chirp"); assert.equal(nwebosApp("/guestbook"), null); assert.equal(nwebosApp("/changelog"), null); assert.equal(nwebosApp("/blog"), "blog");
 // Chirp profiles: /chirp/@handle is the Chirp window on that profile; only the five handles are routes
 for (const h of ["nwebos", "minecraft", "pixelwall", "music", "blog", "writing", "cardbound"]) { const r = nwebosRoute("/chirp/@" + h); assert.deepEqual([r.k, r.m[1]], ["chirp", h]); }

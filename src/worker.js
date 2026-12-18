@@ -38,6 +38,8 @@ import { cardBoundNews } from "./cardbound-news.js";
 import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
+import { loadGallery, galleryRoute, osGallery, serveGalleryImage, galleryWall } from "./gallery.js";
+import { makeGalleryAdmin, announceDue } from "./gallery-admin.js";
 import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery, profileMeta, HANDLE } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
@@ -836,6 +838,7 @@ let _trade; const TRADE = () => _trade || (_trade = makeTrade({ json, getUser, s
 let _p3; const P3 = () => _p3 || (_p3 = makeProfile({ json, getUser, MAIN }));   // "Mein Profil" v3 (src/profile-v3.js)
 let _clIngest; const CL_INGEST = (req, env) => (_clIngest || (_clIngest = makeChangelogIngest({ json, safeEq, onWrite: purgeSite, logWrites })))(req, env);
 let _admin; const ADMIN = () => _admin || (_admin = makeAdmin({ json, getUser, MAIN, defaults: { blocks: DEFAULT_BLOCKS }, logWrites }));
+let _gAdmin; const GADMIN = () => _gAdmin || (_gAdmin = makeGalleryAdmin({ isAdmin: (req, env) => ADMIN().isAdmin(req, env), logWrites }));   // Gallery admin, owner only (src/gallery-admin.js)
 let _blog; const BLOG = () => _blog || (_blog = makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, onReadEnd: (env, id) => P3().award(env, id, "leseratte"), chapterExists: async (env, s, n) => osSeries(await writingAll(env, "de")).some((se) => se.slug === s && se.chapters.some((c) => c.n === n)) }));
 let _vipq; const VIPQ = () => _vipq || (_vipq = makeVip({ json, getUser, safeEq, MAIN, MCD }));
 async function mcData(env) {
@@ -1110,14 +1113,14 @@ function osLegacy(bare, all) {
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
-  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null, newsItem = null, blogDoc = false;
+  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null, newsItem = null, blogDoc = false, galleryShare = null;
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
   // Verwaltung: the window and every entry point (icon, start menu, quick sheet, ✎) exist only for admins. Only a
   // session cookie costs the check (no cookie: no D1 read).
   const adm = k === "admin" || /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await ADMIN().isAdmin(req, env).catch(() => ({ err: 500 })) : { err: 401 };
   if (k === "admin") {
     if (adm.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + url.pathname)}`, "cache-control": "no-store" } });
-    if (adm.err || (route.m?.[1] === "studio" && (!isSiteOwner(adm.user, env) || route.m[2]))) k = "notfound";
+    if (adm.err || ((route.m?.[1] === "studio" || route.m?.[1] === "gallery") && (!isSiteOwner(adm.user, env) || route.m[2]))) k = "notfound";
     else { priv = true; content.admin = `<p class="pad">${de ? "Die Verwaltung braucht JavaScript." : "The admin needs JavaScript."}</p>`; }
   }
   if (k === "blog-edit") {
@@ -1204,6 +1207,13 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     else k = "notfound";
   }
   else if (k === "text") { content.text = osText(lang, route.item, route.item.html || ""); title = route.item.title; }
+  else if (k === "gallery") {
+    // Public artwork only (src/gallery.js): an unknown folder or picture, a draft or a withdrawn piece is the 404 window.
+    const view = galleryRoute(route.m, url.searchParams);
+    const g = view && osGallery(lang, await loadGallery(env), view, `/design/nwebos-icons.svg?v=${AV}`);
+    if (!g || g.status === 404) k = "notfound";
+    else { content.gallery = g.html; galleryShare = g.share; if (g.type === "item" || g.type === "folder") title = `${g.title} · ${de ? "Galerie" : "Gallery"}`; }
+  }
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
   // The desktop contains the same Projects folder as its direct route. Check
   // availability for both. Other apps fetch a fresh folder on first open.
@@ -1217,7 +1227,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const profile = k === "chirp" && route.m ? profileMeta(route.m[1], lang) : null;
   if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams), profile: profile?.area || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas, recent: publications }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null, doc: blogDoc });
+  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas, recent: publications }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null, doc: blogDoc, gallery: k === "gallery" ? galleryShare : null });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language, x-nwebos-section", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
@@ -1465,9 +1475,13 @@ async function route(req, env, ctx) {
     if (siteHost === MAIN && p === "/api/guestbook/report") return guestbookReport(req, env);
     if (siteHost === MAIN && p === "/api/guestbook/heart") return guestbookHeart(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
+    if (siteHost === MAIN && (p === "/api/admin/gallery" || p.startsWith("/api/admin/gallery/"))) return GADMIN().api(req, env, url);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
+    // Gallery pictures and wallpapers (migration 0035, src/gallery.js): public artwork only, cached.
+    if (siteHost === MAIN && p.startsWith("/api/gallery/img/")) return serveGalleryImage(req, env, ctx, p.slice(17));
+    if (siteHost === MAIN && p.startsWith("/api/gallery/wall/")) { const [c, s, extra] = p.slice(18).split("/"); return extra === undefined ? galleryWall(req, env, c, s) : new Response(null, { status: 404 }); }
     if (siteHost === MAIN && p.startsWith("/api/img/")) return BLOG().image(req, env, p.slice(9));   // pictures in posts and texts (migration 0033)
     if (p === "/api/blog" || p.startsWith("/api/blog/")) { const r = await BLOG().api(p, req, env, url); if (r) return r; }
     // ---- Feeds (Creative Hub, phase 3b) ----
@@ -1547,6 +1561,9 @@ export default {
       if (await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pixelwand_board'").first()) {
         await maintainPixelwand(env.DB);
       }
+      // Gallery: a scheduled picture that asked for a Chirp note gets it within the hour after it goes public.
+      const notes = await announceDue(env).catch((e) => { console.error("gallery notes failed", e && e.stack || e); return 0; });
+      if (notes) console.log("gallery notes", notes);
     }
     catch (e) { console.error("purge failed", e && e.stack || e); throw e; }
   },

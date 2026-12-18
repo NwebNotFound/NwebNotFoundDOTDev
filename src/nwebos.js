@@ -50,6 +50,8 @@ export const APPS = [
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 820, h: 600, x: 200, y: 30, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 646, x: 190, y: 60, win: true, inline: true, module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 546, x: 300, y: 50, win: true },
+  // Gallery (T-99, src/gallery.js): Explorer folders and a picture viewer. /gallery/<folder>[/<picture>] is the same window.
+  { k: "gallery", path: "/gallery", re: /^\/gallery\/([a-z0-9][a-z0-9-]{0,39})(?:\/([a-z0-9][a-z0-9-]{0,79}))?$/, de: "Galerie", en: "Gallery", w: 900, h: 620, x: 160, y: 30, win: true, module: "/design/nwebos-gallery.js", keywords: "galerie gallery bilder pictures fotos art kunst artwork wallpaper hintergrund pixel pixel-art illustration" },
   // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
   // redirect to it (worker.js), so old links, feeds and bookmarks land on the matching tab.
   { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|minecraft|pixelwall|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
@@ -66,7 +68,7 @@ export const EXTRA = [
   { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}|writing\/\d{1,9}))?$/, de: "Editor", en: "Editor", w: 920, h: 606, x: 180, y: 20, module: "/design/nwebos-editor.js" },
   // Verwaltung (mockups/nwebos/apps/admin): admin only, checked by the worker on every request; client
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
-  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
+  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio|gallery)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
   { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 600, x: 200, y: 30 },
   // One news entry as an article (src/nwebos-apps.js newsPost): what an RSS item links to. The worker resolves the ID
   // against the public timeline; percent-encoded slugs name entries without a permanent ID.
@@ -285,7 +287,7 @@ function searchIndex(lang, admin = false, pixelwand = false, game = null) {
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
-export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null, news = null, doc = false } = {}) {
+export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null, news = null, gallery = null, doc = false } = {}) {
   lang = lang === "en" ? "en" : "de";
   // `doc`: a published blog post served as a document (like a news article), see blogDocument.
   const blogDoc = doc && app === "blog-post" && article?.status === "published";
@@ -347,8 +349,13 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
   const item = app === "chirp-post" && status === 200 && news ? news : null;
   const cardKey = item && Object.hasOwn(SHARE, item.card) ? item.card : status === 200 && profile ? profile.card : status === 200 && Object.hasOwn(SHARE, app) ? app : "home", card = SHARE[cardKey][lang];
   const story = (app === "chapter" || app === "text") && status === 200 && winTitle;
-  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : item ? item.desc : profile ? profile.bio : card.desc;
-  const share = story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
+  const desc = app === "gallery" && status === 200 && gallery?.desc ? gallery.desc : story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : item ? item.desc : profile ? profile.bio : card.desc;
+  // A gallery picture or folder shares its own picture (src/gallery.js osGallery: public artwork only).
+  const pic = app === "gallery" && status === 200 && gallery?.image ? gallery : null;
+  const share = pic ? `<meta property="og:type" content="${pic.canonical ? "article" : "website"}"><meta property="og:url" content="${pic.canonical ? `https://${MAIN_HOST}${lang === "en" ? "/en" : ""}${esc(pic.canonical)}` : alt(lang)}">
+${pic.published ? `<meta property="article:published_time" content="${esc(pic.published)}">` : ""}<meta property="og:image" content="${/^https:/.test(pic.image) ? "" : `https://${MAIN_HOST}`}${esc(pic.image)}">
+${pic.width ? `<meta property="og:image:width" content="${Number(pic.width)}"><meta property="og:image:height" content="${Number(pic.height)}">` : ""}<meta property="og:image:alt" content="${esc(pic.alt)}">
+<meta name="twitter:card" content="summary_large_image">` : story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
 <meta property="og:url" content="https://${MAIN_HOST}/${lang === "en" ? "en" : "de"}${esc(path)}">` :
     app !== "blog-post" ? `${item ? `<meta property="og:type" content="article"><meta name="author" content="${esc(item.author)}">
 <meta property="article:published_time" content="${esc(item.published)}">` : `<meta property="og:type" content="website">`}<meta property="og:url" content="${alt(oneLang || lang)}">
@@ -374,12 +381,12 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
   const stBalloon = st ? `<div class="balloon" id="tstb" data-status="${st.key}" hidden><p class="bh">${ic(st.ic)}<b>Nils</b>${st.since ? `<time datetime="${esc(st.since)}" data-since></time>` : ""}</p><p class="bt">${esc(st.text)}</p>${stLink}<button type="button" class="bx" aria-label="${t.stClose}"><span aria-hidden="true">×</span></button></div>` : "";
   const trayIc = (k, cls) => ic(k, 16, "ic " + cls);
   const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand, cardBound), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
-  const meta = `<title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
+  const meta = `<title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${pic?.canonical ? `https://${MAIN_HOST}${lang === "en" ? "/en" : ""}${esc(pic.canonical)}` : alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
 ${profile ? `<link rel="alternate" type="application/rss+xml" title="${esc(profile.name)} · Chirp" href="${esc(profile.feed)}">` : ""}<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What’s new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
-<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : item ? item.title : story || title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : item ? item.title : app === "gallery" && gallery?.title ? gallery.title : story || title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:site_name" content="NwebOS">${share}`;
   // A news article (/chirp/post/<id>) is what an RSS item opens: a plain document a reader view converts (Safari, Feeeed,
   // Readability), in the NwebOS look, with the ways back to the desktop and Chirp. Not the desktop shell.
@@ -397,7 +404,7 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <link rel="stylesheet" href="/design/nwebos-secrets.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-guestbook.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-chirp.css?v=${AV}">
-<link rel="stylesheet" href="/design/nwebos-desktop.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-control-panel.css?v=${AV}">` : ""}
+<link rel="stylesheet" href="/design/nwebos-desktop.css?v=${AV}">${app === "gallery" ? `<link rel="stylesheet" href="/design/nwebos-gallery.css?v=${AV}">` : ""}${admin ? `<link rel="stylesheet" href="/design/nwebos-control-panel.css?v=${AV}">` : ""}
 <script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos-secrets.js?v=${AV}" defer></script><script src="/design/nwebos-sync.js?v=${AV}" defer></script><script src="/design/nwebos-menus.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
 <a class="skip" href="#apps">${t.skip}</a>
 <div id="boot" class="scr" hidden><div class="bootin"><div class="blogo">${ic("cat", 72)}<span><b>Nweb</b>OS</span></div><div class="bbar"><i></i><i></i><i></i></div><p>${t.boot}</p></div><span class="bcopy">© {{Y}} Nils Weberruß</span></div>
