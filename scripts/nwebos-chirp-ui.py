@@ -610,7 +610,8 @@ def profile_cardbound_retry(br):
         retry = head.locator("[data-ch-retry]")
         expect(retry).to_be_visible(); expect(retry).to_have_text("Retry" if en else "Erneut versuchen")
         assert retry.get_attribute("href").endswith("/chirp/@cardbound"), retry.get_attribute("href")
-        assert retry.bounding_box()["height"] >= (44 if en else 36) - 1
+        # the window may still be scaling in (open animation): wait for the settled size instead of one early measurement
+        pg.wait_for_function("([el, min]) => el.getBoundingClientRect().height >= min", arg=[retry.element_handle(), (44 if en else 36) - 1], timeout=3000)
         expect(head.locator(".ch-st")).to_have_count(0)   # no numbers at all: not "0 posts" next to a load error
         shot(pg, f"chirp-profile-@cardbound-retry-{'390' if en else '1280'}-{'en' if en else 'de'}.png")
         close_static_context(c)
