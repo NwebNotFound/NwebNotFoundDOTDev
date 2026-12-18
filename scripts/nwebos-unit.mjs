@@ -298,7 +298,17 @@ for (const a of APPS.filter((x) => x.win)) assert.ok(home.includes(`data-open="$
   assert.ok(!home.includes('class="lbar"') && !/<div class="tray">.*class="lang"/s.test(home.split("<footer")[1]) && home.includes('class="nfy"') && home.includes('title="Anmelden mit Discord"'), "tray: no language band, notification area, sign-in provider tooltip");
   assert.ok(nwebosPage({ lang: "en" }).includes('title="Sign in with Discord"') && home.includes('<span class="tguest">') && !/class="dsc"/.test(home), "guest icon, no Discord tile in the tray");
   assert.match(home, /<nav class="lang" data-lang="de" aria-label="Sprache"><a href="\/de" hreflang="de" lang="de" aria-current="true">DE<\/a><a href="\/en" hreflang="en" lang="en">EN<\/a><\/nav>/, "language links unchanged");
-  assert.ok(home.includes('aria-label="NwebOS – Startbildschirm"') && nwebosPage({ lang: "en" }).includes('aria-label="NwebOS – Home screen"'), "phone home button names its visible label");
+  // T-76 phone dock: a toolbar of four labelled slots (Start, Windows, Search, clock = quick menu); each name starts with its visible label.
+  const enHome = nwebosPage({ lang: "en" });
+  const dock = (page) => /<div class="mbar" role="toolbar"[^>]*>(.*?)<\/div><\/footer>/s.exec(page)[1];
+  assert.ok(home.includes('<div class="mbar" role="toolbar" aria-label="Taskleiste">') && enHome.includes('<div class="mbar" role="toolbar" aria-label="Taskbar">'), "dock is a named toolbar");
+  assert.equal((dock(home).match(/<button type="button" class="dk/g) || []).length, 4, "four dock slots");
+  assert.ok(dock(home).includes('aria-label="Start – Startbildschirm"') && dock(enHome).includes('aria-label="Start – Home screen"'), "Start names its visible label");
+  assert.ok(/data-wins[^>]*aria-label="Fenster">.*<span class="dl">Fenster<\/span>/.test(dock(home)) && /data-wins[^>]*aria-label="Windows">.*<span class="dl">Windows<\/span>/.test(dock(enHome)), "Windows slot DE/EN");
+  assert.ok(dock(home).includes('<span class="dl">Suche</span>') && dock(enHome).includes('<span class="dl">Search</span>'), "Search slot DE/EN");
+  assert.ok(dock(home).includes('data-quick aria-haspopup="dialog"') && dock(home).includes('<time class="dl" data-qclock>'), "the clock is the quick menu's label");
+  assert.ok(!/t-sun|t-moon|s-on|s-off|mlang/.test(dock(home)), "no separate tray icons in the dock");
+  assert.ok(dock(home).includes("#i-tray-wins") && dock(home).includes("#i-tray-find"), "dock icons come from the sprite");
   assert.match(home, /<div class="smbot"><nav class="lang" data-lang="de"[^>]*>.*?<\/nav><button type="button" data-egg="logout">Abmelden<\/button><button type="button" data-egg="shutdown" class="sd">Herunterfahren<\/button>/, "Start menu footer: language, sign out, shut down");
   assert.match(nwebosPage({ lang: "en" }), /data-egg="logout">Sign out<\/button><button type="button" data-egg="shutdown" class="sd">Shut down</);
   assert.match(home, /<ul class="side">.*<a href="\/chirp" data-open="chirp">.*<span>Chirp<\/span>/s, "the start menu's What's New entry is Chirp");

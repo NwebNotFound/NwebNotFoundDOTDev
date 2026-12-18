@@ -94,6 +94,7 @@ const T = {
     minimize: "Minimieren", maximize: "Maximieren", restoreWin: "Wiederherstellen", close: "Schließen", back: "Zurück", menu: ["Datei", "Bearbeiten", "Ansicht", "Hilfe"],
     signInDiscord: "Anmelden mit Discord", dayTip: "Tag · klicken für Nacht", nightTip: "Nacht · klicken für Tag", sndOn: "Ton an", sndOff: "Ton aus", minimised: "(minimiert)",
     stName: "Nils: ", stSince: "seit", stMore: "Ansehen ›", stClose: "Hinweis schließen", quick: "Schnellmenü: Konto, Tag/Nacht, Ton, Sprache",
+    dock: "Taskleiste", dkWins: "Fenster", dkSearch: "Suche",
   },
   en: {
     skip: "Skip to content", boot: "Click or press a key to skip",
@@ -107,6 +108,7 @@ const T = {
     minimize: "Minimise", maximize: "Maximise", restoreWin: "Restore", close: "Close", back: "Back", menu: ["File", "Edit", "View", "Help"],
     signInDiscord: "Sign in with Discord", dayTip: "Day · click for night", nightTip: "Night · click for day", sndOn: "Sound on", sndOff: "Sound off", minimised: "(minimised)",
     stName: "Nils: ", stSince: "since", stMore: "Take a look ›", stClose: "Close notice", quick: "Quick menu: account, day/night, sound, language",
+    dock: "Taskbar", dkWins: "Windows", dkSearch: "Search",
   },
 };
 
@@ -406,7 +408,7 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <div class="smbot"><nav class="lang" data-lang="${lang}" aria-label="${t.lang}"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${lang === "de" ? ' aria-current="true"' : ""}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a></nav><button type="button" data-egg="logout">${t.logout}</button><button type="button" data-egg="shutdown" class="sd">${t.shutdown}</button></div></div>
 <footer class="task"><button id="startb" type="button" aria-expanded="false" aria-controls="startm" aria-label="NwebOS – ${t.start}">${ic("cat", 22)}<span>NwebOS</span></button><div id="tbtns" role="tablist" aria-label="${t.openWins}"></div>
 <div class="tray"><div class="nfy">${stBtn}<button id="thm" type="button" aria-label="${t.theme}" aria-pressed="false">${trayIc("tray-sun", "t-sun")}${trayIc("tray-moon", "t-moon")}</button><button id="snd" type="button" aria-pressed="true" aria-label="${t.sound}">${trayIc("tray-vol", "s-on")}${trayIc("tray-mute", "s-off")}</button><a class="tacct" href="${esc(href(lang, "/profile"))}" data-open="profile" data-tacct aria-label="${lang === "en" ? "Sign in" : "Anmelden"}" title="${t.signInDiscord}"><span class="tguest">${ic("tray-guest")}</span></a><time id="clock"></time></div></div>
-${stBalloon}<nav class="mbar" aria-label="NwebOS"><button type="button" data-home aria-label="NwebOS – ${t.home}">${ic("cat", 22)}<span>NwebOS</span></button><span id="mtitle">NwebOS</span><button type="button" class="msrch" data-msearch aria-label="${t.search}">${ic2("search")}</button><button type="button" class="mme" data-quick aria-haspopup="dialog" aria-label="${t.quick}">${st ? `<span class="mst">${ic(st.ic)}</span>` : ""}${trayIc("tray-sun", "t-sun")}${trayIc("tray-moon", "t-moon")}${trayIc("tray-vol", "s-on")}${trayIc("tray-mute", "s-off")}<b class="mlang" aria-hidden="true">${lang.toUpperCase()}</b><span class="tguest">${ic("tray-guest")}</span><span class="mav"><img alt="" src="data:," width="20" height="20" data-qav></span><time data-qclock></time></button><time id="mclock"></time></nav></footer></div>
+${stBalloon}<div class="mbar" role="toolbar" aria-label="${t.dock}"><button type="button" class="dk" data-home aria-label="Start – ${t.home}">${ic("cat", 32)}<span class="dl">Start</span></button><button type="button" class="dk" data-wins aria-haspopup="dialog" aria-label="${t.dkWins}">${ic("tray-wins", 32)}<b class="dct" data-wcount hidden></b><span class="dl">${t.dkWins}</span></button><button type="button" class="dk msrch" data-msearch>${ic("tray-find", 32)}<span class="dl">${t.dkSearch}</span></button><button type="button" class="dk mme" data-quick aria-haspopup="dialog" aria-label="${t.quick}">${st ? `<span class="mst">${ic(st.ic)}</span>` : ""}<span class="tguest">${ic("tray-guest", 32)}</span><span class="mav"><img alt="" src="data:," width="32" height="32" data-qav></span><time class="dl" data-qclock></time></button><span id="mtitle" hidden>NwebOS</span><time id="mclock" hidden></time></div></footer></div>
 <main id="apps">${sections}</main>${tpl}<template id="ic-awards">${trophy()}</template>${admQ}
 <script type="application/json" id="os-l">${JSON.stringify(L).replace(/</g, "\\u003c")}</script>
 <noscript><p class="nojs-note">${t.nojs}</p></noscript>
