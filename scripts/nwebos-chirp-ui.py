@@ -328,6 +328,9 @@ def links_saved_search(br):
     print("PASS Chirp permalinks (copy, open, marked, missing), Saved (this browser, reload, remove) and Search (typing, address, reload, visitor posts) at 1280 and 390, 44px targets at 390")
 
 
+# The blog's name link in the timeline: a plain row or the header of a grouped day (several posts on one day are
+# one row whose single posts stay hidden until it is opened, as in the full suite).
+BLOG_NAME = '.ch-tl .ch-by a[data-ch-prof-go="blog"]:visible'
 HANDLES = {"nwebos": ("website", "NwebOS"), "music": ("music", None), "blog": ("blog", "Blog"), "writing": ("stories", None), "cardbound": ("cardbound", "Card Bound")}
 PROFILE_NAME = {"website": ("NwebOS", "NwebOS"), "music": ("Musik", "Music"), "blog": ("Blog", "Blog"), "stories": ("Texte", "Writing"), "cardbound": ("Card Bound", "Card Bound")}
 
@@ -391,7 +394,7 @@ def profile_navigation(br):
         pg.goto(url, wait_until="load"); at(pg, "all")
         pg.on("request", lambda r: requests.append(r.url) if "/api/" in r.url or r.resource_type == "document" else None)
         win = chirp(pg); nav = win.get_by_role("navigation", name="Chirp")
-        blog_link = win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator('.ch-by a[data-ch-prof-go="blog"]')
+        blog_link = win.locator(BLOG_NAME).first
         # The filter shows posts only: no profile card inside.
         nav.locator('a[data-ch-f="reading"]').click(); at(pg, "reading")
         expect(win.locator("[data-ch-prof]:visible")).to_have_count(0)
@@ -408,13 +411,13 @@ def profile_navigation(br):
         pg.go_forward(); at_profile(pg, "blog", "blog", en)
         # Back to Chirp returns to the filter the visitor came from and focus to the link that opened it.
         nav.locator('a[data-ch-f="reading"]').click(); at(pg, "reading")
-        win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator('.ch-by a[data-ch-prof-go="blog"]').click()
+        win.locator(BLOG_NAME).first.click()
         at_profile(pg, "blog", "blog", en)
         win.locator("a[data-ch-back]:visible").click(); at(pg, "reading")
         expect(win.locator('.ch-by a[data-ch-prof-go="blog"]:visible').first).to_be_focused()
         assert pg.url.endswith("f=reading"), pg.url
         # The picture links there too, a filter leaves the profile, Writing is its own profile.
-        win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator("a.ch-av").click(); at_profile(pg, "blog", "blog", en)
+        win.locator('.ch-tl a.ch-av[data-ch-prof-go="blog"]:visible').first.click(); at_profile(pg, "blog", "blog", en)
         nav.locator('a[data-ch-f="updates"]').click(); at(pg, "updates"); expect(win.locator("[data-ch-prof]:visible")).to_have_count(0)
         # A modifier click stays a link: its href is the profile page.
         href = win.locator('.ch-tl > li > ul > li[data-t="website"]:visible').first.locator('.ch-by a[data-ch-prof-go]').get_attribute("href")
@@ -471,7 +474,7 @@ def profile_keyboard(br):
     btn = win.locator("[data-ch-copy]:visible")
     assert btn.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none'"), "visible focus ring on the actions"
     pg.keyboard.press("Tab")
-    assert pg.evaluate("document.activeElement.closest('.ch-row, .ch-pinned') !== null || document.activeElement.matches('.ch-ti a')"), "next stop is the timeline"
+    assert pg.evaluate("document.activeElement.closest('.ch-row, .ch-grp, .ch-pinned') !== null || document.activeElement.matches('.ch-ti a')"), "next stop is the timeline"
     # Enter on a row's name link opens that profile and moves focus to its heading
     pg.goto(f"https://{H}/en/chirp", wait_until="load")
     link = win.locator('.ch-tl > li > ul > li[data-t="website"]:visible').first.locator('.ch-by a[data-ch-prof-go]'); link.focus(); pg.keyboard.press("Enter")
@@ -527,7 +530,7 @@ def name_marks(br):
             pg.evaluate("document.querySelector('.chirp').style.zoom = 1")
             shot(pg, f"chirp-feed-1280-{'en' if en else 'de'}{'-night' if night else ''}.png")
             # the profile header
-            win.locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator('.ch-by a[data-ch-prof-go]').click()
+            win.locator(BLOG_NAME).first.click()
             got = pg.evaluate(MARK_JS, [".ch-pn .ch-nm", 1])
             assert got and abs(got[0]["centre"] - got[0]["mixed"]) <= 2.0 and got[0]["h"] in (24.0,), got
             n += 1
@@ -540,7 +543,7 @@ def name_links(br):
     """No underline on a name at rest; a thin one on hover (fine pointer) and keyboard focus; none sticks on touch."""
     c = ctx_for(br, 1280, 800); pg = c.new_page()
     pg.goto(f"https://{H}/en/chirp", wait_until="load")
-    link = chirp(pg).locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator(".ch-by a[data-ch-prof-go]")
+    link = chirp(pg).locator(BLOG_NAME).first
     def deco(l):
         return l.evaluate("e => { const s = getComputedStyle(e); return [s.textDecorationLine, s.textDecorationThickness, s.textUnderlineOffset, s.outlineStyle] }")
     line, thick, off, outline = deco(link)
@@ -555,7 +558,7 @@ def name_links(br):
     close_static_context(c)
     c = ctx_for(br, 390, 844, touch=True); pg = c.new_page()
     pg.goto(f"https://{H}/en/chirp", wait_until="load")
-    link = chirp(pg).locator('.ch-tl .ch-row[data-t="blog"]:visible').first.locator(".ch-by a[data-ch-prof-go]")
+    link = chirp(pg).locator(BLOG_NAME).first
     assert not pg.evaluate("matchMedia('(hover:hover)').matches"), "touch has no hover"
     link.hover()
     assert deco(link)[0] == "none", "no sticky underline on touch"
@@ -579,7 +582,7 @@ def profile_header(br):
             g = head.evaluate("""e => { const r = s => e.querySelector(s).getBoundingClientRect(), ban = r('.ch-ban'), pav = r('.ch-pav'), who = r('.ch-who'),
               bio = r('.ch-bio'), pa = r('.ch-pa'), top = r('.ch-top'), st = e.querySelector('.ch-st');
               return { ban: ban.height, pavLeft: pav.left, whoLeft: who.left, whoTop: who.top, pavBottom: pav.bottom, bioW: bio.width, topW: top.width, bioLines: Math.round(bio.height / parseFloat(getComputedStyle(e.querySelector('.ch-bio')).lineHeight)),
-                paTop: pa.top, bioBottom: bio.bottom, paLeft: pa.left, topLeft: top.left, stTop: st ? st.getBoundingClientRect().top : null, hasPosts: !!st && /\d/.test(st.textContent), head: top.bottom - e.getBoundingClientRect().top } }""")
+                paTop: pa.top, bioBottom: bio.bottom, paLeft: pa.left, topLeft: top.left, stTop: st ? st.getBoundingClientRect().top : null, hasPosts: !!st && /\\d/.test(st.textContent), head: top.bottom - e.getBoundingClientRect().top } }""")
             assert g["ban"] <= 80, g
             assert g["whoLeft"] > g["pavLeft"] or width <= 390, g   # the name sits beside the picture
             assert g["bioW"] >= g["topW"] - 28 - 1, ("the bio uses the whole column", g)
@@ -641,7 +644,7 @@ def profiles(br):
         # Following shows that source's posts.
         following.click(); at(pg, "following"); expect(head).to_be_hidden()
         expect(win.locator('.ch-tl .ch-row[data-t="website"]:visible').first).to_be_visible()
-        expect(win.locator('.ch-tl .ch-row[data-t="blog"]:visible')).to_have_count(0)
+        expect(win.locator('.ch-tl [data-t="blog"]:visible')).to_have_count(0)
         # Something newer than the last visit: a dot (and words for screen readers) until Following is opened.
         # Leave Following first: a live refresh while it is open marks its newest entry as seen.
         nav.locator('a[data-ch-f="all"]').click()
