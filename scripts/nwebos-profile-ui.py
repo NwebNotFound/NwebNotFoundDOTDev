@@ -63,21 +63,21 @@ with sync_playwright() as p:
         assert pg.locator(".win.focus #p3-over [data-open=chirp][href*='tab=guestbook']").count() == 1, (nm, "duplicate guestbook action")
         assert pg.locator(".win.focus .p3-tag").evaluate("e=>getComputedStyle(e).transform==='none'"), (nm, "account heading")
         assert pg.evaluate("document.documentElement.scrollWidth") <= width, (nm, "horizontal scroll")
-        assert pg.locator(".win.focus .p3-stat").count() == 4 and pg.locator(".win.focus .p3-tabs [role=tab]").count() == 4, nm
+        assert pg.locator(".win.focus .p3-stat").count() == 4 and pg.locator(".win.focus .p3-tabs [role=tab]").count() == 5, nm
         low = pg.evaluate(CONTRAST, [[".win.focus .p3-stat b", 7], [".win.focus .p3-stat", 4.5], [".win.focus .p3-card h3", 4.5], [".win.focus .p3-tabs button", 4.5], [".win.focus .p3-priv", 4.5]])
         assert not low, (nm, "contrast", low)
         shot(pg, nm + "-overview.png")
-        for k in ("games", "badges", "set"):
+        for k in ("games", "badges", "pub", "set"):
             tab(pg, k)
             assert pg.locator(f'.win.focus .p3-tabs [data-pane="p3-{k}"]').get_attribute("aria-selected") == "true" and pg.locator(f".win.focus #p3-{k}").is_visible(), (nm, k)
             assert pg.evaluate("document.documentElement.scrollWidth") <= width, (nm, k, "horizontal scroll")
             if k == "badges":
                 low = pg.evaluate(CONTRAST, [[".win.focus .p3-bdg b", 4.5], [".win.focus .p3-bdg small", 4.5]]); assert not low, (nm, "badge contrast", low)
-            if k == "set":
+            if k in ("set", "pub"):
                 low = pg.evaluate(CONTRAST, [[".win.focus .p3-row b", 4.5], [".win.focus .p3-row small", 4.5], [".win.focus .p3-grp h4", 4.5]]); assert not low, (nm, "settings contrast", low)
             shot(pg, f"{nm}-{k}.png")
         c.unroute_all(behavior="ignoreErrors"); c.close()
-    print("PASS 375/430/1280 day+night: 4 stats, 4 tabs, no horizontal scroll, stat contrast >= 7:1, labels >= 4.5:1")
+    print("PASS 375/430/1280 day+night: 4 stats, 5 tabs, no horizontal scroll, stat contrast >= 7:1, labels >= 4.5:1")
 
     # interactions (375): "alle Werte" switches to Spiele; switches + theme save to the account; RSS + delete sheets
     c = ctx_for(br, 375); pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))

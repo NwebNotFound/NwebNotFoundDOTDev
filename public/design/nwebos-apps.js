@@ -739,6 +739,7 @@
       $("[data-p3-merge-text]", card).textContent = T("Du hast vor dem Anmelden ", "Before signing in you played ") + parts.join(T(" und ", " and ")) + T(" gespielt. Sollen sie zu deinem Konto?", ". Add them to your account?");
       card.hidden = false;
     }
+    $$("[data-p3-pub]", root).forEach(initPublicForm);
     NwebOS.showAchievements?.(root);
     // Signed accounts use the server clock. A guest gets the same Berlin hours
     // locally, without sending a request. Don't award restored hidden windows.
@@ -750,6 +751,45 @@
     else post("/api/profile/badges/night", {}).then(function (r) {
       if (r.s === 200) NwebOS.unlock?.("nacht", { account: true, quiet: !r.j.unlocked });
     }).catch(function () {});
+  }
+  /* Mein Profil > Öffentlich (src/public-profile.js): saves in place; without JS the form posts and comes back. */
+  var PUB_ERR = {
+    handle: ["Die Adresse braucht 3 bis 24 Zeichen: a–z, 0–9, - und _, am Anfang und Ende ein Buchstabe oder eine Ziffer.", "The address needs 3 to 24 characters: a–z, 0–9, - and _, starting and ending with a letter or digit."],
+    reserved: ["Diese Adresse ist reserviert. Nimm bitte eine andere.", "That address is reserved. Please pick another one."],
+    taken: ["Diese Adresse hat schon jemand. Nimm bitte eine andere.", "Someone already has that address. Please pick another one."],
+    favourites: ["Höchstens drei Favoriten pro Liste.", "At most three favourites per list."],
+    cardbound: ["Das ist kein Card-Bound-Profillink. Kopiere ihn im Spiel unter Profil > Privatsphäre.", "That is not a Card Bound profile link. Copy it in the game under Profile > Privacy."],
+    unavailable: ["Öffentliche Profile sind noch nicht eingerichtet.", "Public profiles are not set up yet."]
+  };
+  function initPublicForm(form) {
+    if (form.dataset.ready) return; form.dataset.ready = "1";
+    var status = $("[data-p3-pub-status]", form);
+    function limit() { $$("[data-p3-fav]", form).forEach(function (fs) { var boxes = $$("input", fs), n = boxes.filter(function (x) { return x.checked; }).length; boxes.forEach(function (x) { x.disabled = !x.checked && n >= 3; }); }); }
+    limit();
+    form.addEventListener("change", function (e) { if (e.target.closest("[data-p3-fav]")) limit(); });
+    function say(kind, text) { $$(".p3-pubnote:not([data-p3-pub-status])", form).forEach(function (x) { x.remove(); }); status.hidden = false; status.className = "p3-pubnote " + kind; status.setAttribute("role", kind === "err" ? "alert" : "status"); status.textContent = text; }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var h = $("[name=handle]", form), handle = h.value.trim().toLowerCase(); h.value = handle;
+      if (!/^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/.test(handle)) { say("err", T.apply(null, PUB_ERR.handle)); h.focus(); return; }
+      var all = function (n) { return $$('[name="' + n + '"]:checked', form).map(function (x) { return x.value; }); };
+      var show = {}; $$('[name="show"]', form).forEach(function (x) { show[x.value] = x.checked; });
+      var radio = function (n) { var r = $('[name="' + n + '"]:checked', form); return r ? r.value : undefined; };
+      var body = { public: $('[name="public"]', form).checked, handle: handle, show: show, idx: $('[name="idx"]', form).checked, frame: radio("frame"), bg: radio("bg"), fp: all("fp"), fm: all("fm"), cb: $('[name="cb"]', form).value.trim() };
+      var btn = $("button[type=submit]", form); btn.disabled = true; form.setAttribute("aria-busy", "true");
+      post("/api/profile/public", body).then(function (r) {
+        btn.disabled = false; form.removeAttribute("aria-busy");
+        if (r.s === 200 && r.j.ok) {
+          var page = (EN ? "/en" : "") + r.j.path, view = $("[data-p3-pub-view]", form), prev = $("[data-p3-pub-prev]", form);
+          view.href = page; prev.href = page + "?preview"; view.hidden = !r.j.public; prev.hidden = !!r.j.public;
+          say("ok", r.j.public ? T("Gespeichert. Deine Seite ist öffentlich: nwebnotfound.dev", "Saved. Your page is public: nwebnotfound.dev") + r.j.path : T("Gespeichert. Deine Seite ist privat.", "Saved. Your page is private."));
+        } else {
+          var k = r.j && (r.j.unavailable ? "unavailable" : r.j.error);
+          say("err", PUB_ERR[k] ? T.apply(null, PUB_ERR[k]) : T("Nicht gespeichert – nochmal versuchen.", "Not saved – try again."));
+          if (k === "handle" || k === "reserved" || k === "taken") h.focus();
+        }
+      }).catch(function () { btn.disabled = false; form.removeAttribute("aria-busy"); say("err", T("Nicht gespeichert – nochmal versuchen.", "Not saved – try again.")); });
+    });
   }
   new MutationObserver(function (ms) { ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.classList && n.classList.contains("win")) initWin(n); }); }); }).observe($("#wins"), { childList: true });
   /* another device changed follows or saved posts (nwebos-sync.js stored them): repaint the open Chirp windows */
@@ -770,7 +810,7 @@
         $$("[role=tab]", grp).forEach(function (tab) { tab.tabIndex = tab === b ? 0 : -1; });
         document.dispatchEvent(new CustomEvent("nwebos:query", {
           detail: { key: "profile", params: b.dataset.pane === "p3-over" ? {} :
-            { tab: b.dataset.pane === "p3-set" ? "settings" : b.dataset.pane.slice(3) }, replace: true }
+            { tab: b.dataset.pane === "p3-set" ? "settings" : b.dataset.pane === "p3-pub" ? "public" : b.dataset.pane.slice(3) }, replace: true }
         }));
       }
       return;

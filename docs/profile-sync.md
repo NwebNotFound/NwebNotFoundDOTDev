@@ -49,7 +49,7 @@ For each setting the account has not stored (no row at all, or an empty field), 
 - **Language.** The account language is adopted only by a device that has no explicit language choice of its own (no `nnf_lang` cookie); a device that chose one keeps it and does not overwrite the account unless it switched after last agreeing with it.
 - **Seen marker.** A followed source stores the newest entry seen. Entry ids cannot be ordered, so the most recently changed marker wins; a device that moves its marker later can move another device's marker back, and an unread dot may reappear there.
 - **Chirp details.** Post ids are slugs, which cannot be ordered, so "newest" uses the time a change was made on a device, not the id. Saved posts store id and title (60 characters) only; at most 200 posts and 40 removals, and the newest are kept if the 8 KB limit comes first (roughly 80 posts with long titles). A post saved on another device shows in the Saved list with its title and no link until it appears in the timeline.
-- **Export and deletion.** `GET /api/profile/export` includes a `sync` list (namespace, revision, time, content). `POST /api/profile/delete` removes the `user_sync` rows with the rest.
+- **Export and deletion.** `GET /api/profile/export` includes a `sync` list (namespace, revision, time, content). `POST /api/profile/delete` removes the `user_sync` rows with the rest. The optional public page (`/u/<handle>`, [public-profile.md](public-profile.md)) reads the `chirp` row only when its owner shows saved posts, and the `badges` row only when they show achievements.
 
 ## Cost per signed-in session
 

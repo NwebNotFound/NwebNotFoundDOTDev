@@ -67,7 +67,7 @@ No new Cloudflare resources, bindings, tables or paid features are involved. Eac
 
 ## What follows the account to other devices
 
-Settings, game stats, badges, Chirp follows and saved posts, and the wallpaper follow a signed-in account across devices. The window layout stays on each device. See [profile-sync.md](profile-sync.md).
+Settings, game stats, badges, Chirp follows and saved posts, and the wallpaper follow a signed-in account across devices. The window layout stays on each device. See [profile-sync.md](profile-sync.md). An optional public page at `/u/<handle>` (private by default) is described in [public-profile.md](public-profile.md).
 
 ## Known limits and follow-ups
 

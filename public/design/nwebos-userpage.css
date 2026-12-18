@@ -1,0 +1,75 @@
+/* A public profile (/u/<handle>, src/public-profile.js): a document like the article page (nwebos-article.css, whose
+   tokens, bar, window and footer it reuses). The cover shows the background the owner chose from the desktop's own
+   wallpapers; the avatar frame is one of four CSS frames. No new art. */
+.up .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.up-main{padding:10px}
+.up-card{background:var(--well);border:1px solid var(--xp-well);overflow-wrap:anywhere}
+.up-cover{height:120px;border-bottom:1px solid var(--xp-well)}
+.up-id{display:flex;align-items:flex-end;gap:16px;margin:-48px 24px 0;position:relative}
+.up-av{position:relative;display:grid;flex:none;width:96px;height:96px;background:var(--well)}
+.up-av>*{grid-area:1/1;width:96px;height:96px}
+.up-av img{object-fit:cover}
+.up-av.up-f-paper{width:auto;height:auto}
+.up-id h1{margin:0 0 2px;font:700 26px/1.2 var(--f);text-wrap:balance}
+.up-id h1:focus{outline:none}
+.up-hd{margin:0 0 6px;color:var(--mut);font-size:15px}
+.up-acts{margin:14px 24px 4px}
+.up-sec{margin:0 24px;padding:16px 0;border-top:1px solid var(--rule)}
+.up-acts+.up-sec{margin-top:14px}
+.up-sec:last-child{padding-bottom:24px}
+.up-sec h2{margin:0 0 10px;font:700 17px/1.3 var(--f)}
+.up-cnt{color:var(--mut);font-weight:400;font-size:14px}
+.up-mut{margin:0;color:var(--mut)}
+.up-list{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.up-list li{display:flex;align-items:center;gap:10px;min-height:36px}
+.up-list a{color:var(--link);text-underline-offset:2px}
+.up-badges{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.up-badges li{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+.up-st{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid var(--xp-well);border-radius:3px;background:var(--c)}
+.up-games{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.up-games h3{display:flex;align-items:center;gap:6px;margin:0 0 6px;font:700 15px var(--f)}
+.up-games dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0}
+.up-games dl div{padding:6px 4px;border:1px solid var(--rule);text-align:center}
+.up-games dt{font-size:12px;color:var(--mut)}
+.up-games dd{margin:0;font:700 18px/1.3 var(--f);font-variant-numeric:tabular-nums}
+.up-cb{display:flex;align-items:center;gap:12px;margin:0}
+.up-cb img{flex:none;image-rendering:pixelated}
+.up-cb a{color:var(--link)}
+.up-prev{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 12px;border:1px solid #b3261e;background:var(--well);font-weight:700}
+.up-note{color:var(--mut)}
+.up-404{display:grid;justify-items:center;gap:6px;padding:36px 24px;text-align:center}
+.up-404 h1{margin:6px 0 0;font:700 22px/1.3 var(--f)}
+.up-404 p{margin:0}
+.up-404 .nd-btn{margin:4px}
+.up a:focus-visible,.up .nd-btn:focus-visible{outline:2px solid var(--xp-hot);outline-offset:2px}
+@media (any-pointer:coarse){.up-list li{min-height:44px}}
+/* frames */
+.up-f-none img,.up-f-none>svg{border-radius:50%}
+.up-f-luna img,.up-f-luna>svg{border:3px solid #1f5bd8;border-radius:6px;box-shadow:inset 0 0 0 1px #5d98f5,0 0 0 1px #0c2f7a}
+.up-f-paper{background:#fffdf6;padding:5px 5px 16px;box-shadow:1px 2px 4px #0006;transform:rotate(-2deg)}
+.up-f-pixel img,.up-f-pixel>svg{image-rendering:pixelated;box-shadow:0 -4px 0 #1b2238,0 4px 0 #1b2238,-4px 0 0 #1b2238,4px 0 0 #1b2238}
+/* backgrounds: the desktop's wallpapers */
+.up-bg-meadow{background:#3d83dc url(/design/desktop/meadow.webp) 50% 62%/cover no-repeat}
+.up-bg-studio{background:#7fb6e8 url(/design/desktop/day.png) 65% 74%/cover no-repeat;image-rendering:pixelated}
+.up-bg-wall{background:#2463d6 url(/design/nwebos-wall-day.svg) center/cover no-repeat}
+.up-bg-solid{background:#23579c}
+[data-theme=summer-night] .up-bg-meadow{background-color:#16224a;background-image:url(/design/desktop/meadow-night.webp)}
+[data-theme=summer-night] .up-bg-studio{background-color:#1b2554;background-image:url(/design/desktop/night.png)}
+[data-theme=summer-night] .up-bg-wall{background-color:#141f52;background-image:url(/design/nwebos-wall-night.svg)}
+[data-theme=summer-night] .up-bg-solid{background:#141e42}
+@media (prefers-color-scheme:dark){:root:not([data-theme=summer-day]) .up-bg-meadow{background-color:#16224a;background-image:url(/design/desktop/meadow-night.webp)}
+:root:not([data-theme=summer-day]) .up-bg-studio{background-color:#1b2554;background-image:url(/design/desktop/night.png)}
+:root:not([data-theme=summer-day]) .up-bg-wall{background-color:#141f52;background-image:url(/design/nwebos-wall-night.svg)}
+:root:not([data-theme=summer-day]) .up-bg-solid{background:#141e42}}
+@media (max-width:700px){
+  .up-main{padding:0}
+  .up-card{border:0}
+  .up-cover{height:96px}
+  .up-id{margin:-40px 16px 0;gap:12px}
+  .up-av,.up-av>*{width:80px;height:80px}
+  .up-id h1{font-size:22px}
+  .up-acts{margin:12px 16px 4px}
+  .up-sec{margin:0 16px}
+  .up-games dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){.up-f-paper{transform:none}}
