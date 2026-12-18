@@ -205,11 +205,10 @@ def search_eggs(browser, width, reduced, lang):
     assert page.url == initial_url
     field.press("Escape")
     expect(wink).to_be_empty()
-    # Phone: the bar's search button only shows while an app covers the launcher; the app went down for the search,
-    # so focus returns to Home and the launcher's own field starts the next search.
-    expect(page.locator("[data-home]") if phone else trigger).to_be_focused()
+    # Phone (T-76): the dock's Search slot is always there, so focus returns to it, like the Start button on a desktop.
+    expect(trigger).to_be_focused()
     if phone:
-        expect(trigger).to_be_hidden()
+        expect(trigger).to_be_visible()
         desktop.tap()
     else:
         desktop.press("Enter")
@@ -258,8 +257,9 @@ def compact_desktop(browser, lang):
 
 
 def crowded_taskbar(browser):
-    # Landscape uses the real taskbar. Force more windows than it can fit.
-    ctx, page = new_page(browser, 740, 360, touch=True)
+    # A touch screen too tall for the phone dock (T-76: 740x360 is a phone on its side and gets the dock) uses the
+    # real taskbar. Force more windows than it can fit.
+    ctx, page = new_page(browser, 740, 560, touch=True)
     page.goto(f"https://{HOST}/en")
     buttons = page.locator("#tbtns [role=tab]")
     for app in ("about", "terminal", "music", "five", "mines", "trash", "portfolio", "blog", "writing"):
@@ -315,7 +315,7 @@ def crowded_taskbar(browser):
     expect(buttons.last).to_have_attribute("aria-selected", "true")
     page.set_viewport_size({"width": 390, "height": 844})
     expect(buttons.last).to_be_hidden()
-    page.set_viewport_size({"width": 740, "height": 360})
+    page.set_viewport_size({"width": 740, "height": 560})
     fully_visible(buttons.last)
     close_static_context(ctx)
     print(f"PASS {ENGINE}: crowded taskbar icon labels, keyboard navigation, activation and phone rotation")
@@ -441,7 +441,8 @@ with sync_playwright() as pw:
             assert pg.evaluate("window.focusedInTap"), "Search focus must be in the initiating tap"
             field, results = pg.locator("#hq"), pg.locator("#hres")
         else:
-            button = pg.locator("#startb")
+            # T-76: a phone on its side shows the dock; its Search opens the Start menu at the search field
+            button = pg.locator("[data-msearch]")
             assert button.bounding_box()["height"] >= 44
             tap_once(pg, button)
             menu = pg.locator("#startm")
@@ -502,7 +503,7 @@ with sync_playwright() as pw:
         else:
             # Test swiping last. Compositor scrolling can continue after touchEnd, so later
             # Search taps must not share a menu that is still moving or being reset.
-            pg.locator("#startb").click()
+            pg.locator("[data-msearch]").click()
             expect(menu).to_be_visible()
             lang = pg.locator("#startm .lang [hreflang=en]").evaluate("e => [e.offsetWidth, e.offsetHeight]")
             assert min(lang) >= 44, lang

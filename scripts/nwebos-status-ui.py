@@ -213,7 +213,13 @@ def task_buttons(br):
 
 
 def coarse(br):
+    # T-76: a phone on its side (844x390) now gets the dock; the coarse desktop taskbar is checked on a touch tablet
     c = ctx_for(br, 844, 390, touch=True, seen="x"); pg = c.new_page()
+    pg.goto(f"https://{H}/en", wait_until="load")
+    expect(pg.locator(".mme .mst")).to_be_visible(); expect(pg.locator("#tst")).to_be_hidden()
+    pg.locator("[data-quick]").tap(); expect(pg.locator(".qs .qst")).to_be_visible()
+    close_static_context(c)
+    c = ctx_for(br, 1024, 600, touch=True, seen="x"); pg = c.new_page()
     pg.goto(f"https://{H}/en", wait_until="load")
     assert round(pg.locator(".task").bounding_box()["height"]) == 48
     for sel in ("#tst", "#thm", "#snd", "[data-tacct]"):
@@ -226,7 +232,7 @@ def coarse(br):
     pg.locator("#tst").tap(); expect(pg.locator("#tstb")).to_be_visible()
     pg.locator("#tstb .bx").tap(); expect(pg.locator("#tstb")).to_be_hidden()
     close_static_context(c)
-    print("PASS coarse pointer 844x390: 48px bar, 44px language links and tray targets, tap opens and closes the balloon")
+    print("PASS 844x390 dock shows the status in the clock slot; coarse pointer 1024x600: 48px bar, 44px language links and tray targets, tap opens and closes the balloon")
 
 
 def phone(br):
@@ -237,7 +243,7 @@ def phone(br):
             pg.evaluate("NwebOS.session && NwebOS.session()")
             expect(pg.locator("[data-quick]")).to_have_class(re.compile(r"\bin\b"))
         expect(pg.locator(".mme .mst")).to_be_visible()
-        expect(pg.locator("[data-msearch]")).to_be_hidden()   # the launcher has its own search field
+        expect(pg.locator("[data-msearch]")).to_be_visible()   # T-76: the dock's Search slot is always there
         pg.locator("[data-quick]").tap()
         row = pg.locator(".qs .qst")
         expect(row).to_be_visible()
@@ -247,9 +253,9 @@ def phone(br):
         row.locator("a").tap()
         expect(pg.locator(".qs")).to_have_count(0)
         expect(pg.locator(".win.focus[data-app=music], .win.focus #app-music, .win.focus").first).to_be_visible()
-        expect(pg.locator("[data-msearch]")).to_be_visible()   # an app covers the launcher: Quick Launch search
+        expect(pg.locator("[data-msearch]")).to_be_visible()
         close_static_context(c)
-    print("PASS phone 390x844: status in the mini tray and the quick sheet, its link opens the app, bar search only over an app")
+    print("PASS phone 390x844: status in the mini tray and the quick sheet, its link opens the app, dock Search always there")
 
 
 with sync_playwright() as p:
