@@ -74,7 +74,7 @@ const PROFILES = {
     link: "https://github.com/NwebNotFound/NwebNotFoundDOTDev", open: ["GitHub", "GitHub"], feed: lang => FEED_URL.topic(lang, "nwebos") },
   server: { f: "updates", name: ["Minecraft-Server", "Minecraft server"], bio: ["Nils’ Minecraft-Server: neue Features, Regeln und Änderungen.", "Nils’ Minecraft server: new features, rules and changes."],
     link: "https://mc.nwebnotfound.dev", open: ["Zum Server", "Open the server"], feed: lang => FEED_URL.follow(lang, ["server"]) },
-  pixelwall: { f: "updates", name: ["Pixelwand", "Pixel Wall"], bio: ["Die gemeinsame Pixelwand: Neues, Regeln und Pflege.", "The shared pixel wall: what is new, the rules and upkeep."],
+  pixelwall: { f: "updates", name: ["Pixelwand", "Pixel Wall"], bio: ["Die gemeinsame Pixelwand: Neuigkeiten zur Wand.", "The shared pixel wall: news about the wall."],
     link: "/pixelwand", open: ["Zur Pixelwand", "Open the pixel wall"], feed: lang => FEED_URL.topic(lang, "pixelwall") },
   music: { f: "music", name: ["Musik", "Music"], bio: ["Tracks und Loops von Nils. Hier abspielen oder im Media Player öffnen.", "Tracks and loops by Nils. Play them here or open the Media Player."],
     link: "/music", open: ["Media Player", "Media Player"], feed: lang => FEED_URL.topic(lang, "music") },

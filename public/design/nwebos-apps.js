@@ -557,7 +557,7 @@
     var post = chirpMark(root, q.get("post"));
     if (post) state = { f: "all", view: "" };
     // An old link (#prof-blog on the filter) opens the profile page: the server cannot see the fragment.
-    var oldProf = /^#prof-(website|music|blog|stories|cardbound)$/.exec(location.hash), prof = chirpProf(root);
+    var oldProf = /^#prof-(website|music|blog|stories|cardbound|server|pixelwall)$/.exec(location.hash), prof = chirpProf(root);
     if (!prof && oldProf && /\/chirp\/?$/.test(location.pathname) && root.closest(".win") && root.closest(".win").classList.contains("focus")) {
       prof = oldProf[1];
       history.replaceState(history.state, "", (EN ? "/en" : "") + "/chirp/@" + HANDLE_OF[prof]);
