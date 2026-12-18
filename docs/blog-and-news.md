@@ -98,7 +98,15 @@ Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed
 
 ### News articles and what a feed reader shows
 
-Each release note has a page of its own: `/chirp/post/release-980`, `/en/chirp/post/release-980`. It opens as a NwebOS window and also works without JavaScript. The page shows one entry: the source (NwebOS, Minecraft server, Pixel Wall …), its date in the page language, the type (New, Improved, Fixed), the title, the source's share picture, the text, the pull request and **More in Chirp**. It has no other posts, no visitor posts and no replies, so a reader's article view (Safari Reader, Feeeed) gets a tidy article. The other desktop windows are in the page but hidden. Title, description, canonical, `og:*` and `article:published_time` belong to the entry.
+Each release note has a page of its own: `/chirp/post/release-980`, `/en/chirp/post/release-980`. It is a plain document, not the desktop (T-97, Nils read it in Feeeed): a Luna window on the wallpaper with the article in a white reading well, a blue bar with NwebOS, Chirp and `DE | EN`, and **Open in the NwebOS desktop** (`/chirp?post=<id>`) underneath. It loads only `public/design/nwebos-article.css` and the theme script, no shell, so Safari Reader, Feeeed and other reader views convert it, and it works without JavaScript. The article (`newsPost` in `src/nwebos-apps.js`, page in `newsDocument`, `src/nwebos.js`) is one `<article>`: the title (`h1`), the byline (the source, linked to its Chirp profile, the date in the page language, the type), then in one block the source's share picture (with width, height and alt text) and real paragraphs, the pull request and **More in Chirp**. It has no other posts, no visitor posts and no replies. Title, description, canonical, `og:*` (`og:type` article), `article:published_time`, `article:author` and a schema.org `NewsArticle` (JSON-LD) belong to the entry. The article stays inside `#apps > section.app[data-app=chirp-post]`, so the shell can still open the address as a window.
+
+The text of a release note is written from what the release stores, nothing else (`newsStory`):
+
+- **Lede:** the subline of the PR's `## Changelog` block as a sentence (a lower-case first word gets a capital, a missing full stop is added), one paragraph per line.
+- **Facts:** type, source and day, e.g. "An improvement for NwebOS, released on 18 December 2026.", and the pull request with its link when there is one. Minecraft entries add that they are also in the changelog on mc.nwebnotfound.dev.
+- **About the source:** one sentence per source in Nils' words, from the Projects folder and the share cards (`NEWS_ABOUT`).
+
+A release only stores a title and one subline, so an article is short (about 350 to 450 characters). A longer text would need a longer changelog block and a place to store it; see T-97 in the plan.
 
 - The ID is the entry's permanent ID, the same one `/chirp?post=` uses. The old Minecraft changelog mirror has no ID. Its entries use their day-and-title slug, the one in their feed GUID (`2026-11-06-neue-startseite`). Titles differ by language, so the slug of the other language redirects (302) to the matching entry, and these pages have no language alternates.
 - A publication ID (`blog-…`, `music-…`, `stories-…`, `cardbound:…`) redirects (302) to its own page. Drafts, withdrawn and future entries, guestbook posts (`gb-…`) and unknown IDs are a 404 window.
@@ -106,9 +114,9 @@ Each release note has a page of its own: `/chirp/post/release-980`, `/en/chirp/p
 
 Every news feed item (combined, topic and Your feed, RSS and Atom) carries:
 
-- a short plain excerpt (`description`, Atom `summary`) for the reader's grey line, at most 240 characters,
+- a clean summary sentence (`description`, Atom `summary`) for the reader's grey line, at most 240 characters: a release's lede, a blog post's own summary,
 - the source as author (`dc:creator`, Atom `author`),
-- a small HTML body (`content:encoded`, Atom `content`): picture, source and type, text, pull request, link,
+- the article as HTML (`content:encoded`, Atom `content`), like any news site's item: the picture first (`<figure>`), then paragraphs. A release note carries the same lede, facts and source paragraph as its page, then **Read on nwebnotfound.dev**, the pull request and **More in Chirp**. A blog post carries its summary and cover (`blog_covers`, through `/api/blog/cover`), its reading time, when it was published and a link to the post, never its body. Music and writing carry their line (track and BPM, series and chapter), when they were published and a link. Card Bound articles carry the game's first paragraph and cover,
 - a picture: `media:content` and `media:thumbnail`, plus an `enclosure` with the real file size (`SHARE_BYTES` in `src/share.js`, checked by `scripts/feed-unit.mjs`). It is the source's share picture or a Card Bound article's own cover.
 - The channel has the NwebOS cat as its icon (`<image>`, Atom `icon`/`logo`).
 

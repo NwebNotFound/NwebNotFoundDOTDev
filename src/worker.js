@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsPost as osNewsPost, newsSource as osNewsSource, newsExcerpt, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsArticleId, newsAuthorPath, newsPost as osNewsPost, newsSource as osNewsSource, newsSummary, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -1183,7 +1183,8 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       content["chirp-post"] = osNewsPost(lang, e); title = e.title;
       // Entries without a permanent ID are named by their title, which is per language: no language alternates.
       if (!e.id) oneLang = lang;
-      newsItem = { title: e.title, desc: newsExcerpt(e.text, 200) || osNewsSource(e.t, lang), card: NEWS_CARD[e.t], author: osNewsSource(e.t, lang),
+      newsItem = { title: e.title, desc: newsSummary(lang, e, 200) || osNewsSource(e.t, lang), card: NEWS_CARD[e.t], author: osNewsSource(e.t, lang),
+        authorPath: newsAuthorPath(lang, e.t), section: osNewsSource(e.t, lang), id: newsArticleId(e),
         published: new Date(e.published_at || e.iso + "T12:00:00Z").toISOString() };
     } else k = "notfound";
   }

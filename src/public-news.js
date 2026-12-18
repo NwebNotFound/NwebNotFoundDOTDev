@@ -2,6 +2,7 @@
 // must disappear on the next request, including from the English feed.
 import { PART } from "../public/design/studio-format.js";
 import { RESERVED_SLUGS, SQL_WHITESPACE } from "./blog.js";
+import { blogCoverPath } from "./blog-cover.js";
 
 const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
 const perSource = 30; // One source may supply all 30 entries in the RSS feed.
@@ -9,9 +10,12 @@ const pathPart = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
 const title = value => typeof value === "string" ? value.trim() : "";
 
 // Keep full posts, raw media metadata, preview tokens and account fields in D1.
+// The author's own summary and cover reach readers (a feed item reads like the post's teaser); the body never does.
 const blog = `SELECT slug, title_de, title_en, published_at, length(body_de) AS de_len,
-    CASE WHEN trim(body_en, ${SQL_WHITESPACE}) <> '' THEN length(body_en) END AS en_len
-  FROM blog_posts WHERE status = 'published' AND published_at BETWEEN 1 AND ?
+    CASE WHEN trim(body_en, ${SQL_WHITESPACE}) <> '' THEN length(body_en) END AS en_len,
+    summary_de, summary_en, c.cover_key, c.width AS cover_w, c.height AS cover_h, c.alt AS cover_alt
+  FROM blog_posts LEFT JOIN blog_covers AS c ON c.post_id = blog_posts.id
+  WHERE status = 'published' AND published_at BETWEEN 1 AND ?
     AND trim(body_de, ${SQL_WHITESPACE}) <> ''
   ORDER BY published_at DESC, slug LIMIT ${perSource}`;
 
@@ -55,18 +59,22 @@ export async function publicNews(env, lang) {
     rows(env.DB, blog, now), env.STUDIO_AUDIO ? rows(env.DB, music, now) : [], rows(env.DB, writing, now)
   ]);
   const events = [];
-  function add(row, area, name, text, path) {
+  function add(row, area, name, text, path, more = null) {
     const { published_at } = row;
     if (!name || !Number.isSafeInteger(published_at)) return;
     events.push({ day: day.format(published_at), area, title: name, text, href: base + path,
-      id: area + "-" + (row.slug || row.id), published_at });
+      id: area + "-" + (row.slug || row.id), published_at, ...more });
   }
   for (const p of posts) {
     if (!pathPart.test(p.slug) || RESERVED_SLUGS.includes(p.slug)) continue;
     const translated = en && title(p.title_en) && p.en_len;
     const minutes = Math.max(1, Math.round((translated ? p.en_len : p.de_len) / 1200));
     const text = en ? minutes + " min read" + (translated ? "" : ", in German") : minutes + " Min. Lesezeit";
-    add(p, "blog", title(translated ? p.title_en : p.title_de), text, "/blog/" + p.slug);
+    // For feeds: the summary of the language shown and the cover (served by /api/blog/cover while the post is public).
+    const summary = title(translated ? p.summary_en : p.summary_de).replace(/\s+/g, " ").slice(0, 400);
+    const photo = p.cover_key && p.cover_w > 0 && p.cover_h > 0 ? { path: blogCoverPath({ slug: p.slug, cover: { key: p.cover_key } }),
+      width: p.cover_w, height: p.cover_h, alt: title(p.cover_alt) } : null;
+    add(p, "blog", title(translated ? p.title_en : p.title_de), text, "/blog/" + p.slug, { ...(summary && { summary }), ...(photo && { photo }) });
   }
   for (const r of releases) {
     if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(r.id)) continue;
