@@ -109,6 +109,9 @@
 
 /* Desktop settings and the cat by the studio fence. */
 #desk .desktop-scene[data-paper=solid],.display-options [data-sample=solid] {background:#23579c}
+/* A Gallery picture as wallpaper (public/design/nwebos.js showPaper): the colour shows until it loads or if it is gone. */
+.nwebos:not(.edb) .desktop-scene[data-paper=gallery],.display-options [data-sample=gallery] {background:var(--gallery-wall,none) center/cover no-repeat,#23579c;image-rendering:auto}
+.nwebos:not(.edb) .desktop-scene[data-paper=gallery].wall-px {image-rendering:pixelated}
 [data-theme=summer-night] #desk .desktop-scene[data-paper=solid],[data-theme=summer-night] .display-options [data-sample=solid]{background:#141e42}
 #desk [data-hill-cat][hidden]{display:none}
 #desk [data-hill-cat] {

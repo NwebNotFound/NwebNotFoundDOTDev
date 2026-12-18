@@ -12,6 +12,9 @@ export const PROGRESS_GOALS = { pixel: 10, fuenf5: 5 };
 /** Chirp sources a visitor can follow (src/chirp.js FILTER_OF). */
 export const CHIRP_AREAS = ["cardbound", "music", "blog", "stories", "website", "server", "pixelwall", "guestbook"];
 export const WALLPAPERS = ["meadow", "studio", "solid"];
+/** A Gallery picture as wallpaper ("g:" or "gp:" for pixel art, then folder/slug) and a favourite picture key (T-99). */
+export const GALLERY_WALL = /^gp?:[a-z0-9][a-z0-9-]{0,39}\/[a-z0-9][a-z0-9-]{0,79}$/;
+export const GALLERY_FAV = /^g:[a-z0-9][a-z0-9-]{0,39}\/[a-z0-9][a-z0-9-]{0,79}$/;
 export const SAVED_CAP = 200, TOMBSTONE_CAP = 40;
 
 const MAX_TIME = 8.64e15;
@@ -70,8 +73,10 @@ export function cleanSync(ns, j) {
     for (const k of Object.keys(c).sort()) {
       let v;
       if (ns === "desk") {
-        if (k !== "w") return null;
-        v = cell(c[k], (x) => WALLPAPERS.includes(x));
+        // "w": the wallpaper; "g:<folder>/<slug>": a favourite Gallery picture (1, or null once removed).
+        if (k === "w") v = cell(c[k], (x) => WALLPAPERS.includes(x) || (typeof x === "string" && GALLERY_WALL.test(x)));
+        else if (GALLERY_FAV.test(k)) { v = cell(c[k], (x) => x === 1 || x === null); if (v) { if (v[0] === null) dead++; else live++; } }
+        else return null;
       } else if (k.startsWith("f:") && CHIRP_AREAS.includes(k.slice(2))) {
         v = cell(c[k], (x) => x === null || text(x, 80));                        // the newest entry seen, "" or null (unfollowed)
       } else if (k.startsWith("s:") && ID.test(k.slice(2))) {
