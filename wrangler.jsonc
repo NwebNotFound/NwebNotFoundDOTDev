@@ -38,6 +38,14 @@
       "database_id": "3bf5816d-ee8a-4504-b98c-d17dd9cc712f"
     }
   ],
+  // Fünf streak reminders (docs/five-daily.md): the Cinder bot Worker, reached only through this binding (free, no public
+  // route). Optional at runtime: without it, or without the secret CINDER_SECRET, the reminder cron does nothing.
+  "services": [
+    {
+      "binding": "CINDER",
+      "service": "hangout-cinder"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

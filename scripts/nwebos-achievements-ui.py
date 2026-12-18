@@ -59,6 +59,8 @@ def context(browser, width=1280, signed=False, night=False):
     ctx.route("**/*", proxy)
     page = ctx.new_page()
     page.clock.set_fixed_time(datetime(2026, 9, 10, 12, 0, tzinfo=timezone.utc))
+    # The fixed clock is the page's "today": mark that Berlin day's word of the day as skipped (Five opens in endless).
+    page.add_init_script("localStorage.setItem('nwebos.five.daily', JSON.stringify({date:'2026-09-10',n:0,skip:1}))")
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.set_default_timeout(15000)
     return page

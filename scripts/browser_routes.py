@@ -3,6 +3,11 @@
 import os
 from time import monotonic
 
+# Fünf opens with the word of the day (T-101). Checks of the endless mode mark today's daily as skipped in this
+# browser (the same key and Berlin date the game uses), so Fünf opens straight into endless as before.
+FIVE_ENDLESS_INIT = ("try{var d=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'})"
+                     ".format(new Date());localStorage.setItem('nwebos.five.daily',JSON.stringify({date:d,n:0,skip:1}))}catch(e){}")
+
 
 def launch_browser(pw, chrome=None):
     """Use the installed WebKit build locally, or Playwright's own build in CI."""

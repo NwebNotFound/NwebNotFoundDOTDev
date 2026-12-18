@@ -3,6 +3,7 @@
 // same-origin POSTs from nwebnotfound.dev. Each write touches at most a couple of rows (D1 free tier, #126).
 // Cross-device sync (migration 0032, src/sync.js, docs/profile-sync.md) is `sync` and `syncRead` below.
 import { SYNC_NS, SYNC_MAX, cleanSync, canonical, byteLength } from "./sync.js";
+import { dayOf } from "./five-daily.js";
 
 /** Badge set 1 (ids are stored; labels and art live in src/nwebos-apps.js). */
 export const BADGES = ["gruss", "leseratte", "wordsmith", "fuenf5", "minen", "pixel", "ohrwurm", "nacht"];
@@ -97,15 +98,19 @@ export function makeProfile({ json, getUser, MAIN }) {
     /** Everything the profile window and /api/profile need (signed in). */
     async data(env, u) {
       const id = String(u.id);
-      const [prefs, games, badges, sess, wall] = await Promise.all([
+      const [prefs, games, badges, sess, wall, daily] = await Promise.all([
         env.DB.prepare("SELECT lang, theme, sound, boot, reduced_motion, updated_at FROM user_prefs WHERE discord_id = ?").bind(id).first().catch(() => null),
         env.DB.prepare("SELECT game, variant, played, won, best, streak, best_streak, dist, updated_at FROM game_stats WHERE discord_id = ?").bind(id).all().then((x) => x.results || []).catch(() => []),
         env.DB.prepare("SELECT badge, earned_at FROM user_badges WHERE discord_id = ? AND substr(badge, 1, 1) <> '_' ORDER BY earned_at").bind(id).all().then((x) => x.results || []).catch(() => []),
         u.sid ? env.DB.prepare("SELECT created_at, expires_at FROM sessions WHERE id = ?").bind(u.sid).first().catch(() => null) : null,
         env.DB.prepare("SELECT total FROM pixelwand_members WHERE discord_id = ?").bind(id).first().catch(() => null),
+        // Fünf word of the day (migration 0036; missing table = no streak yet)
+        env.DB.prepare("SELECT current, best, last_day AS last, remind FROM five_streak WHERE discord_id = ?").bind(id).first().catch(() => null),
       ]);
       const g = {}; for (const r of games) g[r.game + ":" + r.variant] = rowOf(r);
-      return { prefs, games: g, badges, pixelCount: wall?.total || 0, session: sess || null };
+      const today = dayOf(), alive = daily && daily.last != null && daily.last >= today - 1;
+      const fiveDaily = daily ? { current: alive ? daily.current : 0, best: daily.best, today: daily.last === today, remind: daily.remind || 0 } : { current: 0, best: 0, today: false, remind: 0 };
+      return { prefs, games: g, badges, pixelCount: wall?.total || 0, session: sess || null, fiveDaily };
     },
 
     async prefs(req, env) {
@@ -223,7 +228,7 @@ export function makeProfile({ json, getUser, MAIN }) {
     async exportData(req, env) {
       const o = await own(req, env, "GET"); if (o.err) return o.err;
       const q = (sql) => env.DB.prepare(sql).bind(o.id).all().then((x) => x.results || []).catch(() => []);
-      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports, hearts, postHearts, syncRows] = await Promise.all([
+      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports, hearts, postHearts, syncRows, fiveRounds, fiveStreak] = await Promise.all([
         q("SELECT name, message, created_at, about FROM entries WHERE discord_id = ? ORDER BY id"),
         q("SELECT post_id, pct, updated_at FROM blog_reads WHERE discord_id = ?"),
         q("SELECT post_id, kind, created_at FROM blog_reactions WHERE discord_id = ?"),
@@ -242,9 +247,12 @@ export function makeProfile({ json, getUser, MAIN }) {
         q("SELECT entry_id, created_at FROM entry_hearts WHERE discord_id = ?"),
         q("SELECT post_id, created_at FROM post_hearts WHERE discord_id = ?"),
         q("SELECT ns, json, rev, updated_at FROM user_sync WHERE discord_id = ? ORDER BY ns"),
+        q("SELECT day, lang, guesses, solved, done, updated_at FROM five_daily WHERE discord_id = ? ORDER BY day, lang"),
+        // never the stop token: it is a capability, not data about the player
+        q("SELECT current, best, last_day, lang, remind, reminded_day, updated_at FROM five_streak WHERE discord_id = ?"),
       ]);
       const sync = syncRows.map((r) => { let j = null; try { j = JSON.parse(r.json); } catch { /* exported as null */ } return { ns: r.ns, rev: r.rev, updated_at: r.updated_at, json: j }; });
-      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, guestbook_hearts: hearts, chirp_hearts: postHearts, reading: reads, reactions, prefs: prefs[0] || null, games, badges, sync, sessions, minecraft: link[0] || null,
+      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, guestbook_hearts: hearts, chirp_hearts: postHearts, reading: reads, reactions, prefs: prefs[0] || null, games, five_daily: { streak: fiveStreak[0] || null, rounds: fiveRounds }, badges, sync, sessions, minecraft: link[0] || null,
         pixelwand: wall[0] ? { ...wall[0], placements, reports } : null };
       return new Response(JSON.stringify(body, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="nwebnotfound-meine-daten.json"', "cache-control": "private, no-store" } });
     },

@@ -8,7 +8,7 @@ import os
 import sys
 from urllib.parse import unquote, urlsplit
 from playwright.sync_api import expect, sync_playwright
-from browser_routes import close_static_context, static_routes
+from browser_routes import FIVE_ENDLESS_INIT, close_static_context, static_routes
 
 BASE, COOKIE = sys.argv[1], sys.argv[2]
 SHOTS = sys.argv[3] if len(sys.argv) > 3 else os.environ.get("E2E_SCREENS_DIR", "")
@@ -19,6 +19,7 @@ TS = "window.turnstile={render(h){const i=document.createElement('input');i.type
 
 def ctx_for(br, width, cookie=False, js=True):
     c = br.new_context(viewport={"width": width, "height": 800 if width > 700 else 760}, java_script_enabled=js)
+    c.add_init_script(FIVE_ENDLESS_INIT)
     # no nnf_os cookie: NwebOS is the default
     if cookie:
         n, v = (cookie if isinstance(cookie, str) else COOKIE).split("=", 1)

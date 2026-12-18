@@ -41,6 +41,8 @@ SELECT entry_id, discord_id, created_at FROM entry_hearts LIMIT 0;
 SELECT about FROM entries LIMIT 0;
 SELECT post_id, discord_id, created_at FROM post_hearts LIMIT 0;
 SELECT discord_id, ns, json, rev, updated_at FROM user_sync LIMIT 0;
+SELECT discord_id, day, lang, guesses, solved, done, updated_at FROM five_daily LIMIT 0;
+SELECT discord_id, current, best, last_day, lang, remind, reminded_day, stop FROM five_streak LIMIT 0;
 SELECT at, discord_id, section, item, action, before_json FROM admin_log LIMIT 0;
 SELECT id, slug, title_de, title_en, status, sort, version FROM writing_series LIMIT 0;
 SELECT id, series_id, kind, chapter, slug, title_de, title_en, body_de, body_en, tags, status, published_at, version FROM writing_items LIMIT 0;

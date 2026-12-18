@@ -56,7 +56,7 @@ export const APPS = [
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", short: "Minecraft", href: `https://${MC_HOST}/` },
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 366, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
-  { k: "five", path: "", de: "Fünf", en: "Five", w: 340, h: 642, x: 880, y: 30, win: true, inline: true, module: "/design/nwebos-games.js" },
+  { k: "five", path: "/five", de: "Fünf", en: "Five", w: 340, h: 642, x: 880, y: 30, win: true, inline: true, module: "/design/nwebos-games.js" },
   { k: "terminal", path: "", de: "Terminal", en: "Terminal", w: 700, h: 586, x: 290, y: 64, win: true, inline: true, module: "/design/nwebos-terminal.js", keywords: "terminal konsole console shell" },
 ];
 /** Windows without a desktop icon: opened from links, the start menu or their address. `re` matches the bare path. */
@@ -277,7 +277,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
   const pixelContent = pixelwand ? game("Die Pixelwand braucht JavaScript.", "The pixel wall needs JavaScript.") : soon(lang);
   const content = { about: about(lang, site), portfolio: portfolio(lang, site, pixelwand), music: musicContent, trash: trash(lang), soon: pixelContent,
     mines: game("Pixelminen: ein kleines Minensuch-Spiel. Es braucht JavaScript.", "Pixel Mines: a small minesweeper game. It needs JavaScript."),
-    five: game("Fünf: errate das Wort mit fünf Buchstaben. Es braucht JavaScript.", "Five: guess the five-letter word. It needs JavaScript."),
+    five: game("Fünf: errate das Wort mit fünf Buchstaben. Jeden Tag gibt es zuerst ein Wort des Tages für alle, danach geht es endlos weiter. Das Spiel braucht JavaScript.", "Five: guess the five-letter word. Every day starts with one word of the day for everyone, then it goes on endlessly. The game needs JavaScript."),
     terminal: game("Terminal: eine Browser-Simulation mit erfundenen Dateien. Sie braucht JavaScript.", "Terminal: a browser simulation with fictional files. It needs JavaScript."), ...extra };
   const inl = ALL.filter((a) => a.inline && content[a.k] !== undefined);
   const ordered = cur ? [cur, ...inl.filter((a) => a !== cur)] : inl;

@@ -7,10 +7,10 @@ Add one entry to `APPS`:
 
 ```js
 { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 372, win: true, module: "/design/nwebos-games.js" },
-{ k: "five",  path: "", de: "Fünf",       en: "Five",        w: 340, h: 560, win: true, module: "/design/nwebos-games.js" },
+{ k: "five",  path: "/five", de: "Fünf",    en: "Five",        w: 340, h: 642, win: true, module: "/design/nwebos-games.js" },
 ```
 
-- `path: ""` gives the app no address of its own: opening it keeps the current URL, so there's no pushState.
+- `path: ""` gives the app no address of its own: opening it keeps the current URL, so there's no pushState. Fünf has `/five` since the word of the day (T-101): the Discord reminder and shared results link there, so opening it pushes `/five` like any other window. Its daily mode is described in `docs/five-daily.md`.
 - `module` is the script URL. The shell appends `?v=<asset version>`; files in `/design/` are cached as immutable.
 - Add the window's **no-JS fallback** (a short sentence) to the content map in `nwebosPage`, keyed like `content.mines`. Without JS, that's what the section shows.
 - Desktop icon and start menu entry come from `APPS` automatically. Add the icon as `<symbol id="i-<k>">` to `scripts/nwebos-icons.json` (16×16 grid, from `mockups/nwebos/src/art.py`: `ICONS["mines"]`, `_five()`), then run `node scripts/build-nwebos-icons.mjs`.

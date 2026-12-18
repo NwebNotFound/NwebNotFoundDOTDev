@@ -6,6 +6,7 @@ import sys
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from browser_routes import FIVE_ENDLESS_INIT
 
 BASE, ADMIN, VISITOR = sys.argv[1:4]
 HOST = "nwebnotfound.dev"
@@ -30,6 +31,7 @@ def new_page(browser, width, *, cookie=None, night=False):
     mobile = width < 700
     ctx = browser.new_context(viewport={"width": width, "height": 812 if mobile else 800},
                               has_touch=mobile, is_mobile=mobile, reduced_motion="reduce")
+    ctx.add_init_script(FIVE_ENDLESS_INIT)
     ctx.add_init_script(
         "localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','me');"
         + ("localStorage.setItem('summer-theme','summer-night')" if night else

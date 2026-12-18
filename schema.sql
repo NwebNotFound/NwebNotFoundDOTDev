@@ -451,3 +451,29 @@ CREATE TABLE IF NOT EXISTS text_versions (
   saved_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS text_versions_item ON text_versions (kind, item_id, lang, id);
+
+-- Fünf word of the day + daily streak (migration 0036, src/five-daily.js)
+CREATE TABLE IF NOT EXISTS five_daily (
+  discord_id TEXT NOT NULL,
+  day INTEGER NOT NULL,
+  lang TEXT NOT NULL,
+  guesses TEXT NOT NULL DEFAULT '',
+  solved INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (discord_id, day, lang)
+);
+
+CREATE TABLE IF NOT EXISTS five_streak (
+  discord_id TEXT PRIMARY KEY,
+  current INTEGER NOT NULL DEFAULT 0,
+  best INTEGER NOT NULL DEFAULT 0,
+  last_day INTEGER,
+  lang TEXT,
+  remind INTEGER NOT NULL DEFAULT 0,
+  reminded_day INTEGER,
+  stop TEXT,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS five_streak_remind ON five_streak (remind, last_day);
+CREATE UNIQUE INDEX IF NOT EXISTS five_streak_stop ON five_streak (stop);
