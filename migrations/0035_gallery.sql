@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS gallery_collections (
 -- 1,900,000 bytes stays under D1's 2 MB row limit.
 CREATE TABLE IF NOT EXISTS gallery_images (
   key TEXT PRIMARY KEY CHECK (length(key) = 64),
-  mime TEXT NOT NULL CHECK (mime IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp')),
+  mime TEXT NOT NULL CHECK (mime IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif')),
   width INTEGER NOT NULL CHECK (width BETWEEN 1 AND 8192),
   height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 8192),
   bytes BLOB NOT NULL CHECK (typeof(bytes) = 'blob' AND length(bytes) BETWEEN 1 AND 1900000),
@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS gallery_artworks (
   thumb_key TEXT NOT NULL REFERENCES gallery_images(key),
   display_key TEXT NOT NULL REFERENCES gallery_images(key),
   original_key TEXT REFERENCES gallery_images(key),   -- unused by the Verwaltung: originals stay on Nils' PC / Google Drive (free tier)
+  medium_key TEXT REFERENCES gallery_images(key),     -- the copy of at most 960 px phones load (srcset); NULL when the display copy is small
+  fallback_key TEXT REFERENCES gallery_images(key),   -- a WebP copy for browsers without AVIF; NULL when no copy is AVIF
+  encoding TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(encoding) AND length(encoding) <= 600),   -- formats, quality and SSIM per copy
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
@@ -70,3 +73,5 @@ CREATE INDEX IF NOT EXISTS gallery_artworks_public ON gallery_artworks (status, 
 CREATE INDEX IF NOT EXISTS gallery_artworks_thumb ON gallery_artworks (thumb_key);
 CREATE INDEX IF NOT EXISTS gallery_artworks_display ON gallery_artworks (display_key);
 CREATE INDEX IF NOT EXISTS gallery_artworks_original ON gallery_artworks (original_key);
+CREATE INDEX IF NOT EXISTS gallery_artworks_medium ON gallery_artworks (medium_key);
+CREATE INDEX IF NOT EXISTS gallery_artworks_fallback ON gallery_artworks (fallback_key);

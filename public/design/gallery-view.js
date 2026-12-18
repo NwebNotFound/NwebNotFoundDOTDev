@@ -117,9 +117,25 @@ export const wallValue = (it) => !it.wall ? "" : it.wall;
 const icon = (sprite, k, size = 16) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="${esc(sprite)}#i-${k}"/></svg>`;
 const extOf = (url) => (/\.([a-z0-9]{3,4})(?:\?|$)/i.exec(url || "") || [, "png"])[1].toLowerCase();
 
+/** An AVIF thumbnail behind a <picture> with the WebP copy for browsers without AVIF (it.av / it.fb, src/gallery.js). */
+function small(it, img) {
+  return it.av && it.av.includes("t") && it.fb ? `<picture><source type="image/avif" srcset="${esc(it.t)}">${img.replace(`src="${esc(it.t)}"`, `src="${esc(it.fb)}"`)}</picture>` : img;
+}
+/** Phones load the medium copy: `sizes` says a phone shows the picture about 320 px wide, so even a 3× screen asks for
+ *  960 px (sharp enough there); bigger windows load the display copy. Zooming in switches to the display copy
+ *  (nwebos-gallery.js). */
+export const VIEW_SIZES = "(max-width: 700px) 320px, 100vw";
+function bigImg(it, cls, alt) {
+  const set = it.m && it.mw ? ` srcset="${esc(it.m)} ${it.mw}w, ${esc(it.d)} ${it.w}w" sizes="${VIEW_SIZES}"` : "";
+  const img = (src, srcset) => `<img class="${cls}" src="${esc(src)}"${srcset} alt="${esc(alt)}" width="${it.w}" height="${it.h}" decoding="async" draggable="false" data-gv-full="${esc(it.d)}">`;
+  if (!it.av || !it.fb || !(it.av.includes("d") || it.av.includes("m"))) return img(it.d, set);
+  // AVIF: the <source> lists the copies for browsers that read AVIF; the others show the WebP copy.
+  return `<picture><source type="image/avif"${set || ` srcset="${esc(it.d)}"`}>${img(it.fb, "")}</picture>`;
+}
+
 function thumb(it, lang, href) {
   const px = it.kind === "pixel" ? " px" : "";
-  return `<li><a href="${esc(href)}" data-gal-item="${esc(it.c + "/" + it.s)}"><span class="gal-th"><img class="${px.trim()}" src="${esc(it.t)}" alt="" width="${it.w}" height="${it.h}" loading="lazy" decoding="async"></span><span class="gal-cap">${esc(title(it, lang))}</span></a></li>`;
+  return `<li><a href="${esc(href)}" data-gal-item="${esc(it.c + "/" + it.s)}"><span class="gal-th">${small(it, `<img class="${px.trim()}" src="${esc(it.t)}" alt="" width="${it.w}" height="${it.h}" loading="lazy" decoding="async">`)}</span><span class="gal-cap">${esc(title(it, lang))}</span></a></li>`;
 }
 function grid(list, lang, folder) {
   return `<ul class="gal-grid">${list.map((it) => thumb(it, lang, galleryHref(lang, folder || it.c, it.s))).join("")}</ul>`;
@@ -145,7 +161,7 @@ function viewer(r, lang, sprite) {
   const prev = n > 1 ? r.list[(r.i - 1 + n) % n] : null, next = n > 1 ? r.list[(r.i + 1) % n] : null;
   const name = title(it, lang), d = descOf(it, lang), prov = lang === "en" ? it.pen || it.pde : it.pde || it.pen;
   const px = it.kind === "pixel" ? " px" : "";
-  const img = `<img class="gv-img${px}" src="${esc(it.d)}" alt="${esc(name)}" width="${it.w}" height="${it.h}" decoding="async" draggable="false">`;
+  const img = it.kind === "illustration" ? bigImg(it, "gv-img" + px, name) : `<img class="gv-img${px}" src="${esc(it.d)}" alt="${esc(name)}" width="${it.w}" height="${it.h}" decoding="async" draggable="false">`;
   // Animated work: a reduced-motion setting of the system shows the still thumbnail instead, also without JS.
   const pic = it.kind === "animated" && it.t !== it.d ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${esc(it.t)}">${img}</picture>` : img;
   const nav = (o, k, rel, label) => o ? `<a class="xpbtn gv-nav" href="${esc(galleryHref(lang, folder, o.s))}" rel="${rel}" data-gv-${k} aria-label="${label}" title="${label}">${icon(sprite, "c-" + k)}</a>`
@@ -192,7 +208,7 @@ export function render(data, lang, view, opts = {}) {
   if (r.type === "root") {
     main = `<h1>${t.app}</h1><p class="gal-intro">${t.intro}</p><h2>${t.folders}</h2><ul class="gal-folders">${cols.map((c) => {
       const first = itemsIn(data, c.slug)[0];
-      return `<li><a href="${esc(galleryHref(lang, c.slug))}"><span class="gal-fth">${first ? `<img class="${first.kind === "pixel" ? "px" : ""}" src="${esc(first.t)}" alt="" loading="lazy" decoding="async">` : ""}${icon(sprite, c.smart ? "gallery" : "portfolio", 32)}</span><b>${esc(tx(c, lang))}</b><small>${t.pics(c.count)}</small></a></li>`;
+      return `<li><a href="${esc(galleryHref(lang, c.slug))}"><span class="gal-fth">${first ? small(first, `<img class="${first.kind === "pixel" ? "px" : ""}" src="${esc(first.t)}" alt="" loading="lazy" decoding="async">`) : ""}${icon(sprite, c.smart ? "gallery" : "portfolio", 32)}</span><b>${esc(tx(c, lang))}</b><small>${t.pics(c.count)}</small></a></li>`;
     }).join("")}</ul>${r.list.length ? `<h2>${t.featured}</h2>${grid(r.list, lang)}` : ""}`;
     status = t.inFolders(data.items.length, cols.length);
   } else if (r.type === "folder") {

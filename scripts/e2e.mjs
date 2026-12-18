@@ -20,6 +20,7 @@ import "./dos-unit.mjs";
 import "./queue-unit.mjs";
 import "./gallery-unit.mjs";
 import "./gallery-admin-unit.mjs";
+import "./gallery-encode-unit.mjs";
 import "./nwebos-unit.mjs";
 import "./handoff-unit.mjs";
 import "./blog-unit.mjs";

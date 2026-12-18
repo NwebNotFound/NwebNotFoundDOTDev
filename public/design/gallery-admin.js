@@ -2,9 +2,11 @@
 // (public/design/nwebos-admin.js, section "gallery"); the API answers nobody else (src/gallery-admin.js).
 //
 // Upload: the picture is read and re-encoded in this browser, so camera data, GPS and the original never leave the PC.
-// Orientation is applied, pixel art (small, few colours) stays lossless PNG at its native size, other pictures become
-// WebP (JPEG where the browser cannot write WebP) at most 1600 px plus a 400 px thumbnail, animated GIF/WebP stay
-// animated. Every upload is a draft. Choosing files never uploads anything; "Upload" does.
+// Orientation is applied. The encoding runs in a Web Worker (gallery-encode-worker.js, WebAssembly AVIF/WebP/oxipng
+// from /vendor/squoosh/): photos and illustrations get the smallest AVIF or WebP that still looks the same (SSIM target,
+// gallery-encode.js) at 1600, 960 (phones) and 400 px; pixel art stays lossless at its native size (smallest of oxipng
+// PNG, lossless WebP and the original); animated GIF/WebP stay as they are. Without Worker/WebAssembly the old canvas
+// path runs (WebP q0.82 or PNG). Every upload is a draft. Choosing files never uploads anything; "Upload" does.
 const API = "/api/admin/gallery";
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -23,7 +25,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
     too_large: T("Zu groß für die Galerie, auch nach dem Verkleinern.", "Too large for the gallery, even after shrinking."),
     animated_too_large: T("Animationen werden nicht neu kodiert und dürfen höchstens " + size(LIMITS.display) + " groß sein.", "Animations are kept as they are and may be at most " + size(LIMITS.display) + "."),
     source_too_large: T("Die Datei ist größer als " + size(LIMITS.source) + ".", "The file is larger than " + size(LIMITS.source) + "."),
-    not_image: T("Kein Bild, das der Browser lesen kann (PNG, JPEG, WebP oder GIF).", "Not a picture this browser can read (PNG, JPEG, WebP or GIF)."),
+    not_image: T("Kein Bild, das der Browser lesen kann (PNG, JPEG, WebP, AVIF oder GIF).", "Not a picture this browser can read (PNG, JPEG, WebP, AVIF or GIF)."),
     invalid_image: T("Der Server hat das Bild nicht erkannt.", "The server didn’t recognise the picture."),
     invalid_dimensions: T("Das Bild hat zu große Abmessungen.", "The picture is too large in pixels."),
     too_many: T("Die Galerie hat schon " + LIMITS.items + " Bilder. Lösche Bilder im Papierkorb endgültig.", "The gallery already has " + LIMITS.items + " pictures. Delete pictures in the trash for good."),
@@ -40,6 +42,8 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
   };
   const say = (e) => msg[e] || T("Das hat nicht geklappt. Versuche es erneut.", "That didn’t work. Try again.");
   const STATUS = { draft: T("Entwurf", "Draft"), scheduled: T("Geplant", "Scheduled"), published: T("Veröffentlicht", "Published"), withdrawn: T("Zurückgezogen", "Withdrawn") };
+  const STEP = { display: T("sucht die kleinste Datei (groß) …", "finding the smallest file (large) …"), medium: T("sucht die kleinste Datei (Handy) …", "finding the smallest file (phone) …"),
+    thumb: T("sucht die kleinste Datei (Vorschau) …", "finding the smallest file (thumbnail) …") };
   const KIND = { pixel: T("Pixel-Art", "Pixel art"), illustration: T("Bild", "Picture"), animated: T("Animation", "Animation") };
 
   async function api(method, path = "", body) {
@@ -105,7 +109,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
   function drop() {
     if (folder === "trash") return "";
     return `<div class="ga-drop" data-ga-drop tabindex="-1"><p><b>${T("Bilder hierher ziehen", "Drop pictures here")}</b> ${T("oder", "or")}
-      <label class="xpbtn go"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple data-ga-pick hidden>${ic("c-plus")} ${T("Bilder auswählen …", "Choose pictures …")}</label></p>
+      <label class="xpbtn go"><input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" multiple data-ga-pick hidden>${ic("c-plus")} ${T("Bilder auswählen …", "Choose pictures …")}</label></p>
       <small>${T(`Bis zu ${LIMITS.batch} Dateien. Sie werden hier im Browser verkleinert, Kameradaten und Ort fallen weg. Neue Bilder sind Entwürfe in „${folderName(folder)}“.`,
         `Up to ${LIMITS.batch} files. They are shrunk here in the browser; camera data and location are removed. New pictures are drafts in “${folderName(folder)}”.`)}</small></div>
       <div data-ga-queue>${queueHtml()}</div>`;
@@ -117,7 +121,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
     return `<h3 class="admin-sec">${T("Zum Hochladen", "To upload")} (${queue.length})</h3><ul class="admin-list ga-queue">${queue.map((q, n) => `<li class="admin-row ga-q ${q.state}" data-q="${n}">
       <span class="ga-th">${q.preview ? `<img src="${q.preview}" alt="" class="${q.kind === "pixel" ? "px" : ""}">` : ""}</span>
       <span class="ga-qm"><input class="admin-in" data-q-title value="${esc(q.meta.title_de)}" maxlength="120" aria-label="${T("Titel", "Title")} · ${esc(q.name)}" ${q.state === "ready" ? "" : "disabled"}>
-      <small>${esc(q.name)} · ${q.state === "work" ? T("wird verkleinert …", "shrinking …") : q.error ? `<b class="ga-bad">${esc(q.error)}</b>` : `${esc(size(q.before))} → <strong>${esc(size(q.after))}</strong> · ${q.w} × ${q.h} · ${esc(KIND[q.kind])}${q.state === "done" ? " · " + T("hochgeladen", "uploaded") : q.state === "up" ? " · " + T("lädt hoch …", "uploading …") : ""}`}</small></span>
+      <small>${esc(q.name)} · ${q.state === "work" ? (q.step ? esc(STEP[q.step] || q.step) : T("wird verkleinert …", "shrinking …")) : q.error ? `<b class="ga-bad">${esc(q.error)}</b>` : `${esc(size(q.before))} → <strong>${esc(size(q.after))}</strong>${q.how ? ` · <span data-q-how>${esc(q.how)}</span>` : ""} · ${q.w} × ${q.h} · ${esc(KIND[q.kind])}${q.state === "done" ? " · " + T("hochgeladen", "uploaded") : q.state === "up" ? " · " + T("lädt hoch …", "uploading …") : ""}`}</small>${q.state !== "work" && !q.error && q.copies ? `<small class="ga-copies" data-q-copies>${esc(q.copies)}</small>` : ""}</span>
       <span class="end">${q.state === "ready" || q.state === "error" ? `<button type="button" class="admin-ib dz" data-q-drop aria-label="${T("Entfernen", "Remove")} · ${esc(q.name)}">${ic("c-close", 20)}</button>` : ""}</span></li>`).join("")}</ul>
       <div class="ga-qbar"><button type="button" class="xpbtn go" data-ga="upload" ${ready && !busy ? "" : "disabled"}>${T(`${ready} hochladen`, `Upload ${ready}`)}</button>
       <button type="button" class="xpbtn" data-ga="clear" ${busy ? "disabled" : ""}>${T("Liste leeren", "Clear list")}</button></div>`;
@@ -130,8 +134,16 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
       <ul class="admin-list ga-list"${ord ? ' aria-describedby="ga-order-hint"' : ""}>${list.map((i, n) => `<li class="admin-row go ga-row" data-id="${i.id}"${ord ? ' draggable="true"' : ""}>
       ${ord ? '<span class="grip" aria-hidden="true"></span>' : ""}<span class="ga-th"><img src="${imgUrl(i.thumb_key)}" alt="" loading="lazy" class="${i.kind === "pixel" ? "px" : ""}"></span>
       <button type="button" class="admin-rowname" data-ga-edit="${i.id}"><b>${esc(title(i))}${i.featured ? ` <span class="ga-star" title="${T("Hervorgehoben", "Featured")}">${ic("star")}</span>` : ""}</b>
-      <small>${esc(KIND[i.kind])} · ${i.width} × ${i.height} · ${esc(size((i.display_bytes || 0) + (i.thumb_bytes || 0)))}${folder === "trash" ? " · " + esc(folderName(i.collection)) : ""}${i.status === "scheduled" && i.publish_at ? " · " + esc(dateTime(i.publish_at)) : ""}</small></button>
+      <small>${esc(KIND[i.kind])} · ${i.width} × ${i.height} · ${esc(size((i.display_bytes || 0) + (i.thumb_bytes || 0) + (i.medium_bytes || 0) + (i.fallback_bytes || 0)))}${encLabel(i)}${folder === "trash" ? " · " + esc(folderName(i.collection)) : ""}${i.status === "scheduled" && i.publish_at ? " · " + esc(dateTime(i.publish_at)) : ""}</small></button>
       <span class="end">${pill(i)}${ord ? `<span class="admin-up"><button type="button" class="admin-ib" data-mv="-1" aria-label="${T("Nach oben", "Move up")} · ${esc(title(i))}" ${n ? "" : "disabled"}>${ic("c-up", 20)}</button><button type="button" class="admin-ib" data-mv="1" aria-label="${T("Nach unten", "Move down")} · ${esc(title(i))}" ${n < list.length - 1 ? "" : "disabled"}>${ic("c-down", 20)}</button></span>` : ""}</span></li>`).join("")}</ul>`;
+  }
+  /** " · AVIF q51" from the stored encoding (src/gallery-admin.js encodingOf). */
+  function encLabel(i) {
+    let e = {};
+    try { e = JSON.parse(i.encoding || "{}") || {}; } catch { e = {}; }
+    const d = e.d; if (!d || !d.f) return "";
+    const F = { avif: "AVIF", webp: "WebP", png: "PNG", jpeg: "JPEG", gif: "GIF" };
+    return " · " + esc((F[d.f] || d.f) + (d.how === "lossless" ? " " + T("verlustfrei", "lossless") : d.how === "original" ? " " + T("(Original)", "(original)") : d.q != null ? " q" + d.q : ""));
   }
   function list(note) {
     view = "list"; editing = null;
@@ -179,7 +191,47 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
     if (type === "image/webp" && b && b.type !== "image/webp") return encode(bmp, s, { smooth, type: "image/jpeg", quality: 0.85 });   // Safari cannot write WebP
     return b;
   }
-  async function shrink(file) {
+
+  // The encoder Worker: one for the window, jobs one after another; null once it failed to start (then the canvas path).
+  let worker, jobs = 0;
+  const waiting = new Map();
+  function encoder() {
+    if (worker !== undefined) return worker;
+    worker = null;
+    if (typeof Worker !== "function" || typeof OffscreenCanvas !== "function" || typeof WebAssembly !== "object") return null;
+    try {
+      const w = new Worker("/design/gallery-encode-worker.js" + stamp, { type: "module" });
+      w.onmessage = (e) => { const m = e.data || {}, job = waiting.get(m.id); if (!job) return; if (m.step) return job.step(m.step); waiting.delete(m.id); m.ok ? job.ok(m.result) : job.no(new Error(m.error || "encode_failed")); };
+      w.onerror = (e) => { e.preventDefault?.(); for (const job of waiting.values()) job.no(new Error("encoder_failed")); waiting.clear(); worker = null; w.terminate(); };
+      signal?.addEventListener("abort", () => { w.terminate(); worker = null; }, { once: true });
+      worker = w;
+    } catch { worker = null; }
+    return worker;
+  }
+  const run = (msg, transfer, step) => new Promise((ok, no) => {
+    const w = encoder();
+    if (!w) return no(new Error("encoder_failed"));
+    const id = ++jobs; waiting.set(id, { ok, no, step: step || (() => {}) });
+    w.postMessage({ ...msg, id, stamp }, transfer);
+  });
+
+  const MIME = { "image/avif": "AVIF", "image/webp": "WebP", "image/png": "PNG", "image/jpeg": "JPEG", "image/gif": "GIF" };
+  const fmt = (c) => !c ? "" : `${MIME[c.mime] || c.mime}${c.how === "original" ? " " + T("(Original)", "(original)") : c.how === "lossless" ? " " + T("verlustfrei", "lossless") : c.how === "oxipng" ? " (oxipng)" : c.q != null ? " q" + c.q : ""}`;
+  const ssimOf = (c) => c?.score ? " · SSIM " + c.score.y.toLocaleString(loc, { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : "";
+  const blob = (c) => c && new Blob([c.bytes], { type: c.mime });
+
+  /** The original without metadata, when it is exactly the pixels of the decoded picture (no turning from EXIF). */
+  function ownBytes(bytes, W, H) {
+    const info = U.sniffImage(bytes);
+    if (!info || info.width !== W || info.height !== H) return null;
+    if (info.mime === "image/jpeg" && U.exifOrientation(bytes) !== 1) return null;
+    if (info.mime === "image/webp" && /EXIF/.test(String.fromCharCode(...bytes.subarray(12, Math.min(bytes.length, 4096))))) return null;
+    if (info.mime === "image/gif" && U.isAnimated(bytes)) return null;
+    const clean = U.stripMetadata(bytes);
+    return clean ? { bytes: clean, mime: info.mime } : null;
+  }
+
+  async function shrink(file, q) {
     if (file.size > LIMITS.source) throw new Error("source_too_large");
     const bytes = new Uint8Array(await file.arrayBuffer());
     let bmp;
@@ -192,30 +244,54 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
       g.drawImage(bmp, 0, 0);
       if (U.looksPixel(W, H, U.countColors(g.getImageData(0, 0, W, H).data))) kind = "pixel";
     }
-    const p = U.plan(W, H, kind === "animated" ? "illustration" : kind);
-    let display, thumb;
+    let anim = null;
     if (kind === "animated") {
       if (bytes.length > LIMITS.display) throw new Error("animated_too_large");
       if (Math.max(W, H) > LIMITS.side) throw new Error("invalid_dimensions");
       const clean = U.stripMetadata(bytes);
       if (!clean) throw new Error("not_image");
-      display = new Blob([clean], { type: U.sniffImage(clean).mime });
+      anim = { bytes: clean, mime: U.sniffImage(clean).mime, how: "original" };
+    }
+    const own = kind === "animated" ? null : ownBytes(bytes, W, H);
+    try {
+      const copyBmp = await createImageBitmap(bmp);
+      const own2 = own && { bytes: own.bytes.slice(), mime: own.mime };
+      const r = await run({ op: "encode", bitmap: copyBmp, kind, source: own2, limits: LIMITS }, [copyBmp, ...(own2 ? [own2.bytes.buffer] : [])], (st) => { q.step = st; paintQueue(); });
+      bmp.close?.();
+      if (anim) r.display = { ...anim, w: W, h: H };
+      return worked(r, kind, W, H);
+    } catch (e) {
+      if (e.message === "too_large" || signal?.aborted) { bmp.close?.(); throw e; }   // anything else: the canvas path below
+    }
+    // The canvas path: no Worker, OffscreenCanvas or WebAssembly here (or the encoder failed to load).
+    const p = U.plan(W, H, kind === "animated" ? "illustration" : kind);
+    let display, thumb;
+    if (kind === "animated") {
+      display = new Blob([anim.bytes], { type: anim.mime });
       thumb = await encode(bmp, p.thumb, { smooth: true, type: "image/webp", quality: 0.8 });
     } else if (kind === "pixel") {
       display = await encode(bmp, p.display, { smooth: false, type: "image/png" });
-      // A browser writes PNG without much compression: the original PNG (without its text, time and EXIF chunks) is
-      // usually smaller and is the same pixels, as long as no EXIF orientation had to be applied.
-      const own = U.sniffImage(bytes)?.mime === "image/png" ? U.stripMetadata(bytes) : null;
-      const dim = own && U.sniffImage(own);
-      if (own && dim.width === W && dim.height === H && own.length < display.size) display = new Blob([own], { type: "image/png" });
-      thumb = p.thumb ? await encode(bmp, p.thumb, { smooth: false, type: "image/png" }) : null;
+      if (own && own.bytes.length < display.size) display = new Blob([own.bytes], { type: own.mime });
+      thumb = p.thumb && display.size > 48 * 1024 ? await encode(bmp, p.thumb, { smooth: false, type: "image/png" }) : null;
     } else {
-      for (const q of [0.82, 0.74, 0.64, 0.52]) { display = await encode(bmp, p.display, { smooth: true, type: "image/webp", quality: q }); if (display.size <= LIMITS.display) break; }
+      for (const qq of [0.82, 0.74, 0.64, 0.52]) { display = await encode(bmp, p.display, { smooth: true, type: "image/webp", quality: qq }); if (display.size <= LIMITS.display) break; }
       thumb = await encode(bmp, p.thumb, { smooth: true, type: "image/webp", quality: 0.8 });
     }
     bmp.close?.();
     if (!display || display.size > LIMITS.display || (thumb && thumb.size > LIMITS.thumb)) throw new Error("too_large");
-    return { kind, display, thumb, w: kind === "animated" ? W : p.display.w, h: kind === "animated" ? H : p.display.h };
+    const w = kind === "animated" ? W : p.display.w, h = kind === "animated" ? H : p.display.h;
+    return { kind, display, thumb, w, h, how: T("Canvas", "canvas") + " " + (display.type === "image/png" ? "PNG" : display.type === "image/webp" ? "WebP q82" : display.type), copies: "", enc: null };
+  }
+  /** The Worker's result as queue entry fields: blobs, the format line and what each copy became. */
+  function worked(r, kind, W, H) {
+    const d = r.display, m = r.medium, t = r.thumb, f = r.fallback;
+    const line = (label, c) => c ? `${label} ${c.w} × ${c.h}: ${fmt(c)} ${size(c.bytes.length)}` : "";
+    const copies = [line(T("Handy", "Phone"), m), line(T("Vorschau", "Thumbnail"), t), line(T("Ohne AVIF", "Without AVIF"), f),
+      !t && kind === "pixel" ? T("Vorschau = das Bild selbst", "Thumbnail = the picture itself") : ""].filter(Boolean).join(" · ");
+    const enc = {};
+    for (const [k, c] of [["d", d], ["m", m], ["t", t], ["f", f]]) if (c) enc[k] = { q: c.q ?? null, how: c.how || "", ssim: c.score ? Math.round(c.score.y * 10000) / 10000 : null };
+    return { kind, display: blob(d), medium: blob(m), thumb: blob(t), fallback: blob(f), w: kind === "animated" ? W : d.w, h: kind === "animated" ? H : d.h,
+      how: fmt(d) + ssimOf(d), copies, enc, ms: r.ms };
   }
   async function add(files) {
     const dest = folder === "trash" ? "personal" : folder;
@@ -227,9 +303,13 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
     for (const q of items) {
       if (signal?.aborted) return;
       try {
-        const r = await shrink(q.file);
+        const r = await shrink(q.file, q);
         // a data: address (the site's CSP allows no blob: pictures); the thumbnail is at most 200 KB
-        Object.assign(q, r, { after: r.display.size + (r.thumb ? r.thumb.size : 0), state: "ready", preview: await dataUrl(r.thumb || r.display) });
+        // "after" is the copy a desktop visitor loads; the line below it lists the others and what is stored in all
+        const total = [r.display, r.medium, r.thumb, r.fallback].reduce((n, b) => n + (b ? b.size : 0), 0);
+        if (r.enc) r.copies = [r.copies.trim(), total !== r.display.size ? T("gespeichert zusammen ", "stored together ") + size(total) : "",
+          r.ms ? (r.ms / 1000).toLocaleString(loc, { maximumFractionDigits: 1 }) + " s" : ""].filter(Boolean).join(" · ");
+        Object.assign(q, r, { after: r.display.size, total, state: "ready", step: "", preview: await dataUrl(r.thumb || r.display) });
         q.meta.kind = r.kind;
       } catch (e) { q.state = "error"; q.error = say(e.message); }
       q.file = null;
@@ -243,9 +323,11 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
       if (signal?.aborted) return;
       q.state = "up"; paintQueue();
       const fd = new FormData();
-      fd.append("meta", JSON.stringify({ ...q.meta, source_bytes: q.before }));
+      fd.append("meta", JSON.stringify({ ...q.meta, source_bytes: q.before, ...(q.enc ? { enc: q.enc } : {}) }));
       fd.append("display", q.display, "display");
+      if (q.medium) fd.append("medium", q.medium, "medium");
       if (q.thumb) fd.append("thumb", q.thumb, "thumb");
+      if (q.fallback) fd.append("fallback", q.fallback, "fallback");
       const r = await api("POST", "/artworks", fd);
       if (r.s === 201) { q.state = "done"; done++; if (r.j.usage) data.usage = r.j.usage; }
       else { q.state = "error"; q.error = say(r.j.error); failed++; if (r.j.error === "storage_full" || r.j.error === "too_many") { todo.filter((x) => x.state === "ready").forEach((x) => { x.state = "error"; x.error = say(r.j.error); }); paintQueue(); break; } }

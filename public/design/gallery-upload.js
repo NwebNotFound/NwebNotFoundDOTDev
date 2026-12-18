@@ -7,11 +7,14 @@
 export const LIMITS = {
   quota: 200 * 1024 * 1024,      // all gallery pictures together (display copies + thumbnails)
   display: 1500 * 1024,          // one display copy (also an animated GIF/WebP, which is kept as it is)
+  medium: 700 * 1024,            // the 960 px copy phones load, and the WebP copy for browsers without AVIF
   thumb: 200 * 1024,             // one thumbnail
-  request: 1800 * 1024,          // one upload request: display + thumbnail + the form
+  request: 3200 * 1024,          // one upload request: display + medium + fallback + thumbnail + the form
   source: 40 * 1024 * 1024,      // the file Nils picks (it is only read in the browser)
   side: 1600,                    // long side of a display copy (photos and illustrations)
+  mediumSide: 960,               // long side of the phone copy
   thumbSide: 400,                // long side of a thumbnail
+  pixelThumbReuse: 48 * 1024,    // pixel art up to this size is its own thumbnail (= PIXEL_THUMB_REUSE in gallery-encode.js)
   pixelSide: 2048,               // pixel art keeps its native size up to this
   pixelColors: 256,              // at most this many colours (and small enough) counts as pixel art
   batch: 30,                     // files per drop
@@ -143,6 +146,7 @@ export function sniffImage(b) {
     if (t === "VP8L" && b.length >= 25) { const v = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24); return { mime: "image/webp", width: 1 + (v & 0x3fff), height: 1 + ((v >>> 14) & 0x3fff) }; }
     return null;
   }
+  if (ascii(b, 4, 4) === "ftyp") { const a = avifInfo(b); return a && !a.meta && !a.bad ? { mime: "image/avif", width: a.width, height: a.height } : null; }
   if (b[0] === 0xff && b[1] === 0xd8) {
     for (let i = 2; i + 9 < b.length;) {
       if (b[i] !== 0xff) return null;
@@ -153,13 +157,99 @@ export function sniffImage(b) {
   }
   return null;
 }
+/** AVIF (ISOBMFF, still image): { width, height, meta, bad } from the ftyp brands and the boxes inside meta. `meta` is
+ *  true when the file carries Exif, XMP or any other metadata item; `bad` when it is not a still AVIF the gallery stores
+ *  (an image sequence, unknown top-level boxes, broken sizes). null when it is not AVIF at all. The browser encoder
+ *  (public/design/gallery-encode-worker.js) writes neither Exif nor XMP, so such a file is refused, not rewritten. */
+export function avifInfo(b) {
+  if (!(b instanceof Uint8Array) || b.length < 16 || ascii(b, 4, 4) !== "ftyp") return null;
+  const boxes = (from, to) => {
+    const out = [];
+    for (let i = from; i + 8 <= to;) {
+      let size = be32(b, i), head = 8;
+      const type = ascii(b, i + 4, 4);
+      if (size === 1) { if (i + 16 > to || be32(b, i + 8) !== 0) return null; size = be32(b, i + 12); head = 16; }
+      else if (size === 0) size = to - i;
+      if (size < head || i + size > to) return null;
+      out.push({ type, start: i, body: i + head, end: i + size });
+      i += size;
+    }
+    return out;
+  };
+  const top = boxes(0, b.length);
+  if (!top || top[0]?.type !== "ftyp") return null;
+  const ft = top[0], brands = [];
+  for (let i = ft.body; i + 4 <= ft.end; i += 4) if (i !== ft.body + 4) brands.push(ascii(b, i, 4));
+  if (!brands.includes("avif")) return null;
+  const res = { width: 0, height: 0, meta: false, bad: false };
+  if (brands[0] !== "avif" && !brands.includes("mif1")) res.bad = true;
+  const metaBox = top.find((x) => x.type === "meta");
+  if (!metaBox || top.some((x) => !["ftyp", "meta", "mdat", "free", "skip"].includes(x.type))) res.bad = true;
+  if (!metaBox) return res;
+  const inner = boxes(metaBox.body + 4, metaBox.end);   // meta is a FullBox: version and flags first
+  if (!inner) { res.bad = true; return res; }
+  for (const x of inner) {
+    if (x.type === "iinf") {
+      const v = b[x.body], n = v === 0 ? (b[x.body + 4] << 8) | b[x.body + 5] : be32(b, x.body + 4);
+      const list = boxes(x.body + (v === 0 ? 6 : 8), x.end);
+      if (!list || list.length !== n) { res.bad = true; continue; }
+      for (const e of list) {
+        if (e.type !== "infe") { res.bad = true; continue; }
+        const ev = b[e.body], at = e.body + 4 + (ev >= 3 ? 4 : 2) + 2;
+        if (ev < 2 || at + 4 > e.end) { res.bad = true; continue; }
+        const it = ascii(b, at, 4);
+        if (it === "Exif" || it === "mime" || it === "uri ") res.meta = true;      // XMP travels as a "mime" item
+        else if (!["av01", "grid", "iden", "iovl", "tmap"].includes(it)) res.bad = true;
+      }
+    } else if (x.type === "iprp") {
+      const ipco = (boxes(x.body, x.end) || []).find((y) => y.type === "ipco");
+      for (const p of (ipco && boxes(ipco.body, ipco.end)) || []) {
+        if (p.type === "ispe" && p.body + 12 <= p.end) {
+          const w = be32(b, p.body + 4), h = be32(b, p.body + 8);
+          if (w * h > res.width * res.height) { res.width = w; res.height = h; }
+        }
+      }
+    } else if (x.type === "uuid" || x.type === "xml " || x.type === "bxml") res.meta = true;
+  }
+  if (!res.width || !res.height) res.bad = true;
+  return res;
+}
+
+/** The EXIF orientation of a JPEG (1-8; 1 when there is none). A file with another value is shown turned, so its own
+ *  bytes cannot be kept once the EXIF block is gone. */
+export function exifOrientation(b) {
+  if (!(b instanceof Uint8Array) || b[0] !== 0xff || b[1] !== 0xd8) return 1;
+  for (let i = 2; i + 4 < b.length;) {
+    if (b[i] !== 0xff) return 1;
+    const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+    if (m === 0xda || m === 0xd9) return 1;
+    if (m === 0xe1 && ascii(b, i + 4, 4) === "Exif") {
+      const t = i + 10, le = b[t] === 0x49;
+      const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+      const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16) | (b[t + o + 3] << 24)) >>> 0 : be32(b, t + o));
+      if (t + 8 > b.length) return 1;
+      const ifd = u32(4), n = t + ifd + 2 <= b.length ? u16(ifd) : 0;
+      for (let k = 0; k < n; k++) {
+        const e = ifd + 2 + k * 12;
+        if (t + e + 12 > b.length) break;
+        if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 1 && v <= 8 ? v : 1; }
+      }
+      return 1;
+    }
+    i += 2 + len;
+  }
+  return 1;
+}
+
 const concat = (parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
 /** The same picture without camera, location, author or editing metadata: JPEG APP1 (EXIF/XMP), APP13 (IPTC) and
  *  comments and anything after the end of the image (appended thumbnails, MPF or motion-photo data); PNG text, time and
  *  EXIF chunks; GIF comments, plain text and unknown application blocks (the loop block stays);
- *  WebP EXIF and XMP chunks. Pixels and colour profiles are untouched. Returns null for anything it cannot parse. */
+ *  WebP EXIF and XMP chunks. An AVIF is kept only when it has no metadata items (see avifInfo). Pixels and colour
+ *  profiles are untouched. Returns null for anything it cannot parse. */
 export function stripMetadata(b) {
   const kind = sniffImage(b)?.mime;
+  if (kind === "image/avif") return b;   // sniffImage only accepts a still AVIF without Exif/XMP items
   if (kind === "image/png") {
     const keep = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "bKGD", "acTL", "fcTL", "fdAT"]);
     const parts = [b.subarray(0, 8)];

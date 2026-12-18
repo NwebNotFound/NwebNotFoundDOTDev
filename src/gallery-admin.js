@@ -142,6 +142,23 @@ async function readPicture(file, max, maxSide) {
   return { ...kind, bytes, size: bytes.length, key: hex(await crypto.subtle.digest("SHA-256", bytes)) };
 }
 
+/** What each stored copy is, for the admin list and the public <picture>: the format from the sniffed bytes (never the
+ *  browser's word), quality, method and SSIM as the encoder reported them (numbers only). Short keys: d display,
+ *  m medium, t thumb, f fallback. */
+export function encodingOf(enc, copies) {
+  const FMT = { "image/avif": "avif", "image/webp": "webp", "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif" };
+  const o = {};
+  for (const [k, p] of Object.entries(copies)) {
+    if (!p) continue;
+    const e = enc && typeof enc === "object" && enc[k] && typeof enc[k] === "object" ? enc[k] : {};
+    const q = Number.isInteger(e.q) && e.q >= 0 && e.q <= 100 ? e.q : null;
+    const ssim = typeof e.ssim === "number" && e.ssim >= 0 && e.ssim <= 1 ? Math.round(e.ssim * 10000) / 10000 : null;
+    const how = ["original", "lossless", "oxipng"].includes(e.how) ? e.how : "";
+    o[k] = { f: FMT[p.mime] || "", ...(q != null ? { q } : {}), ...(how ? { how } : {}), ...(ssim != null ? { ssim } : {}) };
+  }
+  return JSON.stringify(o);
+}
+
 /** Storage use: every stored gallery picture (length() of a BLOB reads its size from the record, not the bytes). */
 async function usage(env) {
   const r = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(length(bytes)), 0) AS b FROM gallery_images").all();
@@ -151,7 +168,9 @@ async function usage(env) {
 
 const LIST_COLS = `a.id, a.collection, a.slug, a.title_de, a.title_en, a.desc_de, a.desc_en, a.provenance_de, a.provenance_en, a.artist, a.created_on, a.tags,
   a.kind, a.width, a.height, a.status, a.publish_at, a.sort, a.featured, a.wallpaper_ok, a.download_ok, a.thumb_key, a.display_key, a.original_key,
-  a.created_at, a.updated_at, a.deleted_at, a.source_bytes, a.announce,
+  a.medium_key, a.fallback_key, a.encoding, a.created_at, a.updated_at, a.deleted_at, a.source_bytes, a.announce,
+  (SELECT length(bytes) FROM gallery_images WHERE key = a.medium_key) AS medium_bytes,
+  (SELECT length(bytes) FROM gallery_images WHERE key = a.fallback_key) AS fallback_bytes,
   (SELECT length(bytes) FROM gallery_images WHERE key = a.display_key) AS display_bytes,
   CASE WHEN a.thumb_key = a.display_key THEN 0 ELSE (SELECT length(bytes) FROM gallery_images WHERE key = a.thumb_key) END AS thumb_bytes`;
 
@@ -187,7 +206,9 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
       usage: await usage(env), limits: LIMITS, now });
   }
 
-  /** POST /artworks (multipart): meta (JSON), display (file), thumb (file, optional for small pixel art). Always a draft. */
+  /** POST /artworks (multipart): meta (JSON), display (file), thumb (file, optional for small pictures), medium (file,
+   *  optional: ≤ 960 px for phones), fallback (file: a WebP/PNG/JPEG copy, needed when the medium or display copy is
+   *  AVIF, for browsers without AVIF). Always a draft. */
   async function create(req, env, who, now) {
     if (Number(req.headers.get("content-length")) > LIMITS.request) return out({ error: "too_large" }, 413);
     if (!/^multipart\/form-data\b/i.test(req.headers.get("content-type") || "")) return out({ error: "multipart_expected" }, 415);
@@ -203,9 +224,24 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
     const display = await readPicture(form.get("display"), LIMITS.display, kind === "pixel" ? LIMITS.pixelSide : LIMITS.side);
     if (display.err) return out({ error: display.err, file: "display" }, display.err === "too_large" ? 413 : 400);
     const t = form.get("thumb");
-    const thumb = t && typeof t !== "string" ? await readPicture(t, LIMITS.thumb, LIMITS.thumbSide) : (Math.max(display.width, display.height) <= LIMITS.thumbSide && display.size <= LIMITS.thumb ? display : { err: "missing" });
+    // No thumbnail: a small picture is its own (and small pixel art, which the grid scales with nearest neighbour).
+    const ownThumb = (Math.max(display.width, display.height) <= LIMITS.thumbSide && display.size <= LIMITS.thumb) || (kind === "pixel" && display.size <= LIMITS.pixelThumbReuse);
+    const thumb = t && typeof t !== "string" ? await readPicture(t, LIMITS.thumb, LIMITS.thumbSide) : ownThumb ? display : { err: "missing" };
     if (thumb.err) return out({ error: thumb.err, file: "thumb" }, thumb.err === "too_large" ? 413 : 400);
     if (kind === "animated" && !["image/gif", "image/webp"].includes(display.mime)) return out({ error: "invalid_fields", fields: ["kind"] }, 400);
+    if (display.mime === "image/gif" && kind !== "animated" && kind !== "pixel") return out({ error: "invalid_fields", fields: ["kind"] }, 400);
+    // The still frame of an animation is the reduced-motion picture (<picture><source media=…>): not AVIF, so every browser shows it.
+    if (kind === "animated" && thumb.mime === "image/avif") return out({ error: "invalid_image", file: "thumb" }, 400);
+    const extra = async (name, max, side) => { const f = form.get(name); return f && typeof f !== "string" ? readPicture(f, max, side) : null; };
+    const medium = kind === "illustration" ? await extra("medium", LIMITS.medium, LIMITS.mediumSide) : null;
+    if (medium?.err) return out({ error: medium.err, file: "medium" }, medium.err === "too_large" ? 413 : 400);
+    if (medium && (medium.width > display.width || medium.height > display.height || medium.mime === "image/gif")) return out({ error: "invalid_dimensions", file: "medium" }, 400);
+    const big = medium || display;
+    // (an AVIF thumbnail alone needs none: the WebP medium/display copy stands in for it)
+    const fallback = big.mime === "image/avif" ? await extra("fallback", LIMITS.medium, LIMITS.side) : null;
+    if (fallback?.err) return out({ error: fallback.err, file: "fallback" }, fallback.err === "too_large" ? 413 : 400);
+    if (fallback && (fallback.mime === "image/avif" || fallback.mime === "image/gif")) return out({ error: "invalid_image", file: "fallback" }, 400);
+    if (big.mime === "image/avif" && !fallback) return out({ error: "invalid_fields", fields: ["fallback"] }, 400);
     // The public pages and the admin list read at most LIMITS.items rows: refuse more instead of losing pictures silently.
     const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM gallery_artworks").first())?.n ?? 0;
     if (count >= LIMITS.items) return out({ error: "too_many", limit: LIMITS.items }, 507);
@@ -216,14 +252,15 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
     if (c.err) return out({ error: "invalid_fields", fields: c.err }, 400);
     if (c.val.wallpaper_ok && await wallTaken(env, c.val, 0)) return out({ error: "invalid_fields", fields: ["slug"], taken: true, wallpapers: true }, 400);
     // The budget counts what is new: a picture already stored (same bytes) costs nothing.
-    const fresh = [display, ...(thumb === display ? [] : [thumb])];
+    const fresh = [display, thumb, medium, fallback].filter((p, i, a) => p && a.findIndex((x) => x && x.key === p.key) === i);
     const known = new Set(((await env.DB.prepare(`SELECT key FROM gallery_images WHERE key IN (${fresh.map(() => "?").join(", ")})`).bind(...fresh.map((p) => p.key)).all()).results || []).map((r) => r.key));
     const add = fresh.filter((p) => !known.has(p.key)).reduce((n, p) => n + p.size, 0);
     const use = await usage(env);
     if (add && use.bytes + add > LIMITS.quota) return out({ error: "storage_full", usage: use }, 507);
     const source = Number.isInteger(meta.source_bytes) && meta.source_bytes >= 0 && meta.source_bytes < 1e10 ? meta.source_bytes : 0;
-    const v = c.val, cols = [...FIELDS, "width", "height", "thumb_key", "display_key", "created_at", "updated_at", "source_bytes", "announce"];
-    const vals = [...FIELDS.map((k) => v[k]), display.width, display.height, thumb.key, display.key, now, now, source, meta.announce ? 1 : 0];
+    const encoding = encodingOf(meta.enc, { d: display, m: medium, t: thumb === display ? null : thumb, f: fallback });
+    const v = c.val, cols = [...FIELDS, "width", "height", "thumb_key", "display_key", "medium_key", "fallback_key", "encoding", "created_at", "updated_at", "source_bytes", "announce"];
+    const vals = [...FIELDS.map((k) => v[k]), display.width, display.height, thumb.key, display.key, medium?.key || null, fallback?.key || null, encoding, now, now, source, meta.announce ? 1 : 0];
     const res = logWrites("admin-gallery", await env.DB.batch([
       ...fresh.filter((p) => !known.has(p.key)).map((p) => env.DB.prepare("INSERT OR IGNORE INTO gallery_images (key, mime, width, height, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(p.key, p.mime, p.width, p.height, p.bytes, now)),
@@ -267,7 +304,7 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
     catch (e) { if (/UNIQUE constraint failed/i.test(String(e?.message))) return out({ error: "invalid_fields", fields: ["slug"], taken: true }, 400); throw e; }
     if (!res[0].meta?.changes) return out({ error: "conflict", item: await one(env, cur.id) }, 409);
     changed(); purgeSite("changelog");
-    if (wasPub && !pub) await purgeGalleryImages(req, [cur.thumb_key, cur.display_key, cur.original_key]);
+    if (wasPub && !pub) await purgeGalleryImages(req, [cur.thumb_key, cur.display_key, cur.original_key, cur.medium_key, cur.fallback_key]);
     return out({ ok: true, item: { ...(await one(env, cur.id)), public: pub } });
   }
 
@@ -280,7 +317,7 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
       noteOff(env, cur.id, now), log(env, who, cur.id, "trash", { status: cur.status, publish_at: cur.publish_at }, now)];
     logWrites("admin-gallery", await env.DB.batch(st));
     changed();
-    await purgeGalleryImages(req, [cur.thumb_key, cur.display_key, cur.original_key]);
+    await purgeGalleryImages(req, [cur.thumb_key, cur.display_key, cur.original_key, cur.medium_key, cur.fallback_key]);
     return out({ ok: true, item: await one(env, cur.id) });
   }
   async function restore(env, who, cur, now) {
@@ -295,9 +332,9 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
     const r = await json(req); if (r.err) return r.err;
     if (cur.deleted_at == null) return out({ error: "trash_first" }, 409);
     if (r.b.confirm !== cur.slug) return out({ error: "confirm_required" }, 400);
-    const keys = [...new Set([cur.thumb_key, cur.display_key, cur.original_key].filter(Boolean))];
-    const unused = `key IN (${keys.map(() => "?").join(", ")}) AND NOT EXISTS (SELECT 1 FROM gallery_artworks AS a WHERE a.thumb_key = gallery_images.key OR a.display_key = gallery_images.key OR a.original_key = gallery_images.key)`;
-    const before = { ...cur }; delete before.display_bytes; delete before.thumb_bytes;
+    const keys = [...new Set([cur.thumb_key, cur.display_key, cur.original_key, cur.medium_key, cur.fallback_key].filter(Boolean))];
+    const unused = `key IN (${keys.map(() => "?").join(", ")}) AND NOT EXISTS (SELECT 1 FROM gallery_artworks AS a WHERE a.thumb_key = gallery_images.key OR a.display_key = gallery_images.key OR a.original_key = gallery_images.key OR a.medium_key = gallery_images.key OR a.fallback_key = gallery_images.key)`;
+    const before = { ...cur }; delete before.display_bytes; delete before.thumb_bytes; delete before.medium_bytes; delete before.fallback_bytes;
     logWrites("admin-gallery", await env.DB.batch([
       env.DB.prepare("DELETE FROM gallery_artworks WHERE id = ? AND deleted_at IS NOT NULL").bind(cur.id),
       env.DB.prepare(`DELETE FROM gallery_images WHERE ${unused}`).bind(...keys),
@@ -360,7 +397,7 @@ export function makeGalleryAdmin({ isAdmin, logWrites = (src, r) => r }) {
       // when the folder is shown (announce 2 -> 1, announceDue).
       st.push(env.DB.prepare("UPDATE changelog SET status = 'draft', version = version + 1, updated_at = ? WHERE status <> 'draft' AND source IN (SELECT 'gallery:' || id FROM gallery_artworks WHERE collection = ?)").bind(now, slug),
         env.DB.prepare("UPDATE gallery_artworks SET announce = 1 WHERE collection = ? AND announce = 2").bind(slug));
-      keys = ((await env.DB.prepare("SELECT thumb_key, display_key, original_key FROM gallery_artworks WHERE collection = ?").bind(slug).all()).results || []).flatMap((r) => [r.thumb_key, r.display_key, r.original_key]);
+      keys = ((await env.DB.prepare("SELECT thumb_key, display_key, original_key, medium_key, fallback_key FROM gallery_artworks WHERE collection = ?").bind(slug).all()).results || []).flatMap((r) => [r.thumb_key, r.display_key, r.original_key, r.medium_key, r.fallback_key]);
     }
     logWrites("admin-gallery", await env.DB.batch(st));
     changed();

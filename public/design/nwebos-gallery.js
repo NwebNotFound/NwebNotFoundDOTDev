@@ -125,7 +125,15 @@
       var r = stage.getBoundingClientRect(), px = (cx == null ? r.width / 2 : cx - r.left) - r.width / 2, py = (cy == null ? r.height / 2 : cy - r.top) - r.height / 2;
       var min = Math.min(fitScale(), 1) / 2, ns = Math.max(min, Math.min(32, s));
       z.x = px - (px - z.x) * (ns / z.s); z.y = py - (py - z.y) * (ns / z.s);
-      z.s = ns; z.fit = false; apply();
+      z.s = ns; z.fit = false; sharp(ns); apply();
+    }
+    // Phones load the 960 px copy (srcset/sizes, gallery-view.js); zooming past the fitted size asks for the full one.
+    var full = false;
+    function sharp(s) {
+      if (full || s <= fitScale() * 1.01 || !img.hasAttribute("data-gv-full")) return;
+      full = true;
+      var pic = img.parentNode && img.parentNode.tagName === "PICTURE" ? img.parentNode : null;
+      [img].concat(pic ? [].slice.call(pic.querySelectorAll("source")) : []).forEach(function (el) { if (el.getAttribute("srcset")) el.setAttribute("sizes", w + "px"); });
     }
     function step(dir) {
       var s = z.s;

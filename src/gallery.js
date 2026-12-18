@@ -79,8 +79,22 @@ export function rowToItem(r) {
     // an original was stored.
     dl: !!r.download_ok, sort: r.sort ?? 100,
     t: imagePath(r.thumb_key), d: imagePath(r.display_key), o: r.download_ok ? imagePath(r.original_key || r.display_key) : "",
-    x: { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" }[r.file_mime] || "",
+    x: { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif" }[r.file_mime] || "",
+    ...copies(r),
   };
+}
+/** The phone copy and AVIF details of a row: m (medium address, "" when none), mw (its width), av (which copies are
+ *  AVIF: letters t, m, d) and fb (a copy every browser shows, for <picture> and og:image; "" when nothing is AVIF). */
+function copies(r) {
+  let enc = {};
+  try { enc = JSON.parse(r.encoding || "{}") || {}; } catch { enc = {}; }
+  const medium = KEY.test(r.medium_key || "") ? r.medium_key : "";
+  const isAv = (k) => enc?.[k]?.f === "avif";
+  const av = (isAv("t") && r.thumb_key !== r.display_key ? "t" : "") + (medium && isAv("m") ? "m" : "") + (isAv("d") ? "d" : "");
+  const big = medium || r.display_key, bigAv = medium ? isAv("m") : isAv("d");
+  const fb = !av ? "" : KEY.test(r.fallback_key || "") ? imagePath(r.fallback_key) : !bigAv ? imagePath(big) : !isAv("d") ? imagePath(r.display_key) : "";
+  const mw = medium ? Math.round(r.width * Math.min(1, 960 / Math.max(r.width, r.height))) : 0;
+  return { m: medium ? imagePath(medium) : "", mw, av, fb };
 }
 const builtinItem = (b, i) => ({ c: b.c, s: b.s, de: b.de, en: b.en, dde: b.dde, den: b.den, date: b.date, artist: b.artist || "", pde: b.pde || "", pen: b.pen || "",
   tags: b.tags, links: b.links || [NWEBOS_LINK], kind: b.kind, w: b.w, h: b.h, feat: !!b.feat, wall: b.wall || "", dl: !!b.dl, sort: i, t: b.thumb || b.file, d: b.file, o: b.dl ? b.file : "" });
@@ -112,7 +126,7 @@ export function assemble(rows = [], extraCollections = [], now = Date.now()) {
 // One query each for rows and collections, no picture bytes. Kept for 30 s per Worker instance, so a busy gallery does
 // not read D1 on every page; a change shows up within half a minute. Before migration 0035 the queries fail and the
 // gallery shows its built-in pictures only.
-const ROW_COLS = "a.collection, a.slug, a.title_de, a.title_en, a.desc_de, a.desc_en, a.created_on, a.artist, a.provenance_de, a.provenance_en, a.tags, a.links, a.kind, a.width, a.height, a.status, a.publish_at, a.sort, a.featured, a.wallpaper_ok, a.download_ok, a.thumb_key, a.display_key, a.original_key, a.deleted_at, (SELECT i.mime FROM gallery_images AS i WHERE i.key = COALESCE(a.original_key, a.display_key)) AS file_mime";
+const ROW_COLS = "a.collection, a.slug, a.title_de, a.title_en, a.desc_de, a.desc_en, a.created_on, a.artist, a.provenance_de, a.provenance_en, a.tags, a.links, a.kind, a.width, a.height, a.status, a.publish_at, a.sort, a.featured, a.wallpaper_ok, a.download_ok, a.thumb_key, a.display_key, a.original_key, a.medium_key, a.fallback_key, a.encoding, a.deleted_at, (SELECT i.mime FROM gallery_images AS i WHERE i.key = COALESCE(a.original_key, a.display_key)) AS file_mime";
 let MEMO = null;
 export function clearGalleryMemo() { MEMO = null; }
 export async function loadGallery(env, now = Date.now()) {
@@ -141,6 +155,13 @@ export function galleryRoute(m, params) {
   return { c, s, q, tag: /^[a-z0-9-]*$/.test(tag) ? tag : "", fav: !c && params.get("fav") === "1" };
 }
 
+/** The picture for og:image: the display copy, or the WebP fallback (with its own size) when the display copy is AVIF. */
+export function shareImage(it) {
+  if (!it.av || !it.av.includes("d") || !it.fb) return { src: it.d, w: it.w, h: it.h };
+  const small = it.fb === it.m || (it.m && it.av.includes("m"));   // the fallback has the medium copy's size
+  return small && it.mw ? { src: it.fb, w: it.mw, h: Math.round(it.h * (it.mw / it.w)) } : { src: it.fb, w: it.w, h: it.h };
+}
+
 /** Window content + share data for nwebosPage. The data travels in the page as JSON (public items only). */
 export function osGallery(lang, data, view, sprite) {
   const out = render(data, lang, view, { sprite, favs: [] });
@@ -149,11 +170,14 @@ export function osGallery(lang, data, view, sprite) {
   let share = null;
   if (r.type === "item") {
     const it = r.item, de = lang !== "en";
-    share = { title: out.title, desc: (de ? it.dde || it.den : it.den || it.dde) || "", image: it.d, width: it.w, height: it.h, alt: out.title,
+    // Link previews (Discord, Mastodon, Facebook …) mostly cannot read AVIF: they get the WebP copy then.
+    const img = shareImage(it);
+    share = { title: out.title, desc: (de ? it.dde || it.den : it.den || it.dde) || "", image: img.src, width: img.w, height: img.h, alt: out.title,
       canonical: `/gallery/${it.c}/${it.s}`, published: it.date ? it.date + "T12:00:00Z" : "" };
   } else if (r.type === "folder") {
     const de = lang !== "en", first = r.list[0];
-    share = { title: out.title, desc: (de ? r.col.dde : r.col.den) || "", image: first?.d || "", width: first?.w, height: first?.h, alt: first ? (de ? first.de : first.en || first.de) : "" };
+    const img = first ? shareImage(first) : { src: "" };
+    share = { title: out.title, desc: (de ? r.col.dde : r.col.den) || "", image: img.src, width: img.w, height: img.h, alt: first ? (de ? first.de : first.en || first.de) : "" };
   }
   return { html: out.html + `<script type="application/json" class="gal-data">${json}</script>`, title: out.title, status: out.status, share, type: r.type };
 }
@@ -161,7 +185,7 @@ export function osGallery(lang, data, view, sprite) {
 /* ---------- pictures from D1 ---------- */
 // The folder must be shown too: a built-in one or an extra one that is not hidden (unknown or hidden folders show nothing).
 const SHOWN_FOLDER = `(a.collection IN (${COLLECTIONS.map((c) => `'${c.slug}'`).join(", ")}) OR a.collection IN (SELECT slug FROM gallery_collections WHERE hidden = 0))`;
-const PUBLIC_IMAGE = `SELECT 1 AS x FROM gallery_artworks AS a WHERE ${PUBLIC_SQL} AND ${SHOWN_FOLDER} AND (a.thumb_key = ?2 OR a.display_key = ?2 OR (a.download_ok = 1 AND a.original_key = ?2)) LIMIT 1`;
+const PUBLIC_IMAGE = `SELECT 1 AS x FROM gallery_artworks AS a WHERE ${PUBLIC_SQL} AND ${SHOWN_FOLDER} AND (a.thumb_key = ?2 OR a.display_key = ?2 OR a.medium_key = ?2 OR a.fallback_key = ?2 OR (a.download_ok = 1 AND a.original_key = ?2)) LIMIT 1`;
 /** GET/HEAD /api/gallery/img/<key>: only while a public artwork uses the picture (an original only when downloads are
  *  allowed). A key is the SHA-256 of the bytes, so a cached copy is never wrong, only possibly no longer allowed: browsers
  *  keep it for an hour and the edge for ten minutes (IMG_EDGE), and withdrawing a picture also drops it from the cache of
@@ -206,7 +230,10 @@ export async function galleryWall(req, env, c, s) {
   const data = await loadGallery(env);
   const it = data.items.find((x) => x.c === c && x.s === s && x.wall);
   if (!it) return no;
-  return new Response(null, { status: 302, headers: { location: it.d, "cache-control": "public, max-age=600" } });
+  // A browser without AVIF (its Accept header does not name it) gets the WebP copy; the answer varies with Accept.
+  const avif = /image\/avif/.test(req.headers.get("accept") || "");
+  const to = it.av && it.av.includes("d") && !avif && it.fb ? it.fb : it.d;
+  return new Response(null, { status: 302, headers: { location: to, "cache-control": "public, max-age=600", vary: "accept" } });
 }
 
 /* ---------- uploads: what a picture is and how its private metadata goes (shared with the admin window) ---------- */

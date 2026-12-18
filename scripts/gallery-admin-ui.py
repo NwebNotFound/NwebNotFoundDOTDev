@@ -44,9 +44,10 @@ def files():
     return [os.path.join(d, n) for n in ("e2e_pixel-haus.png", "e2e-foto mit gps.jpg", "e2e-blink.gif")]
 
 
-def context(browser, width, lang="de", night=False):
+def context(browser, width, lang="de", night=False, dpr=None):
     phone = width < 700
-    ctx = browser.new_context(viewport={"width": width, "height": 844 if phone else 820}, has_touch=phone, is_mobile=phone,
+    extra = {"device_scale_factor": dpr} if dpr else {}
+    ctx = browser.new_context(viewport={"width": width, "height": 844 if phone else 820}, has_touch=phone, is_mobile=phone, **extra,
                               reduced_motion="reduce", locale="en-GB" if lang == "en" else "de-DE")
     n, v = COOKIE.split("=", 1)
     ctx.add_cookies([{"name": n, "value": unquote(v), "domain": HOST, "path": "/", "secure": True, "httpOnly": True},
@@ -98,14 +99,26 @@ def run(p):
         check(pg.locator(".admin-nav a[aria-current] >> text=Galerie").count() == 1, "Verwaltung: Galerie section is in the nav and current")
         check("von 200 MB belegt" in pg.inner_text(".ga-store"), "storage use and budget shown in German")
         pg.click('[data-ga-folder="personal"]')
+        # What the previous pipeline made of the photo (canvas WebP q0.82 at <= 1600 px + a 400 px WebP thumbnail), to compare.
+        old = pg.evaluate("""async () => { const b = await (await fetch('/design/share/home-de.jpg')).blob(), bmp = await createImageBitmap(b);
+            const enc = async (w, h, q) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h);
+              return (await new Promise((ok) => c.toBlob(ok, 'image/webp', q))).size; };
+            const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), t = 400 / Math.max(bmp.width, bmp.height);
+            return { display: await enc(Math.round(bmp.width * s), Math.round(bmp.height * s), 0.82), thumb: await enc(Math.round(bmp.width * t), Math.round(bmp.height * t), 0.8) }; }""")
         pg.set_input_files("[data-ga-pick]", files())
-        pg.wait_for_function("() => document.querySelectorAll('.ga-q.ready, .ga-q.error').length === 3", timeout=30000)
+        pg.wait_for_function("() => document.querySelectorAll('.ga-q.ready, .ga-q.error').length === 3", timeout=240000)
         q = pg.inner_text("[data-ga-queue]")
-        check(pg.locator(".ga-q.ready").count() == 3, "three files shrunk in the browser: " + q.replace("\n", " | ")[:300])
+        check(pg.locator(".ga-q.ready").count() == 3, "three files shrunk in the browser: " + q.replace("\n", " | ")[:400])
         check("Pixel-Art" in q and "Animation" in q and "Bild" in q, "kinds detected: pixel art, picture, animation")
         check("→" in q and "512 × 288" in q, "before → after sizes and the native pixel size")
+        how = pg.inner_text('.ga-q[data-q="1"] [data-q-how]') if pg.locator('.ga-q[data-q="1"] [data-q-how]').count() else ""
+        check(("AVIF q" in how or "WebP q" in how) and "SSIM" in how, "photo: the WebAssembly encoder chose a format and quality by SSIM: " + how)
+        check("verlustfrei" in pg.inner_text('.ga-q[data-q="0"]') or "oxipng" in pg.inner_text('.ga-q[data-q="0"]'), "pixel art: lossless, smallest of PNG/WebP")
+        check("Handy 960 × 504" in pg.inner_text('.ga-q[data-q="1"]'), "photo: a 960 px phone copy")
         check(pg.input_value('.ga-q[data-q="1"] [data-q-title]') == "E2e foto mit gps", "title suggested from the file name")
         shot(pg, "1280-de-queue")
+        if SHOTS:
+            pg.locator("[data-ga-queue]").screenshot(path=os.path.join(SHOTS, "gallery-admin-1280-de-queue-sizes.png"))
         pg.fill('.ga-q[data-q="0"] [data-q-title]', "E2E Pixelhaus")
         pg.click('[data-ga="upload"]')
         pg.wait_for_selector(".ga-row", timeout=30000)
@@ -119,7 +132,42 @@ def run(p):
         check(photo.get("kind") == "illustration" and photo.get("width", 0) <= 1600 and photo.get("source_bytes", 0) > photo.get("display_bytes", 0) > 0, "photo became a web copy (smaller than the file)")
         check(by.get("e2e-pixelhaus", {}).get("kind") == "pixel" and by["e2e-pixelhaus"]["width"] == 512, "pixel art kept at native size")
         px = by.get("e2e-pixelhaus", {})
-        check(0 < px.get("display_bytes", 0) <= 13751 and px.get("thumb_bytes", 0) > 0, "pixel art: the stripped original PNG (no bigger than the file) and a whole-number thumbnail")
+        px_total = sum(px.get(k) or 0 for k in ("display_bytes", "thumb_bytes", "medium_bytes", "fallback_bytes"))
+        check(0 < px.get("display_bytes", 0) < 13751 and px_total <= 13751 and px.get("thumb_bytes") == 0,
+              f"pixel art: smaller than the 13,751-byte file and its own thumbnail (stored {px_total} bytes, was 13,751 → 26 KB)")
+        enc = __import__("json").loads(photo.get("encoding") or "{}")
+        d = enc.get("d", {})
+        check(d.get("f") in ("avif", "webp") and (d.get("ssim") or 0) >= 0.985, f"photo: display copy {d} reaches SSIM >= 0.985")
+        check(0 < photo.get("display_bytes", 0) < old["display"], f"photo: display copy smaller than before ({photo.get('display_bytes')} < {old['display']} bytes, canvas WebP q0.82)")
+        check(photo.get("medium_key") and photo.get("medium_bytes", 0) > 0, "photo: medium copy stored")
+        check(d.get("f") != "avif" or (photo.get("fallback_key") and enc.get("f", {}).get("f") == "webp"), "photo: an AVIF copy comes with a WebP copy for older browsers")
+        ctype = pg.evaluate("async (k) => (await fetch('/api/admin/gallery/img/' + k)).headers.get('content-type')", photo.get("display_key", "0" * 64))
+        check(ctype == "image/" + d.get("f", "?"), "the stored display copy is served as " + str(ctype))
+        # the photo in public: AVIF in a <picture>, WebP for older browsers and link previews, 960 px on a phone
+        r = api(pg, "PATCH", f"/artworks/{photo['id']}", {"updated_at": photo["updated_at"], "status": "published"})
+        check(r["s"] == 200, "photo published for the public check")
+        page = pg.request.get(f"{BASE}/gallery/personal/e2e-foto-mit-gps", headers={"host": "mc.nwebnotfound.dev", "x-nnf-test-host": HOST}).text()
+        if d.get("f") == "avif":
+            check('<source type="image/avif" srcset="/api/gallery/img/' + photo["medium_key"] + ' 960w' in page, "public page: AVIF source with the phone copy")
+            check(f'og:image" content="https://nwebnotfound.dev/api/gallery/img/{photo["fallback_key"]}"' in page, "og:image is the WebP copy (link previews cannot read AVIF)")
+        pg.goto(f"{SITE}/gallery/personal/e2e-foto-mit-gps")
+        pg.wait_for_function("() => { const i = document.querySelector('.gv-img'); return i && i.complete && i.naturalWidth > 0; }", timeout=15000)
+        cur = pg.evaluate("() => document.querySelector('.gv-img').currentSrc")
+        check(cur.endswith(photo["display_key"]), "desktop 1280: the 1200 px display copy is loaded")
+        ctx_p, pp = context(browser, 390, dpr=3)
+        pp.goto(f"{SITE}/gallery/personal/e2e-foto-mit-gps")
+        pp.wait_for_function("() => { const i = document.querySelector('.gv-img'); return i && i.complete && i.naturalWidth > 0; }", timeout=15000)
+        cur = pp.evaluate("() => [document.querySelector('.gv-img').currentSrc, document.querySelector('.gv-img').naturalWidth]")
+        check(cur[0].endswith(photo["medium_key"]), f"phone 390 (3× screen): the 960 px copy is loaded {cur[0][-12:]} (medium {photo['medium_key'][-12:]}, display {photo['display_key'][-12:]})")
+        if SHOTS:
+            pp.screenshot(path=os.path.join(SHOTS, "gallery-390-de-photo-medium.png"))
+        ctx_p.close()
+        r = api(pg, "PATCH", f"/artworks/{photo['id']}", {"updated_at": r["j"]["item"]["updated_at"], "status": "draft"})
+        check(r["s"] == 200, "photo back to draft")
+        pg.goto(f"{SITE}/admin/gallery")
+        ready(pg)
+        pg.click('[data-ga-folder="personal"]')
+        print(f"  sizes: pixel {13751} -> {px_total} B ({px.get('encoding')}); photo {photo.get('source_bytes')} -> display {photo.get('display_bytes')} + medium {photo.get('medium_bytes')} + thumb {photo.get('thumb_bytes')} + fallback {photo.get('fallback_bytes')} B ({photo.get('encoding')}); before: display {old['display']} + thumb {old['thumb']} B")
         check(by.get("e2e-blink", {}).get("kind") == "animated", "animated GIF kept animated")
         clean = pg.evaluate("""async (k) => { const b = new Uint8Array(await (await fetch('/api/admin/gallery/img/' + k)).arrayBuffer()); const t = new TextDecoder('latin1').decode(b); return !/GPS|SecretCamera|Exif/.test(t) && b.length > 0; }""", photo.get("display_key", "0" * 64))
         check(clean, "no EXIF/GPS in the stored picture")
