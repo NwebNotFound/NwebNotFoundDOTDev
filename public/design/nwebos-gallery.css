@@ -52,6 +52,9 @@
 .gal-fth:not(:has(img)) svg { position:static }
 .gal-folders b { font:700 13px/1.3 var(--f);text-align:center }
 .gal-folders small { font:12px var(--f);color:var(--mut2) }
+.gal-none > a { opacity:.62 }   /* a built-in folder without pictures yet: last and quiet */
+.gal-none > a .gal-fth { border-style:dashed }
+.gal-tree .gal-none a:not([aria-current]) { opacity:.7 }
 .gal-th { position:relative;display:block;width:112px;height:112px;background:var(--gal-well);border:1px solid var(--xp-well);overflow:hidden }
 /* Absolute + object-fit, not max-height:100%: Safari ignored the percentage limit on a grid item and let tall pictures spill over the caption */
 .gal .gal-th img { position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);object-fit:contain }
@@ -83,8 +86,10 @@ html:not(.no-js) .gv-js .gv-img { inset:auto;left:50%;top:50%;max-width:none;max
 .gv-tools { position:relative;grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;padding:5px 6px;background:var(--xp-pane);border-top:1px solid var(--xp-well) }
 .gv-tools .xpbtn { display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:32px;min-height:30px;padding:2px 8px;font:12px var(--f);color:var(--txt);text-decoration:none;white-space:nowrap }
 .gv-tools .xpbtn[hidden], .gv-tools .gv-up { display:none }
+.gv-mi[data-gv-full] { display:none }
 .gv-tools .xpbtn:has(svg) span { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap }
-.gv-tools .xpbtn[aria-pressed=true] { background:var(--xp-selection);color:#fff;box-shadow:inset 1px 2px 3px #0005 }
+/* #wins: the shell's ".nwebos:not(.edb) :is(.wc,.sheet) .xpbtn" face is a gradient and beat a class-only rule */
+#wins .gv-tools .xpbtn[aria-pressed=true], .gv:fullscreen .gv-tools .xpbtn[aria-pressed=true] { background:var(--xp-selection);background-image:none;color:#fff;border-color:var(--xp-border, #375678);box-shadow:inset 1px 2px 3px #0005 }
 .gv-tools .xpbtn[aria-disabled=true] { opacity:.45 }
 .gv-sep { width:1px;align-self:stretch;margin:2px 4px;background:var(--xp-well) }
 /* More: an XP drop-down menu above the toolbar (a <details>: without JS it still opens and holds Download) */
@@ -112,11 +117,13 @@ html:not(.no-js) .gv-js .gv-img { inset:auto;left:50%;top:50%;max-width:none;max
 .gv-info dl { display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:0 }
 .gv-info dt { color:var(--mut2) }
 .gv-info dd { margin:0;overflow-wrap:anywhere }
+.gv-info time { white-space:nowrap }
 .gv-info a { color:var(--gal-link) }
 .gv-links { margin:0;padding-left:18px }
 .gv:fullscreen { background:#000;grid-template-columns:minmax(0,1fr) }
 .gv:fullscreen .gv-info { display:none }
 .gv:fullscreen .gv-stage { background:#000 }
+.gv:fullscreen.gv-bare .gv-tools { display:none }   /* a tap on the picture hides or shows the toolbar */
 @media (min-width:701px) {
   .gv-tools .xpbtn[data-gv-show] span { position:static;width:auto;height:auto;overflow:visible;clip:auto }   /* room for the word */
 }
@@ -139,17 +146,37 @@ html:not(.no-js) .gv-js .gv-img { inset:auto;left:50%;top:50%;max-width:none;max
   .gal-find input, .gal-find select, .gal-find .xpbtn, .gal-up { min-height:44px }
   .gal-find select { max-width:none;flex:1 1 120px }
   .gal-nf .xpbtn { min-height:44px }
-  /* Viewing a picture: no search row (the bar keeps "Back to the folder"). The stage keeps the picture's shape, at
-     least 200 px and never more than leaves the toolbar on screen; the details follow below and scroll. */
+  /* Lists: one row on top, the Up arrow (icon) beside the search field; Enter or the tag list searches. */
+  .gal:not([data-view=item]) .gal-bar { flex-wrap:nowrap;padding:4px 6px }
+  .gal:not([data-view=item]) .gal-up { min-width:44px;padding:2px 8px }
+  .gal:not([data-view=item]) .gal-up span { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap }
+  .gal-find { flex-wrap:nowrap }
+  .gal-find select { flex:0 1 38%;min-width:0 }
+  html:not(.no-js) .gal-find .xpbtn { display:none }
+  .gal-tree { -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 64px),#0000);mask-image:linear-gradient(to right,#000 calc(100% - 64px),#0000) }
+  .gal-tree ul { padding-right:56px }
+  .gal-intro { display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden }
+  /* Viewing a picture: no search row (the bar keeps "Back to the folder"). The picture takes all the room above the
+     toolbar, which stays at the bottom of the window above the dock: Next is always under the same thumb. The info
+     opens as a sheet over the lower part of the picture (Info button) and scrolls on its own. */
   .gal[data-view=item] .gal-find { display:none }
-  html:not(.no-js) .gv { display:block;overflow:auto;overscroll-behavior:contain;container-type:size }
-  html:not(.no-js) .gv-stage { height:clamp(min(200px, 100cqh - 58px), 100cqw * var(--gv-ar, .75), 100cqh - 58px) }
-  .gv-stage.gv-js:not(.gv-pan) { touch-action:pan-y }   /* drag up and down scrolls to the details; sideways swipes page */
+  .gal[data-view=item] .gal-status { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;padding:0;border:0 }
   .gv-tools { gap:6px;flex-wrap:nowrap }
   .gv-tools .gv-step { display:none }   /* pinch, double tap and View > Zoom do this on a phone */
   .gv-tools .xpbtn { min-width:44px;min-height:44px }
   .gv-mi { min-height:44px;font-size:14px }
-  .gv-info { border-left:0;border-top:1px solid var(--line);overflow:visible }
+}
+/* Phones and upright tablets: the picture has the whole width; the info (closed at first) opens as a sheet between
+   picture and toolbar, scrolls on its own, and the picture fits the room left above it. The toolbar never moves. */
+@media (max-width:700px), (max-width:1100px) and (orientation:portrait) {
+  html:not(.no-js) .gv, html:not(.no-js) .gv:has(.gv-info[hidden]) { grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto }
+  html:not(.no-js) .gv-tools { grid-row:3 }
+  html:not(.no-js) .gv-info { grid-column:1;grid-row:2;max-height:min(22rem, 42vh);overflow:auto;overscroll-behavior:contain;border-left:0;border-top:2px solid var(--xp-well);box-shadow:0 -3px 8px #0002 }
+  html:not(.no-js) .gv:not(.gv-ready) .gv-info { display:none }
+}
+@media (max-width:700px) and (orientation:portrait) {
+  .gv-tools .gv-fullb { display:none }   /* no room in the row: Full screen sits in More */
+  .gv-mi[data-gv-full]:not([hidden]) { display:flex }
 }
 @media (max-width:360px) {   /* the smallest phones: the same row, tighter */
   .gv-tools { gap:3px;padding:5px 3px }
@@ -161,31 +188,62 @@ html:not(.no-js) .gv-js .gv-img { inset:auto;left:50%;top:50%;max-width:none;max
   .gv-tools .xpbtn { min-width:44px }
   .gv-mi { min-height:44px;font-size:14px }
 }
-/* A phone on its side (any phone, also the desktop-style window of a big one): height is what is scarce. The menu bar
-   and the search row go, the toolbar gets the way back, the info pane moves beside the picture. The stage keeps about
-   three quarters of the window. */
+/* A phone on its side (any phone, also the desktop-style window of a big one): height is what is scarce. The search
+   row and the menu bar go in the viewer, the toolbar gets the way back, the info (closed at first) opens beside the
+   picture, the status line is for screen readers only and the viewer covers the taskbar. Lists keep a single slim bar. */
 @media (max-height:500px) and (orientation:landscape) {
   .gal[data-view=item] { grid-template-rows:minmax(0,1fr) auto }
   .gal[data-view=item] .gal-bar { display:none }
+  .gal-status { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;padding:0;border:0 }
   .gv-tools .gv-up { display:inline-flex }
-  html:not(.no-js) .gv { display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,30%,260px);grid-template-rows:minmax(0,1fr) auto;overflow:hidden;container-type:normal }
-  html:not(.no-js) .gv:has(.gv-info[hidden]) { grid-template-columns:minmax(0,1fr) }
+  html:not(.no-js) .gv, html:not(.no-js) .gv:has(.gv-info[hidden]) { display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;overflow:hidden;container-type:normal }
+  html:not(.no-js) .gv.gv-ready:has(.gv-info:not([hidden])) { grid-template-columns:minmax(0,1fr) clamp(190px,30%,260px) }
+  html:not(.no-js) .gv-info { grid-column:2;grid-row:1 / 3;align-self:stretch;max-height:none;padding:8px 10px;overflow:auto;border-top:0;border-left:1px solid var(--line);box-shadow:none }
+  html:not(.no-js) .gv:not(.gv-ready) .gv-info { display:none }
   html:not(.no-js) .gv-stage { height:auto }
-  .gv-stage.gv-js:not(.gv-pan) { touch-action:none }
+  html:not(.no-js) .gv-tools { grid-row:2 }
   .gv-tools { padding:4px 6px;flex-wrap:nowrap }
-  .gv-info { grid-column:2;grid-row:1 / 3;padding:8px 10px;overflow:auto;border-top:0;border-left:1px solid var(--line) }
+  .gv-tools .gv-fullb { display:inline-flex }
+  .gv-mi[data-gv-full] { display:none !important }
   .gv-info h1 { font-size:14px }
   .gv-desc { font-size:13px }
-  .gal-body { grid-template-columns:170px minmax(0,1fr);grid-template-rows:minmax(0,1fr) }
-  .gal-tree { padding:6px;border-right:1px solid var(--gal-pane-line);border-bottom:0;overflow:auto;-webkit-mask-image:none;mask-image:none }
+  .gal:not([data-view=item]) .gal-bar { flex-wrap:nowrap;padding:3px 6px }
+  .gal:not([data-view=item]) .gal-up { min-width:44px;padding:2px 8px }
+  .gal:not([data-view=item]) .gal-up span { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap }
+  .gal-find { flex-wrap:nowrap }
+  html:not(.no-js) .gal-find .xpbtn { display:none }
+  .gal-body { grid-template-columns:150px minmax(0,1fr);grid-template-rows:minmax(0,1fr) }
+  .gal-tree { padding:4px;border-right:1px solid var(--gal-pane-line);border-bottom:0;overflow:auto;-webkit-mask-image:none;mask-image:none }
   .gal-tree ul { display:grid;width:auto;padding-right:0 }
-  .gal-tree a { min-height:40px }
-  .gal-main { padding:8px 12px 12px }
+  .gal-tree a { min-height:40px;padding:3px 6px }
+  .gal-main { padding:6px 10px 10px }
   .gal-main h1 { font-size:16px }
+  .gal-main h2 { margin:8px 0 6px }
+  .gal-intro { display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden }
+  .gal:not([data-view=root]) .gal-intro { display:none }   /* the folder name says it; the rows of pictures need the height */
+  .gal-grid { grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:4px }
+  .gal-th { width:96px;height:96px }
+  .gal-grid a { padding:3px 2px }
 }
 @media (max-height:500px) and (orientation:landscape) and (pointer:coarse) {
   #wins .win:has(.gal) .wm { display:none }   /* File/Edit/View on a touch screen held sideways: the toolbar has it all */
+  #wins .win.focus:not(.min):has(.gal[data-view=item]) { position:fixed;inset:0;z-index:58 !important;max-height:none }
 }
+/* Full screen where the browser has none (iPhone Safari): the window covers the screen, only the picture and the
+   toolbar stay; a tap on the picture hides or shows the toolbar. */
+#wins .win.gv-imm { position:fixed !important;inset:0 !important;z-index:95 !important;width:auto !important;height:auto !important;max-width:none;max-height:none;transform:none !important;border:0;border-radius:0 }
+#wins .win.gv-imm > :is(.wt,.wm,.wr) { display:none }
+#wins .win.gv-imm > .wc { margin:0;padding:0;border:0 }
+.win.gv-imm .gal { grid-template-rows:minmax(0,1fr) }
+.win.gv-imm :is(.gal-bar, .gv-info) { display:none !important }
+.win.gv-imm .gal-status { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0) }
+.win.gv-imm .gv { display:block !important;position:relative;height:100%;overflow:hidden }
+.win.gv-imm .gv-stage { position:absolute;inset:0;height:auto !important;background:#000 }
+.win.gv-imm .gv-tools { position:absolute;left:0;right:0;bottom:0;z-index:3;padding-bottom:max(5px, env(safe-area-inset-bottom));background:color-mix(in srgb, var(--xp-pane) 88%, transparent);transition:transform .2s, opacity .2s }
+.win.gv-imm .gv-tools .gv-up, .win.gv-imm .gv-tools [data-gv-info] { display:none }
+.win.gv-imm.gv-bare .gv-tools { transform:translateY(100%);opacity:0;pointer-events:none }
+.win.gv-imm .gv-tools .gv-fullb { display:inline-flex }
+.win.gv-imm .gv-mi[data-gv-full] { display:none !important }
 @media (prefers-reduced-motion:reduce) {
   .gv-js .gv-img { transition:none }
 }

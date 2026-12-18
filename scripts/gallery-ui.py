@@ -250,11 +250,13 @@ def run(p):
                     shot(pg, f"{tag}-root")
                 pg.goto(SITE + pre + "/gallery/nwebos/hillside-studio-night")
                 ready(pg, viewer=True)
-                txt = pg.locator("#wins .gv-info").inner_text() + pg.locator("#wins .gal-status").inner_text()
+                # On a phone the info starts closed (a sheet behind the Info button): the text is in the page all the same.
+                txt = pg.locator("#wins .gv-info").text_content() + pg.locator("#wins .gal-status").text_content()
                 check(("Picture 4 of 8" in txt and "13 December 2026" in txt) if lang == "en" else ("Bild 4 von 8" in txt and "13. Dezember 2026" in txt), f"{tag}: viewer text and date in the page language")
                 rows = pg.evaluate("(() => { const c = [...document.querySelectorAll('#wins .gv-tools > *')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return c.length ? Math.round((Math.max(...c) - Math.min(...c)) / 20) + 1 : 0; })()")
                 check(rows == 1, f"{tag}: the toolbar is one row ({rows})")
                 if width < 700:
+                    check(pg.locator("#wins [data-gv-infopane]").is_hidden() and pg.locator("#wins [data-gv-info]").get_attribute("aria-pressed") == "false", f"{tag}: the info starts closed on a phone")
                     small = pg.evaluate("[...document.querySelectorAll('#wins .gv-tools .xpbtn')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length")
                     check(small == 0, f"{tag}: viewer buttons are 44 px targets")
                 if not (lang == "de" and not night and width == 1280):
@@ -323,10 +325,41 @@ def webkit(p):
             return { hidden: i.hidden || getComputedStyle(i).display === 'none', iw: r(i).width, ih: r(i).height, sh: r(s).height, ch: r(c).height,
                 fs: !!document.fullscreenEnabled, fullBtn: !!document.querySelector('#wins button[data-gv-full]:not([hidden])') }; }""")
         check(not m["hidden"] and m["iw"] > 100 and m["ih"] > 60, f"{tag}: the picture shows ({m['iw']:.0f}x{m['ih']:.0f}, fullscreen {m['fs']})")
-        check(m["fs"] or not m["fullBtn"], f"{tag}: no Full screen button where the browser has none")
         if w > h:
-            check(m["sh"] >= 0.55 * m["ch"], f"{tag}: the stage has most of the window height ({m['sh']:.0f} of {m['ch']:.0f})")
+            check(m["sh"] >= 0.68 * h, f"{tag}: the stage has most of the screen height ({m['sh']:.0f} of {h})")
+        else:
+            # Paging never moves the toolbar: Next stays under the thumb whatever the shape of the picture.
+            ys = []
+            for _ in range(3):
+                ys.append(round(pg.locator("#wins .gv-tools").bounding_box()["y"]))
+                pg.locator("#wins a[data-gv-next]").tap()
+                pg.wait_for_timeout(250)
+            check(len(set(ys)) == 1, f"{tag}: the toolbar stays put while paging {ys}")
+            # A double tap zooms in and back (read from the pointer events, not dblclick).
+            sb = pg.locator("#wins .gv-stage").bounding_box()
+            for _ in range(2):
+                pg.touchscreen.tap(sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2)
+                pg.wait_for_timeout(120)
+            pg.wait_for_timeout(150)
+            check(pg.locator("#wins .gv-stage").get_attribute("data-zoom") != "fit", f"{tag}: a double tap zooms in")
+            pg.locator("#wins [data-gv-zoom='fit']").tap()
+            pg.locator("#wins [data-gv-show]").tap()
+            st = pg.evaluate("(() => { const b = document.querySelector('#wins [data-gv-show]'); return [b.getAttribute('aria-pressed'), getComputedStyle(b).backgroundImage, b.querySelector('use').getAttribute('href')]; })()")
+            check(st[0] == "true" and st[1] == "none" and st[2].endswith("#i-c-pause"), f"{tag}: a running slideshow shows as pressed with a pause icon {st}")
+            pg.locator("#wins [data-gv-show]").tap()
         shot(pg, f"webkit-{w}x{h}-viewer")
+        # Full screen: iPhone Safari has no Fullscreen API, so the window covers the screen itself.
+        if w > h:
+            pg.locator("#wins .gv-tools .gv-fullb").tap()
+        else:
+            pg.locator("#wins .gv-more summary").tap()
+            pg.locator("#wins .gv-mi[data-gv-full]").tap()
+        pg.wait_for_timeout(300)
+        f = pg.evaluate("(() => { const i = document.querySelector('#wins .gv-img').getBoundingClientRect(), s = document.querySelector('#wins .gv-stage').getBoundingClientRect(); return { fs: !!document.fullscreenElement, imm: !!document.querySelector('#wins .win.gv-imm'), sh: s.height, sw: s.width }; })()")
+        check((f["fs"] or f["imm"]) and f["sh"] >= h - 4 and f["sw"] >= w - 8, f"{tag}: Full screen gives the picture the whole screen {f}")
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(200)
+        check(pg.locator("#wins .win.gv-imm").count() == 0 and pg.locator("#wins .gv").count() == 1, f"{tag}: Escape leaves full screen, the picture stays")
         close(ctx)
     browser.close()
 

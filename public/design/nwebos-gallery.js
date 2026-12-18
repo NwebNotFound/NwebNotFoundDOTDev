@@ -45,16 +45,52 @@
   function stopShow(g) {
     slide.on = false; clearTimeout(slide.timer); slide.timer = 0;
     var b = g && g.wc.querySelector("[data-gv-show]");
-    if (b) { b.setAttribute("aria-pressed", "false"); label(b, g.V.labels(g.ctx.lang).show); }
+    if (b) showState(g, b, false);
   }
   function label(b, text) { b.title = text; b.setAttribute("aria-label", text); var s = b.querySelector("span"); if (s) s.textContent = text; }
+  function useIcon(b, from, to) { var u = b.querySelector("use"); if (u) u.setAttribute("href", u.getAttribute("href").replace("#i-" + from, "#i-" + to)); }
+  // The slideshow button says what it does next (on a phone it is only an icon): play at rest, pause while running.
+  function showState(g, b, on) {
+    var t = g.V.labels(g.ctx.lang);
+    b.setAttribute("aria-pressed", String(on)); label(b, on ? t.stop : t.show);
+    useIcon(b, on ? "c-play" : "c-pause", on ? "c-pause" : "c-play");
+  }
+  /* Small screens (a phone either way up, an upright tablet): the info starts closed, the picture gets the room. */
+  var COMPACT = "(max-width:700px), (max-width:1100px) and (orientation:portrait), (max-height:500px) and (orientation:landscape)";
+  function compact() { return matchMedia(COMPACT).matches; }
+  // The visitor's own choice wins; until then the info follows the screen (also after a rotation).
+  function infoState(g) {
+    var info = g.wc.querySelector("[data-gv-info]"), pane = g.wc.querySelector("[data-gv-infopane]");
+    if (!info || !pane) return;
+    var hide = g.infoHidden != null ? g.infoHidden : compact();
+    pane.hidden = hide; info.setAttribute("aria-pressed", String(!hide));
+  }
+  /* Full screen: the browser's own where it has one; iPhone Safari has none, so the window covers the whole screen
+     itself (title bar, taskbar and info out of the way; a tap on the picture hides or shows the toolbar). */
+  function immersive(g, on) {
+    var win = g.ctx.window;
+    g.imm = !!on;
+    win.classList.toggle("gv-imm", g.imm);
+    win.classList.remove("gv-bare");
+    fullState(g);
+    // The keys stay with the picture (a tap on a More item leaves the focus nowhere in particular).
+    var st = g.wc.querySelector("[data-gv-stage]");
+    if (g.imm && st) { try { st.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function fullState(g) {
+    var t = g.V.labels(g.ctx.lang), on = !!(g.imm || document.fullscreenElement);
+    g.wc.querySelectorAll("[data-gv-full]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(on)); label(b, on ? t.fullOff : t.full);
+      useIcon(b, on ? "c-max" : "c-restore", on ? "c-restore" : "c-max");
+    });
+  }
 
   function navigate(g, view, opt) {
     opt = opt || {};
     var favs = readFavs();
     // A picture that is not (or no longer) public shows the gallery's own 404 view, with the way back to its folder.
     var out = g.V.render(g.data, g.ctx.lang, view, { sprite: g.sprite, favs: favs });
-    if (out.r.type !== "item") stopShow(g);
+    if (out.r.type !== "item") { stopShow(g); if (g.imm) immersive(g, false); }
     var old = g.wc.querySelector("[data-gal]"), box = document.createElement("div");
     // Folder lists keep their scroll position: back from a picture lands where the visitor was.
     var oldMain = old.querySelector(".gal-main");
@@ -91,15 +127,15 @@
     var gv = root.querySelector(".gv");
     if (!gv) return;
     root.querySelectorAll(".gv-tools [hidden]").forEach(function (b) { b.hidden = false; });
-    // Only the button: the picture never carries this attribute (it once did, and iPhone Safari hid the picture here).
-    if (!document.fullscreenEnabled) { var fb = root.querySelector("button[data-gv-full]"); if (fb) fb.hidden = true; }
+    // Full screen is always offered: without the browser's API (iPhone) the window fills the screen itself.
+    fullState(g);
     var key = gv.dataset.gvKey, fav = root.querySelector("[data-gv-fav]");
     var on = favs.indexOf(key) >= 0;
     fav.setAttribute("aria-pressed", String(on)); label(fav, on ? t.favDel : t.favAdd);
     var show = root.querySelector("[data-gv-show]");
-    if (slide.on) { show.setAttribute("aria-pressed", "true"); label(show, t.stop); }
-    var info = root.querySelector("[data-gv-info]"), pane = root.querySelector("[data-gv-infopane]");
-    if (g.infoHidden) { pane.hidden = true; info.setAttribute("aria-pressed", "false"); }
+    if (slide.on) showState(g, show, true);
+    infoState(g);   // a phone starts with the info closed (the title is in the title bar)
+    gv.classList.add("gv-ready");
     viewer(g, gv);
     if (slide.on) schedule(g);
   }
@@ -114,7 +150,7 @@
     stage.classList.add("gv-js");
     if (!stage.hasAttribute("tabindex")) stage.setAttribute("tabindex", "-1");   // a click on the picture keeps the keys here
     img.style.width = w + "px"; img.style.height = h + "px";
-    var z = { s: 1, x: 0, y: 0, fit: true };
+    var z = { s: 1, x: 0, y: 0, fit: true }, lastFit = 0;
     function fitScale() {
       var sw = stage.clientWidth || 1, sh = stage.clientHeight || 1, f = Math.min(sw / w, sh / h);
       return pixel && f >= 1 ? Math.max(1, Math.floor(f)) : Math.min(f, pixel ? f : 1);
@@ -124,7 +160,9 @@
       z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y));
     }
     function apply() {
-      if (z.fit) { z.s = fitScale(); z.x = 0; z.y = 0; }
+      var f = fitScale();
+      if (z.fit) { z.s = f; z.x = 0; z.y = 0; }
+      lastFit = f;
       clamp();
       img.style.transform = "translate(-50%,-50%) translate(" + Math.round(z.x) + "px," + Math.round(z.y) + "px) scale(" + z.s + ")";
       stage.dataset.zoom = z.fit ? "fit" : String(Math.round(z.s * 100) / 100);
@@ -160,12 +198,27 @@
       [img].concat(pic0 ? [].slice.call(pic0.querySelectorAll("source")) : []).forEach(function (el) { if (el.getAttribute("srcset")) el.setAttribute("sizes", want); });
     }
     if (g.ro) g.ro.disconnect();
-    if (window.ResizeObserver) { g.ro = new ResizeObserver(function () { apply(); }); g.ro.observe(stage); }
+    // A rotation or a resized window: a zoom stays relative to the fitted size (never below it) and the pan is clamped.
+    if (window.ResizeObserver) g.ro = new ResizeObserver(function () {
+      if (!z.fit && lastFit) {
+        var f = fitScale(), k = f / lastFit;
+        if (Math.abs(k - 1) > 0.002) { z.s *= k; z.x *= k; z.y *= k; if (z.s <= f * 1.01) z.fit = true; }
+      }
+      apply();
+    });
+    if (g.ro) g.ro.observe(stage);
     stage.addEventListener("wheel", function (e) {
       e.preventDefault();
       zoomTo(z.s * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY);
     }, { passive: false });
-    stage.addEventListener("dblclick", function (e) { if (z.fit) zoomTo(pixel ? fitScale() * 2 : 1, e.clientX, e.clientY); else { z.fit = true; apply(); } });
+    function toggleZoom(cx, cy) {
+      var f = fitScale();
+      if (z.fit) zoomTo(pixel || f >= 0.75 ? f * 2 : 1, cx, cy); else { z.fit = true; apply(); }
+    }
+    // Touch: a double tap is two quick taps close together, read from the pointer events (Safari does not reliably
+    // send dblclick on a touch screen). The mouse keeps dblclick.
+    var lastTap = null, tapTimer = 0, tapZoomAt = 0;
+    stage.addEventListener("dblclick", function (e) { if (Date.now() - tapZoomAt > 700) toggleZoom(e.clientX, e.clientY); });
     var pts = new Map(), start = null, pinch = null;
     stage.addEventListener("pointerdown", function (e) {
       if (e.button > 0) return;
@@ -190,6 +243,18 @@
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
       if (pts.size < 2) pinch = null;
+      if (start && pts.size === 0 && e.type === "pointerup" && !start.moved && e.pointerType !== "mouse") {
+        var now = Date.now();
+        if (lastTap && now - lastTap.at < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+          lastTap = null; clearTimeout(tapTimer); tapZoomAt = now; stopShow(g); toggleZoom(e.clientX, e.clientY);
+        } else {
+          lastTap = { at: now, x: e.clientX, y: e.clientY };
+          // Full screen without the browser's API: one tap hides or shows the toolbar (after the double-tap window).
+          clearTimeout(tapTimer);
+          if (g.imm) tapTimer = setTimeout(function () { if (g.imm) g.ctx.window.classList.toggle("gv-bare"); }, 360);
+          else if (document.fullscreenElement === gv) tapTimer = setTimeout(function () { gv.classList.toggle("gv-bare"); }, 360);
+        }
+      }
       if (start && pts.size === 0 && e.type === "pointerup" && !stage.classList.contains("gv-pan")) {
         var dx = e.clientX - start.x, dy = e.clientY - start.y;
         // A swipe: mostly sideways, quick enough, the picture not zoomed in.
@@ -243,11 +308,13 @@
     if (b.hasAttribute("data-gv-zoom")) { stopShow(g); gv._zoom[b.getAttribute("data-gv-zoom")](); return; }
     if (b.hasAttribute("data-gv-show")) {
       if (slide.on) { stopShow(g); return; }
-      slide.on = true; b.setAttribute("aria-pressed", "true"); label(b, t.stop); schedule(g); return;
+      slide.on = true; showState(g, b, true); schedule(g); return;
     }
     if (b.hasAttribute("data-gv-full")) {
       if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
-      else if (gv.requestFullscreen) gv.requestFullscreen().catch(function () {});
+      else if (g.imm) immersive(g, false);
+      else if (document.fullscreenEnabled && gv.requestFullscreen) gv.requestFullscreen().catch(function () { immersive(g, true); });
+      else immersive(g, true);
       return;
     }
     if (b.hasAttribute("data-gv-info")) {
@@ -320,7 +387,9 @@
         if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
         if (closeMore(g, true)) { e.preventDefault(); return; }
         var gv = wc.querySelector(".gv");
-        if (!gv || (e.target.closest && e.target.closest("input,select,textarea")) || document.fullscreenElement) return;
+        // Browsers leave their full screen on Escape themselves; a key that still arrives here only does that.
+        if (document.fullscreenElement) { e.preventDefault(); document.exitFullscreen().catch(function () {}); return; }
+        if (!gv || (e.target.closest && e.target.closest("input,select,textarea"))) return;
         e.preventDefault();
         var st = gv.querySelector("[data-gv-stage]"), up = gv.querySelector("a[data-gv-up]");
         if (slide.on) stopShow(g);
@@ -329,12 +398,23 @@
       };
       g.onOutside = function (e) { if (!wc.contains(e.target)) closeMore(g, false); };
       g.onSync = function (e) { if (e.detail && e.detail.ns === "desk" && live === g) setup(g); };
+      g.onFull = function () { if (live === g) fullState(g); };
+      // Escape leaves the self-made full screen wherever the focus is (the shell would otherwise close the window).
+      g.onImmKey = function (e) {
+        if (!g.imm || e.key !== "Escape" || e.isComposing) return;
+        e.preventDefault(); e.stopPropagation();
+        if (!closeMore(g, true)) immersive(g, false);
+      };
+      document.addEventListener("keydown", g.onImmKey, true);
+      g.mq = matchMedia(COMPACT); g.onMq = function () { if (live === g) infoState(g); };
+      if (g.mq.addEventListener) g.mq.addEventListener("change", g.onMq);
       wc.addEventListener("click", g.onClick);
       wc.addEventListener("submit", g.onSubmit);
       wc.addEventListener("change", g.onChange);
       wc.addEventListener("keydown", g.onKey);
       document.addEventListener("pointerdown", g.onOutside, true);
       document.addEventListener("nwebos:sync", g.onSync);
+      document.addEventListener("fullscreenchange", g.onFull);
       wc._gal = g;
       // The section can hold an older view than its address (the window was reopened after moving on): show the address's.
       var shownPath = root.dataset.galPath || "", qi = shownPath.indexOf("?"), shown = viewOf(qi < 0 ? shownPath : shownPath.slice(0, qi), qi < 0 ? "" : shownPath.slice(qi));
@@ -348,6 +428,10 @@
     wc.removeEventListener("click", g.onClick); wc.removeEventListener("submit", g.onSubmit); wc.removeEventListener("change", g.onChange);
     wc.removeEventListener("keydown", g.onKey); document.removeEventListener("pointerdown", g.onOutside, true);
     document.removeEventListener("nwebos:sync", g.onSync);
+    document.removeEventListener("fullscreenchange", g.onFull);
+    document.removeEventListener("keydown", g.onImmKey, true);
+    if (g.mq && g.mq.removeEventListener) g.mq.removeEventListener("change", g.onMq);
+    if (g.imm) immersive(g, false);
     if (g.ro) g.ro.disconnect();
     stopShow(null);
     if (live === g) live = null;

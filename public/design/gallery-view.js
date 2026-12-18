@@ -21,6 +21,7 @@ const L = {
     tags: "Stichwörter", related: "Mehr dazu", kinds: { pixel: "Pixel-Art", illustration: "Illustration", animated: "Animation" }, motion: "Animation ist pausiert (weniger Bewegung). Das Standbild ist zu sehen.",
     play: "Animation zeigen", treeLabel: "Ordner der Galerie", nojs: "Zoom, Diashow und Favoriten brauchen JavaScript. Mit den Links wechselst du die Bilder.",
     more: "Mehr", moreLabel: "Weitere Aktionen", nf: "Bild nicht gefunden", nfText: "Dieses Bild gibt es nicht oder nicht mehr. Vielleicht ist es in einem anderen Ordner.", nfDir: "Ordner nicht gefunden", nfDirText: "Diesen Ordner gibt es nicht oder er ist noch leer.", nfFolder: (f) => `Zum Ordner „${f}“`,
+    quote: (q) => `„${q}“`, kind: "Art", fullOff: "Vollbild beenden", none: "Noch leer",
   },
   en: {
     app: "Gallery", intro: "Pictures from Nils’ projects: wallpapers, pixel art and game art. Pick a folder or open a picture.",
@@ -34,6 +35,7 @@ const L = {
     tags: "Tags", related: "Related", kinds: { pixel: "Pixel art", illustration: "Illustration", animated: "Animation" }, motion: "Animation paused (reduced motion). You see the still picture.",
     play: "Show the animation", treeLabel: "Gallery folders", nojs: "Zoom, slideshow and favourites need JavaScript. Use the links to change pictures.",
     more: "More", moreLabel: "More actions", nf: "Picture not found", nfText: "This picture does not exist or is no longer here. It may be in another folder.", nfDir: "Folder not found", nfDirText: "This folder does not exist or is still empty.", nfFolder: (f) => `Open the folder “${f}”`,
+    quote: (q) => `“${q}”`, kind: "Type", fullOff: "Leave full screen", none: "Empty for now",
   },
 };
 export const labels = (lang) => L[lang === "en" ? "en" : "de"];
@@ -151,7 +153,7 @@ function tree(data, lang, sprite, cur, r) {
   const t = labels(lang), cols = visibleCollections(data);
   const row = (href, ic, name, n, on, extra = "") => `<li${extra}><a href="${esc(href)}"${on ? ' aria-current="page"' : ""}>${icon(sprite, ic)}<span>${esc(name)}</span>${n == null ? "" : `<small>${n}</small>`}</a></li>`;
   return `<nav class="gal-tree" aria-label="${t.treeLabel}"><ul>${row(galleryHref(lang), "gallery", t.app, null, r.type === "root" || r.type === "search")}`
-    + cols.map((c) => row(galleryHref(lang, c.slug), c.smart ? "gallery" : "portfolio", tx(c, lang), c.count, cur === c.slug)).join("")
+    + cols.map((c) => row(galleryHref(lang, c.slug), c.smart ? "gallery" : "portfolio", tx(c, lang), c.count, cur === c.slug, c.count > 0 ? "" : ' class="gal-none"')).join("")
     + row(galleryHref(lang, "", "", "fav=1"), "star", t.favs, null, r.type === "favs", ` data-gal-favs${r.type === "favs" ? "" : " hidden"}`) + `</ul></nav>`;
 }
 
@@ -184,7 +186,9 @@ function viewer(r, lang, sprite) {
     it.artist && [t.artist, esc(it.artist)],
     prov && [t.source, esc(prov)],
     [t.folder, `<a href="${esc(galleryHref(lang, it.c))}">${esc(tx(r.home || r.col, lang))}</a>`],
-    [t.size, `${it.w} × ${it.h} px · ${t.kinds[it.kind] || ""}`],
+    // Size and type on their own rows: a narrow info pane wrapped "1600 × 681 px ·" with the dot left hanging.
+    [t.size, `${it.w}&nbsp;×&nbsp;${it.h}&nbsp;px`],
+    t.kinds[it.kind] && [t.kind, t.kinds[it.kind]],
     tagLinks && [t.tags, tagLinks],
   ].filter(Boolean);
   const links = (it.links || []).filter((l) => l && l.href);
@@ -196,8 +200,9 @@ function viewer(r, lang, sprite) {
     + `${nav(prev, "prev", "prev", t.prev)}${nav(next, "next", "next", t.next)}<span class="gv-sep" aria-hidden="true"></span>`
     + btn('data-gv-zoom="out"', "c-minus", t.zoomOut, "", " gv-step") + btn('data-gv-zoom="fit"', "", t.fit) + btn('data-gv-zoom="in"', "c-plus", t.zoomIn, "", " gv-step")
     + btn("data-gv-show", "c-play", t.show, ' aria-pressed="false"') + btn("data-gv-info", "", t.info, ' aria-pressed="true"')
+    + btn("data-gv-full", "c-max", t.full, ' aria-pressed="false"', " gv-fullb")
     + `<details class="gv-more"${dl ? "" : " hidden"} data-gv-more><summary class="xpbtn" title="${t.moreLabel}">${t.more}<b aria-hidden="true">▾</b></summary><div class="gv-menu">`
-    + item("data-gv-fav", "star", t.favAdd, ' aria-pressed="false"') + item("data-gv-share", "c-ext", t.share) + item("data-gv-full", "c-max", t.full)
+    + item("data-gv-fav", "star", t.favAdd, ' aria-pressed="false"') + item("data-gv-share", "c-ext", t.share) + item("data-gv-full", "c-max", t.full, ' aria-pressed="false"')
     + (it.wall ? item("data-gv-wall", "gallery", t.wall) : "") + dl
     + `</div></details></div>
 <aside class="gv-info" data-gv-infopane><h1>${esc(name)}</h1>${d ? `<p class="gv-desc">${esc(d)}</p>` : ""}${it.kind === "animated" ? `<p class="gv-motion">${t.motion}</p>` : ""}
@@ -219,9 +224,10 @@ export function render(data, lang, view, opts = {}) {
   const cols = visibleCollections(data);
   let main = "", status = "", name = t.app;
   if (r.type === "root") {
-    main = `<h1>${t.app}</h1><p class="gal-intro">${t.intro}</p><h2>${t.folders}</h2><ul class="gal-folders">${cols.map((c) => {
+    main = `<h1>${t.app}</h1><p class="gal-intro">${t.intro}</p><h2>${t.folders}</h2><ul class="gal-folders">${[...cols.filter((c) => c.count > 0), ...cols.filter((c) => !(c.count > 0))].map((c) => {
+      // Built-in folders without pictures yet come last and dimmed: a row of empty frames read as unfinished.
       const first = itemsIn(data, c.slug)[0];
-      return `<li><a href="${esc(galleryHref(lang, c.slug))}"><span class="gal-fth">${first ? small(first, `<img class="${first.kind === "pixel" ? "px" : ""}" src="${esc(first.t)}" alt="" loading="lazy" decoding="async">`) : ""}${icon(sprite, c.smart ? "gallery" : "portfolio", 32)}</span><b>${esc(tx(c, lang))}</b><small>${t.pics(c.count)}</small></a></li>`;
+      return `<li${c.count > 0 ? "" : ' class="gal-none"'}><a href="${esc(galleryHref(lang, c.slug))}"><span class="gal-fth">${first ? small(first, `<img class="${first.kind === "pixel" ? "px" : ""}" src="${esc(first.t)}" alt="" loading="lazy" decoding="async">`) : ""}${icon(sprite, c.smart ? "gallery" : "portfolio", 32)}</span><b>${esc(tx(c, lang))}</b><small>${c.count > 0 ? t.pics(c.count) : t.none}</small></a></li>`;
     }).join("")}</ul>${r.list.length ? `<h2>${t.featured}</h2>${grid(r.list, lang)}` : ""}`;
     status = t.inFolders(data.items.length, cols.length);
   } else if (r.type === "folder") {
@@ -231,7 +237,7 @@ export function render(data, lang, view, opts = {}) {
     status = t.pics(r.list.length);
   } else if (r.type === "search" || r.type === "favs") {
     name = r.type === "favs" ? t.favs : t.results;
-    const what = [view.q ? `„${esc(view.q)}“` : "", view.tag ? esc(tagLabel(view.tag, lang)) : ""].filter(Boolean).join(" · ");
+    const what = [view.q ? t.quote(esc(view.q)) : "", view.tag ? esc(tagLabel(view.tag, lang)) : ""].filter(Boolean).join(" · ");
     main = `<h1>${name}${r.type === "search" && what ? `: ${what}` : ""}</h1>${r.type === "search" ? `<p><a href="${esc(galleryHref(lang))}" data-gal-reset>${t.reset}</a></p>` : ""}`
       + (r.list.length ? grid(r.list, lang) : `<p class="gal-empty">${r.type === "favs" ? t.noFav : t.noHit}</p>`);
     status = t.pics(r.list.length);
@@ -247,7 +253,7 @@ export function render(data, lang, view, opts = {}) {
   }
   const up = r.type === "item" ? galleryHref(lang, r.col.slug) : r.type !== "root" ? galleryHref(lang) : "";
   const upLabel = r.type === "item" ? t.upFolder : t.up;
-  const bar = `<div class="gal-bar">${up ? `<a class="xpbtn gal-up" href="${esc(up)}" data-gal-up title="${upLabel}">${icon(sprite, "c-up")}<span>${upLabel}</span></a>` : ""}${finder(data, lang, view)}</div>`;
+  const bar = `<div class="gal-bar">${up ? `<a class="xpbtn gal-up" href="${esc(up)}" data-gal-up title="${upLabel}" aria-label="${upLabel}">${icon(sprite, "c-up")}<span>${upLabel}</span></a>` : ""}${finder(data, lang, view)}</div>`;
   const body = r.type === "item" ? viewer(r, lang, sprite)
     : `<div class="gal-body">${tree(data, lang, sprite, r.col?.slug || r.nfCol?.slug || "", r)}<div class="gal-main">${main}</div></div>`;
   const qs = new URLSearchParams([...(view.q ? [["q", view.q]] : []), ...(view.tag ? [["tag", view.tag]] : []), ...(view.fav ? [["fav", "1"]] : [])]).toString();
