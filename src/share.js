@@ -23,3 +23,9 @@ export const SHARE = {
     de: { window: "Pixelwand", head: "Pixelwand", line: "Eine gemeinsame Leinwand. Setz ein paar Pixel dazu.", desc: "Eine gemeinsame Leinwand, auf der jeder ein paar Pixel setzt." },
     en: { window: "Pixel Wall", head: "Pixel Wall", line: "A shared canvas. Add a few pixels of your own.", desc: "A shared canvas where everyone sets a few pixels." } },
 };
+/** Sizes of the share pictures that feeds send as an image enclosure (RSS needs the length). scripts/feed-unit.mjs checks
+ * them against the files, so run it after scripts/share-cards.py. */
+export const SHARE_BYTES = {
+  "chirp-de": 99315, "chirp-en": 97212, "blog-de": 104509, "blog-en": 101075,
+  "music-de": 104504, "music-en": 101923, "writing-de": 99258, "writing-en": 100050,
+};

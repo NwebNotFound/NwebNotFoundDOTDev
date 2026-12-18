@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsPost as osNewsPost, newsSource as osNewsSource, newsExcerpt, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -1110,7 +1110,7 @@ function osLegacy(bare, all) {
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
-  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null;
+  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null, newsItem = null;
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
   // Verwaltung: the window and every entry point (icon, start menu, quick sheet, ✎) exist only for admins. Only a
   // session cookie costs the check (no cookie: no D1 read).
@@ -1164,6 +1164,27 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
     } else content.profile = osProfile(lang, null);
   } else if (k === "chirp") news = await newsBody(req, env, lang, chirpNews, true);
+  else if (k === "chirp-post") {
+    // One news entry as an article, for feed readers (RSS items link here). The same public timeline as the feeds:
+    // drafts, withdrawn and future entries are not in it, visitor posts never are. A release note only needs the
+    // changelog rows (read fresh, as the feeds do), other IDs the publications too. No query of its own.
+    const id = safeDecode(route.m[1]);
+    const release = id && /^(?:release-\d{1,9}|\d{4}-\d\d-\d\d-.*)$/.test(id);
+    const found = !id ? null : release
+      ? newsArticle(lang, new Date(), (await siteData(env, Date.now(), true)).changelog, [], id)
+      : await newsBody(req, env, lang, (l, day, rows, extra) => newsArticle(l, day, rows, extra, id));
+    const e = found?.e;
+    // A publication with a page of its own (blog post, track, chapter, Card Bound article) opens there.
+    if (e?.href) return new Response(null, { status: 302, headers: { location: e.href, "cache-control": "no-store" } });
+    if (found?.other) return new Response(null, { status: 302, headers: { location: found.other, "cache-control": "no-store" } });
+    if (e) {
+      content["chirp-post"] = osNewsPost(lang, e); title = e.title;
+      // Entries without a permanent ID are named by their title, which is per language: no language alternates.
+      if (!e.id) oneLang = lang;
+      newsItem = { title: e.title, desc: newsExcerpt(e.text, 200) || osNewsSource(e.t, lang), card: NEWS_CARD[e.t], author: osNewsSource(e.t, lang),
+        published: new Date(e.published_at || e.iso + "T12:00:00Z").toISOString() };
+    } else k = "notfound";
+  }
   else if (k === "writing") {
     const tag = (url.searchParams.get("tag") || "").slice(0, 40);
     const all = await writingAll(env, lang);
@@ -1188,7 +1209,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const profile = k === "chirp" && route.m ? profileMeta(route.m[1], lang) : null;
   if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams), profile: profile?.area || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile });
+  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 

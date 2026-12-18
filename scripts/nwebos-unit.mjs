@@ -7,7 +7,7 @@ import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS, ownerStatus } from "../src/nwebos.js";
 import { SHARE } from "../src/share.js";
 import { cleanBlock } from "../src/admin.js";
-import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text } from "../src/nwebos-apps.js";
+import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text, newsArticle, newsArticlePath, newsPost, newsExcerpt } from "../src/nwebos-apps.js";
 import { chirp, chirpNews, chirpName, chirpOfficial, chirpPost, chirpQuery, chirpView, dayLabel, profileMeta, profilePath, HANDLE, CHIRP_FILTERS, CHIRP_VIEWS } from "../src/chirp.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
@@ -38,6 +38,53 @@ assert.equal(nwebosRoute("/blog/admin").k, "blog-edit"); assert.equal(nwebosRout
 { const ed = nwebosPage({ app: "blog-edit", path: "/blog/admin", content: { "blog-edit": "<p>JS</p>" } }); assert.ok(/id="app-blog-edit"[^>]*data-module="\/design\/nwebos-editor\.js\?v=/.test(ed) && !nwebosPage({}).includes("app-blog-edit") && !/data-open="blog-edit"/.test(nwebosPage({})), "editor: module window, only on its address, no desktop icon"); }
 assert.deepEqual([nwebosRoute("/writing/roman/3").k, nwebosRoute("/writing/roman/3").m[2]], ["chapter", "3"]);
 // dynamic windows only on their own address; 404 window keeps the status; search index without the blog
+// A news article (/chirp/post/<id>, 18 Dec): what an RSS item opens. One entry and nothing else.
+{
+  const now = new Date("2026-12-16T12:00:00Z");
+  const rows = [
+    { id: 980, day: "2026-12-16", area: "website", title_de: "Chirp-<Profile>", title_en: "Chirp profiles", text_de: "Erste Zeile.\nZweite Zeile & mehr.", text_en: "Line one.", change_type: "new", pr_url: "https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/220" },
+    { id: 981, day: "2026-12-16", area: "server", title_de: "Ränge", title_en: "Ranks", text_de: "", text_en: "", change_type: "fixed", pr_url: null },
+  ];
+  const extra = [{ day: "2026-12-16", area: "blog", title: "Post", text: "3 Min.", href: "/blog/post", id: "blog-post", published_at: now.getTime() - 1 }];
+  assert.equal(nwebosRoute("/chirp/post/release-980").k, "chirp-post");
+  assert.equal(nwebosRoute("/chirp/post/release-980").m[1], "release-980");
+  assert.equal(nwebosRoute("/chirp/post/2026-11-06-neue-startseite").k, "chirp-post");
+  assert.equal(nwebosRoute("/chirp/post/2026-11-20-%C3%BCber").m[1], "2026-11-20-%C3%BCber", "a slug with an umlaut stays percent-encoded");
+  for (const bad of ["/chirp/post/", "/chirp/post/a/b", "/chirp/post/<x>", "/chirp/post/" + "a".repeat(241)]) assert.notEqual(nwebosRoute(bad)?.k, "chirp-post", bad);
+  assert.equal(nwebosRoute("/chirp/@blog").k, "chirp", "profiles still open Chirp");
+  assert.equal(newsArticlePath("en", "release-980"), "/en/chirp/post/release-980");
+  assert.equal(newsArticle("de", now, rows, extra, "release-980").e.title, "Chirp-<Profile>");
+  assert.equal(newsArticle("de", now, rows, extra, "blog-post").e.href, "/blog/post", "a publication: the worker sends it to its page");
+  for (const id of ["release-1", "gb-12", "nope", "2026-12-16-x"]) assert.equal(newsArticle("de", now, rows, extra, id), null, id);
+  // entries without an ID (the Minecraft changelog mirror) are named by their day and title; the other language redirects
+  const mirror = newsArticle("de", now, null, [], "2026-11-06-neue-startseite");
+  assert.ok(mirror?.e && !mirror.e.id, "a mirror entry has an article");
+  const other = newsArticle("en", now, null, [], "2026-11-06-neue-startseite");
+  assert.ok(other?.other?.startsWith("/en/chirp/post/2026-11-06-") && newsArticle("en", now, null, [], decodeURIComponent(other.other.slice(15))).e, "the English address of the same entry: " + other?.other);
+  for (const lang of ["de", "en"]) {
+    const { e } = newsArticle(lang, now, rows, extra, "release-980"), html = newsPost(lang, e);
+    assert.equal((html.match(/<article/g) || []).length, 1, "one article");
+    assert.equal((html.match(/<h1/g) || []).length, 1, "one title");
+    assert.ok(html.includes(lang === "en" ? "<h1 id=\"cp-title\">Chirp profiles</h1>" : "<h1 id=\"cp-title\">Chirp-&lt;Profile&gt;</h1>"), "escaped title");
+    assert.ok(html.includes(lang === "en" ? "<b>NwebOS</b> · <time datetime=\"2026-12-16\">16 Dec 2026</time> · <span class=\"cp-type\">New</span>" : "<b>NwebOS</b> · <time datetime=\"2026-12-16\">16.12.2026</time> · <span class=\"cp-type\">Neu</span>"), "byline in the UI language");
+    assert.ok(html.includes(`/design/share/chirp-${lang}.jpg`) && html.includes("pull/220") && html.includes(`${lang === "en" ? "/en" : ""}/chirp?post=release-980`));
+    if (lang === "de") assert.ok(html.includes("<p>Erste Zeile.</p><p>Zweite Zeile &amp; mehr.</p>"), "one paragraph per line");
+    assert.ok(!/ch-row|ch-grp|data-gb-id|ch-thread|ch-compose|data-ch-reply/.test(html), "no timeline, visitor posts, replies or composer");
+    const page = nwebosPage({ lang, app: "chirp-post", path: "/chirp/post/release-980", title: e.title, content: { "chirp-post": html },
+      news: { title: e.title, desc: newsExcerpt(e.text, 200), card: "chirp", author: "NwebOS", published: "2026-12-16T12:00:00.000Z" } });
+    const base = `https://nwebnotfound.dev${lang === "en" ? "/en" : ""}/chirp/post/release-980`;
+    assert.ok(page.includes(`<link rel="canonical" href="${base}">`) && page.includes(`<meta property="og:url" content="${base}">`), "canonical");
+    assert.ok(page.includes(`<meta property="og:title" content="${lang === "en" ? "Chirp profiles" : "Chirp-&lt;Profile&gt;"}">`) && page.includes('<meta property="og:type" content="article">') && page.includes('<meta name="author" content="NwebOS">'));
+    assert.ok(page.includes(`<meta property="og:image" content="https://nwebnotfound.dev/design/share/chirp-${lang}.jpg`) && page.includes('article:published_time" content="2026-12-16T12:00:00.000Z"'));
+    assert.ok(page.includes(`<title>${lang === "en" ? "Chirp profiles" : "Chirp-&lt;Profile&gt;"} · NwebOS</title>`));
+    // the article's section first and visible; every other window of the desktop is in the page but hidden (shell, readers, no JS)
+    const secs = [...page.matchAll(/<section class="app"( hidden)?[^>]* data-app="([^"]+)"/g)];
+    assert.equal(secs[0][2], "chirp-post"); assert.equal(secs[0][1], undefined);
+    assert.ok(secs.length > 3 && secs.slice(1).every(s => s[1] === " hidden"), "other windows hidden");
+  }
+  assert.equal(newsExcerpt("a ".repeat(200), 50).length <= 50, true);
+  assert.ok(newsExcerpt("word ".repeat(100), 60).endsWith("…"));
+}
 const post = nwebosPage({ app: "blog-post", path: "/blog/x", title: "Ein <Titel>", content: { "blog-post": "<p>inhalt</p>" } });
 assert.ok(post.includes('id="app-blog-post"') && post.includes("<title>Ein &lt;Titel&gt; · NwebOS</title>") && !nwebosPage({ app: "about" }).includes('id="app-blog-post"'));
 const nf = nwebosPage({ app: "notfound", path: "/sommerfest", content: { notfound: notfound("de", "/sommerfest") }, status: 404 });
@@ -684,7 +731,7 @@ console.log("chirp unit ok");
   const RESERVED = ["Mod+KeyT", "Mod+KeyN", "Mod+KeyW", "Mod+KeyQ", "Mod+Tab", "Mod+KeyL", "Mod+KeyD", "Mod+KeyH", "Mod+KeyJ", "Mod+KeyO", "Mod+KeyU", "Mod+KeyR", "F5", "F11", "F12", "Alt+ArrowLeft", "Alt+ArrowRight", "Alt+Home", "Mod+Plus", "Mod+Minus", "Mod+Digit0"];
   const ADMIN_ONLY = new Set(["edit-page", "edit-projects", "new-post", "manage", "moderate"]);
   const apps = Object.keys(M.defs);
-  assert.ok(["about", "portfolio", "blog", "blog-post", "writing", "chapter", "text", "chirp", "music", "terminal", "trash", "mines", "five", "profile", "admin", "blog-edit"].every((k) => apps.includes(k)), "every app window has a definition");
+  assert.ok(["about", "portfolio", "blog", "blog-post", "chirp-post", "writing", "chapter", "text", "chirp", "music", "terminal", "trash", "mines", "five", "profile", "admin", "blog-edit"].every((k) => apps.includes(k)), "every app window has a definition");
   for (const k of apps) for (const admin of [false, true]) for (const lang of ["de", "en"]) {
     const tree = M.build(k, ctxFor(lang, admin)), i = lang === "en" ? 1 : 0, where = `${k} ${lang}${admin ? " admin" : ""}`;
     assert.equal(tree.menus.at(-1).id, "help", where + ": Help is last");

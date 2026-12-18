@@ -294,6 +294,18 @@
     ];
   });
 
+  /* One news entry (/chirp/post/<id>): the article an RSS item opens. */
+  register("chirp-post", function (ctx) {
+    var more = function () { return ctx.$(".cp-more a"); }, pr = function () { return ctx.$(".cp-pr a"); };
+    return [
+      { id: "file", items: [copyLinkItem(ctx)] },
+      { id: "go", items: [
+        { id: "in-chirp", label: ["&Mehr in Chirp", "&More in Chirp"], visible: function () { return !!more(); }, run: function () { ctx.open(more().getAttribute("href")); } },
+        { id: "github", label: ["Auf &GitHub ansehen", "See on &GitHub"], visible: function () { return !!pr(); }, run: function () { window.open(pr().href, "_blank", "noopener"); } }
+      ] }
+    ];
+  });
+
   register("music", function (ctx) {
     var dock = function (sel) { var b = ctx.$(sel); return b && !b.closest("[hidden]") ? b : null; };
     return [
@@ -444,6 +456,7 @@
     chapter: ["Der Leser für Kapitel, mit Nachtpapier und Schriftgröße.", "The chapter reader, with night paper and text size."],
     text: ["Der Leser für kurze Texte.", "The reader for short texts."],
     chirp: ["Neuigkeiten, Gästebuch und alle Feeds an einem Ort.", "News, the guestbook and every feed in one place."],
+    "chirp-post": ["Eine Neuigkeit aus Chirp, als Artikel zum Lesen.", "One piece of news from Chirp, as an article to read."],
     music: ["Nils’ Tracks und Loops, mit Player und Beat-Maker.", "Nils’ tracks and loops, with a player and a beat maker."],
     terminal: ["Eine Browser-Simulation mit erfundenen Dateien.", "A browser simulation with fictional files."],
     trash: ["Was von alten Versionen der Seite übrig ist.", "What is left of old versions of the site."],
