@@ -343,10 +343,28 @@ assert.deepEqual(feedPaths({ type: "series", series: "sommer" }), { rss: "/writi
     }
     const release = items.find(i => f(i, "guid") === "changelog:release-980");
     assert.equal(f(release, "link"), "https://nwebnotfound.dev" + newsArticlePath(lang, "release-980"));
-    assert.ok(f(release, "content:encoded").includes("pull/220") && f(release, "content:encoded").includes(lang === "en" ? "NwebOS · New" : "NwebOS · Neu"));
+    // T-97: an item reads like a normal article in a reader (Feeeed showed only the lower-case subline): the picture
+    // first, then real paragraphs (the subline as a sentence, the facts, what the source is) and the way to the page.
+    const unx = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+    const rel = unx(f(release, "content:encoded"));
+    assert.match(rel, new RegExp(`^<figure><img src="https://nwebnotfound\\.dev/design/share/chirp-${lang}\\.jpg" width="1200" height="630" alt="${lang === "en" ? "Chirp: news from the site" : "Chirp: Neuigkeiten von der Seite"}"></figure><p>`), "the picture first, with the share card's alt text");
+    assert.ok(rel.includes(lang === "en" ? "<p>One sentence &amp; more.</p>" : "<p>Ein Satz &amp; mehr.</p>"), "the subline as the lede");
+    assert.ok(rel.includes(lang === "en" ? "<p>A new feature for NwebOS, released on 16 December 2026. The code is in pull request <a href=\"https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/220\">#220</a>"
+      : "<p>Eine neue Funktion für NwebOS, veröffentlicht am 16. Dezember 2026. Den Code dazu findest du in Pull Request <a href=\"https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/220\">#220</a>"), "facts paragraph");
+    assert.ok(rel.includes(lang === "en" ? "on GitHub. NwebOS is my home on the web" : "auf GitHub. NwebOS ist mein Zuhause im Netz") && rel.includes(`<a href="https://nwebnotfound.dev${lang === "en" ? "/en" : ""}/chirp/post/release-980">${lang === "en" ? "Read on nwebnotfound.dev" : "Auf nwebnotfound.dev lesen"}</a>`), "source and the article link");
+    assert.equal(f(release, "description"), lang === "en" ? "One sentence &amp; more." : "Ein Satz &amp; mehr.", "a clean summary sentence");
+    for (const i of items) {
+      const html = unx(f(i, "content:encoded")), text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      assert.ok((html.match(/<p>/g) || []).length >= 2 && text.length >= (f(i, "guid").startsWith("cardbound:") ? 10 : 80), f(i, "title") + ": real paragraphs, " + text.length);
+      assert.ok(!/<(?:script|style|iframe)/i.test(html), "fixed markup only");
+    }
+    // a blog post: the author's summary and cover, a link to the post; never its body
+    const post = unx(f(items.find(i => f(i, "guid") === "changelog:blog-ein-post"), "content:encoded"));
+    assert.ok(post.startsWith('<figure><img src="https://nwebnotfound.dev/api/blog/cover/ein-post?v=k1" width="1200" height="800" alt="Ein Bild"></figure><p>Worum es geht.</p>') && post.includes('<a href="https://nwebnotfound.dev/blog/ein-post">'), post);
+    assert.equal(f(items.find(i => f(i, "guid") === "changelog:blog-ein-post"), "description"), "Worum es geht.");
     // Atom: author, plain summary and HTML content
     const a = changelogFeed(lang, NOW, ROWS, EXTRA, FOLLOW_AREAS, "atom"), e1 = a.split("<entry>")[1];
-    assert.ok(e1.includes("<author><name>") && /<summary type="text">[^<]*<\/summary>/.test(e1) && /<content type="html">&lt;p&gt;/.test(e1) && a.includes("<icon>"));
+    assert.ok(e1.includes("<author><name>") && /<summary type="text">[^<]*<\/summary>/.test(e1) && /<content type="html">&lt;(?:p|figure)&gt;/.test(e1) && a.includes("<icon>"));
   }
   // The enclosure lengths are the real file sizes.
   for (const [k, n] of Object.entries(SHARE_BYTES)) assert.equal(fs.statSync(new URL(`../public/design/share/${k}.jpg`, import.meta.url)).size, n, k + ".jpg size (run after share-cards.py)");

@@ -4,6 +4,7 @@ import { spawn, spawnSync, execSync } from "node:child_process";
 import { webcrypto as C } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { normInv, inventorySlotMap, renderInventoryCard } from "../src/mc-inventory.js";
 import { faceRgba, skinOk, skinResponse, renderHead, encodePng, fetchRetry, RETRY_MS, resolveSkin, DEFAULT_SKINS, validSkinUrl } from "../src/mc-head.js";
@@ -1721,7 +1722,8 @@ try {
       const art1 = (t) => t.match(/<section class="app" id="app-chirp-post"[\s\S]*?<\/section>/)?.[0] || "";
       ok(de.s === 200 && en.s === 200 && only(de.t) && only(en.t) && chirpPage.t.includes("e2e-besucher-text"),
         "News-Artikel: /chirp/post/release-N und /en/… → 200, genau ein Eintrag, keine anderen Beiträge, Besucher-Posts oder Antworten", `${de.s} ${en.s} ${only(de.t)} ${only(en.t)}`);
-      ok(art1(de.t).includes('<h1 id="cp-title">E2E-Artikel</h1>') && art1(de.t).includes("<b>Minecraft-Server</b> · <time") && art1(de.t).includes('<span class="cp-type">Verbessert</span>') && art1(de.t).includes("<p>Erste Zeile.</p><p>Zweite Zeile.</p>")
+      ok(art1(de.t).includes('<h1 id="cp-title">E2E-Artikel</h1>') && art1(de.t).includes('<a rel="author" href="/chirp/@nwebos">Minecraft-Server</a></span> · <time') && art1(de.t).includes('<span class="cp-type">Verbessert</span>') && art1(de.t).includes('<p class="cp-lede">Erste Zeile.</p><p>Zweite Zeile.</p>')
+        && art1(de.t).includes("Eine Verbesserung für den Minecraft-Server, veröffentlicht am") && art1(en.t).includes("An improvement for the Minecraft server, released on")
         && art1(de.t).includes("/design/share/chirp-de.jpg") && art1(de.t).includes("pull/4242") && art1(de.t).includes(`href="/chirp?post=release-${art}"`) && art1(en.t).includes('<h1 id="cp-title">E2E article</h1>') && art1(en.t).includes('<span class="cp-type">Improved</span>') && art1(en.t).includes("More in Chirp"),
         "News-Artikel: Titel, Quelle, Datum, Typ, Absätze, Bild, PR und Chirp-Link, ohne JavaScript im HTML (DE/EN)");
       const head = (t, lang) => { const u = `https://nwebnotfound.dev${lang === "en" ? "/en" : ""}/chirp/post/release-${art}`;
@@ -1729,7 +1731,24 @@ try {
           && t.includes(`<meta property="og:title" content="${lang === "en" ? "E2E article" : "E2E-Artikel"}">`) && t.includes(`<meta property="og:description" content="${lang === "en" ? "First line." : "Erste Zeile. Zweite Zeile."}">`)
           && t.includes(`<meta property="og:image" content="https://nwebnotfound.dev/design/share/chirp-${lang}.jpg`) && t.includes('<meta property="og:type" content="article">'); };
       ok(head(de.t, "de") && head(en.t, "en") && /no-store/.test(de.h.get("cache-control") || "") && de.h.get("cache-control") === chirpPage.h.get("cache-control") && (de.t.match(/<section class="app"(?! hidden)/g) || []).length === 1,
-        "News-Artikel: Titel, canonical, og:title/description/image, Cache wie Chirp, andere Fenster versteckt", de.h.get("cache-control"));
+        "News-Artikel: Titel, canonical, og:title/description/image, Cache wie Chirp, nur der Artikel", de.h.get("cache-control"));
+      // T-97: a document for reader views (Feeeed, Safari Reader), not the desktop shell; NewsArticle JSON-LD; ways back.
+      { const ld = (t) => { try { return JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(t)?.[1] || "null"); } catch { return null; } };
+        const src = (lang) => lang === "en" ? "Minecraft server" : "Minecraft-Server";
+        const docOk = (t, lang) => t.includes("nwebos ndoc") && !t.includes("/design/nwebos.js") && !t.includes('id="desk"') && t.includes("/design/nwebos-article.css")
+          && ld(t)?.["@type"] === "NewsArticle" && ld(t).headline === (lang === "en" ? "E2E article" : "E2E-Artikel") && ld(t).author?.name === src(lang)
+          && t.includes(`href="${lang === "en" ? "/en" : ""}/chirp?post=release-${art}"`) && t.includes(`<meta property="article:author" content="${src(lang)}">`);
+        ok(docOk(de.t, "de") && docOk(en.t, "en"), "News-Artikel: Dokument für Lesemodus (kein Desktop-Skript), NewsArticle-JSON-LD, Weg zurück zum Desktop (DE/EN)");
+        // Mozilla Readability (the algorithm behind Firefox Reader View; Safari and feed apps work alike) when it is
+        // installed next to the harness (NODE_PATH); CI has no copy, so there it is skipped, the markup checks above stay.
+        let R = null; try { const rq = createRequire(import.meta.url); R = { ...rq("@mozilla/readability"), JSDOM: rq("jsdom").JSDOM }; } catch { /* not installed */ }
+        if (!R) console.log("  – Readability nicht installiert (NODE_PATH): Lesemodus-Extraktion übersprungen");
+        else {
+          const read = (t, u) => { const doc = new R.JSDOM(t, { url: u }).window.document; return { able: R.isProbablyReaderable(doc), a: new R.Readability(doc).parse() }; };
+          const r = [[de.t, "de"], [en.t, "en"]].map(([t, l]) => read(t, `https://nwebnotfound.dev${l === "en" ? "/en" : ""}/chirp/post/release-${art}`));
+          ok(r.every(({ able, a }, i) => able && a?.title === (i ? "E2E article" : "E2E-Artikel") && a.byline === src(i ? "en" : "de") && a.length >= 250 && /<img[^>]+share\/chirp-/.test(a.content) && (a.content.match(/<p[ >]/g) || []).length >= 2),
+            "News-Artikel: Readability erkennt den Artikel (Titel, Autor, Bild, ≥ 250 Zeichen Text)", JSON.stringify(r.map(({ able, a }) => [able, a?.title, a?.byline, a?.length])));
+        } }
       const miss = await Promise.all([`/chirp/post/release-${future}`, `/chirp/post/release-${draft}`, "/chirp/post/release-999999999", "/en/chirp/post/gb-1", "/chirp/post/nope", "/chirp/post/2026-01-01-nichts"].map((p) => page(p)));
       ok(miss.every((r) => r.s === 404 && r.t.includes('data-app="notfound"') && !r.t.includes("E2E-Zukunft") && !r.t.includes("E2E-Entwurf")), "News-Artikel: Zukunft, Entwurf, unbekannt und Gästebuch → 404", miss.map((r) => r.s).join());
       const live = await page(`/chirp/post/release-${gone}`); sql(`UPDATE changelog SET status = 'draft' WHERE id = ${gone}`); const after = await page(`/chirp/post/release-${gone}`);

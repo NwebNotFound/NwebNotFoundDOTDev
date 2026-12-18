@@ -62,7 +62,7 @@ for (const lang of ["de", "en"]) {
     assert.equal(/<link rel="alternate" type="text\/html" href="([^"]+)"\/>/.exec(e)[1], field(list[i], "link"));
     assert.equal(field(e, "name"), field(list[i], "dc:creator"));
     assert.equal(field(e, "summary"), field(list[i], "description"));
-    assert.ok(/<content type="html">&lt;p&gt;/.test(e) && e.includes("<media:thumbnail"));
+    assert.ok(/<content type="html">&lt;figure&gt;&lt;img [^<]*&lt;\/figure&gt;&lt;p&gt;/.test(e) && e.includes("<media:thumbnail"));
   });
   assert.match(field(a.split("<entry>")[0], "updated"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   assert.ok(checkWellFormed(changelogFeed(lang, now, [], [], ["cardbound"], "atom")).ok);

@@ -20,7 +20,9 @@ export const ROWS = [
 export const EXTRA = [
   { day: "2026-12-16", area: "cardbound", title: "Patch 0.9", text: "Poison is lethal now.", href: "https://cardbound.nwebnotfound.dev/updates/patch-0-9", id: "cardbound:updates:patch-0-9", published_at: Date.parse("2026-12-16T09:00:00Z"), cover: "https://cardbound.nwebnotfound.dev/updates/covers/" + "a".repeat(64) + ".png" },
   { day: "2026-12-15", area: "cardbound", title: "No cover", text: "Plain.", href: "https://cardbound.nwebnotfound.dev/updates/no-cover", id: "cardbound:updates:no-cover", published_at: Date.parse("2026-12-15T09:00:00Z") },
-  { day: "2026-12-16", area: "blog", title: "Ein Post", text: "3 Min. Lesezeit", href: "/blog/ein-post", id: "blog-ein-post", published_at: Date.parse("2026-12-16T08:00:00Z") },
+  // summary and photo came later (T-97): they only fill the item's body, never its identity
+  { day: "2026-12-16", area: "blog", title: "Ein Post", text: "3 Min. Lesezeit", href: "/blog/ein-post", id: "blog-ein-post", published_at: Date.parse("2026-12-16T08:00:00Z"),
+    summary: "Worum es geht.", photo: { path: "/api/blog/cover/ein-post?v=k1", width: 1200, height: 800, alt: "Ein Bild" } },
   { day: "2026-12-14", area: "music", title: "Track A", text: "Track, 120 BPM", href: "/music?track=track-a", id: "music-track-a", published_at: Date.parse("2026-12-14T08:00:00Z") },
   { day: "2026-12-13", area: "stories", title: "Kapitel 1", text: "Reihe, Kapitel 1", href: "/writing/reihe/1", id: "stories-reihe-1", published_at: Date.parse("2026-12-13T08:00:00Z") },
 ];
