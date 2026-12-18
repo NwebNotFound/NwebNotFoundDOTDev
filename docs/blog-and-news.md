@@ -4,6 +4,10 @@ The Blog editor and Writing both accept [Markdown files](markdown-files.md). Rev
 
 English readers can subscribe to [Blog in English](https://nwebnotfound.dev/en/blog/feed.xml). [The original subscription](https://nwebnotfound.dev/blog/feed.xml) keeps its existing German links. The English feed falls back to the original for posts without an English body. Both use the current published cover, if any, and support conditional requests.
 
+**Dates and language in the Blog feed.** Every item has a `pubDate`: the first publication, else the time of the last change, else creation; an item never prints `null`. (Until 18 Dec every item did: the full time was handed to a day-only formatter. GUIDs and titles were never affected.) `dc:language` is the language of the text served, found from its words (`detectLang` in `src/blog.js`), not from the column: English text in a German field says `en`. The channel `<language>` stays the feed's own language. Only the Blog feed had this fault; the Chirp, What's New, topic and "Your feed" feeds build their dates from the stored timestamp.
+
+**A post is an article page.** `/blog/<slug>` (and `/en`) is a document, like a news article: one `<article>` with h1, byline (Nils), `<time>`, cover, summary as lede, body, tags and neighbours, `BlogPosting` JSON-LD and `og:`/`article:` tags, no desktop script. That is what a feed reader (Feeeed, Safari Reader, Readability) shows. The desktop reader window (reactions, reading progress, contents) is `/blog/<slug>?view=desktop`, the page the shell fetches for its own windows (request header `x-nwebos-section`) and the page of a draft preview (`?preview=`). The page has a link "Open in the NwebOS desktop".
+
 ## Adding a picture
 
 Open the [blog editor](https://nwebnotfound.dev/en/blog/admin) and open a post. Choose **Cover** next to Summary. On a phone, open **Details → Cover**. Drop a JPEG, PNG or WebP into the dialog or use **Choose picture**.
@@ -24,9 +28,20 @@ Text autosaves while you write. Editing a published post updates the live text. 
 
 A confirmed public edit refreshes open Blog, reader and search windows in the same browser. Only a change notification crosses tabs. A visitor using a different browser gets current posts on a new visit.
 
+## Reading the blog
+
+The Blog window is the blog's own profile in Chirp's look (Nils preferred it to an early-browser frame). On top: the banner, the cat, **Nils' Blog** with the official mark, `@blog`, the tagline, the number of posts and the latest day, **Open in Chirp** (opens `/chirp/@blog`) and **RSS**. Below: the categories as Chirp-style tabs, then search, the monthly **Archive** and tags. A post opening in the list's window takes its place and size.
+
+- Each post is a timeline row: the cat, Nils with the mark, `@blog`, day, reading time and category; the title, the excerpt, the cover as a large picture (posts without a cover show none), its tags (a tag filters the list) and the actions **Read post**, the blog's own heart count and **Copy link**. Giving a heart, star or sun happens in the post; Chirp's own heart button works only inside Chirp, so the list does not show it.
+- The reader keeps the reading column, the bar with **All posts**, text size, language and link. Its head is a Chirp post (cat, Nils, `@blog`, day, reading time), then the title and tags. At the end: the author box (About me, @blog in Chirp, RSS), **Read next** (up to three posts with the same category or tags, then the newest) and Older/Newer.
+- Without JavaScript the same pages work: tabs, search, archive and tags are one normal form or plain links (`/blog?q=…&topic=…&tag=…&month=YYYY-MM`) filtered on the server. Addresses, feed GUIDs and dates did not change.
+- Cost: the list makes the same single read as before. The reader reads the published list once for Older, Newer and Read next.
+
 ## Chirp
 
 [Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It is one timeline: Card Bound articles, blog posts, music, writing, the pixel wall, website and Minecraft server releases and guestbook posts, newest day first. Each post shows its source’s picture and name, its text and plain actions underneath.
+
+A Gallery picture can announce itself here: **Verwaltung › Galerie** writes one What’s new entry (“Neu in der Galerie: …”) when the picture goes public and turns it back into a draft when the picture is withdrawn ([gallery.md](gallery.md#editing)).
 
 Filter words above the timeline narrow it down. Each has its own address and works without JavaScript, because the server hides the other posts:
 

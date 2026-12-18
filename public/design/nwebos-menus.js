@@ -306,6 +306,42 @@
     ];
   });
 
+  /* Gallery (T-99): Explorer folders and the picture viewer. Plain keys only act in the viewer (a reader's keys, Q-45). */
+  register("gallery", function (ctx) {
+    var shown = function (sel) { return function () { var x = ctx.$(sel); return !!x && !x.hidden && !x.closest("[hidden]"); }; };
+    var click = function (sel) { return function () { var x = ctx.$(sel); if (x) x.click(); }; };
+    var viewer = function () { return !!ctx.$(".gv"); };
+    var zoom = function (id, label, keys) { return { id: "zoom-" + id, label: label, keys: keys, scope: "bare", visible: viewer, enabled: shown('[data-gv-zoom="' + id + '"]'), run: click('[data-gv-zoom="' + id + '"]') }; };
+    return [
+      { id: "file", items: [
+        { id: "wallpaper", label: ["Als Hinter&grund verwenden", "Set as &wallpaper"], visible: shown("[data-gv-wall]"), run: click("[data-gv-wall]") },
+        { id: "download", label: ["&Herunterladen", "&Download"], visible: shown("[data-gv-dl]"), run: click("[data-gv-dl]") },
+        copyLinkItem(ctx)
+      ] },
+      { id: "edit", items: [
+        { id: "find", label: ["&Suchen …", "&Find …"], keys: "/", scope: "bare", visible: function () { return !!ctx.$("[data-gal-q]"); }, run: function () { ctx.$("[data-gal-q]").focus(); } },
+        { id: "favourite", type: "check", label: ["&Favorit", "F&avourite"], keys: "s", scope: "bare", visible: shown("[data-gv-fav]"), checked: function () { return pressed(ctx.$("[data-gv-fav]")); }, run: click("[data-gv-fav]") }
+      ] },
+      { id: "view", items: [
+        { id: "prev", label: ["&Vorheriges Bild", "&Previous picture"], keys: "ArrowLeft", scope: "bare", visible: viewer, enabled: function () { return !!ctx.$("a[data-gv-prev]"); }, run: click("a[data-gv-prev]") },
+        { id: "next", label: ["&Nächstes Bild", "&Next picture"], keys: "ArrowRight", scope: "bare", visible: viewer, enabled: function () { return !!ctx.$("a[data-gv-next]"); }, run: click("a[data-gv-next]") },
+        sep,
+        zoom("in", ["Ver&größern", "Zoom &in"], "Plus"), zoom("out", ["Ver&kleinern", "Zoom &out"], "Minus"), zoom("fit", ["&Einpassen", "&Fit"], "Digit0"),
+        { id: "actual", label: ["&Originalgröße", "&Actual size"], keys: "Digit1", scope: "bare", visible: viewer, enabled: shown('[data-gv-zoom="fit"]'), run: function () { var gv = ctx.$(".gv"); if (gv && gv._zoom) gv._zoom.actual(); } },
+        sep,
+        { id: "slideshow", type: "check", label: ["&Diashow", "&Slideshow"], keys: "p", scope: "bare", visible: shown("[data-gv-show]"), checked: function () { return pressed(ctx.$("[data-gv-show]")); }, run: click("[data-gv-show]") },
+        { id: "fullscreen", label: ["Voll&bild", "F&ull screen"], keys: "f", scope: "bare", visible: shown("[data-gv-full]"), run: click("[data-gv-full]") },
+        { id: "info", type: "check", label: ["&Infobereich", "Info pan&e"], keys: "i", scope: "bare", visible: shown("[data-gv-info]"), checked: function () { return pressed(ctx.$("[data-gv-info]")); }, run: click("[data-gv-info]") }
+      ] },
+      { id: "go", items: [
+        { id: "folder", label: ["Zum &Ordner", "Back to the &folder"], visible: viewer, run: click("[data-gv-up]") },
+        { id: "gallery", label: ["Zur &Galerie", "&Gallery"], run: function () { ctx.open(ctx.path("/gallery")); } },
+        { id: "manage", label: ["Galerie &verwalten …", "&Manage the gallery …"], visible: function () { return !!ctx.admin && typeof document !== "undefined" && !!document.querySelector("#app-admin[data-owner]"); }, run: function () { ctx.open(ctx.path("/admin/gallery")); } },
+        { id: "favourites", label: ["&Favoriten", "Fa&vourites"], visible: function () { return !!ctx.$("[data-gal-favs]:not([hidden])"); }, run: click("[data-gal-favs] a") }
+      ] }
+    ];
+  });
+
   register("music", function (ctx) {
     var dock = function (sel) { var b = ctx.$(sel); return b && !b.closest("[hidden]") ? b : null; };
     return [
@@ -388,7 +424,7 @@
   });
 
   var ADMIN = [["", ["&Übersicht", "O&verview"]], ["home", ["&Startseite", "&Home"]], ["projects", ["&Projekte", "&Projects"]], ["changelog", ["&Neuigkeiten", "&News"]],
-    ["guestbook", ["&Gästebuch", "&Guestbook"]], ["writing", ["&Texte", "&Writing"]], ["series", ["&Reihen", "S&eries"]], ["studio", ["St&udio", "Stu&dio"]]];
+    ["guestbook", ["&Gästebuch", "&Guestbook"]], ["writing", ["&Texte", "&Writing"]], ["series", ["&Reihen", "S&eries"]], ["studio", ["St&udio", "Stu&dio"]], ["gallery", ["Ga&lerie", "Ga&llery"]]];
   register("admin", function (ctx) {
     return [{ id: "view", items: ADMIN.map(function (s) {
       var p = "/admin" + (s[0] ? "/" + s[0] : "");
@@ -457,6 +493,7 @@
     text: ["Der Leser für kurze Texte.", "The reader for short texts."],
     chirp: ["Neuigkeiten, Gästebuch und alle Feeds an einem Ort.", "News, the guestbook and every feed in one place."],
     "chirp-post": ["Eine Neuigkeit aus Chirp, als Artikel zum Lesen.", "One piece of news from Chirp, as an article to read."],
+    gallery: ["Bilder aus Nils’ Projekten, mit Ordnern und einem Bildbetrachter.", "Pictures from Nils’ projects, with folders and a picture viewer."],
     music: ["Nils’ Tracks und Loops, mit Player und Beat-Maker.", "Nils’ tracks and loops, with a player and a beat maker."],
     terminal: ["Eine Browser-Simulation mit erfundenen Dateien.", "A browser simulation with fictional files."],
     trash: ["Was von alten Versionen der Seite übrig ist.", "What is left of old versions of the site."],

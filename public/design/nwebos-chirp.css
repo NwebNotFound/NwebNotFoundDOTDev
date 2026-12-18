@@ -1,20 +1,23 @@
 /* NwebOS · Chirp (src/chirp.js): one timeline for Nils' news and the guestbook. A 2005 desktop microblog client in
    XP clothes: the bird in the header, quiet filter words, posts with a picture, a name and plain actions. Square XP
    edges, no cards, no gradients on rows. The composer lives in nwebos-guestbook.css. Behaviour: nwebos-apps.js. */
-.chirp{
+.chirp,.blt{
  --ch-rule:#cad7e7;--ch-soft:#eff5fc;--ch-over:#dfecff;--ch-link:#154ea5;--ch-mut:#4a576b;--ch-heart:#b3261e;
  --ch-head:linear-gradient(#fff,#e4edfa);--ch-edge:#8d9189;
- --ch-hit:30px;--ch-av:44px;
+ --ch-hit:30px;--ch-av:44px
+}
+/* .blt: the Blog window and reader in Chirp's look (nwebos-reading.css) share these colours. */
+.chirp{
  container:chirp/inline-size;display:flex;flex-direction:column;height:100%;min-height:0;
  background:var(--pn);color:var(--txt);font:13px/1.4 var(--f);overflow-wrap:anywhere
 }
-[data-theme=summer-night] .chirp{
+[data-theme=summer-night] :is(.chirp,.blt){
  --ch-rule:#42547b;--ch-soft:#222e50;--ch-over:#334976;--ch-link:#adceff;--ch-mut:#bbc5dc;--ch-heart:#ff9c92;
  --ch-head:linear-gradient(#33446b,#24304f);--ch-edge:#8793b9
 }
-@media (any-pointer:coarse),(max-width:700px){.chirp{--ch-hit:44px}}
+@media (any-pointer:coarse),(max-width:700px){:is(.chirp,.blt){--ch-hit:44px}}
 .chirp :is(a,button):focus-visible{outline:2px solid var(--ch-link);outline-offset:-2px}
-.chirp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(.chirp,.blt) .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* header: the bird, the name, the last update */
 .ch-head{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px 7px;background:var(--ch-head)}
@@ -196,7 +199,7 @@ a.ch-av{text-decoration:none;cursor:pointer}a.ch-av:hover img,a.ch-av:hover svg{
 .ch-back:hover{text-decoration:underline;text-underline-offset:.2em}
 .ch-ban{height:72px;border-block:1px solid var(--xp-well);background:#3d83dc url(/design/desktop/meadow.webp) var(--bx,50%) var(--by,62%)/230% auto no-repeat}
 [data-theme=summer-night] .ch-ban{background-color:#16224a;background-image:url(/design/desktop/meadow-night.webp)}
-.p-website .ch-ban{--bx:90%;--by:10%}.p-music .ch-ban{--bx:20%;--by:76%}.p-blog .ch-ban{--bx:84%;--by:68%}.p-stories .ch-ban{--bx:52%;--by:30%}
+.p-website .ch-ban{--bx:90%;--by:10%}.p-music .ch-ban{--bx:20%;--by:76%}.p-blog .ch-ban{--bx:84%;--by:68%}.p-stories .ch-ban{--bx:52%;--by:30%}.p-server .ch-ban{--bx:38%;--by:90%}.p-pixelwall .ch-ban{--bx:6%;--by:44%}
 /* Card Bound: the night sky of the wallpaper under a violet wash, so it reads as the game's own colours. */
 .p-cardbound .ch-ban,[data-theme=summer-night] .p-cardbound .ch-ban{--bx:72%;--by:24%;background-color:#14182f;background-image:linear-gradient(rgba(74,36,112,.55),rgba(30,22,64,.45)),url(/design/desktop/meadow-night.webp)}
 /* avatar and name share a row; the bio runs the full width; stats and actions share the last row */

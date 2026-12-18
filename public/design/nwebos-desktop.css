@@ -109,6 +109,9 @@
 
 /* Desktop settings and the cat by the studio fence. */
 #desk .desktop-scene[data-paper=solid],.display-options [data-sample=solid] {background:#23579c}
+/* A Gallery picture as wallpaper (public/design/nwebos.js showPaper): the colour shows until it loads or if it is gone. */
+.nwebos:not(.edb) .desktop-scene[data-paper=gallery],.display-options [data-sample=gallery] {background:var(--gallery-wall,none) center/cover no-repeat,#23579c;image-rendering:auto}
+.nwebos:not(.edb) .desktop-scene[data-paper=gallery].wall-px {image-rendering:pixelated}
 [data-theme=summer-night] #desk .desktop-scene[data-paper=solid],[data-theme=summer-night] .display-options [data-sample=solid]{background:#141e42}
 #desk [data-hill-cat][hidden]{display:none}
 #desk [data-hill-cat] {
@@ -641,3 +644,28 @@ button.about-picture:hover .av {bottom:5px}
 .nwebos:not(.edb) .shx.wsh .wnone{margin:0 0 14px;font-size:15px;color:var(--txt)}
 .nwebos:not(.edb) .shx.wsh .bot{display:grid}
 .nwebos:not(.edb) .shx.wsh .bot .xpbtn{min-height:44px}
+/* About me, what is going on (T-100): projects and new releases the site already lists, as two plain XP lists. */
+.bio .about-open:not(:last-child) {margin-top:0;margin-bottom:12px}
+.bio .about-now {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:4px 18px;margin:0 18px 12px;padding-top:10px;border-top:1px solid var(--line)}
+.bio .about-now h2 {display:flex;align-items:center;gap:6px;margin:0 0 4px;font:700 13px/1.4 var(--f);color:var(--txt)}
+.bio .about-now h2 svg {shape-rendering:crispEdges}
+.bio .about-list {margin:0;padding:0;list-style:none}
+.bio .about-list a {display:flex;align-items:center;gap:8px;min-height:36px;padding:3px 4px;border:1px solid transparent;color:var(--txt);text-decoration:none;font:13px/1.35 var(--f)}
+.bio .about-list a:hover {border-color:var(--xp-well);background:var(--pn2)}
+.bio .about-list a:focus-visible {outline:2px solid var(--xp-selection);outline-offset:1px}
+.bio .about-list svg {flex:none;shape-rendering:crispEdges}
+.bio .about-list span {display:flex;flex-direction:column;min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+.bio .about-list b {color:var(--link,#1543a2);font-weight:700}
+[data-theme=summer-night] .bio .about-list b {color:#b4d7ff}
+.bio .about-list small {color:var(--mut2);font-size:12px}
+.bio .about-list .st {flex:none;margin-left:auto}
+.bio .about-now p {margin:2px 0 0}
+.bio .about-now .about-more {display:inline-flex;align-items:center;min-height:32px;font:13px var(--f);color:var(--link,#1543a2)}
+[data-theme=summer-night] .bio .about-now .about-more {color:#b4d7ff}
+.bio .about-now:has(.about-more-only) {display:block}
+@container bio (max-width:450px) {
+  .bio .about-now {margin-inline:14px}
+}
+@media (any-pointer:coarse),(max-width:700px) {
+  .bio .about-list a,.bio .about-now .about-more {min-height:44px}
+}

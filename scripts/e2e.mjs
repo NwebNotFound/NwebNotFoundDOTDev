@@ -18,6 +18,9 @@ import "./epub-unit.mjs";
 import "./worker-robust-unit.mjs";
 import "./dos-unit.mjs";
 import "./queue-unit.mjs";
+import "./gallery-unit.mjs";
+import "./gallery-admin-unit.mjs";
+import "./gallery-encode-unit.mjs";
 import "./nwebos-unit.mjs";
 import "./handoff-unit.mjs";
 import "./blog-unit.mjs";
@@ -203,6 +206,41 @@ for (let i = 0; i < 60; i++) { try { await fetch(BASE + "/", { headers: { host: 
 try {
   sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES ('s1','${D1}','nils','Nils',datetime('now','+1 day')),('s2','${D2}','seller','Seller',datetime('now','+1 day'))`);
   const c1 = await cookieFor("s1"), c2 = await cookieFor("s2");
+  // Gallery (T-99, migration 0035): local fixtures only. One public pixel piece (wallpaper + download allowed) and a
+  // draft, a future scheduled and a withdrawn piece that must never show. Seeded before any request reads the gallery
+  // (src/gallery.js keeps its list for 30 s per Worker instance).
+  {
+    const T = { testHost: "nwebnotfound.dev" };
+    const png = (f) => fs.readFileSync(ROOT + f).toString("hex");
+    const K = (n) => n.repeat(64);
+    sql(`INSERT OR REPLACE INTO gallery_images (key, mime, width, height, bytes, created_at) VALUES
+      ('${K("a")}', 'image/png', 8, 8, X'${png("public/mc/heads/creeper.png")}', 1), ('${K("b")}', 'image/png', 8, 8, X'${png("public/mc/heads/zombie.png")}', 1),
+      ('${K("c")}', 'image/png', 8, 8, X'${png("public/mc/heads/pig.png")}', 1), ('${K("d")}', 'image/png', 8, 8, X'${png("public/mc/heads/cow.png")}', 1)`);
+    const later = Date.now() + 864e5;
+    sql(`DELETE FROM gallery_artworks WHERE slug LIKE 'e2e-%';
+      INSERT INTO gallery_artworks (collection, slug, title_de, title_en, desc_de, desc_en, created_on, artist, tags, kind, width, height, status, publish_at, sort, featured, wallpaper_ok, download_ok, thumb_key, display_key, original_key, created_at, updated_at) VALUES
+      ('cyberpunk', 'e2e-neon', 'E2E Neonkopf', 'E2E neon head', 'Ein Testbild aus der lokalen Datenbank.', 'A test picture from the local database.', '2026-12-01', 'E2E', 'cyberpunk,pixel-art', 'pixel', 8, 8, 'published', NULL, 1, 1, 1, 1, '${K("a")}', '${K("a")}', '${K("a")}', 1, 1),
+      ('cyberpunk', 'e2e-draft', 'E2E Entwurf geheim', 'E2E secret draft', '', '', NULL, '', 'cyberpunk', 'pixel', 8, 8, 'draft', NULL, 2, 1, 1, 1, '${K("b")}', '${K("b")}', '${K("b")}', 1, 1),
+      ('cyberpunk', 'e2e-later', 'E2E Später geheim', 'E2E secret later', '', '', NULL, '', 'cyberpunk', 'pixel', 8, 8, 'scheduled', ${later}, 3, 1, 1, 1, '${K("c")}', '${K("c")}', '${K("c")}', 1, 1),
+      ('cyberpunk', 'e2e-gone', 'E2E Zurückgezogen geheim', 'E2E secret withdrawn', '', '', NULL, '', 'cyberpunk', 'pixel', 8, 8, 'withdrawn', NULL, 4, 1, 1, 1, '${K("d")}', '${K("d")}', '${K("d")}', 1, 1)`);
+    const [root, en, folder, item, itemEn, draft, later2, gone, placeholder, junk, img, imgDraft, imgLater, imgGone, wall, wallDraft, wallBuiltin, home, feed] = await Promise.all([
+      "/gallery", "/en/gallery", "/gallery/cyberpunk", "/gallery/cyberpunk/e2e-neon", "/en/gallery/wallpapers/e2e-neon", "/gallery/cyberpunk/e2e-draft", "/gallery/cyberpunk/e2e-later",
+      "/gallery/cyberpunk/e2e-gone", "/gallery/my-cardbound", "/gallery/nwebos/meadow-day/x", `/api/gallery/img/${K("a")}`, `/api/gallery/img/${K("b")}`, `/api/gallery/img/${K("c")}`,
+      `/api/gallery/img/${K("d")}`, "/api/gallery/wall/cyberpunk/e2e-neon", "/api/gallery/wall/cyberpunk/e2e-draft", "/api/gallery/wall/nwebos/nwebos-cat", "/", "/changelog/feed.xml",
+    ].map((p) => req(p, T)));
+    const secret = /e2e-(draft|later|gone)|Entwurf geheim|Später geheim|Zurückgezogen geheim|E2E secret/;
+    ok(root.s === 200 && root.t.includes('data-app="gallery"') && root.t.includes('class="gal"') && root.t.includes("e2e-neon") && root.t.includes('href="/gallery/nwebos"') && !secret.test(root.t),
+      "Galerie: /gallery 200, Ordner, öffentliches Bild, keine Entwürfe/geplanten/zurückgezogenen (auch nicht im JSON)", `${root.s}`);
+    ok(en.s === 200 && en.t.includes("Pictures from Nils") && en.t.includes('href="/en/gallery/nwebos"') && !secret.test(en.t), "Galerie: /en/gallery auf Englisch", `${en.s}`);
+    ok(folder.s === 200 && folder.t.includes("E2E Neonkopf") && folder.t.includes("<title>Cyberpunk · Galerie · NwebOS</title>") && !secret.test(folder.t), "Galerie: Ordner /gallery/cyberpunk", `${folder.s}`);
+    ok(item.s === 200 && item.t.includes('class="gv-img px"') && item.t.includes("1. Dezember 2026") && item.t.includes(`download="e2e-neon.png"`) && item.t.includes(`og:image" content="https://nwebnotfound.dev/api/gallery/img/${K("a")}"`) && !secret.test(item.t),
+      "Galerie: Bildseite mit Pixel-Darstellung, Datum DE, Download, og:image", `${item.s}`);
+    ok(itemEn.s === 200 && itemEn.t.includes("1 December 2026") && itemEn.t.includes('<link rel="canonical" href="https://nwebnotfound.dev/en/gallery/cyberpunk/e2e-neon">'), "Galerie: Hintergründe-Ordner zeigt das Bild, canonical zeigt auf seinen Ordner", `${itemEn.s}`);
+    ok([draft, later2, gone, placeholder, junk].every((r) => r.s === 404 && r.t.includes('data-app="notfound"') && !secret.test(r.t.replace(/\/gallery\/cyberpunk\/e2e-\w+/g, ""))), "Galerie: Entwurf, geplant, zurückgezogen, leerer Platzhalter, falsche Adresse → 404-Fenster", [draft.s, later2.s, gone.s, placeholder.s, junk.s].join(" "));
+    ok(img.s === 200 && img.h.get("content-type") === "image/png" && /^public, max-age=3600$/.test(img.h.get("cache-control") || "") && [imgDraft, imgLater, imgGone].every((r) => r.s === 404), "Galerie: Bilddateien nur für öffentliche Bilder, gecacht", [img.s, imgDraft.s, imgLater.s, imgGone.s].join(" "));
+    ok(wall.s === 302 && wall.h.get("location") === `/api/gallery/img/${K("a")}` && wallDraft.s === 404 && wallBuiltin.s === 404, "Galerie: Hintergrund nur für erlaubte, öffentliche Bilder", [wall.s, wallDraft.s, wallBuiltin.s].join(" "));
+    ok(home.s === 200 && home.t.includes('data-open="gallery"') && !secret.test(home.t) && !secret.test(feed.t), "Galerie: Desktop-Symbol; nichts Unveröffentlichtes auf dem Desktop oder im Feed");
+  }
 
   console.log("0) Parkour leer");
   execSync("node scripts/pixelwand-d1.mjs", { cwd: ROOT, stdio: "inherit" });
@@ -246,7 +284,21 @@ try {
       ok(area.every(([r, to]) => r.s === 301 && r.h.get("location") === to), "Chirp: ?area= der Profile → 301 auf /chirp/@handle", area.map(([r]) => r.h.get("location")).join(" "));
       ok(post.s === 200 && srv.s === 200, "Chirp: ?post= gewinnt vor ?area=, ?area=server bleibt ein Filter", `${post.s} ${srv.s}`);
       ok(unknown.s === 404 && unknown.t.includes("data-app=\"notfound\""), "Chirp: unbekanntes Profil → 404-Fenster", String(unknown.s));
-      const feed = await g("/api/changelog?lang=de&view=chirp"); ok(feed.s === 200 && (feed.t.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length === 5 && !feed.t.includes('class="ch-prof'), "Chirp-Fragment: fünf versteckte Profile, keine Karten");
+      const feed = await g("/api/changelog?lang=de&view=chirp"); ok(feed.s === 200 && (feed.t.match(/<article class="ch-pp[^>]*? hidden>/g) || []).length === 7 && !feed.t.includes('class="ch-prof'), "Chirp-Fragment: sieben versteckte Profile, keine Karten");
+      // T-102: the picture and the name of every official row are real links to a profile that exists (All, Search, a profile page, both languages, no JS).
+      { const pages = ["/chirp", "/en/chirp", "/chirp?tab=search&q=e", "/en/chirp?tab=search&q=e", "/chirp/@nwebos", "/en/chirp/@pixelwall", "/chirp/@minecraft", "/chirp/@music"];
+        const bad = [], targets = new Set(); let rows = 0;
+        for (const path of pages) {
+          const r = await g(path), body = r.t.replace(/<article class="ch-pp[^>]*>.*?<\/article>/gs, ""), lis = body.match(/<li (?:hidden )?(?:data-f="\w+" )?class="ch-(?:row|grp)[^"]*" data-t="(?!guestbook)\w+"[^>]*>.*?<div class="ch-body">.*?<\/p>/gs) || [];
+          for (const li of lis) {
+            if (/ hidden /.test(li.slice(0, 40))) continue;
+            rows++;
+            const av = /<a class="ch-av" href="([^"]+)"/.exec(li), nm = /<p class="ch-by"><span class="ch-nm"><b><a href="([^"]+)"/.exec(li);
+            if (!av || !nm || av[1] !== nm[1] || !/\/chirp\/@[a-z]+$/.test(av[1])) bad.push(path + " " + li.slice(0, 90)); else targets.add(av[1]);
+          }
+        }
+        const codes = await Promise.all([...targets].map(async t => [t, (await g(t)).s]));
+        ok(!bad.length && rows > 10 && targets.size >= 3 && codes.every(([, c]) => c === 200), "Chirp: Bild und Name jeder offiziellen Zeile (Alle, Suche, Profil, DE/EN) sind Links auf ein vorhandenes Profil", `${rows} Zeilen, ${[...targets].join(" ")} ${codes.filter(([, c]) => c !== 200).join(" ")} ${bad.slice(0, 3).join(" | ")}`); }
     }
   { const r = await req("/api/mc-parkour"); ok(r.s === 200 && r.j && Object.keys(r.j.courses).length === 0, "Parkour-API leer → courses {}", r.t); const pg = await req("/parkour"); ok(pg.s === 200 && pg.t.includes("/api/mc-parkour") && pg.t.includes("Noch keine Zeiten"), "GET /parkour leer → 200 mit Leerzustand"); }
   console.log("1) Ingest");
@@ -1722,7 +1774,7 @@ try {
       const art1 = (t) => t.match(/<section class="app" id="app-chirp-post"[\s\S]*?<\/section>/)?.[0] || "";
       ok(de.s === 200 && en.s === 200 && only(de.t) && only(en.t) && chirpPage.t.includes("e2e-besucher-text"),
         "News-Artikel: /chirp/post/release-N und /en/… → 200, genau ein Eintrag, keine anderen Beiträge, Besucher-Posts oder Antworten", `${de.s} ${en.s} ${only(de.t)} ${only(en.t)}`);
-      ok(art1(de.t).includes('<h1 id="cp-title">E2E-Artikel</h1>') && art1(de.t).includes('<a rel="author" href="/chirp/@nwebos">Minecraft-Server</a></span> · <time') && art1(de.t).includes('<span class="cp-type">Verbessert</span>') && art1(de.t).includes('<p class="cp-lede">Erste Zeile.</p><p>Zweite Zeile.</p>')
+      ok(art1(de.t).includes('<h1 id="cp-title">E2E-Artikel</h1>') && art1(de.t).includes('<a rel="author" href="/chirp/@minecraft">Minecraft-Server</a></span> · <time') && art1(de.t).includes('<span class="cp-type">Verbessert</span>') && art1(de.t).includes('<p class="cp-lede">Erste Zeile.</p><p>Zweite Zeile.</p>')
         && art1(de.t).includes("Eine Verbesserung für den Minecraft-Server, veröffentlicht am") && art1(en.t).includes("An improvement for the Minecraft server, released on")
         && art1(de.t).includes("/design/share/chirp-de.jpg") && art1(de.t).includes("pull/4242") && art1(de.t).includes(`href="/chirp?post=release-${art}"`) && art1(en.t).includes('<h1 id="cp-title">E2E article</h1>') && art1(en.t).includes('<span class="cp-type">Improved</span>') && art1(en.t).includes("More in Chirp"),
         "News-Artikel: Titel, Quelle, Datum, Typ, Absätze, Bild, PR und Chirp-Link, ohne JavaScript im HTML (DE/EN)");
@@ -1946,6 +1998,36 @@ try {
     ok(can(bd.t) === "https://nwebnotfound.dev/blog" && can(be.t) === "https://nwebnotfound.dev/en/blog" && hl(bd.t) === hl(be.t) && hl(be.t) === ["de https://nwebnotfound.dev/blog", "en https://nwebnotfound.dev/en/blog", "x-default https://nwebnotfound.dev/blog"].sort().join("|"), "Blog: canonical je Sprache selbstreferenzierend, hreflang de/en/x-default", `${can(bd.t)} ${can(be.t)} ${hl(be.t)}`);
     ok(be.t.includes('<nav class="cats" aria-label="Topics">') && !be.t.includes('aria-label="Themen"') && bd.t.includes('<nav class="cats" aria-label="Themen">'), "Blog: /en/blog hat englische Themen + aria-label, /blog deutsche");
     ok(bp.s === 200 && can(bp.t) === "https://nwebnotfound.dev/blog/e2e-beitrag" && hl(bp.t) === "", "Blog: Beitrag nur auf Deutsch → canonical auf die deutsche URL, kein hreflang", `${bp.s} ${can(bp.t)}`);
+    // A post is an article page for reader views (18 Dec, like /chirp/post/<id>): one article, BlogPosting JSON-LD, no desktop
+    // script; the desktop window stays at ?view=desktop and for the shell's own fetches. The feed has a date for every post.
+    { const longBody = "## Anfang\n\nDies ist ein längerer Beitrag für den Lesemodus, damit ein Reader genug Text findet und ihn als Artikel erkennt. Er hat mehrere Sätze, einen Absatz nach dem anderen und ganz normalen Fließtext, so wie ein Beitrag auf einem Blog aussieht.\n\nDer zweite Absatz erzählt ein bisschen mehr: was gebaut wurde, was dabei schiefging und warum es sich trotzdem gelohnt hat, die Sache bis zum Ende durchzuziehen und zu veröffentlichen.\n\n- erstens\n- zweitens\n\n## Ende\n\nUnd noch ein dritter Absatz, damit der Text auch nach dem Abzug von Überschriften und Listen deutlich über der Mindestlänge der Lesemodi bleibt.";
+      const rc = await b("/api/blog/admin/posts", { method: "POST", cookie: c1, origin: MO, body: { slug: "e2e-lesemodus", title_de: "E2E Lesemodus", summary_de: "Ein kurzer Anreißer.", category: "bauen", tags: ["e2e", "lesen"], body_de: longBody } });
+      const rp = await b(`/api/blog/admin/posts/${rc.j?.id}/status`, { method: "POST", cookie: c1, origin: MO, body: { status: "published", base: rc.j?.updated_at } });
+      const doc = await b("/blog/e2e-lesemodus"), desk = await b("/blog/e2e-lesemodus?view=desktop"), seg = await b("/blog/e2e-lesemodus", { headers: { "x-nwebos-section": "1" } });
+      const ld = (t) => { try { return JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(t)?.[1] || "null"); } catch { return null; } };
+      const L = ld(doc.t);
+      ok(rc.s === 201 && rp.s === 200 && doc.s === 200 && doc.t.includes("nwebos ndoc") && !doc.t.includes("/design/nwebos.js") && !doc.t.includes('id="desk"') && doc.t.includes("/design/nwebos-article.css")
+        && (doc.t.match(/<article /g) || []).length === 1 && (doc.t.match(/<h1[ >]/g) || []).length === 1 && doc.t.includes('<h1 id="cp-title">E2E Lesemodus</h1>') && /<time datetime="20\d\d-/.test(doc.t) && doc.t.includes('<a rel="author"')
+        && L?.["@type"] === "BlogPosting" && L.headline === "E2E Lesemodus" && L.inLanguage === "de" && L.author?.name === "Nils" && !!L.datePublished && L.mainEntityOfPage === "https://nwebnotfound.dev/blog/e2e-lesemodus"
+        && doc.t.includes('<meta property="article:published_time"') && doc.t.includes('<meta property="article:tag" content="lesen">') && doc.t.includes('<meta property="og:type" content="article">') && doc.t.includes('href="/blog/e2e-lesemodus?view=desktop"') && doc.t.includes("Im NwebOS-Desktop öffnen"),
+        "Blogbeitrag: Dokument für Lesemodus (ein Artikel, h1, Datum, Autor, BlogPosting-JSON-LD, kein Desktop-Skript) mit Weg in den Desktop", `${rc.s} ${rp.s} ${doc.s} ${(doc.t.match(/<article /g) || []).length} ${(doc.t.match(/<h1[ >]/g) || []).length} ${JSON.stringify(L)?.slice(0, 200)} ${doc.t.slice(doc.t.indexOf("<h1") - 80, doc.t.indexOf("<h1") + 400)}`);
+      ok(desk.s === 200 && desk.t.includes('id="desk"') && desk.t.includes('class="rd"') && desk.t.includes("/design/nwebos.js") && seg.s === 200 && seg.t.includes('class="rd"') && !seg.t.includes("nwebos ndoc"),
+        "Blogbeitrag: ?view=desktop und der Abruf der Shell liefern das Lese-Fenster des Desktops", `${desk.s} ${seg.s}`);
+      let R = null; try { const rq = createRequire(import.meta.url); R = { ...rq("@mozilla/readability"), JSDOM: rq("jsdom").JSDOM }; } catch { /* not installed */ }
+      if (!R) console.log("  – Readability nicht installiert (NODE_PATH): Lesemodus-Extraktion des Blogbeitrags übersprungen");
+      else {
+        const rd = await b("/en/blog/e2e-lesemodus"); const read = (t, u) => { const d = new R.JSDOM(t, { url: u }).window.document; return { able: R.isProbablyReaderable(d), a: new R.Readability(d).parse() }; };
+        const r = read(doc.t, "https://nwebnotfound.dev/blog/e2e-lesemodus");
+        ok(r.able && r.a?.title === "E2E Lesemodus" && r.a.byline === "Nils" && r.a.length >= 300 && /<h2/.test(r.a.content) && (r.a.content.match(/<p[ >]/g) || []).length >= 3 && /<li>/.test(r.a.content) && r.a.lang === "de",
+          "Blogbeitrag: Readability erkennt den Artikel (Titel, Autor, Absätze, Liste, Sprache, ≥ 300 Zeichen)", JSON.stringify([r.able, r.a?.title, r.a?.byline, r.a?.length, r.a?.lang]));
+      }
+      // a post without a publication date still has one in the feed (its last change) and never prints "null"
+      sql("UPDATE blog_posts SET published_at = NULL WHERE slug = 'e2e-lesemodus'");
+      const nd = await b("/blog/feed.xml"), ndPage = await b("/blog/e2e-lesemodus"), ndApi = await b("/api/blog?q=lesemodus");
+      const ndItem = nd.t.split("<item>").find((i) => i.includes("e2e-lesemodus")) || "";
+      ok(/<pubDate>[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} 20\d\d \d\d:\d\d:\d\d GMT<\/pubDate>/.test(ndItem) && !/>null<|undefined|NaN/.test(nd.t.replace(/<description><!\[CDATA\[[\s\S]*?\]\]><\/description>/g, "")) && ndPage.s === 200 && /<time datetime="20\d\d-/.test(ndPage.t) && ndApi.j?.posts?.[0]?.published_at > 0,
+        "Blog-RSS: Beitrag ohne Veröffentlichungsdatum bekommt die Zeit der letzten Änderung, nie \"null\" (Feed, Seite, API)", ndItem.slice(0, 260));
+      sql("DELETE FROM blog_posts WHERE slug = 'e2e-lesemodus'"); }
     await b(`/api/blog/admin/posts/${cr.j?.id}/status`, { method: "POST", cookie: c1, origin: MO, body: { status: "withdrawn", base: pb.j?.updated_at } });
     const adm = await b("/blog/admin", { cookie: c1, os: true });
     const admOld = await b("/blog/admin", { cookie: c1 }), admGuest = await b("/blog/admin", { os: true }), admOther = await b("/blog/admin", { cookie: c2, os: true });
@@ -1969,6 +2051,7 @@ try {
   py("Blog reading, return and filters failed", "scripts/nwebos-journal-ui.py", BASE);
   py("Blog and Chirp window refresh failed", "scripts/nwebos-blog-refresh-ui.py", BASE);
   py("Blog cover editor failed", "scripts/blog-cover-ui.py", BASE, c1);
+  py("Blog article page failed", "scripts/blog-article-ui.py", BASE);
   // Verwaltung (still admin here): the browser flows, then the tap guard on its views (signed-in only)
   const releaseTest = spawnSync(process.execPath, ["scripts/studio-archive-test.mjs"], { cwd: ROOT, stdio: "inherit" });
   ok(releaseTest.status === 0, "Studio: SHA-256, GitHub-Archiv und Wiederherstellung mit isolierter SQLite-Datenbank");
@@ -1998,12 +2081,44 @@ try {
   // the guard sees the full forms only with start data (an empty table shows "Startdaten fehlen"): one row each, removed after
   sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, text_de, version, updated_at) VALUES (1, 'live', 10, '/about', 'about', 'Guard-Projekt', 'x', 1, 0)");
   sql("INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('2026-11-01', 'website', 'Guard-Neuigkeit', 'x', 'live', 0, 1, 0)");
-  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/blog/admin,/about"; process.env.GUARD_WHO = "owner";
+  process.env.GUARD_ROUTES = "/admin,/admin/home,/admin/studio,/admin/gallery,/admin/projects,/admin/projects/new,/admin/changelog,/admin/changelog/new,/admin/guestbook,/admin/writing,/admin/writing/new,/admin/series/new,/blog/admin,/about"; process.env.GUARD_WHO = "owner";
   phoneGuard("NwebOS-Stil-Wächter Verwaltung (Tippflächen) fehlgeschlagen", c1);
   delete process.env.GUARD_ROUTES; delete process.env.GUARD_WHO;
   sql("DELETE FROM projects WHERE title_de = 'Guard-Projekt'"); sql("DELETE FROM changelog WHERE title_de = 'Guard-Neuigkeit'");
   py("NwebOS-UX-Regressionen (Sprache, Icons, Selektion, Musik, Edit-Stift) fehlgeschlagen", "scripts/nwebos-ux-ui.py", BASE, c1);
   py("NwebOS: Fenstermenüs fehlgeschlagen", "scripts/nwebos-menu-ui.py", BASE, c1, c2);
+  // Gallery admin (T-99 part 2): owner only, Origin checked, uploads are drafts, publishing (with a Chirp note) and
+  // withdrawing reach the public page and the feed at once, safe delete. Local D1 only; every row is removed again.
+  {
+    const T = { testHost: "nwebnotfound.dev" }, own = { ...T, cookie: c1 }, O = "https://nwebnotfound.dev";
+    const [anon, seller, owner] = await Promise.all([req("/api/admin/gallery", T), req("/api/admin/gallery", { ...T, cookie: c2 }), req("/api/admin/gallery", own)]);
+    ok(anon.s === 404 && seller.s === 404 && owner.s === 200 && Array.isArray(owner.j?.items) && owner.j.usage?.quota > 0 && /private, no-store/.test(owner.h.get("cache-control") || ""),
+      "Galerie-Verwaltung: nur der Inhaber (Gast und Nicht-Inhaber 404), privat", [anon.s, seller.s, owner.s].join(" "));
+    const noOrigin = await req("/api/admin/gallery/collections", { ...own, method: "POST", body: { slug: "e2e-x", title_de: "X" } });
+    const evil = await req("/api/admin/gallery/collections", { ...own, method: "POST", body: { slug: "e2e-x", title_de: "X" }, origin: "https://evil.example" });
+    ok(noOrigin.s === 403 && evil.s === 403, "Galerie-Verwaltung: Schreiben nur mit eigener Origin", `${noOrigin.s} ${evil.s}`);
+    const fd = new FormData(), png = fs.readFileSync(ROOT + "public/design/desktop/cat-180.png");
+    fd.append("meta", JSON.stringify({ collection: "personal", title_de: "E2E Upload Katze", slug: "e2e-upload", kind: "pixel", status: "published" }));
+    fd.append("display", new Blob([png], { type: "image/png" }), "d");
+    const up = await fetch(BASE + "/api/admin/gallery/artworks", { method: "POST", body: fd, headers: { host: HOST, "x-nnf-test-host": "nwebnotfound.dev", cookie: c1, origin: O } }).then(async (r) => ({ s: r.status, j: await r.json() }));
+    const id = up.j?.item?.id;
+    const draftPage = await req("/gallery/personal/e2e-upload", T), draftImg = up.j?.item ? await req("/api/gallery/img/" + up.j.item.display_key, T) : { s: 0 };
+    ok(up.s === 201 && up.j.item.status === "draft" && draftPage.s === 404 && draftImg.s === 404, "Galerie-Verwaltung: Upload ist ein Entwurf, Seite und Bilddatei bleiben 404", `${up.s} ${draftPage.s} ${draftImg.s}`);
+    const pub = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "PATCH", origin: O, body: { updated_at: up.j?.item?.updated_at, status: "published", announce: true, title_en: "E2E upload cat" } });
+    const [page, feed, chirp] = await Promise.all([req("/gallery/personal/e2e-upload", T), req("/changelog/feed.xml", T), req("/chirp", T)]);
+    ok(pub.s === 200 && pub.j.item.public && page.s === 200 && page.t.includes("E2E Upload Katze") && feed.t.includes("Neu in der Galerie: E2E Upload Katze") && chirp.t.includes("Neu in der Galerie: E2E Upload Katze"),
+      "Galerie-Verwaltung: Veröffentlichen zeigt das Bild sofort, die Ankündigung steht in Chirp und im Feed", `${pub.s} ${page.s}`);
+    const off = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "PATCH", origin: O, body: { updated_at: pub.j?.item?.updated_at, status: "withdrawn" } });
+    const [page2, feed2, chirp2] = await Promise.all([req("/gallery/personal/e2e-upload", T), req("/changelog/feed.xml", T), req("/chirp", T)]);
+    ok(off.s === 200 && !off.j.item.public && page2.s === 404 && !feed2.t.includes("E2E Upload Katze") && !chirp2.t.includes("E2E Upload Katze"), "Galerie-Verwaltung: Zurückziehen nimmt Bild und Ankündigung sofort heraus", `${off.s} ${page2.s}`);
+    const keep = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "DELETE", origin: O, body: { confirm: "e2e-upload" } });
+    const trash = await req(`/api/admin/gallery/artworks/${id}/trash`, { ...own, method: "POST", origin: O, body: {} });
+    const gone = await req("/api/admin/gallery/artworks/" + id, { ...own, method: "DELETE", origin: O, body: { confirm: "e2e-upload" } });
+    ok(keep.s === 409 && trash.s === 200 && gone.s === 200 && sqlRows(`SELECT COUNT(*) AS n FROM gallery_artworks WHERE id = ${Number(id) || 0}`)[0].n === 0 && sqlRows("SELECT COUNT(*) AS n FROM changelog WHERE source LIKE 'gallery:%'")[0].n === 0,
+      "Galerie-Verwaltung: endgültig löschen erst aus dem Papierkorb", [keep.s, trash.s, gone.s].join(" "));
+  }
+  py("Gallery admin: upload, edit, publish, order, trash and phone failed", "scripts/gallery-admin-ui.py", BASE, c1);
+  py("Gallery: routes, no-JS pages, viewer keys, favourites, wallpaper and phone failed", "scripts/gallery-ui.py", BASE, c1);
   // Nils' tray status: the script writes home.status through the admin API (local D1, c1 is still admin here) and lets it expire again at the end.
   py("NwebOS: XP-Taskleiste (Status-Sprechblase, geparkte Fenster, Uhr, Sprachlinks) fehlgeschlagen", "scripts/nwebos-status-ui.py", BASE, c1);
   sql("DELETE FROM mc_player_ranks WHERE name = 'Nils' AND rank = 'admin' AND weight = 100 AND updated_at = 0");
@@ -2023,7 +2138,7 @@ try {
     // #nwebos-apps: every main-site page is a window; HTTP status and caching stay honest.
     const osOn = (r) => r.t.includes('class="no-js nwebos"');
     const blog = await n("/blog"), post = await n("/blog/eine-navigation-fuer-zwei-seiten"), miss = await n("/blog/gibt-es-nicht"), prof = await n("/profile"), profIn = await n("/profile", { cookie: c1 }), chl = await n("/chirp"), mc = await req("/");
-    ok([blog, post, prof, chl].every((r) => r.s === 200 && osOn(r)) && blog.t.includes('id="app-blog"') && post.t.includes('id="app-blog-post"') && miss.s === 404 && osOn(miss) && miss.t.includes('id="app-notfound"') && mc.t.includes('class="no-js nwebos edb mc"') && !mc.t.includes('id="app-blog"'), "NwebOS: Blog, Beitrag, Profil, Chirp als Fenster, unbekannter Beitrag = 404-Fenster, mc.* = Block Edition (eigene Apps)", `${blog.s} ${post.s} ${miss.s} ${prof.s} ${chl.s} ${mc.s}`);
+    ok([blog, prof, chl].every((r) => r.s === 200 && osOn(r)) && post.s === 200 && post.t.includes('class="no-js nwebos ndoc"') && blog.t.includes('id="app-blog"') && post.t.includes('id="app-blog-post"') && miss.s === 404 && osOn(miss) && miss.t.includes('id="app-notfound"') && mc.t.includes('class="no-js nwebos edb mc"') && !mc.t.includes('id="app-blog"'), "NwebOS: Blog, Beitrag, Profil, Chirp als Fenster, unbekannter Beitrag = 404-Fenster, mc.* = Block Edition (eigene Apps)", `${blog.s} ${post.s} ${miss.s} ${prof.s} ${chl.s} ${mc.s}`);
     ok(/private/.test(prof.h.get("cache-control") || "") && prof.h.get("x-robots-tag") === "noindex" && !prof.t.includes("Weiterlesen") && profIn.t.includes("Nils"), "NwebOS: Profil privat (private, noindex), Gast ohne Daten");
     const other = await Promise.all(["/music", "/writing", "/trash", "/pixelwand", "/en/blog", "/de/blog"].map((p) => n(p)));
     const unk = await n("/sommerfest"), ws = await n("/writing/series/x"), w1 = await n("/writing/gibt-es-nicht"), feed = await n("/blog/feed.xml"), css = await n("/design/nwebos-apps.css");

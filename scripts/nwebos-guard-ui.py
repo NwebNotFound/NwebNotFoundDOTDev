@@ -26,7 +26,7 @@ SWITCHES = r"""() => [...document.querySelectorAll(".win.focus .p3s")].map((s) =
   return [s.dataset.p3Pref, reach(-1, 0) + reach(1, 0) + 1, reach(0, -1) + reach(0, 1) + 1]; })"""
 H = "nwebnotfound.dev"
 GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000000000100010000020144003b")
-ROUTES = ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten", "/music", "/writing", "/chirp?tab=guestbook",
+ROUTES = ["/", "/about", "/portfolio", "/blog", "/blog/eine-navigation-fuer-zwei-seiten?view=desktop", "/music", "/writing", "/chirp?tab=guestbook",
           "/trash", "/profile", "/chirp", "/chirp?tab=changelog", "/chirp?tab=rss", "/pixelwand", "/sommerfest", "/blog/admin",
           "/writing/series/test-fixture-serie", "/writing/test-fixture-serie/2", "/writing?tag=fiction"]
 if os.environ.get("GUARD_ROUTES"):
@@ -125,7 +125,7 @@ def ctx_for(br, width, night, cookie=""):
 CHAPTER = ".chs a[href$='/writing/test-fixture-serie/1']"
 READY = {
     "/about": ".bio", "/portfolio": ".project-catalog", "/blog": ".journal-link",
-    "/blog/eine-navigation-fuer-zwei-seiten": ".rd", "/blog/admin": "[data-replace-post]",
+    "/blog/eine-navigation-fuer-zwei-seiten?view=desktop": ".rd", "/blog/admin": "[data-replace-post]",
     "/music": ".beatmaker [data-step]", "/writing": CHAPTER,
     "/trash": "[data-trash-file]", "/profile": "#p3-over-tab", "/chirp": "[data-ch-pane=home]:not([hidden])",
     "/chirp?tab=changelog": ".chirp[data-f=updates] [data-ch-pane=home]:not([hidden])", "/chirp?tab=rss": "[data-copy-feed]",
