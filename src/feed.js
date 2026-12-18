@@ -157,7 +157,7 @@ function rssFeed({ items, site, selfPath, title, desc, lang, readMore }) {
       `<title>${xmlEscape(item.title)}</title>`,
       `<link>${xmlEscape(url)}</link>`,
       `<guid isPermaLink="true">${xmlEscape(url)}</guid>`,
-      `<pubDate>${rfc822(item.date)}</pubDate>`,
+      ...(rfc822(item.date) ? [`<pubDate>${rfc822(item.date)}</pubDate>`] : []),
       `<description>${cdata(itemHtml(item, url, readMore))}</description>`,
       ...item.tags.map((tag) => `<category>${xmlEscape(tag)}</category>`),
       "</item>",

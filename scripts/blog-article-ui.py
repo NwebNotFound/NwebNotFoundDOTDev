@@ -87,6 +87,12 @@ def article(br):
                     expect(pg.locator(".win.focus .rd .post h1")).to_have_text(TITLE)
                     expect(pg.locator(".win.focus [data-react]").first).to_be_visible()   # the desktop reader keeps reactions
                     shot(pg, "blog-desktop-reader-1280-de-day.png")
+                    pg.reload(); pg.wait_for_load_state("domcontentloaded")
+                    expect(pg.locator(".win.focus .rd .post h1")).to_have_text(TITLE)   # a reload keeps the desktop window
+                    pg.goto(f"https://{H}/blog", wait_until="load"); pg.locator(f'a[href$="/blog/{SLUG}"]').first.click()
+                    pg.wait_for_url(f"**/blog/{SLUG}?view=desktop")   # a post opened inside the desktop: its address reloads into the desktop
+                    pg.reload(); pg.wait_for_load_state("domcontentloaded")
+                    expect(pg.locator(".win.focus .rd .post h1")).to_have_text(TITLE)
                 close_static_context(c)
     # the neighbours are articles too
     c = ctx_for(br, 1280, 800); pg = c.new_page()

@@ -335,7 +335,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
 ${post.published_at ? `<meta property="article:published_time" content="${new Date(post.published_at).toISOString()}">` : ""}
 <meta property="og:url" content="https://${MAIN_HOST}/${post.lang === "en" ? "en" : "de"}/blog/${encodeURIComponent(post.slug)}">
 <meta property="og:locale" content="${(post.text_lang || post.lang) === "en" ? "en_GB" : "de_DE"}">${post.updated_at ? `<meta property="article:modified_time" content="${new Date(post.updated_at).toISOString()}">` : ""}
-<meta property="article:author" content="Nils">${post.category ? `<meta property="article:section" content="${esc(blogSection(post.category, post.lang))}">` : ""}${(post.tags || []).map((g) => `<meta property="article:tag" content="${esc(g)}">`).join("")}
+<meta property="article:author" content="Nils">${post.category && post.category !== "notizen" ? `<meta property="article:section" content="${esc(blogSection(post.category, post.lang))}">` : ""}${(post.tags || []).map((g) => `<meta property="article:tag" content="${esc(g)}">`).join("")}
 ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${esc(blogCoverPath(post))}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="${Number(post.cover.width)}"><meta property="og:image:height" content="${Number(post.cover.height)}">
@@ -424,10 +424,10 @@ function blogDocument({ lang, meta, post, path, section }) {
   const tl = (post.text_lang || post.lang) === "en" ? "en" : "de", url = `https://${MAIN_HOST}${href(post.lang === "en" ? "en" : "de", path)}`;
   const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title, description: post.summary || undefined, inLanguage: tl, ...(post.cover?.key ? { image: [`https://${MAIN_HOST}${blogCoverPath(post)}`] } : {}),
     ...(post.published_at ? { datePublished: new Date(post.published_at).toISOString() } : {}),
-    dateModified: new Date(post.updated_at || post.published_at || Date.now()).toISOString(),
+    ...(post.updated_at || post.published_at ? { dateModified: new Date(post.updated_at || post.published_at).toISOString() } : {}),
     author: { "@type": "Person", name: "Nils", url: `https://${MAIN_HOST}${href(lang, "/about")}` },
     publisher: { "@type": "Organization", name: "NwebNotFound", url: `https://${MAIN_HOST}/`, logo: { "@type": "ImageObject", url: `https://${MAIN_HOST}/design/desktop/cat-180.png` } },
-    articleSection: blogSection(post.category, post.lang), ...(post.tags?.length ? { keywords: post.tags.join(", ") } : {}), mainEntityOfPage: url };
+    ...(post.category && post.category !== "notizen" ? { articleSection: blogSection(post.category, post.lang) } : {}), ...(post.tags?.length ? { keywords: post.tags.join(", ") } : {}), mainEntityOfPage: url };
   return articleDocument({ lang, htmlLang: tl, meta, ld, path, section, extra: "",
     app: { icon: "blog", name: "Blog", href: href(lang, "/blog") }, desk: `${href(lang, path)}?view=desktop`,
     rss: { href: href(lang, "/blog/feed.xml"), de: "Blog als RSS", en: "Blog as RSS" } });

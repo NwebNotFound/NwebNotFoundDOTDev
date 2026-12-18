@@ -282,7 +282,7 @@
   var ic2 = function (k) { return '<svg class="ic2" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-c-' + k + '"/></svg>'; };
   var icon16 = function (k) { var t = $("#ic-" + k) || (OSS && $("template[id^=ic-]")); return t ? t.innerHTML : ""; };
   /* a window's address; `data-q` keeps the query of the address it was opened on (a draft's ?preview= token) */
-  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
+  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; if (k === "blog-post" && !q) q = "?view=desktop"; /* the bare address is the article document (reader views); a reload must come back to this window */ return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
   var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; p = p.replace(/^(\/chirp)\/@[a-z]+$/, "$1"); var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); return hit; };
   var langHref = function (code) { var b = bare(location.pathname); return "/" + (code === "en" ? "en" : "de") + (b === "/" ? "" : b) + location.search + location.hash; };
   var syncLangLinks = function () { $$(".lang a[hreflang], .qs a[hreflang]").forEach(function (a) { var c = a.getAttribute("hreflang"); if (c === "de" || c === "en") a.setAttribute("href", langHref(c)); }); };
@@ -773,7 +773,7 @@
     if (!wc || !wc.contains(document.activeElement)) el.focus({ preventScroll: true });
   }
   var assetVersion = function () { var s = $('script[src*="/design/nwebos.js?v="]'); var m = s && /[?&]v=([^&]+)/.exec(s.getAttribute("src")); return m ? m[1] : ""; };
-  function linkOf(k) { return location.origin + pathOf(k); }
+  function linkOf(k) { return location.origin + pathOf(k).replace(/\?view=desktop$/, ""); }   /* shared links are the readable article */
   function copyText(text) {
     var en = lang === "en", ok = function () { toast("ok", en ? "Link copied" : "Link kopiert", text); };
     var fail = function () { toast("err", en ? "Couldn't copy the link" : "Link konnte nicht kopiert werden", text); };

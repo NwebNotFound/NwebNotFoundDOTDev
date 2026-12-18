@@ -120,8 +120,8 @@ export function detectLang(text, fallback = "de") {
   return en >= de * 2 ? "en" : de >= en * 2 ? "de" : fallback;
 }
 
-/** The time of a post: first publication, else the last change, else creation (never nothing for a published post). */
-export const postTime = (row) => Number(row.published_at) > 0 ? Number(row.published_at) : Number(row.updated_at) > 0 ? Number(row.updated_at) : Number(row.created_at) > 0 ? Number(row.created_at) : null;
+/** The time of a post: first publication, else creation (stable when the post is edited), else the last change (never nothing for a published post). */
+export const postTime = (row) => Number(row.published_at) > 0 ? Number(row.published_at) : Number(row.created_at) > 0 ? Number(row.created_at) : Number(row.updated_at) > 0 ? Number(row.updated_at) : null;
 
 /** A post in the reader's language: EN only when it has an EN title and body, else DE. */
 export function localized(row, lang) {
@@ -410,7 +410,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
     if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status: 405, headers: { Allow: "GET, HEAD" }});
     const { results } = await env.DB.prepare(`SELECT p.slug, p.title_de, p.title_en, p.body_de, p.body_en,
       p.tags, p.category, p.status, p.published_at, p.updated_at, p.created_at, ${COVER_COLS} FROM ${POST_ROWS}
-      WHERE p.status='published' ORDER BY coalesce(p.published_at, p.updated_at) DESC, p.id DESC LIMIT 30`).all();
+      WHERE p.status='published' ORDER BY coalesce(p.published_at, p.created_at) DESC, p.id DESC LIMIT 30`).all();
     const base = SITE + href(lang, "/blog");
     const lines = ['<?xml version="1.0" encoding="utf-8"?>',
       '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">', "<channel>",

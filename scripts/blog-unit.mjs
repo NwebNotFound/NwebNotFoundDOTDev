@@ -53,10 +53,11 @@ assert.equal(localized({ title_de: "T", body_de: GERMAN, title_en: "E", body_en:
 assert.equal(localized({ title_de: "T", body_de: "kurz", tags: "[]" }, "de").text_lang, "de");
 // A published post always has a time: published, else last change, else creation. A draft keeps what it has.
 assert.equal(postTime({ published_at: 7, updated_at: 9, created_at: 3 }), 7);
-assert.equal(postTime({ published_at: null, updated_at: 9, created_at: 3 }), 9);
+assert.equal(postTime({ published_at: null, updated_at: 9, created_at: 3 }), 3);
+assert.equal(postTime({ published_at: null, updated_at: 9 }), 9);
 assert.equal(postTime({ published_at: 0, updated_at: 0, created_at: 3 }), 3);
 assert.equal(postTime({}), null);
-assert.equal(localized({ title_de: "T", tags: "[]", status: "published", published_at: null, updated_at: 9 }, "de").published_at, 9);
+assert.equal(localized({ title_de: "T", tags: "[]", status: "published", published_at: null, updated_at: 9, created_at: 4 }, "de").published_at, 4);
 assert.equal(localized({ title_de: "T", tags: "[]", status: "draft", published_at: null, updated_at: 9 }, "de").published_at, null);
 
 // ---- API against SQLite ----
@@ -158,11 +159,11 @@ if (sqlite) {
   // (Bug 18 Dec: the date was fed to a day-only formatter and came out as <pubDate>null</pubDate> for every post.)
   { const feedDate = (t, slug) => new RegExp(`<guid isPermaLink="true">https://nwebnotfound\\.dev/${slug}</guid>\\s*<pubDate>([^<]+)</pubDate>`).exec(t)?.[1];
     const first = db.prepare("SELECT published_at FROM blog_posts WHERE slug = 'mein-haus-b'").get().published_at;
-    db.prepare("INSERT INTO blog_posts (id, slug, status, category, tags, title_de, body_de, created_at, updated_at, published_at) VALUES ('nodate', 'ohne-datum', 'published', 'notizen', '[]', 'Ohne Datum', ?, 1000, 1797197371443, NULL), ('eng', 'english-text', 'published', 'notizen', '[]', 'English text', ?, 1000, 2000, 1797197305870)").run(GERMAN, ENGLISH);
+    db.prepare("INSERT INTO blog_posts (id, slug, status, category, tags, title_de, body_de, created_at, updated_at, published_at) VALUES ('nodate', 'ohne-datum', 'published', 'notizen', '[]', 'Ohne Datum', ?, 1797197371443, 1797199999999, NULL), ('eng', 'english-text', 'published', 'notizen', '[]', 'English text', ?, 1000, 2000, 1797197305870)").run(GERMAN, ENGLISH);
     const raw = (path, lang = "de") => B.page("/blog/feed.xml", new Request("https://nwebnotfound.dev" + path), env, new URL("https://nwebnotfound.dev" + path), lang).then((r) => r.text());
     const f = await raw("/blog/feed.xml"), fe = await raw("/en/blog/feed.xml", "en");
     assert.ok(!/null|undefined|NaN|Invalid/.test(f.replace(/<description><!\[CDATA\[[\s\S]*?\]\]><\/description>/g, "")), "no null in the feed");
-    assert.equal(feedDate(f, "blog/ohne-datum"), "Sun, 13 Dec 2026 21:29:31 GMT", "no publication date: the last change");
+    assert.equal(feedDate(f, "blog/ohne-datum"), "Sun, 13 Dec 2026 21:29:31 GMT", "no publication date: the creation time, not the last edit");
     assert.equal(feedDate(f, "blog/english-text"), "Sun, 13 Dec 2026 21:28:25 GMT");
     assert.equal(feedDate(f, "blog/mein-haus-b"), new Date(first).toUTCString(), "a dated post keeps its time");
     assert.equal(feedDate(fe, "en/blog/english-text"), "Sun, 13 Dec 2026 21:28:25 GMT");
