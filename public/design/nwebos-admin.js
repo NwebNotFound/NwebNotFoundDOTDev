@@ -44,6 +44,7 @@
       blog: { icon: "blog", t: "Blog", url: (en ? "/en" : "") + "/blog/admin" },
       writing: { icon: "writing", t: T("Texte & Kapitel", "Writing & chapters") },
       studio: { icon: "music", t: "Studio" },
+      gallery: { icon: "gallery", t: T("Galerie", "Gallery") },
       changelog: { icon: "changelog", t: T("Neuigkeiten", "What's new") },
       guestbook: { icon: "guestbook", t: T("Gästebuch", "Guestbook") },
       pixelwand: { icon: "soon", t: T("Pixelwand", "Pixel wall"), url: (en ? "/en" : "") + "/pixelwand" },
@@ -54,9 +55,9 @@
     const newsTypes = { "":T("Ohne Kennzeichnung", "No label"), new:T("Neu", "New"),
       improved:T("Verbessert", "Improved"), fixed:T("Behoben", "Fixed") };
     const projectStates = { live:"Live", neu:T("In Arbeit", "WIP"), bald:T("Geplant", "Planned"), idee:T("Idee", "Idea") };
-    var ORDER = ["home", "projects", "blog", "writing", "studio", "changelog", "guestbook", "pixelwand", "mc"];
+    var ORDER = ["home", "projects", "blog", "writing", "studio", "gallery", "changelog", "guestbook", "pixelwand", "mc"];
     const owner = document.querySelector("#app-admin[data-owner]");
-    if (!owner) ORDER = ORDER.filter(k => k !== "studio" && k !== "pixelwand");
+    if (!owner) ORDER = ORDER.filter(k => k !== "studio" && k !== "gallery" && k !== "pixelwand");
     else if (!owner.hasAttribute("data-pixel-admin")) ORDER = ORDER.filter(k => k !== "pixelwand");
     var counts = null, countsAt = 0, cur = null;
     let pendingCounts, route = "", view = 0, closed = false;
@@ -101,6 +102,7 @@
     function sub(k) {
       if (k === "pixelwand") return T("Meldungen und Moderation", "Reports and moderation");
       if (k === "studio") return T("Tracks, Loops und FLP-Projekte", "Tracks, loops and FL projects");
+      if (k === "gallery") return T("Bilder hochladen und veröffentlichen", "Upload and publish pictures");
       if (k === "mc") return T("VIP-Bereich öffnen", "Open VIP panel");
       if (k === "home") return T("Name, Steckbrief und Text", "Name, profile and bio");
       const c = counts;
@@ -191,7 +193,7 @@
     }
     function open(p, editorLang) {
       if (closed) return;
-      var m = /^(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?$/.exec(p || "");
+      var m = /^(home|projects|changelog|guestbook|writing|series|studio|gallery)(?:\/(\d{1,9}|new))?$/.exec(p || "");
       if (m && m[1] === "writing" && m[2]) { toEditor(m[2], editorLang, editorLang ? "pv" : ""); return open("writing"); }
       leave(function () {
         view++;
@@ -205,6 +207,18 @@
           cur = { stop: () => life.abort() };
           import("/design/studio-admin.js" + stamp).then(module => {
             if (!life.signal.aborted) return module.mountStudioAdmin(root, { lang: ctx.lang, signal: life.signal, stamp });
+          }).catch(() => { if (!life.signal.aborted) root.innerHTML = recovery(0); });
+          return;
+        }
+        if (m[1] === "gallery" && owner) {
+          // Gallery (T-99 part 2): its own module, like Studio. Esc and Ctrl+S reach its editor through cur.
+          frame("gallery", '<div class="admin-scroll gallery-admin">' + head(SEC.gallery.t, "") + '<div data-gallery-admin role="region" aria-label="' + esc(SEC.gallery.t) + '">…</div></div>');
+          const root = $("[data-gallery-admin]");
+          const life = new AbortController();
+          let mod = null;
+          cur = { stop: () => life.abort(), get back() { return mod && mod.editing() ? mod.back : undefined; }, get save() { return mod && mod.editing() ? mod.save : undefined; } };
+          import("/design/gallery-admin.js" + stamp).then(module => {
+            if (!life.signal.aborted) return module.mountGalleryAdmin(root, { lang: ctx.lang, signal: life.signal, stamp }).then(m2 => { mod = m2; });
           }).catch(() => { if (!life.signal.aborted) root.innerHTML = recovery(0); });
           return;
         }

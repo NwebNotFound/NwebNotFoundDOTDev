@@ -57,10 +57,12 @@ CREATE TABLE IF NOT EXISTS gallery_artworks (
   download_ok INTEGER NOT NULL DEFAULT 0 CHECK (download_ok IN (0, 1)),
   thumb_key TEXT NOT NULL REFERENCES gallery_images(key),
   display_key TEXT NOT NULL REFERENCES gallery_images(key),
-  original_key TEXT REFERENCES gallery_images(key),
+  original_key TEXT REFERENCES gallery_images(key),   -- unused by the Verwaltung: originals stay on Nils' PC / Google Drive (free tier)
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
+  source_bytes INTEGER NOT NULL DEFAULT 0 CHECK (source_bytes >= 0),   -- size of the file Nils picked, before compression (admin only)
+  announce INTEGER NOT NULL DEFAULT 0 CHECK (announce IN (0, 1, 2)),   -- Chirp note: 0 none, 1 when it goes public, 2 written
   CHECK (status <> 'scheduled' OR publish_at IS NOT NULL)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS gallery_artworks_slug ON gallery_artworks (collection, slug);

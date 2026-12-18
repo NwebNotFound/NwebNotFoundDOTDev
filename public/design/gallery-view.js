@@ -164,7 +164,7 @@ function viewer(r, lang, sprite) {
     + btn("data-gv-show", "c-play", t.show, ' aria-pressed="false"') + btn("data-gv-full", "c-max", t.full) + btn("data-gv-info", "about", t.info, ' aria-pressed="true"')
     + btn("data-gv-fav", "star", t.favAdd, ' aria-pressed="false"') + btn("data-gv-share", "c-ext", t.share)
     + (it.wall ? btn("data-gv-wall", "gallery", t.wall) : "")
-    + (it.dl && it.o ? `<a class="xpbtn" href="${esc(it.o)}" download="${esc(it.s + "." + extOf(it.o))}" data-gv-dl title="${t.dl}">${icon(sprite, "c-down")}<span>${t.dl}</span></a>` : "")
+    + (it.dl && it.o ? `<a class="xpbtn" href="${esc(it.o)}" download="${esc(it.s + "." + (it.x || extOf(it.o)))}" data-gv-dl title="${t.dl}">${icon(sprite, "c-down")}<span>${t.dl}</span></a>` : "")
     + `</div>
 <aside class="gv-info" data-gv-infopane><h1>${esc(name)}</h1>${d ? `<p class="gv-desc">${esc(d)}</p>` : ""}${it.kind === "animated" ? `<p class="gv-motion">${t.motion}</p>` : ""}
 <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>

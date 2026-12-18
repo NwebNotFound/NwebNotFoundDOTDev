@@ -75,8 +75,11 @@ export function rowToItem(r) {
     artist: r.artist || "", pde: r.provenance_de || "", pen: r.provenance_en || "", tags: tagList(r.tags), links: linkList(r.links),
     kind: ["pixel", "illustration", "animated"].includes(r.kind) ? r.kind : "illustration", w: r.width, h: r.height,
     feat: !!r.featured, wall: r.wallpaper_ok ? (r.kind === "pixel" ? "gp:" : "g:") + r.collection + "/" + r.slug : "",
-    dl: !!(r.download_ok && r.original_key), sort: r.sort ?? 100,
-    t: imagePath(r.thumb_key), d: imagePath(r.display_key), o: r.download_ok && r.original_key ? imagePath(r.original_key) : "",
+    // The site keeps no originals (Nils, 18 Dec: they live in his Google Drive), so a download is the display copy unless
+    // an original was stored.
+    dl: !!r.download_ok, sort: r.sort ?? 100,
+    t: imagePath(r.thumb_key), d: imagePath(r.display_key), o: r.download_ok ? imagePath(r.original_key || r.display_key) : "",
+    x: { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" }[r.file_mime] || "",
   };
 }
 const builtinItem = (b, i) => ({ c: b.c, s: b.s, de: b.de, en: b.en, dde: b.dde, den: b.den, date: b.date, artist: b.artist || "", pde: b.pde || "", pen: b.pen || "",
@@ -108,7 +111,7 @@ export function assemble(rows = [], extraCollections = [], now = Date.now()) {
 // One query each for rows and collections, no picture bytes. Kept for 30 s per Worker instance, so a busy gallery does
 // not read D1 on every page; a change shows up within half a minute. Before migration 0035 the queries fail and the
 // gallery shows its built-in pictures only.
-const ROW_COLS = "a.collection, a.slug, a.title_de, a.title_en, a.desc_de, a.desc_en, a.created_on, a.artist, a.provenance_de, a.provenance_en, a.tags, a.links, a.kind, a.width, a.height, a.status, a.publish_at, a.sort, a.featured, a.wallpaper_ok, a.download_ok, a.thumb_key, a.display_key, a.original_key, a.deleted_at";
+const ROW_COLS = "a.collection, a.slug, a.title_de, a.title_en, a.desc_de, a.desc_en, a.created_on, a.artist, a.provenance_de, a.provenance_en, a.tags, a.links, a.kind, a.width, a.height, a.status, a.publish_at, a.sort, a.featured, a.wallpaper_ok, a.download_ok, a.thumb_key, a.display_key, a.original_key, a.deleted_at, (SELECT i.mime FROM gallery_images AS i WHERE i.key = COALESCE(a.original_key, a.display_key)) AS file_mime";
 let MEMO = null;
 export function clearGalleryMemo() { MEMO = null; }
 export async function loadGallery(env, now = Date.now()) {
@@ -191,107 +194,7 @@ export async function galleryWall(req, env, c, s) {
   return new Response(null, { status: 302, headers: { location: it.d, "cache-control": "public, max-age=3600" } });
 }
 
-/* ---------- uploads (for the admin, part 2): what a picture is and how its private metadata goes ---------- */
-const be32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
-const ascii = (b, i, n) => String.fromCharCode(...b.subarray(i, i + n));
-/** { mime, width, height } from the bytes themselves, or null. */
-export function sniffImage(b) {
-  if (!(b instanceof Uint8Array) || b.length < 24) return null;
-  if (b[0] === 0x89 && ascii(b, 1, 3) === "PNG" && ascii(b, 12, 4) === "IHDR") return { mime: "image/png", width: be32(b, 16), height: be32(b, 20) };
-  if (ascii(b, 0, 4) === "GIF8") return { mime: "image/gif", width: b[6] | (b[7] << 8), height: b[8] | (b[9] << 8) };
-  if (ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 4) === "WEBP") {
-    const t = ascii(b, 12, 4);
-    if (t === "VP8X") return { mime: "image/webp", width: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), height: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
-    if (t === "VP8 " && b.length >= 30) return { mime: "image/webp", width: (b[26] | (b[27] << 8)) & 0x3fff, height: (b[28] | (b[29] << 8)) & 0x3fff };
-    if (t === "VP8L" && b.length >= 25) { const v = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24); return { mime: "image/webp", width: 1 + (v & 0x3fff), height: 1 + ((v >>> 14) & 0x3fff) }; }
-    return null;
-  }
-  if (b[0] === 0xff && b[1] === 0xd8) {
-    for (let i = 2; i + 9 < b.length;) {
-      if (b[i] !== 0xff) return null;
-      const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
-      if ((m >= 0xc0 && m <= 0xc3) || (m >= 0xc5 && m <= 0xc7) || (m >= 0xc9 && m <= 0xcb) || (m >= 0xcd && m <= 0xcf)) return { mime: "image/jpeg", width: (b[i + 7] << 8) | b[i + 8], height: (b[i + 5] << 8) | b[i + 6] };
-      i += 2 + len;
-    }
-  }
-  return null;
-}
-const concat = (parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
-/** The same picture without camera, location, author or editing metadata: JPEG APP1 (EXIF/XMP), APP13 (IPTC) and
- *  comments; PNG text, time and EXIF chunks; GIF comments and unknown application blocks (the loop block stays);
- *  WebP EXIF and XMP chunks. Pixels and colour profiles are untouched. Returns null for anything it cannot parse. */
-export function stripMetadata(b) {
-  const kind = sniffImage(b)?.mime;
-  if (kind === "image/png") {
-    const keep = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "bKGD", "acTL", "fcTL", "fdAT"]);
-    const parts = [b.subarray(0, 8)];
-    for (let i = 8; i < b.length;) {
-      if (i + 12 > b.length) return null;
-      const len = be32(b, i), type = ascii(b, i + 4, 4), end = i + 12 + len;
-      if (end > b.length) return null;
-      if (keep.has(type)) parts.push(b.subarray(i, end));
-      i = end;
-      if (type === "IEND") break;
-    }
-    return concat(parts);
-  }
-  if (kind === "image/jpeg") {
-    const parts = [b.subarray(0, 2)];
-    let i = 2;
-    while (i + 4 <= b.length) {
-      if (b[i] !== 0xff) return null;
-      const m = b[i + 1];
-      if (m === 0xda) { parts.push(b.subarray(i)); return concat(parts); }   // start of scan: the rest is image data
-      const len = (b[i + 2] << 8) | b[i + 3], end = i + 2 + len;
-      if (end > b.length) return null;
-      if (!(m === 0xe1 || m === 0xed || m === 0xfe || (m >= 0xe3 && m <= 0xec) || m === 0xef)) parts.push(b.subarray(i, end));
-      i = end;
-    }
-    return null;
-  }
-  if (kind === "image/webp") {
-    const parts = [];
-    for (let i = 12; i < b.length;) {
-      if (i + 8 > b.length) return null;
-      const type = ascii(b, i, 4), len = (b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24)) >>> 0, end = i + 8 + len + (len & 1);
-      if (i + 8 + len > b.length) return null;
-      if (type !== "EXIF" && type !== "XMP ") {
-        const chunk = b.slice(i, Math.min(end, b.length));
-        if (type === "VP8X") chunk[8] &= ~0x0c;   // clear the EXIF and XMP flags
-        parts.push(chunk);
-      }
-      i = end;
-    }
-    const body = concat(parts), head = new Uint8Array(12);
-    head.set(b.subarray(0, 12)); const size = body.length + 4;
-    head[4] = size & 255; head[5] = (size >> 8) & 255; head[6] = (size >> 16) & 255; head[7] = (size >>> 24) & 255;
-    return concat([head, body]);
-  }
-  if (kind === "image/gif") {
-    let i = 13;
-    if (b[10] & 0x80) i += 3 * (1 << ((b[10] & 7) + 1));
-    const parts = [b.subarray(0, i)];
-    const blocks = (j) => { while (j < b.length && b[j] !== 0) j += b[j] + 1; return j + 1; };
-    while (i < b.length) {
-      const t = b[i];
-      if (t === 0x3b) { parts.push(b.subarray(i, i + 1)); return concat(parts); }
-      if (t === 0x2c) {
-        let j = i + 10;
-        if (b[i + 9] & 0x80) j += 3 * (1 << ((b[i + 9] & 7) + 1));
-        j = blocks(j + 1);
-        parts.push(b.subarray(i, j)); i = j; continue;
-      }
-      if (t === 0x21) {
-        const label = b[i + 1], j = blocks(i + 2);
-        const loop = label === 0xff && ascii(b, i + 3, 11) === "NETSCAPE2.0";
-        if (label === 0xf9 || label === 0x01 || loop) parts.push(b.subarray(i, j));
-        i = j; continue;
-      }
-      return null;
-    }
-    return null;
-  }
-  return null;
-}
+/* ---------- uploads: what a picture is and how its private metadata goes (shared with the admin window) ---------- */
+export { sniffImage, stripMetadata } from "../public/design/gallery-upload.js";
 
 export { esc };

@@ -507,6 +507,8 @@ CREATE TABLE IF NOT EXISTS gallery_artworks (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
+  source_bytes INTEGER NOT NULL DEFAULT 0 CHECK (source_bytes >= 0),
+  announce INTEGER NOT NULL DEFAULT 0 CHECK (announce IN (0, 1, 2)),
   CHECK (status <> 'scheduled' OR publish_at IS NOT NULL)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS gallery_artworks_slug ON gallery_artworks (collection, slug);

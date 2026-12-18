@@ -68,7 +68,7 @@ export const EXTRA = [
   { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}|writing\/\d{1,9}))?$/, de: "Editor", en: "Editor", w: 920, h: 606, x: 180, y: 20, module: "/design/nwebos-editor.js" },
   // Verwaltung (mockups/nwebos/apps/admin): admin only, checked by the worker on every request; client
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
-  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
+  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio|gallery)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
   { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 586, x: 240, y: 30 },
   // One news entry as an article (src/nwebos-apps.js newsPost): what an RSS item links to. The worker resolves the ID
   // against the public timeline; percent-encoded slugs name entries without a permanent ID.

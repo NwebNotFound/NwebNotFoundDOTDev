@@ -336,6 +336,7 @@
       { id: "go", items: [
         { id: "folder", label: ["Zum &Ordner", "Back to the &folder"], visible: viewer, run: click("[data-gv-up]") },
         { id: "gallery", label: ["Zur &Galerie", "&Gallery"], run: function () { ctx.open(ctx.path("/gallery")); } },
+        { id: "manage", label: ["Galerie &verwalten …", "&Manage the gallery …"], visible: function () { return !!ctx.admin && typeof document !== "undefined" && !!document.querySelector("#app-admin[data-owner]"); }, run: function () { ctx.open(ctx.path("/admin/gallery")); } },
         { id: "favourites", label: ["&Favoriten", "Fa&vourites"], visible: function () { return !!ctx.$("[data-gal-favs]:not([hidden])"); }, run: click("[data-gal-favs] a") }
       ] }
     ];
@@ -423,7 +424,7 @@
   });
 
   var ADMIN = [["", ["&Übersicht", "O&verview"]], ["home", ["&Startseite", "&Home"]], ["projects", ["&Projekte", "&Projects"]], ["changelog", ["&Neuigkeiten", "&News"]],
-    ["guestbook", ["&Gästebuch", "&Guestbook"]], ["writing", ["&Texte", "&Writing"]], ["series", ["&Reihen", "S&eries"]], ["studio", ["St&udio", "Stu&dio"]]];
+    ["guestbook", ["&Gästebuch", "&Guestbook"]], ["writing", ["&Texte", "&Writing"]], ["series", ["&Reihen", "S&eries"]], ["studio", ["St&udio", "Stu&dio"]], ["gallery", ["Ga&lerie", "Ga&llery"]]];
   register("admin", function (ctx) {
     return [{ id: "view", items: ADMIN.map(function (s) {
       var p = "/admin" + (s[0] ? "/" + s[0] : "");

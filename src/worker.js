@@ -39,6 +39,7 @@ import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
 import { loadGallery, galleryRoute, osGallery, serveGalleryImage, galleryWall } from "./gallery.js";
+import { makeGalleryAdmin, announceDue } from "./gallery-admin.js";
 import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery, profileMeta, HANDLE } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
@@ -837,6 +838,7 @@ let _trade; const TRADE = () => _trade || (_trade = makeTrade({ json, getUser, s
 let _p3; const P3 = () => _p3 || (_p3 = makeProfile({ json, getUser, MAIN }));   // "Mein Profil" v3 (src/profile-v3.js)
 let _clIngest; const CL_INGEST = (req, env) => (_clIngest || (_clIngest = makeChangelogIngest({ json, safeEq, onWrite: purgeSite, logWrites })))(req, env);
 let _admin; const ADMIN = () => _admin || (_admin = makeAdmin({ json, getUser, MAIN, defaults: { blocks: DEFAULT_BLOCKS }, logWrites }));
+let _gAdmin; const GADMIN = () => _gAdmin || (_gAdmin = makeGalleryAdmin({ isAdmin: (req, env) => ADMIN().isAdmin(req, env), logWrites }));   // Gallery admin, owner only (src/gallery-admin.js)
 let _blog; const BLOG = () => _blog || (_blog = makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, onReadEnd: (env, id) => P3().award(env, id, "leseratte"), chapterExists: async (env, s, n) => osSeries(await writingAll(env, "de")).some((se) => se.slug === s && se.chapters.some((c) => c.n === n)) }));
 let _vipq; const VIPQ = () => _vipq || (_vipq = makeVip({ json, getUser, safeEq, MAIN, MCD }));
 async function mcData(env) {
@@ -1118,7 +1120,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const adm = k === "admin" || /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await ADMIN().isAdmin(req, env).catch(() => ({ err: 500 })) : { err: 401 };
   if (k === "admin") {
     if (adm.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + url.pathname)}`, "cache-control": "no-store" } });
-    if (adm.err || (route.m?.[1] === "studio" && (!isSiteOwner(adm.user, env) || route.m[2]))) k = "notfound";
+    if (adm.err || ((route.m?.[1] === "studio" || route.m?.[1] === "gallery") && (!isSiteOwner(adm.user, env) || route.m[2]))) k = "notfound";
     else { priv = true; content.admin = `<p class="pad">${de ? "Die Verwaltung braucht JavaScript." : "The admin needs JavaScript."}</p>`; }
   }
   if (k === "blog-edit") {
@@ -1467,6 +1469,7 @@ async function route(req, env, ctx) {
     if (siteHost === MAIN && p === "/api/guestbook/report") return guestbookReport(req, env);
     if (siteHost === MAIN && p === "/api/guestbook/heart") return guestbookHeart(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
+    if (siteHost === MAIN && (p === "/api/admin/gallery" || p.startsWith("/api/admin/gallery/"))) return GADMIN().api(req, env, url);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
@@ -1552,6 +1555,9 @@ export default {
       if (await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pixelwand_board'").first()) {
         await maintainPixelwand(env.DB);
       }
+      // Gallery: a scheduled picture that asked for a Chirp note gets it within the hour after it goes public.
+      const notes = await announceDue(env).catch((e) => { console.error("gallery notes failed", e && e.stack || e); return 0; });
+      if (notes) console.log("gallery notes", notes);
     }
     catch (e) { console.error("purge failed", e && e.stack || e); throw e; }
   },
