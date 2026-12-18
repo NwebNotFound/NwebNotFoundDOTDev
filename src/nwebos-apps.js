@@ -645,7 +645,7 @@ const PUB_SHOW = [
   ["music", "Lieblingsmusik", "Favourite music", "bis zu drei Tracks oder Loops", "up to three tracks or loops"],
   ["badges", "Abzeichen", "Achievements", "die du schon hast", "the ones you have earned"],
   ["games", "Fünf und Pixelminen", "Five and Pixel Mines", "gespielt, gewonnen, Serie, Bestzeit", "played, won, streak, best time"],
-  ["saved", "Gemerkte Chirp-Beiträge", "Saved Chirp posts", "die zehn neuesten · standardmäßig aus", "the ten newest · off by default"],
+  ["saved", "Gemerkte Chirp-Beiträge", "Saved Chirp posts", "Blog, Musik und Texte, die zehn neuesten · keine Gästebuch-Einträge · standardmäßig aus", "blog, music and writing, the ten newest · no guestbook entries · off by default"],
   ["cardbound", "Card Bound", "Card Bound", "ein Link zum Spiel oder zu deinem Card-Bound-Profil", "a link to the game or your Card Bound profile"],
 ];
 const PUB_ERR = {
@@ -675,7 +675,7 @@ function publicTab(lang, d, avImg) {
 <li><div class="p3-row p3-handle"><span class="ri">${ic("profile", 24)}</span><span><label for="p3-handle"><b>${T("Adresse", "Address")}</b></label><span class="p3-url"><span aria-hidden="true">nwebnotfound.dev/u/</span><input id="p3-handle" name="handle" value="${esc(set.handle)}" required minlength="3" maxlength="24" pattern="[a-z0-9][a-z0-9_\-]{1,22}[a-z0-9]" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="p3-handle-h"></span><small id="p3-handle-h">${T("3–24 Zeichen: a–z, 0–9, - und _", "3–24 characters: a–z, 0–9, - and _")}</small></span></div></li>
 <li><label class="p3-row"><span class="ri">${ic("c-search", 24)}</span><span><b>${T("Suchmaschinen erlauben", "Allow search engines")}</b><small>${T("Aus: Die Seite bittet, nicht in Suchergebnissen zu erscheinen.", "Off: the page asks not to appear in search results.")}</small></span>${chk("idx", "1", set.idx, ' class="p3-cb"')}</label></li>
 </ul></div>
-<div class="p3-grp"><h4>${T("Was andere sehen", "What others see")}</h4><p class="p3-mut">${T("Immer zu sehen: dein Discord-Name, dein Profilbild und die Adresse. Nie zu sehen: Lesefortschritt, E-Mail, Discord-ID, Card-Bound-Decks und -Handkarten.", "Always shown: your Discord name, your picture and the address. Never shown: reading progress, email, Discord ID, Card Bound decks and hands.")}</p><ul class="p3-list">
+<div class="p3-grp"><h4>${T("Was andere sehen", "What others see")}</h4><p class="p3-mut">${T("Immer zu sehen: dein Discord-Name, dein Profilbild und die Adresse. Nie zu sehen: Lesefortschritt, E-Mail, Discord-ID, Card-Bound-Decks und -Handkarten. Ausschalten und Löschen wirken nach spätestens zwei Minuten überall.", "Always shown: your Discord name, your picture and the address. Never shown: reading progress, email, Discord ID, Card Bound decks and hands. Switching off and deleting take effect everywhere within two minutes.")}</p><ul class="p3-list">
 ${PUB_SHOW.map(([k, dn, en, ds, es]) => `<li><label class="p3-row"><span><b>${de ? dn : en}</b><small>${de ? ds : es}</small></span>${chk("show", k, set.s[k] === 1, ' class="p3-cb"')}</label></li>`).join("")}
 </ul></div>
 <div class="p3-grp"><h4>${T("Aussehen", "Look")}</h4>
@@ -852,7 +852,7 @@ ${grp(T("Verbundene Konten", "Connected accounts"), [
 ${grp(T("Sitzung", "Session"), [row(ic("profile", 24), T("Angemeldet auf diesem Gerät", "Signed in on this device"), since ? `${T("seit", "since")} ${since}${days != null ? ` · ${T("läuft ab in", "expires in")} ${days} ${days === 1 ? T("Tag", "day") : T("Tagen", "days")}` : ""}` : "", `<button type="button" class="xpbtn" data-egg="logout">${T("Abmelden", "Sign out")}</button>`)])}
 ${grp(T("Deine Daten", "Your data"), [
     row(ic("writing", 24), T("Meine Daten herunterladen", "Download my data"), T("alles, was wir über dich speichern, als JSON", "everything we store about you, as JSON"), "<em>↓</em>", { href: "/api/profile/export", attrs: " download" }),
-    `<li><button type="button" class="p3-row dz" data-pf-delete><span class="ri">${PX(ART.lock, 24)}</span><span><b>${T("Daten löschen", "Delete my data")}</b><small>${T("Gästebuch, Lesefortschritt, Reaktionen, Spiele, Konto-Abzeichen, Pixel-Zuordnungen und Sitzungen", "guestbook, reading progress, reactions, games, account badges, pixel attribution and sessions")}</small></span><em>›</em></button></li>`,
+    `<li><button type="button" class="p3-row dz" data-pf-delete><span class="ri">${PX(ART.lock, 24)}</span><span><b>${T("Daten löschen", "Delete my data")}</b><small>${T("Gästebuch, Lesefortschritt, Reaktionen, Spiele, Konto-Abzeichen, Pixel-Zuordnungen, öffentliches Profil und Sitzungen", "guestbook, reading progress, reactions, games, account badges, pixel attribution, public profile and sessions")}</small></span><em>›</em></button></li>`,
   ])}</div>`;
   return `<div class="pf p3" data-p3>${head}${tabBar}${panel("over", over, 1)}${panel("games", gamesV)}${panel("badges", badgesV)}${panel("pub", publicTab(lang, d, avImg))}${panel("set", setV)}</div>`;
 }

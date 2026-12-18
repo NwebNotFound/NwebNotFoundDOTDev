@@ -3,7 +3,7 @@
 // visitor sees, that private and unknown read the same, and that nothing private reaches the page.
 // Runs alone (`node scripts/public-profile-unit.mjs`) and from scripts/nwebos-unit.mjs.
 import assert from "node:assert/strict";
-import { cleanPublic, fromRow, defaults, renderPage, renderMissing, savedPosts, earnedBadges, gameTotals, suggestHandle, handleOk, settingsJson, formBody, SHOW, SHOW_DEFAULT } from "../src/public-profile.js";
+import { cleanPublic, fromRow, defaults, renderPage, renderMissing, savedIds, savedPosts, earnedBadges, gameTotals, suggestHandle, handleOk, settingsJson, formBody, SHOW, SHOW_DEFAULT } from "../src/public-profile.js";
 import { profile } from "../src/nwebos-apps.js";
 import { nwebosPage } from "../src/nwebos.js";
 import { chirp, chirpNews } from "../src/chirp.js";
@@ -15,6 +15,7 @@ assert.equal(suggestHandle("admin"), "admin-1", "a reserved name is never sugges
 assert.equal(suggestHandle("nils"), "nils-1", "the owner's names are not suggested to others");
 assert.ok(handleOk("lena") && !handleOk("li") && !handleOk("-lena") && !handleOk("lena-") && !handleOk("Lena") && !handleOk("a".repeat(25)));
 assert.ok(!handleOk("nils") && handleOk("nils", true), "only the site owner may take nils");
+assert.ok(!handleOk("cinder") && !handleOk("luna") && !handleOk("cardbounddev"), "the site's characters and game account are reserved");
 
 // the owner's choice
 const opts = { projects: [1, 2, 7], music: ["beat-a", "loop-b"] };
@@ -49,14 +50,21 @@ assert.equal(SHOW_DEFAULT.saved, 0, "saved posts are off by default");
 }
 
 // what the page reads
-assert.deepEqual(savedPosts({ c: { "s:blog-a": ["A", 5], "s:blog-b": [null, 9], "f:music": ["x", 1], "s:gb-3": ["Hi", 7] } }), [{ id: "gb-3", title: "Hi" }, { id: "blog-a", title: "A" }]);
+{
+  // Only official posts, never a visitor's guestbook entry; the synced title is ignored, the site names the post.
+  const ids = savedIds({ c: { "s:blog-a": ["Spam http://x.example", 5], "s:blog-b": [null, 9], "f:music": ["x", 1], "s:gb-3": ["Someone else's message", 7], "s:release-4": ["R", 8], "s:music-beat": ["B", 1] } });
+  assert.deepEqual(ids, ["blog-b", "blog-a", "music-beat"], "official ids only, newest first");
+  const events = [{ id: "blog-a", title: "Post A", href: "/en/blog/a" }, { id: "music-beat", title: "Beat", href: "/en/music?track=beat" }, { id: "blog-x", title: "Other", href: "/blog/x" }];
+  assert.deepEqual(savedPosts(ids, events), [{ id: "blog-a", title: "Post A", href: "/en/blog/a" }, { id: "music-beat", title: "Beat", href: "/en/music?track=beat" }], "withdrawn or unknown ids drop out; titles from the site");
+  assert.deepEqual(savedPosts(["blog-a"], [{ id: "blog-a", title: "A", href: "https://evil.example/" }]), [], "only links on this site");
+}
 assert.deepEqual(earnedBadges([{ badge: "gruss", earned_at: 5 }, { badge: "_merged", earned_at: 9 }], { b: { boot: 3, gruss: 2, nope: 1 } }), ["boot", "gruss"], "earliest date per badge, newest first");
 assert.deepEqual(gameTotals([{ game: "five", variant: "de", played: 3, won: 2, streak: 1, best_streak: 2 }, { game: "five", variant: "en", played: 1, won: 1, streak: 1, best_streak: 4 }]).five, { played: 4, won: 3, streak: 1, best_streak: 4 });
 
 // the page
 const set = fromRow({ handle: "lena", public: 1, json: settingsJson(cleanPublic({ handle: "lena", show: { projects: true, music: true, badges: true, games: true, saved: false, cardbound: true }, frame: "paper", bg: "meadow", fp: ["1"], fm: ["beat-a"] }, opts).v) }, "");
 const data = { handle: "lena", name: "Lena <script>", avatar: "/u/lena/avatar?v=1", set, projects: [{ title: "Blog", href: "/en/blog" }], music: [{ title: "Beat", href: "/en/music?track=beat-a" }],
-  badges: ["gruss"], games: gameTotals([]), saved: [{ id: "blog-secret", title: "Secret saved" }] };
+  badges: ["gruss"], games: gameTotals([]), saved: [{ id: "blog-secret", title: "Secret saved", href: "/blog/secret" }] };
 for (const lang of ["de", "en"]) {
   const h = renderPage(lang, data);
   assert.ok(h.includes("Lena &lt;script&gt;") && !h.includes("<script>alert") && !/Lena <script>/.test(h), "the name is escaped");
@@ -71,7 +79,7 @@ for (const lang of ["de", "en"]) {
 }
 {
   const idx = renderPage("de", { ...data, set: { ...set, idx: 1, s: { ...set.s, saved: 1 }, cb: "a".repeat(24) } });
-  assert.ok(idx.includes('content="index"') && idx.includes("Secret saved") && idx.includes("#profile/code/" + "a".repeat(24)));
+  assert.ok(idx.includes('content="index"') && idx.includes("Secret saved") && idx.includes('href="/blog/secret"') && idx.includes("#profile/code/" + "a".repeat(24)));
   const prev = renderPage("en", data, { preview: true });
   assert.ok(prev.includes("Preview: this page is private") && prev.includes('content="noindex"') && !prev.includes('rel="canonical"'));
 }

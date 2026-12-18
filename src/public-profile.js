@@ -16,11 +16,21 @@ export const SHOW_DEFAULT = { projects: 1, music: 1, badges: 1, games: 1, saved:
 export const FAV_MAX = 3;
 export const SAVED_SHOWN = 10;
 export const CACHE_S = 120;
+/** What a browser may keep: short, so a page switched off or deleted is gone for a returning visitor within seconds.
+ *  The Cache API copy (s-maxage) carries the load; a 404 is never kept by the browser. */
+export const BROWSER_S = 10;
+export const AVATAR_BROWSER_S = 300;
+/** Saved posts a visitor may see: official timeline entries the site can name itself (blog, music, writing). Visitor
+ *  posts (gb-<n>), release notes and Card Bound articles are never shown, and the title always comes from the site. */
+export const SAVED_OFFICIAL = /^(?:blog|music|stories)-[a-z0-9][a-z0-9-]{0,80}$/;
+/** Whether public_profiles exists, as last seen by this isolate (worker.js guestEntries/chirpSocial; a save proves it). */
+export const PUB_TABLE = { ok: true, at: 0 };
 export const HANDLE_RE = /^[a-z0-9][a-z0-9_-]{1,22}[a-z0-9]$/;
 // Addresses that would read like the site speaking, plus the owner's own names (only the owner may take those).
 const RESERVED = new Set(["admin", "administrator", "api", "auth", "root", "system", "support", "help", "mod", "moderator", "staff", "official",
   "nwebos", "chirp", "blog", "music", "musik", "writing", "texte", "cardbound", "card-bound", "guestbook", "gaestebuch", "profile", "profil",
-  "me", "you", "guest", "gast", "null", "undefined", "anonymous", "everyone", "here", "settings", "about", "portfolio", "projects", "pixelwand", "minecraft"]);
+  "me", "you", "guest", "gast", "null", "undefined", "anonymous", "everyone", "here", "settings", "about", "portfolio", "projects", "pixelwand", "minecraft",
+  "cinder", "luna", "cardbounddev", "cardbound-dev", "nwebnotfounddev", "nwebnotfound-dev", "owner", "team", "security", "abuse", "privacy", "datenschutz", "impressum"]);
 export const OWNER_HANDLES = new Set(["nils", "nweb", "nwebnotfound"]);
 /** A Card Bound profile link as the game's Privacy dialog copies it (profile-public.ts linkFor): an opt-in share code. */
 export const CB_LINK = /^https:\/\/cardbound\.nwebnotfound\.dev\/?#profile\/code\/([A-Za-z0-9_-]{24})$/;
@@ -86,11 +96,18 @@ export function fromRow(row, username) {
 const mmss = (s) => (s == null ? "–" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + " %" : "–");
 
-/** Saved Chirp posts from the `chirp` sync row: live ones, newest first, at most SAVED_SHOWN. */
-export function savedPosts(syncJson) {
+/** The ids of saved Chirp posts in the `chirp` sync row, newest first: only official ones (SAVED_OFFICIAL). The title the
+ *  device synced is ignored: it is client text (for a guestbook entry, a stranger's message). */
+export function savedIds(syncJson) {
   const c = syncJson && syncJson.c && typeof syncJson.c === "object" ? syncJson.c : {};
-  return Object.entries(c).filter(([k, v]) => k.startsWith("s:") && Array.isArray(v) && typeof v[0] === "string" && v[0])
-    .sort((a, b) => (b[1][1] || 0) - (a[1][1] || 0)).slice(0, SAVED_SHOWN).map(([k, v]) => ({ id: k.slice(2), title: v[0] }));
+  return Object.entries(c).filter(([k, v]) => k.startsWith("s:") && Array.isArray(v) && SAVED_OFFICIAL.test(k.slice(2)))
+    .sort((a, b) => (Number(b[1][1]) || 0) - (Number(a[1][1]) || 0)).map(([k]) => k.slice(2));
+}
+/** Saved ids → what the page lists, named and linked by the site's own public timeline (publicNews events). An id that is
+ *  no longer public (withdrawn, hidden, older than the timeline) is left out. At most SAVED_SHOWN. */
+export function savedPosts(ids, events) {
+  const by = new Map((events || []).filter((e) => e && typeof e.id === "string").map((e) => [e.id, e]));
+  return ids.map((id) => by.get(id)).filter((e) => e && e.title && /^\/[a-z]/.test(e.href || "")).slice(0, SAVED_SHOWN).map((e) => ({ id: e.id, title: e.title, href: e.href }));
 }
 /** Earned badges: the account's and the ones found on a device and synced, earliest date per badge, newest first. */
 export function earnedBadges(rows, syncJson) {
@@ -138,7 +155,7 @@ export function renderPage(lang, d, { preview = false } = {}) {
     parts.push(sec("games", T("Spiele", "Games"), `<div class="up-games"><div><h3>${ic("five", 20)}${T("Fünf", "Five")}</h3><dl>${cell(five ? five.played : 0, T("gespielt", "played"))}${cell(five ? pct(five.won, five.played) : "–", T("gewonnen", "won"))}${cell(five ? five.streak : 0, T("Serie", "streak"))}${cell(five ? five.best_streak : 0, T("beste Serie", "best streak"))}</dl></div>
 <div><h3>${ic("mines", 20)}${T("Pixelminen", "Pixel Mines")}</h3><dl>${cell(mines ? mines.played : 0, T("gespielt", "played"))}${cell(mines ? mines.won : 0, T("gewonnen", "won"))}${cell(mmss(mines ? mines.best : null), T("Bestzeit", "best time"))}</dl></div></div>`));
   }
-  if (s.saved && d.saved.length) parts.push(sec("saved", T("Gemerkt in Chirp", "Saved in Chirp"), `<ul class="up-list up-saved">${d.saved.map((p) => `<li>${ic("chirp", 20)}<a href="${esc(href(lang, "/chirp"))}?post=${esc(encodeURIComponent(p.id))}">${esc(p.title)}</a></li>`).join("")}</ul>`));
+  if (s.saved && d.saved.length) parts.push(sec("saved", T("Gemerkt in Chirp", "Saved in Chirp"), `<ul class="up-list up-saved">${d.saved.map((p) => `<li>${ic("chirp", 20)}<a href="${esc(p.href)}">${esc(p.title)}</a></li>`).join("")}</ul>`));
   if (s.cardbound) {
     const own = set.cb ? `${CB_HOME}#profile/code/${set.cb}` : "";
     parts.push(sec("cardbound", "Card Bound", `<p class="up-cb"><img src="/design/desktop/card-bound.png?v=${AV}" width="48" height="48" alt="" loading="lazy" decoding="async"><span>${own
@@ -186,8 +203,9 @@ export function renderMissing(lang, handle) {
 </body></html>`;
 }
 
-/** Handlers. deps: { json, html, getUser, MAIN, isOwner(user, env), projects(env) → rows|null, music(env) → items }. */
-export function makePublicProfile({ json, html, getUser, MAIN, isOwner, projects, music }) {
+/** Handlers. deps: { json, html, getUser, MAIN, isOwner(user, env), projects(env) → rows|null, music(env) → items,
+ *  news(env, lang) → the public timeline's publications (publicNews) }. */
+export function makePublicProfile({ json, html, getUser, MAIN, isOwner, projects, music, news = async () => [] }) {
   const cacheKey = (lang, handle) => new Request(`https://${MAIN}/__public-profile/${lang}/${handle}`);
   const caches_ = () => (typeof caches !== "undefined" && caches.default ? caches.default : null);
   const row = (env, where, v) => env.DB.prepare(`SELECT discord_id, handle, public, name, avatar, json, updated_at FROM public_profiles WHERE ${where} = ?`).bind(v).first();
@@ -211,13 +229,15 @@ export function makePublicProfile({ json, html, getUser, MAIN, isOwner, projects
       needSync ? q("SELECT ns, json FROM user_sync WHERE discord_id = ? AND ns IN ('badges', 'chirp')") : [],
     ]);
     const ns = {}; for (const x of sync) { try { ns[x.ns] = JSON.parse(x.json); } catch { /* skipped */ } }
+    const ids = s.saved ? savedIds(ns.chirp) : [];
+    const saved = ids.length ? savedPosts(ids, await news(env, lang).catch(() => [])) : [];
     const de = lang !== "en";
     const projectsShown = set.fp.map((pid) => prows.find((p) => p.id === pid)).filter(Boolean).map((p) => ({
       title: de ? p.title_de : p.title_en || p.title_de, icon: /^[a-z0-9-]{1,32}$/.test(p.icon || "") ? p.icon : "portfolio",
       href: /^\/[a-z]/.test(p.href || "") ? href(lang, p.href) : /^https:\/\//.test(p.href || "") ? p.href : "" }));
     const musicShown = set.fm.map((mid) => items.find((m) => m.id === mid)).filter(Boolean).map((m) => ({ title: m.title || m.id, href: `${href(lang, "/music")}?${m.kind === "loop" ? "loop" : "track"}=${encodeURIComponent(m.id)}` }));
     return { handle: r.handle, name: r.name, avatar: avatarSrc, set, projects: projectsShown, music: musicShown,
-      badges: s.badges ? earnedBadges(badges, ns.badges) : [], games: gameTotals(games), saved: s.saved ? savedPosts(ns.chirp) : [] };
+      badges: s.badges ? earnedBadges(badges, ns.badges) : [], games: gameTotals(games), saved };
   }
   const avatarHash = (u) => { let h = 2166136261; for (const c of String(u || "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(36); };
 
@@ -262,14 +282,17 @@ export function makePublicProfile({ json, html, getUser, MAIN, isOwner, projects
         if (/UNIQUE/i.test(String(e?.message || e))) return form ? back(lang, "taken") : json({ error: "taken" }, 409);
         throw e;
       }
+      PUB_TABLE.ok = true;
       await purge(ctx, [before?.handle, v.handle]);
       return form ? back(lang, "") : json({ ok: true, handle: v.handle, public: v.public, path: "/u/" + v.handle });
     },
 
     /** GET /u/<handle> (and /en/u/<handle>). `?preview` lets the signed-in owner see a private page (never cached). */
-    async page(req, env, ctx, url, lang, handle) {
+    async page(req, env, ctx, url, lang, handle, negotiated = false) {
       const headOnly = req.method === "HEAD";
-      const out = (res) => (headOnly ? new Response(null, res) : res);
+      // An address without /de or /en picks the language from cookie and Accept-Language: say so to every cache.
+      const out = (res) => { if (negotiated) res.headers.set("vary", "accept-language, cookie"); return headOnly ? new Response(null, res) : res; };
+      const browser = (status) => (status === 200 ? `public, max-age=${BROWSER_S}` : "no-cache");
       if (!HANDLE_RE.test(handle)) return out(html(renderMissing(lang, "x"), 404, { "x-robots-tag": "noindex", "cache-control": "no-cache" }));
       if (url.searchParams.has("preview")) {
         const u = await getUser(req, env).catch(() => null);
@@ -280,17 +303,17 @@ export function makePublicProfile({ json, html, getUser, MAIN, isOwner, projects
       }
       const c = caches_(), key = cacheKey(lang, handle);
       const hit = c ? await c.match(key).catch(() => null) : null;
-      if (hit) return out(new Response(hit.body, hit));
+      if (hit) { const res = new Response(hit.body, hit); res.headers.set("cache-control", browser(res.status)); return out(res); }
       const r = await row(env, "handle", handle).catch(() => null);
       let res;
       if (!r || r.public !== 1) res = html(renderMissing(lang, handle), 404, { "x-robots-tag": "noindex", "cache-control": "no-cache" });
       else {
         const set = fromRow(r, "");
         const src = r.avatar ? `/u/${r.handle}/avatar?v=${avatarHash(r.avatar)}` : "";
-        res = html(renderPage(lang, await pageData(env, lang, r, set, src)), 200, { "cache-control": "public, max-age=60", ...(set.idx ? {} : { "x-robots-tag": "noindex" }) });
+        res = html(renderPage(lang, await pageData(env, lang, r, set, src)), 200, { "cache-control": browser(200), ...(set.idx ? {} : { "x-robots-tag": "noindex" }) });
       }
       if (c) {
-        const copy = res.clone(), h = new Headers(copy.headers); h.set("cache-control", `public, s-maxage=${CACHE_S}, max-age=${CACHE_S}`);
+        const copy = res.clone(), h = new Headers(copy.headers); h.set("cache-control", `public, s-maxage=${CACHE_S}`);
         const put = c.put(key, new Response(copy.body, { status: copy.status, headers: h })).catch(() => {});
         if (ctx && ctx.waitUntil) ctx.waitUntil(put); else await put;
       }
@@ -303,14 +326,19 @@ export function makePublicProfile({ json, html, getUser, MAIN, isOwner, projects
       if (!HANDLE_RE.test(handle)) return none();
       const c = caches_(), key = new Request(`https://${MAIN}/__public-profile/avatar/${handle}`);
       const hit = c ? await c.match(key).catch(() => null) : null;
-      if (hit) return new Response(hit.body, hit);
+      if (hit) { const res = new Response(hit.body, hit); res.headers.set("cache-control", `public, max-age=${AVATAR_BROWSER_S}`); return res; }
       const r = await row(env, "handle", handle).catch(() => null);
       if (!r || r.public !== 1 || !/^https:\/\/cdn\.discordapp\.com\/(?:avatars|embed\/avatars)\//.test(r.avatar || "")) return none();
       const up = await fetch(r.avatar, { cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
       const type = up?.headers.get("content-type") || "";
       if (!up || !up.ok || !/^image\/(png|gif|webp|jpeg)$/.test(type)) return none();
-      const res = new Response(up.body, { headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
-      if (c) { const put = c.put(key, res.clone()).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
+      // The edge copy lives as long as the page's (a profile switched off or deleted stops serving its picture with it);
+      // a browser that already showed the picture may keep it a few minutes.
+      const res = new Response(up.body, { headers: { "content-type": type, "cache-control": `public, max-age=${AVATAR_BROWSER_S}`, "x-content-type-options": "nosniff" } });
+      if (c) {
+        const copy = res.clone(), h = new Headers(copy.headers); h.set("cache-control", `public, s-maxage=${CACHE_S}`);
+        const put = c.put(key, new Response(copy.body, { headers: h })).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put);
+      }
       return res;
     },
 

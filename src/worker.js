@@ -31,7 +31,7 @@ import { FEEDS } from "./generated/feeds.js";
 import { feedFor, matchesEtag } from "./feed.js";
 import { epubPath, seriesEpubPath } from "./epub.js";
 import { makeProfile } from "./profile-v3.js";
-import { makePublicProfile } from "./public-profile.js";
+import { makePublicProfile, PUB_TABLE } from "./public-profile.js";
 import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
 import { publicNews } from "./public-news.js";
@@ -837,7 +837,7 @@ async function mcIngest(req, env) {
 let _fb; const FB = () => _fb || (_fb = makeFeedback({ json, getUser, safeEq, MAIN, MCD }));
 let _trade; const TRADE = () => _trade || (_trade = makeTrade({ json, getUser, safeEq, MAIN, MCD }));
 let _p3; const P3 = () => _p3 || (_p3 = makeProfile({ json, getUser, MAIN }));   // "Mein Profil" v3 (src/profile-v3.js)
-let _pub; const PUB = () => _pub || (_pub = makePublicProfile({ json, html, getUser, MAIN, isOwner: isSiteOwner, projects: publicProjects, music: releases }));   // /u/<handle> (src/public-profile.js)
+let _pub; const PUB = () => _pub || (_pub = makePublicProfile({ json, html, getUser, MAIN, isOwner: isSiteOwner, projects: publicProjects, music: releases, news: publicNews }));   // /u/<handle> (src/public-profile.js)
 let _clIngest; const CL_INGEST = (req, env) => (_clIngest || (_clIngest = makeChangelogIngest({ json, safeEq, onWrite: purgeSite, logWrites })))(req, env);
 let _admin; const ADMIN = () => _admin || (_admin = makeAdmin({ json, getUser, MAIN, defaults: { blocks: DEFAULT_BLOCKS }, logWrites }));
 let _blog; const BLOG = () => _blog || (_blog = makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, onReadEnd: (env, id) => P3().award(env, id, "leseratte"), chapterExists: async (env, s, n) => osSeries(await writingAll(env, "de")).some((se) => se.slug === s && se.chapters.some((c) => c.n === n)) }));
@@ -1242,14 +1242,23 @@ function shapeEntries(list, answers, onPosts = []) {
   return rows.map(r => ({ ...pub(r), replies: (replies.get(r.id) || []).map(pub) }));
 }
 // Latest guestbook entries (Discord avatar per rule 10), for the API and the server-rendered NwebOS window.
+// Before migration 0037 the profile links are left out. The missing table is remembered for this isolate (PUB_TABLE,
+// tried again after ten minutes or after a successful profile save), so such a database costs one extra batch per
+// isolate, not one per request.
+const pubTable = () => PUB_TABLE.ok || Date.now() - PUB_TABLE.at > 600000;
+function noPubTable(e) {
+  if (!/no such table: (?:main\.)?public_profiles\b/i.test(String(e?.message || e))) return false;
+  PUB_TABLE.ok = false; PUB_TABLE.at = Date.now(); return true;
+}
 async function guestEntries(env, about = true) {
   const run = async (pub) => { const [list, answers] = await env.DB.batch(entryQueries(env, about, pub).slice(0, 2)); return shapeEntries(list, answers); };
-  return run(true).catch(() => run(false));   // before migration 0037: no profile links
+  if (!pubTable()) return run(false);
+  return run(true).catch((e) => { if (noPubTable(e)) return run(false); throw e; });
 }
 
 // Chirp's social layer in one round trip: the latest visitor posts and the public counts on official posts.
 // A database without migration 0031 still shows visitor posts, just without hearts and replies on official posts.
-async function chirpSocial(env, pub = true) {
+async function chirpSocial(env, pub = pubTable()) {
   try {
     const [list, answers, onPosts, hearts, replies] = await env.DB.batch([
       ...entryQueries(env, true, pub),
@@ -1258,8 +1267,8 @@ async function chirpSocial(env, pub = true) {
     ]);
     const map = rows => Object.fromEntries(rows.results.map(r => [r.id, r.n]));
     return { entries: shapeEntries(list, answers, onPosts.results), hearts: map(hearts), replies: map(replies), ready: true };
-  } catch {
-    if (pub) return chirpSocial(env, false);   // before migration 0037
+  } catch (e) {
+    if (pub && noPubTable(e)) return chirpSocial(env, false);   // before migration 0037
     return { entries: await guestEntries(env, false).catch(() => []), hearts: {}, replies: {}, ready: false };
   }
 }
@@ -1493,9 +1502,9 @@ async function route(req, env, ctx) {
       if (m) {
         const raw = safeDecode(m[2]) || "", h = raw.toLowerCase();
         if (m[3]) return PUB().avatar(req, env, ctx, m[1] ? "" : h);   // one address for the picture
-        if (raw !== h) return new Response(null, { status: 301, headers: { location: `${m[1] ? "/" + m[1] : ""}/u/${encodeURIComponent(h)}`, "cache-control": "public, max-age=3600" } });
+        if (raw !== h) return new Response(null, { status: 301, headers: { location: `${m[1] ? "/" + m[1] : ""}/u/${encodeURIComponent(h)}${url.search}`, "cache-control": "public, max-age=3600" } });
         const lang = m[1] || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]);
-        return PUB().page(req, env, ctx, url, lang, h);
+        return PUB().page(req, env, ctx, url, lang, h, !m[1]);
       } }
     // ---- Creative Hub (nwebnotfound.dev) ----
     // Sprachpfade `/de/…` und `/en/…` plus die sprachlosen Pfade. `/` selbst rendert die gewählte

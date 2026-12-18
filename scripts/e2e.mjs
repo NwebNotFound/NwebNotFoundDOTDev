@@ -2110,20 +2110,27 @@ try {
     sql(`INSERT INTO user_badges (discord_id, badge, earned_at) VALUES ('${PD}','gruss',1700000000000),('${PD}','minen',1700000100000)`);
     sql(`INSERT INTO game_stats (discord_id, game, variant, played, won, best, streak, best_streak, updated_at) VALUES ('${PD}','mines','9x9',4,2,95,0,0,1),('${PD}','five','de',6,5,NULL,3,4,1)`);
     sql(`INSERT INTO blog_reads (discord_id, post_id, pct, updated_at) VALUES ('${PD}','blog:geheim-gelesen',40,1)`);
-    sql(`INSERT INTO user_sync (discord_id, ns, json, rev, updated_at) VALUES ('${PD}','chirp','{"c":{"s:blog-pub-e2e":["Gemerkt-E2E",5]}}',1,1)`);
+    // A saved official post (named by the site, not by the synced title) and a saved guestbook entry of someone else (never shown).
+    sql(`INSERT INTO blog_posts (id, slug, status, category, title_de, body_de, created_at, updated_at, published_at) VALUES ('pub-e2e','pub-e2e','published','notizen','Gemerkt-E2E','Text',1,1,1000)`);
+    sql(`INSERT INTO user_sync (discord_id, ns, json, rev, updated_at) VALUES ('${PD}','chirp','{"c":{"s:blog-pub-e2e":["Synced-Titel-E2E",5],"s:gb-999":["Fremde-Nachricht-E2E",6]}}',1,1)`);
     const w1 = await PP({ ...base, public: true }), on = await G("/u/lena-k"), en = await G("/en/u/lena-k"), head = await req("/u/lena-k", { ...T, method: "HEAD" });
     ok(w1.s === 200 && w1.j?.path === "/u/lena-k" && on.s === 200 && on.t.includes("Lena K") && on.t.includes("@lena-k") && on.t.includes("Abzeichen") && on.t.includes("Minenräumer") && on.t.includes("1:35") && on.t.includes("Card Bound") &&
       en.s === 200 && en.t.includes('lang="en"') && en.t.includes("Achievements") && en.t.includes("Minesweeper") && head.s === 200 && head.t === "",
       "Öffentliches Profil: öffentlich → 200 DE/EN mit Abzeichen, Spielen, Card Bound; HEAD ohne Inhalt", `${w1.s} ${on.s} ${en.s} ${head.s}`);
     ok(!on.t.includes(PD) && !on.t.includes("cdn.discordapp") && !on.t.includes("geheim-gelesen") && !on.t.includes("Gemerkt-E2E"),
       "Öffentliches Profil: keine Discord-ID, keine CDN-Adresse, kein Lesefortschritt, Gemerktes aus");
-    ok(/public, max-age=60/.test(on.h.get("cache-control")) && on.h.get("x-robots-tag") === "noindex" && on.t.includes('<meta name="robots" content="noindex">') && (!proj || on.t.includes("Lieblingsprojekte")),
+    ok(on.h.get("cache-control") === "public, max-age=10" && /accept-language/.test(on.h.get("vary") || "") && !en.h.get("vary") && on.h.get("x-robots-tag") === "noindex" && on.t.includes('<meta name="robots" content="noindex">') && (!proj || on.t.includes("Lieblingsprojekte")),
       "Öffentliches Profil: kurz cachebar, noindex bis die Besitzerin Suchmaschinen erlaubt" + (proj ? ", Lieblingsprojekt" : ""), on.h.get("cache-control"));
     const w2 = await PP({ ...base, public: true, idx: true, show: { ...base.show, saved: true } }), on2 = await G("/u/lena-k");
-    ok(w2.s === 200 && on2.t.includes("Gemerkt-E2E") && on2.t.includes('/chirp?post=blog-pub-e2e') && !on2.h.get("x-robots-tag") && on2.t.includes('content="index"'),
-      "Öffentliches Profil: Speichern leert den Cache (Gemerktes sofort sichtbar, Suchmaschinen erlaubt)");
-    const upper = await G("/u/Lena-K"), upperEn = await G("/en/u/LENA-K");
-    ok(upper.s === 301 && upper.h.get("location") === "/u/lena-k" && upperEn.s === 301 && upperEn.h.get("location") === "/en/u/lena-k", "Öffentliches Profil: Großschreibung → 301 auf die eine Adresse");
+    ok(w2.s === 200 && on2.t.includes("Gemerkt-E2E") && on2.t.includes('href="/blog/pub-e2e"') && !on2.t.includes("Synced-Titel-E2E") && !on2.t.includes("Fremde-Nachricht-E2E") && !on2.t.includes("gb-999") && !on2.h.get("x-robots-tag") && on2.t.includes('content="index"'),
+      "Öffentliches Profil: Speichern leert den Cache (Gemerktes sofort sichtbar, nur offizielle Beiträge mit ihrem Titel, Suchmaschinen erlaubt)");
+    const again = await G("/u/lena-k"), gone404 = await G("/u/nobody-here");
+    ok(again.s === 200 && again.h.get("cache-control") === "public, max-age=10" && gone404.h.get("cache-control") === "no-cache",
+      "Öffentliches Profil: auch aus dem Cache nur 10 s für den Browser, ein 404 nie", `${again.h.get("cache-control")} ${gone404.h.get("cache-control")}`);
+    sql("DELETE FROM blog_posts WHERE id = 'pub-e2e'");   // later checks see the blog unchanged
+    const upper = await G("/u/Lena-K"), upperEn = await G("/en/u/LENA-K"), upperPrev = await G("/u/Lena-K?preview");
+    ok(upper.s === 301 && upper.h.get("location") === "/u/lena-k" && upperEn.s === 301 && upperEn.h.get("location") === "/en/u/lena-k" && upperPrev.h.get("location") === "/u/lena-k?preview",
+      "Öffentliches Profil: Großschreibung → 301 auf die eine Adresse (mit ?preview)");
     const taken = await PP({ ...base, handle: "lena-k" }, { cookie: cp2 });
     ok(taken.s === 409 && taken.j?.error === "taken", "Öffentliches Profil: vergebene Adresse 409", `${taken.s}`);
     // §14: the guestbook names a public author's profile
