@@ -371,6 +371,10 @@
   var FOLLOW = "nwebos.chirp.follow";
   function follows() { try { var f = JSON.parse(localStorage.getItem(FOLLOW) || "{}"); return f && typeof f === "object" && !Array.isArray(f) ? f : {}; } catch (e) { return {}; } }
   function keepFollows(f) { try { localStorage.setItem(FOLLOW, JSON.stringify(f)); } catch (e) { return; } if (window.NwebSync) NwebSync.touch("chirp"); }
+  /* Your feed: the followed sources that have a feed (src/nwebos-apps.js FOLLOW_AREAS; visitor posts have none), sorted, so one
+     selection is one address (/chirp/feed.xml?f=blog,music). Nothing is stored for it: the address is the selection. */
+  var FEED_AREAS = ["blog", "cardbound", "music", "pixelwall", "server", "stories", "website"];
+  function feedAreas() { var f = follows(); return FEED_AREAS.filter(function (a) { return typeof f[a] === "string"; }); }
   function newestOf(feed, area) { var row = $('.ch-tl .ch-row[data-t="' + area + '"][data-entry]', feed); return row ? row.dataset.entry : ""; }
   function chirpFollows(root, seen) {
     var feed = $("[data-ch-feed]", root); if (!feed) return;
@@ -385,6 +389,8 @@
       var on = typeof f[b.dataset.chFollow] === "string";
       b.setAttribute("aria-pressed", String(on)); b.textContent = on ? (EN ? "Following" : "Gefolgt") : (EN ? "Follow" : "Folgen");
     });
+    var mine = $("[data-ch-mine]", root);
+    if (mine) mine.hidden = !(root.dataset.f === "following" && !root.dataset.prof && feedAreas().length);
     var link = $('.ch-tabs [data-ch-f="following"]', root);
     if (link) {
       link.classList.toggle("fresh", fresh);
@@ -828,6 +834,11 @@
       return;
     }
     if ((b = t.closest(".chirp .ch-gb"))) { chirpGroup(b); return; }
+    if ((b = t.closest(".chirp [data-ch-yourfeed]"))) {
+      var mineAreas = feedAreas();
+      if (mineAreas.length && window.NwebOS && NwebOS.subscribe) NwebOS.subscribe("follow", (EN ? "/en" : "") + "/chirp/feed.xml?f=" + mineAreas.join(","), true);
+      return;
+    }
     if ((b = t.closest(".chirp [data-ch-follow]"))) {
       var followed = follows(), source = b.dataset.chFollow, home = b.closest("[data-ch-feed]");
       if (typeof followed[source] === "string") delete followed[source]; else followed[source] = newestOf(home, source);

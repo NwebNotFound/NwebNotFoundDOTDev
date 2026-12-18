@@ -663,6 +663,79 @@ def profiles(br):
     print("PASS Chirp profiles: follow and unfollow in this browser, Following lists them, a dot for news until opened, copy link names the page (1280 DE, 390 EN)")
 
 
+def your_feed(br):
+    """Following tab: "Dein Feed / Your feed" opens the Subscribe sheet with the address built from this browser's follows."""
+    for width, en, motion in ((1280, False, "no-preference"), (390, True, "reduce")):
+        c = ctx_for(br, width, 800, motion=motion)
+        pre = "/en" if en else ""
+        c.grant_permissions(["clipboard-read", "clipboard-write"], origin=f"https://{H}")
+        pg = c.new_page()
+        pg.goto(f"https://{H}{pre}/chirp?f=following", wait_until="load")
+        win = chirp(pg); nav = win.get_by_role("navigation", name="Chirp")
+        mine = win.locator("[data-ch-mine]"); btn = mine.locator("[data-ch-yourfeed]")
+        at(pg, "following")
+        expect(mine).to_be_hidden()   # nothing followed: no address to give
+        # follow three sources, one with no feed (guestbook) and one that is not a source at all
+        pg.evaluate("localStorage.setItem('nwebos.chirp.follow', JSON.stringify({ music: 'a', blog: 'b', guestbook: 'c', bogus: 'd' }))")
+        pg.reload(wait_until="load"); at(pg, "following")
+        expect(mine).to_be_visible(); expect(btn).to_have_text("Your feed" if en else "Dein Feed")
+        assert mine.evaluate("e => e.scrollWidth <= e.clientWidth"), "the entry fits"
+        assert btn.evaluate("e => e.getBoundingClientRect().height") >= (44 if width < 700 else 30) - 1, "target size"
+        nav.locator('a[data-ch-f="games"]').click(); at(pg, "games"); expect(mine).to_be_hidden()   # only on Following
+        nav.locator('a[data-ch-f="following"]').click(); at(pg, "following"); expect(mine).to_be_visible()
+        shot(pg, f"yourfeed-entry-{width}-{'en' if en else 'de'}.png")
+        # keyboard: Enter on the focused button opens the sheet, the field names the selection, Esc returns focus to the button
+        nav.locator('a[data-ch-f="following"]').focus(); pg.keyboard.press("Tab"); pg.keyboard.press("Shift+Tab"); pg.keyboard.press("Tab")
+        for _ in range(12):
+            if btn.evaluate("e => e === document.activeElement"):
+                break
+            pg.keyboard.press("Tab")
+        expect(btn).to_be_focused()
+        assert btn.evaluate("e => e.matches(':focus-visible') && getComputedStyle(e).outlineStyle !== 'none'"), "visible focus ring on the button"
+        pg.keyboard.press("Enter")
+        sheet = pg.locator(".shx.sub")
+        expect(sheet).to_be_visible(); expect(sheet).to_have_attribute("role", "dialog")
+        expect(sheet).to_have_attribute("aria-label", "Your feed: subscribe" if en else "Dein Feed abonnieren")
+        url = f"https://{H}{pre}/chirp/feed.xml?f=blog,music"
+        expect(sheet.locator(".feedu input")).to_have_value(url)
+        expect(sheet.locator("[data-follow-note]")).to_contain_text("changes when you follow or unfollow" if en else "ändert sich, sobald du folgst oder entfolgst")
+        links = sheet.locator("a").evaluate_all("els => els.map(a => a.getAttribute('href'))")
+        assert any(h == "feed:" + url for h in links), links
+        assert any(h.startswith("https://feedly.com/") and "blog%2Cmusic" in h for h in links), links
+        assert any(h.startswith("https://www.inoreader.com/") for h in links), links
+        assert f"/chirp/atom.xml?f=blog,music" in " ".join(links), links
+        assert "guestbook" not in url and "bogus" not in url
+        box = sheet.bounding_box()
+        assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1 and sheet.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), box
+        shot(pg, f"yourfeed-sheet-{width}-{'en' if en else 'de'}.png")
+        # the address is a working feed (through the same Worker), with the sheet's language
+        got = pg.evaluate("u => fetch(u).then(async r => [r.status, r.headers.get('content-type'), await r.text()])", url)
+        assert got[0] == 200 and "application/rss+xml" in got[1] and "<rss" in got[2], got[:2]
+        assert ("<title>Your feed" if en else "<title>Dein Feed") in got[2] and "<language>%s</language>" % ("en" if en else "de") in got[2]
+        copy = sheet.locator("[data-copyfeed]")
+        copy.click()
+        expect(copy).to_have_text("Copied ✓" if en else "Kopiert ✓")
+        assert pg.evaluate("navigator.clipboard.readText()") == url
+        pg.keyboard.press("Escape")
+        expect(sheet).to_have_count(0); expect(btn).to_be_focused()
+        # unfollow one source: the address follows the selection
+        pg.evaluate("localStorage.setItem('nwebos.chirp.follow', JSON.stringify({ music: 'a' }))")
+        btn.click()
+        expect(sheet.locator(".feedu input")).to_have_value(f"https://{H}{pre}/chirp/feed.xml?f=music")
+        sheet.locator("[data-x]").click(); expect(sheet).to_have_count(0)
+        # nothing followed: the entry goes away again
+        pg.evaluate("localStorage.setItem('nwebos.chirp.follow', '{}')")
+        nav.locator('a[data-ch-f="all"]').click(); nav.locator('a[data-ch-f="following"]').click(); at(pg, "following")
+        expect(mine).to_be_hidden()
+        close_static_context(c)
+    # without JavaScript the entry stays out of the way (it needs this browser's follows)
+    c = ctx_for(br, 1280, 800, js=False); pg = c.new_page()
+    pg.goto(f"https://{H}/chirp?f=following", wait_until="load")
+    expect(pg.locator("[data-ch-mine]")).to_be_hidden()
+    close_static_context(c)
+    print("PASS Chirp Your feed: entry only on Following with something followed, sheet with the sorted address (guestbook and unknown names left out), copy, Atom link, note, Esc returns focus, address follows the selection, feed answers (1280 DE, 390 EN, no JS)")
+
+
 def guestbook_limit(br):
     for en in (False, True):
         hits = []
@@ -943,6 +1016,7 @@ if __name__ == "__main__":
             profile_cardbound_retry(br)
             guest_avatar(br)
             profile_keyboard(br)
+            your_feed(br)
             name_marks(br)
             name_links(br)
             guestbook_limit(br)

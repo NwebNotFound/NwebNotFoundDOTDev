@@ -314,6 +314,12 @@ function composer(lang) {
   return `<div class="ch-compose" data-gb-compose><div class="ch-signin"><span>${de ? "Schreib Nils etwas. Dein Beitrag und dein Discord-Name sind öffentlich." : "Say hi to Nils. Your post and your Discord name are public."}</span><a class="xpbtn discord" href="/auth/discord/login?next=${encodeURIComponent(next)}">${de ? "Mit Discord anmelden" : "Sign in with Discord"}</a></div></div>`;
 }
 
+/** Following tab: the entry to the visitor's own feed. Hidden until the browser knows a followed source (nwebos-apps.js). */
+function yourFeed(lang) {
+  const de = lang !== "en";
+  return `<div class="ch-mine" data-ch-mine hidden><button type="button" class="xpbtn" data-ch-yourfeed aria-haspopup="dialog">${RSSI}<span>${de ? "Dein Feed" : "Your feed"}</span></button><span>${de ? "Alles, dem du folgst, als ein RSS-Feed." : "Everything you follow, as one RSS feed."}</span></div>`;
+}
+
 /** The subscription center: only feeds that exist (checked against the routes and the game's feeds.ts). */
 export function rssCenter(lang) {
   const de = lang !== "en";
@@ -427,5 +433,5 @@ export function chirp(lang, { news = null, view = { f: "all", view: "" }, post =
   const pane = (x, html) => `<section class="ch-pane" data-ch-pane="${x}"${(v || "home") === x ? "" : " hidden"}>${html}</section>`;
   return `<div class="chirp" data-chirp data-f="${f}" data-view="${v}"${profile ? ` data-prof="${profile}"` : ""}><header class="ch-head">${ic("chirp", 32)}<div><b>Chirp</b>${n.stamp}</div><span class="ch-tag">${de ? "Neues von Nils" : "News from Nils"}</span></header>
 <nav class="ch-tabs" aria-label="Chirp">${CHIRP_FILTERS.map(filter).join("")}<span class="ch-tools">${tool("search", de ? "Suche" : "Search")}${tool("saved", de ? "Gemerkt" : "Saved")}${tool("rss", de ? "Abonnieren (RSS)" : "Subscribe (RSS)")}</span></nav>
-${gone}${pane("home", composer(lang) + (profile ? profiled(home, profile) : filtered(home, f)))}${pane("search", searchPane(lang, q, n.search ? n.search(q) : []))}${pane("saved", savedPane(lang))}${pane("rss", rssCenter(lang))}</div>`;
+${gone}${pane("home", composer(lang) + yourFeed(lang) + (profile ? profiled(home, profile) : filtered(home, f)))}${pane("search", searchPane(lang, q, n.search ? n.search(q) : []))}${pane("saved", savedPane(lang))}${pane("rss", rssCenter(lang))}</div>`;
 }

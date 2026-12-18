@@ -177,7 +177,8 @@
     var en = lang === "en", T = function (d, e) { return en ? e : d; };
     var F = { blog: [T("Blog", "Blog"), T("neue Beiträge", "new posts")], changelog: [T("Neuigkeiten", "What’s new"), T("Neuigkeiten von NwebOS, Card Bound und dem Minecraft-Server", "updates from NwebOS, Card Bound and the Minecraft server")],
       cardbound: ["Card Bound", T("nur neue Beiträge von Card Bound", "only Card Bound updates")],
-      writing: [T("Texte", "Writing"), T("neue Kapitel und Kurztexte", "new chapters and short texts")] }[k] || [k, ""];
+      writing: [T("Texte", "Writing"), T("neue Kapitel und Kurztexte", "new chapters and short texts")],
+      follow: [T("Dein Feed", "Your feed"), T("neue Einträge der Quellen, denen du in Chirp folgst", "new entries from the sources you follow in Chirp")] }[k] || [k, ""];
     var url = k === "cardbound" ? "https://cardbound.nwebnotfound.dev/feed.xml" : location.origin + path, e = encodeURIComponent(url);
     var s = sheet({ cls: "sub", label: F[0] + T(" abonnieren", ": subscribe"), html: '<div class="hero">' + RSSI + "<h2>" + escH(F[0]) + T(" abonnieren", ": subscribe") + '</h2></div><p class="what">' +
       escH(T("Mit RSS landen " + F[1] + " automatisch in deiner Feed-App. Ohne Konto, ohne Newsletter, jederzeit abbestellbar.", "With RSS, " + F[1] + " show up in your feed app on their own. No account, no newsletter, cancel any time.")) + "</p>" +
@@ -185,6 +186,7 @@
       '<ul class="rows2"><li><a href="feed:' + escH(url) + '"><span class="ap" style="background:#f2a33a" aria-hidden="true">↗</span><span>' + T("In Feed-App öffnen", "Open in a feed app") + "<small>NetNewsWire, Reeder, Feeeed …</small></span><em>›</em></a></li>" +
       '<li><a href="https://feedly.com/i/subscription/feed/' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#2bb24c" aria-hidden="true">f</span><span>Feedly<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗</em></a></li>" +
       '<li><a href="https://www.inoreader.com/?add_feed=' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#1875f3" aria-hidden="true">i</span><span>Inoreader<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗</em></a></li></ul>" +
+      (k === "follow" ? '<p class="what" data-follow-note>' + escH(T("Die Adresse enthält deine Auswahl: Sie ändert sich, sobald du folgst oder entfolgst. Dann fügst du sie in deiner Feed-App neu hinzu.", "The address holds your selection: it changes when you follow or unfollow. Then add it to your feed app again.")) + ' <a href="' + escH(url.replace("/feed.xml", "/atom.xml")) + '" target="_blank" rel="noopener">' + T("Als Atom-Feed", "As an Atom feed") + "</a></p>" : "") +
       '<p class="ios"><span><b>' + T("Auf dem iPhone:", "On iPhone:") + "</b> " + T("Link kopieren, dann in deiner Feed-App „Feed hinzufügen“ und einfügen. Safari öffnet RSS nicht selbst.", "copy the link, then “Add feed” in your feed app and paste it. Safari doesn’t open RSS by itself.") + "</span></p>" +
       (showClose ? '<div class="acts"><button type="button" class="xpbtn" data-x>' + L.close + '</button></div>' : "") });
     var c = $("[data-copyfeed]", s), inp = $(".feedu input", s);

@@ -178,6 +178,10 @@ a.ch-av{text-decoration:none;cursor:pointer}a.ch-av:hover img,a.ch-av:hover svg{
 
 .ch-empty,.ch-none:not(:empty),.chirp .hint{margin:0;padding:12px 14px;background:var(--ch-soft);color:var(--txt);font:13px/1.5 var(--f)}
 .ch-none:empty{display:none}
+.ch-mine{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin:0;padding:8px 14px;background:var(--ch-soft);border-bottom:1px solid var(--ch-rule);color:var(--ch-mut);font:12.5px/1.4 var(--f)}
+.ch-mine[hidden],.no-js .ch-mine{display:none}
+.ch-mine .xpbtn{display:inline-flex;align-items:center;gap:6px;min-height:var(--ch-hit)}
+.ch-mine svg{flex:none;width:16px;height:16px}
 .ch-empty{padding:28px 18px;text-align:center}
 .chirp .hint{border-top:1px solid var(--ch-rule)}
 .chirp p.hint[hidden]{display:none}
