@@ -58,6 +58,11 @@ for (const lang of ["de", "en"]) {
     assert.equal(field(e, "id"), field(list[i], "guid"), "Atom id = RSS GUID");
     assert.equal(new Date(field(e, "published")).getTime(), new Date(field(list[i], "pubDate")).getTime());
     assert.match(field(e, "updated"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    // the same link, author and excerpt as the RSS item, plus an HTML body
+    assert.equal(/<link rel="alternate" type="text\/html" href="([^"]+)"\/>/.exec(e)[1], field(list[i], "link"));
+    assert.equal(field(e, "name"), field(list[i], "dc:creator"));
+    assert.equal(field(e, "summary"), field(list[i], "description"));
+    assert.ok(/<content type="html">&lt;p&gt;/.test(e) && e.includes("<media:thumbnail"));
   });
   assert.match(field(a.split("<entry>")[0], "updated"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   assert.ok(checkWellFormed(changelogFeed(lang, now, [], [], ["cardbound"], "atom")).ok);

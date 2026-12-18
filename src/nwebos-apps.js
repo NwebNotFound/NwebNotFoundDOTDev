@@ -6,6 +6,7 @@ import { AV } from "./asset-version.js";
 import { blogCoverPath } from "./blog-cover.js";
 import { latestEntries } from "./mc-changelog.js";
 import { CARD_BOUND_FEED, isCardBoundPost } from "./cardbound-news.js";
+import { SHARE_BYTES } from "./share.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const ic = (k, size = 16, cls = "ic") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="/design/nwebos-icons.svg?v=${AV}#i-${k}"/></svg>`;
@@ -171,6 +172,71 @@ export function followParam(raw) {
   return FOLLOW_AREAS.filter(a => parts.includes(a));
 }
 export const TYPES = { new: ["Neu", "New"], improved: ["Verbessert", "Improved"], fixed: ["Behoben", "Fixed"] };
+
+// ---------------- News articles (/chirp/post/<id>) ----------------
+// One page per news entry, for RSS readers: a feed item links here instead of the whole timeline. Only the entry itself,
+// never other posts, visitor posts or replies. Publications with a page of their own (blog, music, writing, Card Bound)
+// keep linking there.
+/** Who posts for each source (Chirp shows the same names). */
+export const NEWS_SOURCE = { website: "NwebOS", server: ["Minecraft-Server", "Minecraft server"], pixelwall: ["Pixelwand", "Pixel Wall"], blog: "Blog", music: ["Musik", "Music"], stories: ["Texte", "Writing"], cardbound: "Card Bound" };
+export const newsSource = (t, lang) => { const n = NEWS_SOURCE[t] ?? TN[t]?.[lang === "en" ? 1 : 0] ?? ""; return Array.isArray(n) ? n[lang === "en" ? 1 : 0] : n; };
+/** The share picture of a source (public/design/share/<card>-<lang>.jpg, 1200 × 630). Card Bound brings its own covers. */
+export const NEWS_CARD = { website: "chirp", server: "chirp", pixelwall: "chirp", blog: "blog", music: "music", stories: "writing" };
+/** The day-and-title slug an entry without a permanent ID is known by (its feed GUID is "changelog:" + this). */
+export const newsSlug = (iso, title) => iso + "-" + String(title).toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+/** The article address of an entry: its permanent ID (release-980), else its slug (the Minecraft changelog mirror). */
+export const newsArticleId = (e) => e.id || newsSlug(e.iso, e.title);
+export const newsArticlePath = (lang, id) => (lang === "en" ? "/en" : "") + "/chirp/post/" + encodeURIComponent(id);
+/** Paragraphs of a plain release text: one per line, empty lines dropped. */
+const paras = (text) => String(text || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+/** A short plain excerpt for a feed reader's grey line: at most `max` characters, cut at a word. */
+export function newsExcerpt(text, max = 240) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1), at = cut.lastIndexOf(" ");
+  return (at > max * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.–-]+$/, "") + "…";
+}
+const PR_RE = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i;
+
+/**
+ * The entry an article address names, from the same public timeline as Chirp and the feeds (changelogDays), or null.
+ * Returns { e } for an entry of this language, { other } with the address in this language when the slug belongs to the
+ * other language (entries without a permanent ID are named by their translated title), or null.
+ */
+export function newsArticle(lang, today, rows, extra, id) {
+  const find = (l) => { const { groups } = changelogDays(l, today, rows, extra);
+    const all = []; for (const iso of [...groups.keys()].sort().reverse()) for (const e of groups.get(iso)) all.push({ iso, ...e });
+    return all; };
+  const here = find(lang), hit = here.find((e) => newsArticleId(e) === id);
+  if (hit) return { e: hit };
+  if (!/^\d{4}-\d\d-\d\d-/.test(id)) return null;
+  // A slug from the other language: the same day, source and position among that day's entries without an ID.
+  const there = find(lang === "en" ? "de" : "en"), was = there.find((e) => !e.id && newsArticleId(e) === id);
+  if (!was) return null;
+  const peers = (list) => list.filter((e) => !e.id && e.iso === was.iso && e.t === was.t);
+  const same = peers(here)[peers(there).indexOf(was)];
+  return same ? { other: newsArticlePath(lang, newsArticleId(same)) } : null;
+}
+
+/** The window of one news entry: source, date and type, the title, the source's picture, the text, the PR and a way to Chirp. */
+export function newsPost(lang, e) {
+  const de = lang !== "en", L = de ? 0 : 1, card = NEWS_CARD[e.t];
+  const day = e.iso ? `<time datetime="${esc(e.iso)}">${dateLong(Date.parse(e.iso + "T12:00:00Z"), lang)}</time>` : "";
+  const type = Object.hasOwn(TYPES, e.type) ? `<span class="cp-type">${TYPES[e.type][L]}</span>` : "";
+  const meta = [`<b>${esc(newsSource(e.t, lang))}</b>`, day, type].filter(Boolean).join(" · ");   // real text: a reader's article view keeps it
+  const pr = PR_RE.exec(e.pr || "");
+  const text = paras(e.text).map((p) => `<p>${esc(p)}</p>`).join("");
+  const chirpLink = `${lang === "en" ? "/en" : ""}/chirp?post=${encodeURIComponent(newsArticleId(e))}`;
+  return `<div class="cpost"><article class="cp-art" aria-labelledby="cp-title">
+<header class="cp-head"><p class="cp-meta"><span class="cp-av" aria-hidden="true">${ic(SOURCE_ICON[e.t] || "chirp", 32)}</span><span>${meta}</span></p>
+<h1 id="cp-title">${esc(e.title)}</h1></header>
+${card ? `<figure class="cp-fig"><img src="/design/share/${card}-${lang}.jpg?v=${AV}" width="1200" height="630" alt="" decoding="async"></figure>` : ""}
+<div class="cp-text">${text}</div>
+${pr ? `<p class="cp-pr"><a href="${esc(e.pr)}" target="_blank" rel="noopener noreferrer">${de ? "Änderung auf GitHub" : "Change on GitHub"}: #${pr[1]} ↗</a></p>` : ""}
+<p class="cp-more"><a href="${esc(chirpLink)}">${de ? "Mehr in Chirp" : "More in Chirp"} ›</a></p>
+</article></div>`;
+}
+const SOURCE_ICON = { website: "cat", server: "terminal", pixelwall: "soon", blog: "blog", music: "music", stories: "writing" };
 export function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
   const groups = new Map();
@@ -253,54 +319,85 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [],
   const follow = Array.isArray(topic) ? topic : null;
   const only = !follow && Object.hasOwn(NEWS_TOPICS, topic) ? NEWS_TOPICS[topic] : null;
   const keep = follow ? new Set(follow) : only ? new Set([only.area]) : null;
-  const de = lang !== "en", { groups } = changelogDays(lang, today, rows, extra), SITE = "https://nwebnotfound.dev", page = SITE + (de ? "" : "/en") + "/changelog";
+  const de = lang !== "en", L = de ? 0 : 1, { groups } = changelogDays(lang, today, rows, extra), SITE = "https://nwebnotfound.dev", page = SITE + (de ? "" : "/en") + "/changelog";
   const atom = format === "atom";
   const x = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
   const items = [];
   for (const iso of [...groups.keys()].sort().reverse()) for (const e of groups.get(iso)) items.push({ iso, ...e });
-  const title = x(follow ? (de ? "Dein Feed: " : "Your feed: ") + follow.map(a => TN[a][de ? 0 : 1]).join(", ") : only ? only.title[de ? 0 : 1] : de ? "Neuigkeiten" : "What's new").replace("&apos;", "'");
+  const title = x(follow ? (de ? "Dein Feed: " : "Your feed: ") + follow.map(a => TN[a][L]).join(", ") : only ? only.title[L] : de ? "Neuigkeiten" : "What's new").replace("&apos;", "'");
   const link = follow ? `${SITE}${de ? "" : "/en"}/chirp` : only ? `${SITE}${de ? "" : "/en"}/chirp?area=${only.area}` : page;
-  const about = follow ? (de ? "Neues aus den Quellen, denen du in Chirp folgst: " : "New things from the sources you follow in Chirp: ") + follow.map(a => TN[a][de ? 0 : 1]).join(", ") + "."
-    : only ? only.about[de ? 0 : 1] : de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.";
+  const about = follow ? (de ? "Neues aus den Quellen, denen du in Chirp folgst: " : "New things from the sources you follow in Chirp: ") + follow.map(a => TN[a][L]).join(", ") + "."
+    : only ? only.about[L] : de ? "Neues von NwebOS, Card Bound und dem Minecraft-Server." : "Updates from NwebOS, Card Bound and the Minecraft server.";
   const self = SITE + (follow ? FEED_URL.follow(lang, follow, atom) : only ? FEED_URL.topic(lang, topic) : FEED_URL.changelog(lang));
+  const icon = SITE + "/design/desktop/cat-180.png";
   const seen = new Set();
   const entries = [];
   // A filtered feed walks the whole timeline, so an entry has the same GUID here as in the combined feed.
   for (const e of keep ? items : items.slice(0, 30)) {
     // Keep pre-upgrade subscribers' identifiers. Resolve old title collisions
     // without re-announcing the entire feed, even when titles exceed 60 chars.
-    const slug = e.iso + "-" + e.title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+    const slug = newsSlug(e.iso, e.title);
     let id = e.id && !e.legacy ? e.id : slug;
     if (seen.has(id)) id = e.id || slug + "-" + seen.size;
     seen.add(id);
     if (keep && !keep.has(e.t)) continue;
     if (entries.length >= 30) break;
-    // Website and server notes live on Chirp's Changelog tab: link there directly, so the day opens on the right tab
-    // even without JavaScript (the fragment never reaches the server). GUIDs stay the same.
-    const url = e.game ? e.href : e.href ? SITE + e.href : (e.t === "website" || e.t === "server" ? SITE + (de ? "" : "/en") + "/chirp?tab=changelog" : page) + "#" + encodeURIComponent(e.iso);
-    entries.push({ e, url, guid: e.game ? id : "changelog:" + id, date: new Date(e.published_at || e.iso + "T12:00:00Z") });
+    // Publications open their own page (blog post, track, chapter, Card Bound article). Release notes open their own
+    // article (/chirp/post/<id>): one entry, readable in a reader's article view, never the whole timeline.
+    // GUIDs and dates do not depend on the link.
+    const url = e.game ? e.href : e.href ? SITE + e.href : SITE + newsArticlePath(lang, newsArticleId(e));
+    const card = NEWS_CARD[e.t];
+    // Card Bound covers are pixel art (96 × 80, shown three times as large); their size in bytes is unknown here, so no enclosure.
+    const image = e.cover ? { url: e.cover, type: "image/png", width: 288, height: 240, native: false }
+      : card ? { url: `${SITE}/design/share/${card}-${lang}.jpg`, type: "image/jpeg", width: 1200, height: 630, length: SHARE_BYTES[`${card}-${lang}`] } : null;
+    entries.push({ e, url, image, guid: e.game ? id : "changelog:" + id, date: new Date(e.published_at || e.iso + "T12:00:00Z") });
   }
+  // What a reader shows: a short plain line (description / summary) and a small article (content): picture, source,
+  // type, the text, the pull request and the link. Plain text and our own fixed markup only; titles stay as they were.
+  const by = (e) => newsSource(e.t, lang);
+  const typeOf = (e) => !e.href && Object.hasOwn(TYPES, e.type) ? TYPES[e.type][L] : "";
+  const excerpt = (e) => newsExcerpt(e.text) || [typeOf(e), by(e)].filter(Boolean).join(" · ");
+  const body = ({ e, url, image }) => {
+    const pr = PR_RE.exec(e.pr || "");
+    return (image ? `<p><img src="${x(image.url)}" width="${image.width}" height="${image.height}" alt=""></p>` : "")
+      + `<p><small>${x([by(e), typeOf(e)].filter(Boolean).join(" · "))}</small></p>`
+      + paras(e.text).map((p) => `<p>${x(p)}</p>`).join("")
+      + (pr ? `<p><a href="${x(e.pr)}">GitHub #${pr[1]}</a></p>` : "")
+      + `<p><a href="${x(url)}">${e.game ? (de ? "Auf Card Bound weiterlesen" : "Read on Card Bound") : de ? "Weiterlesen" : "Read more"}</a></p>`;
+  };
+  const media = (image) => { if (!image) return ""; const size = image.native === false ? "" : ` width="${image.width}" height="${image.height}"`;
+    return `<media:content url="${x(image.url)}" medium="image" type="${image.type}"${size}/><media:thumbnail url="${x(image.url)}"${size}/>`; };
   if (atom) {
     const stamp = (d) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
-    const out = ['<?xml version="1.0" encoding="utf-8"?>', `<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${de ? "de" : "en"}">`,
+    const out = ['<?xml version="1.0" encoding="utf-8"?>', `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="${de ? "de" : "en"}">`,
       `<title>${title} – NwebNotFound</title>`, `<subtitle>${x(about)}</subtitle>`, `<id>${x(self)}</id>`,
       `<link rel="alternate" type="text/html" href="${x(link)}"/>`, `<link rel="self" type="application/atom+xml" href="${x(self)}"/>`,
+      `<icon>${icon}</icon>`, `<logo>${icon}</logo>`,
       `<updated>${entries.length ? stamp(new Date(Math.max(...entries.map(n => n.date.getTime())))) : FEED_EPOCH}</updated>`];
-    for (const { e, url, guid, date } of entries) {
+    for (const n of entries) {
+      const { e, url, guid, date, image } = n;
       // An Atom id is an IRI; the RSS GUID is it when it has a scheme (changelog:…), and gets a urn: prefix otherwise.
       out.push("<entry>", `<title>${x(e.title)}</title>`, `<link rel="alternate" type="text/html" href="${x(url)}"/>`,
         `<id>${x(/^[a-z][a-z0-9+.-]*:/i.test(guid) ? guid : "urn:nwebnotfound:" + guid)}</id>`, `<published>${stamp(date)}</published>`, `<updated>${stamp(date)}</updated>`,
-        `<summary type="text">${x(e.text || "")}</summary>`, `<category term="${x(TN[e.t][de ? 0 : 1])}"/>`, "</entry>");
+        `<author><name>${x(by(e))}</name></author>`,
+        `<summary type="text">${x(excerpt(e))}</summary>`, `<content type="html">${x(body(n))}</content>`,
+        ...(image?.length ? [`<link rel="enclosure" type="${image.type}" length="${image.length}" href="${x(image.url)}"/>`] : []),
+        ...(image ? [media(image)] : []), `<category term="${x(TN[e.t][L])}"/>`, "</entry>");
     }
     out.push("</feed>");
     return out.join("\n") + "\n";
   }
-  const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">', "<channel>",
+  const out = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">', "<channel>",
     `<title>${title} – NwebNotFound</title>`, `<link>${x(link)}</link>`, `<description>${x(about)}</description>`, `<language>${de ? "de" : "en"}</language>`,
+    `<image><url>${icon}</url><title>${title} – NwebNotFound</title><link>${x(link)}</link></image>`,
     `<atom:link href="${x(self)}" rel="self" type="application/rss+xml"/>`];
-  for (const { e, url, guid, date } of entries) {
+  for (const n of entries) {
+    const { e, url, guid, date, image } = n;
     out.push("<item>", `<title>${x(e.title)}</title>`, `<link>${x(url)}</link>`, `<guid isPermaLink="false">${x(guid)}</guid>`,
-      `<pubDate>${date.toUTCString()}</pubDate>`, `<description>${x(e.text || "")}</description>`, `<category>${TN[e.t][de ? 0 : 1]}</category>`, "</item>");
+      `<pubDate>${date.toUTCString()}</pubDate>`, `<dc:creator>${x(by(e))}</dc:creator>`, `<description>${x(excerpt(e))}</description>`,
+      `<content:encoded>${x(body(n))}</content:encoded>`,
+      ...(image?.length ? [`<enclosure url="${x(image.url)}" length="${image.length}" type="${image.type}"/>`] : []),
+      ...(image ? [media(image)] : []), `<category>${TN[e.t][L]}</category>`, "</item>");
   }
   out.push("</channel>", "</rss>");
   return out.join("\n") + "\n";

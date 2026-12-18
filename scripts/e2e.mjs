@@ -1707,7 +1707,43 @@ try {
       sql(`INSERT INTO changelog (day, area, title_de, text_de, status, sort, version, updated_at) VALUES ('${today}', 'website', 'E2E-Heute', 'x', 'live', 0, 1, 0), ('${later}', 'website', 'E2E-Zukunft', 'x', 'live', 0, 1, 0)`);
       const seen = await Promise.all(["/chirp?tab=changelog", "/en/chirp?tab=changelog", "/api/changelog?lang=de&view=chirp", "/api/changelog?lang=de", "/changelog/feed.xml", "/en/changelog/feed.xml"].map((u) => req(u, { testHost: "nwebnotfound.dev", os: !u.startsWith("/api/") && !u.endsWith(".xml") })));
       ok(seen.every((r) => r.s === 200 && r.t.includes("E2E-Heute") && !r.t.includes("E2E-Zukunft")), "Zukunftsschutz: Eintrag mit späterem Tag weder in Chirp, API noch RSS (heutiger schon)", seen.map((r) => `${r.s}:${r.t.includes("E2E-Heute")}/${r.t.includes("E2E-Zukunft")}`).join(" "));
-      sql("DELETE FROM changelog WHERE title_de IN ('E2E-Heute', 'E2E-Zukunft')"); }
+      // News articles (/chirp/post/<id>, 18 Dec): a feed item opens one entry as a page, not the whole timeline. Same public
+      // rows as the feeds: today's entry is there (DE and EN), a future, draft, withdrawn or unknown one is a 404 window.
+      sql(`INSERT INTO changelog (day, area, title_de, title_en, text_de, text_en, status, sort, version, updated_at, change_type, pr_url) VALUES ('${today}', 'server', 'E2E-Artikel', 'E2E article', 'Erste Zeile.\nZweite Zeile.', 'First line.', 'live', 0, 1, 0, 'improved', 'https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/4242'), ('${today}', 'website', 'E2E-Entwurf', NULL, 'x', NULL, 'draft', 0, 1, 0, 'new', NULL), ('${today}', 'website', 'E2E-Zurueckgezogen', NULL, 'x', NULL, 'live', 0, 1, 0, 'fixed', NULL)`);
+      const cid = (t) => sqlRows(`SELECT id FROM changelog WHERE title_de = '${t}'`)[0].id;
+      const [art, future, draft, gone] = ["E2E-Artikel", "E2E-Zukunft", "E2E-Entwurf", "E2E-Zurueckgezogen"].map(cid);
+      // a visitor post and a reply to this very entry: neither may show on its article
+      sql(`INSERT INTO entries (name, message, created_at) VALUES ('E2E-Gast', 'e2e-besucher-text', datetime('now'))`);
+      try { sql(`INSERT INTO entries (name, message, created_at, about) VALUES ('E2E-Gast', 'e2e-antwort-text', datetime('now'), 'release-${art}')`); } catch { /* before migration 0031 */ }
+      const page = (p, opt = {}) => req(p, { testHost: "nwebnotfound.dev", os: true, ...opt });
+      const de = await page(`/chirp/post/release-${art}`), en = await page(`/en/chirp/post/release-${art}`), chirpPage = await page("/chirp");
+      const only = (t) => (t.match(/<article class="cp-art"/g) || []).length === 1 && !/class="ch-row|class="ch-grp|data-gb-id=|ch-compose|e2e-besucher-text|e2e-antwort-text|E2E-Heute/.test(t);
+      const art1 = (t) => t.match(/<section class="app" id="app-chirp-post"[\s\S]*?<\/section>/)?.[0] || "";
+      ok(de.s === 200 && en.s === 200 && only(de.t) && only(en.t) && chirpPage.t.includes("e2e-besucher-text"),
+        "News-Artikel: /chirp/post/release-N und /en/… → 200, genau ein Eintrag, keine anderen Beiträge, Besucher-Posts oder Antworten", `${de.s} ${en.s} ${only(de.t)} ${only(en.t)}`);
+      ok(art1(de.t).includes('<h1 id="cp-title">E2E-Artikel</h1>') && art1(de.t).includes("<b>Minecraft-Server</b> · <time") && art1(de.t).includes('<span class="cp-type">Verbessert</span>') && art1(de.t).includes("<p>Erste Zeile.</p><p>Zweite Zeile.</p>")
+        && art1(de.t).includes("/design/share/chirp-de.jpg") && art1(de.t).includes("pull/4242") && art1(de.t).includes(`href="/chirp?post=release-${art}"`) && art1(en.t).includes('<h1 id="cp-title">E2E article</h1>') && art1(en.t).includes('<span class="cp-type">Improved</span>') && art1(en.t).includes("More in Chirp"),
+        "News-Artikel: Titel, Quelle, Datum, Typ, Absätze, Bild, PR und Chirp-Link, ohne JavaScript im HTML (DE/EN)");
+      const head = (t, lang) => { const u = `https://nwebnotfound.dev${lang === "en" ? "/en" : ""}/chirp/post/release-${art}`;
+        return t.includes(`<link rel="canonical" href="${u}">`) && t.includes(`<meta property="og:url" content="${u}">`) && t.includes(`<title>${lang === "en" ? "E2E article" : "E2E-Artikel"} · NwebOS</title>`)
+          && t.includes(`<meta property="og:title" content="${lang === "en" ? "E2E article" : "E2E-Artikel"}">`) && t.includes(`<meta property="og:description" content="${lang === "en" ? "First line." : "Erste Zeile. Zweite Zeile."}">`)
+          && t.includes(`<meta property="og:image" content="https://nwebnotfound.dev/design/share/chirp-${lang}.jpg`) && t.includes('<meta property="og:type" content="article">'); };
+      ok(head(de.t, "de") && head(en.t, "en") && /no-store/.test(de.h.get("cache-control") || "") && de.h.get("cache-control") === chirpPage.h.get("cache-control") && (de.t.match(/<section class="app"(?! hidden)/g) || []).length === 1,
+        "News-Artikel: Titel, canonical, og:title/description/image, Cache wie Chirp, andere Fenster versteckt", de.h.get("cache-control"));
+      const miss = await Promise.all([`/chirp/post/release-${future}`, `/chirp/post/release-${draft}`, "/chirp/post/release-999999999", "/en/chirp/post/gb-1", "/chirp/post/nope", "/chirp/post/2026-01-01-nichts"].map((p) => page(p)));
+      ok(miss.every((r) => r.s === 404 && r.t.includes('data-app="notfound"') && !r.t.includes("E2E-Zukunft") && !r.t.includes("E2E-Entwurf")), "News-Artikel: Zukunft, Entwurf, unbekannt und Gästebuch → 404", miss.map((r) => r.s).join());
+      const live = await page(`/chirp/post/release-${gone}`); sql(`UPDATE changelog SET status = 'draft' WHERE id = ${gone}`); const after = await page(`/chirp/post/release-${gone}`);
+      ok(live.s === 200 && after.s === 404, "News-Artikel: zurückgezogen → sofort 404", `${live.s} ${after.s}`);
+      const blogArt = await page("/chirp/post/blog-eine-navigation-fuer-zwei-seiten", { redirect: "manual" });
+      ok([302, 404].includes(blogArt.s) && (blogArt.s === 404 || blogArt.h.get("location") === "/blog/eine-navigation-fuer-zwei-seiten"), "News-Artikel: ein Blogbeitrag öffnet seine eigene Seite (302)", `${blogArt.s} ${blogArt.h.get("location")}`);
+      const feedDe = await req("/changelog/feed.xml", { testHost: "nwebnotfound.dev" }), feedEn = await req("/en/changelog/nwebos/feed.xml", { testHost: "nwebnotfound.dev" }), follow = await req("/chirp/atom.xml?f=server", { testHost: "nwebnotfound.dev" });
+      const itemOf = (t, title) => t.split(/<item>|<entry>/).find((i) => i.includes(`<title>${title}</title>`)) || "";
+      ok(itemOf(feedDe.t, "E2E-Artikel").includes(`<link>https://nwebnotfound.dev/chirp/post/release-${art}</link>`) && itemOf(feedDe.t, "E2E-Artikel").includes("<dc:creator>Minecraft-Server</dc:creator>") && itemOf(feedDe.t, "E2E-Artikel").includes("<media:thumbnail")
+        && itemOf(follow.t, "E2E-Artikel").includes(`href="https://nwebnotfound.dev/chirp/post/release-${art}"`) && itemOf(follow.t, "E2E-Artikel").includes("<author><name>Minecraft-Server</name></author>")
+        && checkWellFormed(feedDe.t).ok && checkWellFormed(feedEn.t).ok && checkWellFormed(follow.t).ok && !/tab=changelog#|\/changelog#/.test(feedDe.t + feedEn.t + follow.t) && !/e2e-besucher-text|e2e-antwort-text/.test(feedDe.t + follow.t),
+        "Feeds: Einträge verlinken ihren Artikel, nennen die Quelle, haben ein Bild, keine Tageslinks und keine Besucher-Posts");
+      sql(`DELETE FROM entries WHERE name = 'E2E-Gast'`);
+      sql("DELETE FROM changelog WHERE title_de IN ('E2E-Heute', 'E2E-Zukunft', 'E2E-Artikel', 'E2E-Entwurf', 'E2E-Zurueckgezogen')"); }
     // Guestbook flood guard: the fourth entry within ten minutes from one Discord account is a 429 with a wait time,
     // answered before Turnstile (no siteverify call). Older entries do not count (then the missing token is a 403).
     { const RID = "100000000000000077";

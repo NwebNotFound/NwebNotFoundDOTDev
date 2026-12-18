@@ -30,6 +30,11 @@ for (const lang of ["de", "en"]) {
       assert.equal(new Date(field(item, "pubDate")).toUTCString(), field(item, "pubDate"), "RFC 822 date");
       const same = all.get(field(item, "title"));
       if (same) assert.equal(field(item, "guid"), same, "the same entry keeps its GUID across feeds");
+      // 18 Dec: a release note opens its own article, a track its own page; every item names its source and has a picture.
+      const release = /^changelog:release-(\d+)$/.exec(field(item, "guid"));
+      if (release) assert.equal(field(item, "link"), `https://nwebnotfound.dev${lang === "en" ? "/en" : ""}/chirp/post/release-${release[1]}`, self);
+      else assert.match(field(item, "link"), /\/music\?track=/, self);
+      assert.ok(field(item, "dc:creator") && item.includes("<content:encoded>") && item.includes("<media:thumbnail"), self);
     }
   }
   assert.equal(changelogFeed(lang, now, rows, extra, "guestbook"), changelogFeed(lang, now, rows, extra), "an unknown topic is the combined feed, never an error");
