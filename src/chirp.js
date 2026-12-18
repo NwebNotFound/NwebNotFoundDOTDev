@@ -230,7 +230,7 @@ export function chirpNews(lang, today = new Date(), rows = null, extra = [], pin
   const row = (x, iso = "", pin = false) => {
     const title = x.href ? `<a href="${esc(x.href)}"${x.game ? ' target="_blank" rel="noopener"' : ""}>${esc(x.title)}</a>` : esc(x.title);
     const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
-    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
+    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗︎</a>` : "";
     // Change types belong to written release notes (also a pixel wall fix), not to publications with a link.
     const type = !x.href && Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][L]}</strong> ` : "";
     const en = x.game ? ' lang="en"' : "";

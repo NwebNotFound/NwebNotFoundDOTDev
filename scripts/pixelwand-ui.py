@@ -456,7 +456,8 @@ def touch(browser):
         const text = el.closest('.pw-cooldown').querySelector('.pw-time').getBoundingClientRect();
         return track.width >= 40 && track.height >= 14 && track.right < text.left &&
             fill.width > track.width * .30 && fill.width < track.width * .45 &&
-            getComputedStyle(el).backgroundImage.startsWith('repeating-linear-gradient');
+            getComputedStyle(el).backgroundImage.includes('repeating-linear-gradient') && getComputedStyle(el).transform === 'none' &&
+            fill.width > 40;   // T-98: sized by width, never scaleX (scaling squeezed the segments into hairline stripes)
     }"""), "striped fill visibly occupies the elapsed part of its own track beside the countdown"
     shot(page, "pixelwand-375-night-de-cooldown")
     close(ctx)
