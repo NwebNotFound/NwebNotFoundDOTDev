@@ -301,3 +301,24 @@ a.ch-av{text-decoration:none;cursor:pointer}a.ch-av:hover img,a.ch-av:hover svg{
 }
 /* Phone landscape and other short windows: the title bar already says Chirp; give the posts the room. */
 @media (max-height:460px){.js .ch-head{display:none}}
+/* One news entry as an article (/chirp/post/<id>, newsPost in src/nwebos-apps.js): what an RSS item opens. A plain page
+   to read, also for a reader's article view: source, date and type, the title, the source's picture, the text, the pull
+   request and a way into Chirp. No other posts, no replies. */
+.cpost{--cp-rule:#cad7e7;--cp-link:#154ea5;--cp-mut:#4a576b;min-height:100%;box-sizing:border-box;padding:16px;background:var(--pn2);color:var(--txt);font:15px/1.55 var(--f);overflow-wrap:anywhere}
+[data-theme=summer-night] .cpost{--cp-rule:#42547b;--cp-link:#adceff;--cp-mut:#bbc5dc}
+.cp-art{max-width:600px;margin:0 auto;padding:18px 22px 16px;background:var(--pn);border:1px solid var(--xp-well)}
+.cp-meta{display:flex;align-items:center;gap:10px;margin:0 0 10px;color:var(--cp-mut);font:13px/1.4 var(--f);font-variant-numeric:tabular-nums}
+.cp-meta b{color:var(--txt)}
+.cp-av svg{display:block;width:32px;height:32px}
+.cp-type{color:var(--cp-link);font-weight:700}
+.cp-art h1{margin:0 0 14px;font:700 22px/1.25 var(--f);text-wrap:balance}
+.cp-fig{margin:0 0 16px}
+.cp-fig img{display:block;width:100%;height:auto;border:1px solid var(--cp-rule)}
+.cp-text p{margin:0 0 10px}
+.cp-art a{color:var(--cp-link);text-underline-offset:2px}
+.cp-art a:focus-visible{outline:2px solid var(--cp-link);outline-offset:2px}
+.cp-pr{margin:12px 0 0;font-size:13px}
+.cp-more{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--cp-rule);font-size:14px}
+.cp-more a{display:inline-flex;align-items:center;min-height:30px}
+@media (any-pointer:coarse),(max-width:700px){.cp-more a,.cp-pr a{min-height:44px;display:inline-flex;align-items:center}}
+@media (max-width:700px){.cpost{padding:10px}.cp-art{padding:14px 14px 12px}.cp-art h1{font-size:20px}}

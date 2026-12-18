@@ -279,4 +279,80 @@ assert.deepEqual(feedPaths({ type: "series", series: "sommer" }), { rss: "/writi
   assert.ok(renderFeed({ ...options, format: "rss" }).includes("<rss version"));
 }
 
+/* ---- 11. News feeds (changelogFeed): readable items, unchanged identity (18 Dec) --------------------- */
+// Nils read the What's New feed in Feeeed: an item opened the whole Chirp timeline (groups, visitor posts). Items now link to
+// one article each and carry a picture, the source and a small HTML body. GUIDs, Atom ids, dates and titles must not move.
+{
+  const fs = await import("node:fs");
+  const crypto = await import("node:crypto");
+  const { changelogFeed, newsArticle, newsArticlePath, NEWS_TOPICS, FOLLOW_AREAS, NEWS_CARD } = await import("../src/nwebos-apps.js");
+  const { SHARE_BYTES } = await import("../src/share.js");
+  const { CHANGELOG_MD } = await import("../src/generated/changelog.js");
+  const { NOW, ROWS, EXTRA } = await import("./fixtures/feed-identity-input.mjs");
+  const snap = JSON.parse(fs.readFileSync(new URL("./fixtures/feed-identity.json", import.meta.url), "utf8"));
+  const pick = (xml, atom) => xml.split(atom ? "<entry>" : "<item>").slice(1).map(i => {
+    const f = n => new RegExp(`<${n}[^>]*>([^<]*)</${n}>`).exec(i)?.[1];
+    return atom ? [f("title"), f("id"), f("published"), f("updated")] : [f("title"), f("guid"), f("pubDate")];
+  });
+  // The snapshot (fixtures/feed-identity.json) was taken from the renderer before this change. The Minecraft changelog
+  // mirror is part of every feed; when its text changes the lists may grow, but no entry may get another id, date or title.
+  const sameMirror = crypto.createHash("sha256").update(CHANGELOG_MD).digest("hex") === snap.md;
+  let compared = 0;
+  for (const lang of ["de", "en"]) for (const [name, rows] of [["d1", ROWS], ["fallback", null]]) {
+    const variants = { all: "", ...Object.fromEntries(Object.keys(NEWS_TOPICS).map(k => [k, k])), follow: FOLLOW_AREAS, followSome: ["pixelwall", "server", "website"] };
+    for (const [v, topic] of Object.entries(variants)) for (const atom of Array.isArray(topic) ? [false, true] : [false]) {
+      const key = `${lang}/${name}/${v}/${atom ? "atom" : "rss"}`, xml = changelogFeed(lang, NOW, rows, EXTRA, topic, atom ? "atom" : "rss");
+      assert.deepEqual(checkWellFormed(xml).errors, [], key + " is well-formed");
+      const now = pick(xml, atom), before = snap.feeds[key];
+      if (sameMirror) assert.deepEqual(now, before, key + ": ids, dates and titles unchanged");
+      else { const byId = new Map(before.map(r => [r[1], r])); for (const r of now) if (byId.has(r[1])) assert.deepEqual(r, byId.get(r[1]), key + " " + r[1]); }
+      compared += now.length;
+    }
+  }
+  assert.ok(compared > 500, "the snapshot covers every variant");
+
+  for (const lang of ["de", "en"]) {
+    const xml = changelogFeed(lang, NOW, ROWS, EXTRA), items = xml.split("<item>").slice(1);
+    const f = (i, n) => new RegExp(`<${n}[^>]*>([^<]*)</${n}>`).exec(i)?.[1];
+    assert.ok(xml.includes('xmlns:content="http://purl.org/rss/1.0/modules/content/"') && xml.includes('xmlns:dc="http://purl.org/dc/elements/1.1/"') && xml.includes('xmlns:media="http://search.yahoo.com/mrss/"'));
+    assert.ok(/<image><url>https:\/\/nwebnotfound\.dev\/design\/desktop\/cat-180\.png<\/url>/.test(xml), "the channel has an icon");
+    for (const i of items) {
+      const title = f(i, "title"), link = f(i, "link"), guid = f(i, "guid");
+      assert.ok(f(i, "dc:creator"), title + ": the source is the author");
+      assert.ok(f(i, "description") && !/[<>]/.test(f(i, "description")) && f(i, "description").length <= 260, title + ": a short plain excerpt");
+      const html = f(i, "content:encoded");
+      assert.ok(html && html.includes("&lt;p&gt;") && !html.includes("<p>"), title + ": an escaped HTML body");
+      // Every item has a picture readers show, except a Card Bound article without a cover (the game sends none).
+      if (title !== "No cover") assert.ok(/<media:content url="https:\/\/[^"]+" medium="image"/.test(i) && /<media:thumbnail url=/.test(i), title + ": a picture readers show");
+      else assert.ok(!i.includes("<media:"), "no made-up picture");
+      if (guid.startsWith("cardbound:")) {
+        assert.match(link, /^https:\/\/cardbound\.nwebnotfound\.dev\/updates\//, "Card Bound keeps its own page");
+        assert.ok(!i.includes("<enclosure") && (title !== "Patch 0.9" || i.includes("/updates/covers/")), "Card Bound uses its cover, no made-up length");
+        continue;
+      }
+      const m = /^https:\/\/nwebnotfound\.dev(\/en)?\/chirp\/post\/([^<]+)$/.exec(link);
+      if (/^changelog:(?:blog-|music-|stories-)/.test(guid)) assert.ok(!m && /\/(?:blog|music|writing)\b/.test(link), title + ": a publication keeps its own page");
+      else {
+        // Release notes (website, server, pixel wall, blog/music/writing notes) and the mirror: their own article, never a day of the timeline.
+        assert.ok(m && (lang === "en") === !!m[1], title + ": links its article in the feed's language: " + link);
+        assert.equal(newsArticle(lang, NOW, ROWS, EXTRA, decodeURIComponent(m[2]))?.e?.title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;"), title, "the article is this entry");
+        assert.ok(!link.includes("#") && !link.includes("tab="), "no timeline link");
+      }
+      const enc = /<enclosure url="([^"]+)" length="(\d+)" type="image\/jpeg"\/>/.exec(i);
+      assert.ok(enc && enc[1].endsWith(`-${lang}.jpg`) && Number(enc[2]) > 10000, title + ": the source's share picture as enclosure");
+    }
+    const release = items.find(i => f(i, "guid") === "changelog:release-980");
+    assert.equal(f(release, "link"), "https://nwebnotfound.dev" + newsArticlePath(lang, "release-980"));
+    assert.ok(f(release, "content:encoded").includes("pull/220") && f(release, "content:encoded").includes(lang === "en" ? "NwebOS · New" : "NwebOS · Neu"));
+    // Atom: author, plain summary and HTML content
+    const a = changelogFeed(lang, NOW, ROWS, EXTRA, FOLLOW_AREAS, "atom"), e1 = a.split("<entry>")[1];
+    assert.ok(e1.includes("<author><name>") && /<summary type="text">[^<]*<\/summary>/.test(e1) && /<content type="html">&lt;p&gt;/.test(e1) && a.includes("<icon>"));
+  }
+  // The enclosure lengths are the real file sizes.
+  for (const [k, n] of Object.entries(SHARE_BYTES)) assert.equal(fs.statSync(new URL(`../public/design/share/${k}.jpg`, import.meta.url)).size, n, k + ".jpg size (run after share-cards.py)");
+  for (const card of new Set(Object.values(NEWS_CARD))) for (const l of ["de", "en"]) assert.ok(SHARE_BYTES[`${card}-${l}`], card);
+  // Visitor posts never enter a feed: the feed renderer has no input for them, and no visitor text leaks through rows.
+  assert.ok(!changelogFeed("de", NOW, ROWS, EXTRA).includes("gb-"));
+}
+
 console.log("feed-unit ok");

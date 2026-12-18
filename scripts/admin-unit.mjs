@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { cleanBlock, cleanProject, cleanNews, makeAdmin, siteData, publicProjects, purgeSite, ADMIN_RATE } from "../src/admin.js";
 import { nwebosPage, DEFAULT_BLOCKS } from "../src/nwebos.js";
-import { changelog, changelogFeed } from "../src/nwebos-apps.js";
+import { changelog, changelogFeed, newsArticle } from "../src/nwebos-apps.js";
 
 // ---- validation ----
 assert.deepEqual(cleanBlock("home.hero", "de", { eyebrow: " Hi ", name: "Nils", lead: "Text" }), { eyebrow: "Hi", name: "Nils", lead: "Text" });
@@ -102,9 +102,14 @@ assert.ok(changelog("de", day).includes("Blog mit Editor"), "fallback SITE_LOG")
 const dates = Array.from({ length: 14 }, (_, i) => ({ ...rows[0], day: "2026-12-" + String(i + 1).padStart(2, "0"), title_de: "News " + i }));
 for (const lang of ["de", "en"]) {
   const timeline = changelog(lang, day, dates);
-  const anchors = [...changelogFeed(lang, day, dates).matchAll(/changelog#([\d-]+)<\/link>/g)];
-  assert.ok(anchors.length >= 14);
-  for (const [, anchor] of anchors) assert.ok(timeline.includes('id="' + anchor + '"'), "feed date is on the timeline");
+  // 18 Dec: an item links to its own article (/chirp/post/<id>), no longer to the day on the timeline. Each one resolves to
+  // the entry with that title, which is also on the timeline.
+  const links = [...changelogFeed(lang, day, dates).matchAll(/<title>([^<]+)<\/title>\s*<link>https:\/\/nwebnotfound\.dev(?:\/en)?\/chirp\/post\/([^<]+)<\/link>/g)];
+  assert.ok(links.length >= 14);
+  for (const [, name, id] of links) {
+    assert.equal(newsArticle(lang, day, dates, [], decodeURIComponent(id))?.e?.title, name, "the article is the item");
+    assert.ok(timeline.includes(name), "the entry is on the timeline");
+  }
 }
 // #143 review: an English title never gets the German subline; a row without any English shows the German one
 assert.ok(changelogFeed("en", day, rows).includes("D1 news") && !changelogFeed("en", day, rows).includes("Satz."), "feed from D1, EN title without the German subline");

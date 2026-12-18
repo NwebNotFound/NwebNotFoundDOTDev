@@ -84,7 +84,7 @@ Apply `migrations/0028_blog_covers.sql` once before the release. It adds a separ
 
 ## What appears automatically
 
-Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed.xml) use the same public timeline. Published posts, playable Studio releases and published writing link to the original item. Each source contributes up to 30 entries. The feed contains the newest 30 combined, one item per entry, including items that the timeline groups. The browser checks the open Chirp window on focus and every two minutes. It keeps the last readable version during connection failures.
+Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed.xml) use the same public timeline. Published posts, playable Studio releases and published writing link to the original item. Release notes (website, Minecraft server, pixel wall, and notes filed under blog, music or writing) link to their own article page, `/chirp/post/<id>` (see below). Each source contributes up to 30 entries. The feed contains the newest 30 combined, one item per entry, including items that the timeline groups. The browser checks the open Chirp window on focus and every two minutes. It keeps the last readable version during connection failures.
 
 - A live release note dated after today (Europe/Berlin) stays off Chirp, the API and both feeds until that day.
 
@@ -95,6 +95,24 @@ Chirp and the What’s New [RSS feed](https://nwebnotfound.dev/en/changelog/feed
 - Manual release notes remain available in Admin. Use them for updates that have no post or deployment of their own.
 - Choose one area from `site`, `mc`, `blog`, `music`, `stories` or `pixelwall` in the PR block. Add a separate `type: new`, `type: improved` or `type: fixed` line when appropriate. Admin offers the same labels. The area decides the Chirp filter: `site`, `mc` and `pixelwall` land in Updates, `blog` and `stories` in Reading, `music` in Music. Readers can share a view such as `/en/chirp?f=music`.
 - Editing a new release preserves its feed identity. The upgrade keeps the old feed identifiers for unchanged entries. Two distinct entries can share a day and title.
+
+### News articles and what a feed reader shows
+
+Each release note has a page of its own: `/chirp/post/release-980`, `/en/chirp/post/release-980`. It opens as a NwebOS window and also works without JavaScript. The page shows one entry: the source (NwebOS, Minecraft server, Pixel Wall …), its date in the page language, the type (New, Improved, Fixed), the title, the source's share picture, the text, the pull request and **More in Chirp**. It has no other posts, no visitor posts and no replies, so a reader's article view (Safari Reader, Feeeed) gets a tidy article. The other desktop windows are in the page but hidden. Title, description, canonical, `og:*` and `article:published_time` belong to the entry.
+
+- The ID is the entry's permanent ID, the same one `/chirp?post=` uses. The old Minecraft changelog mirror has no ID. Its entries use their day-and-title slug, the one in their feed GUID (`2026-11-06-neue-startseite`). Titles differ by language, so the slug of the other language redirects (302) to the matching entry, and these pages have no language alternates.
+- A publication ID (`blog-…`, `music-…`, `stories-…`, `cardbound:…`) redirects (302) to its own page. Drafts, withdrawn and future entries, guestbook posts (`gb-…`) and unknown IDs are a 404 window.
+- Cost: the page reads the same public timeline as the feeds. A release note needs only the changelog rows, other IDs the publications too. It adds no query and no table. Cache headers are the same as Chirp's.
+
+Every news feed item (combined, topic and Your feed, RSS and Atom) carries:
+
+- a short plain excerpt (`description`, Atom `summary`) for the reader's grey line, at most 240 characters,
+- the source as author (`dc:creator`, Atom `author`),
+- a small HTML body (`content:encoded`, Atom `content`): picture, source and type, text, pull request, link,
+- a picture: `media:content` and `media:thumbnail`, plus an `enclosure` with the real file size (`SHARE_BYTES` in `src/share.js`, checked by `scripts/feed-unit.mjs`). It is the source's share picture or a Card Bound article's own cover.
+- The channel has the NwebOS cat as its icon (`<image>`, Atom `icon`/`logo`).
+
+Titles, GUIDs, Atom IDs and dates did not change. `scripts/fixtures/feed-identity.json` holds them as they were before this change, and `scripts/feed-unit.mjs` compares every feed variant against it.
 
 ## Feeds by topic
 

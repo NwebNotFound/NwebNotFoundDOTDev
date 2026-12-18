@@ -21,10 +21,12 @@ GIF = bytes.fromhex("47494638396101000100800000ffd23f00000021f90401000000002c000
 TS = "window.turnstile={render(h,o){const i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';i.value='mock-token';h.append(i);o&&o.callback&&o.callback('mock-token');return 'w'},reset(){},remove(){}};"
 
 
-def ctx_for(br, width=1280, height=800, signed=False, motion="no-preference", wins=None, gb_post=None, js=True, touch=False):
-    c = br.new_context(viewport={"width": width, "height": height}, reduced_motion=motion, java_script_enabled=js, **({"has_touch": True, "is_mobile": True} if touch else {}))
+def ctx_for(br, width=1280, height=800, signed=False, motion="no-preference", wins=None, gb_post=None, js=True, touch=False, scheme="light"):
+    c = br.new_context(viewport={"width": width, "height": height}, reduced_motion=motion, java_script_enabled=js, color_scheme=scheme, **({"has_touch": True, "is_mobile": True} if touch else {}))
     c.add_init_script("localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','%s');%s" % (
         "me" if signed else "gast", "" if wins is None else "localStorage.setItem('nwebos.wins', %s);" % json.dumps(json.dumps(wins))))
+    if scheme == "dark":   # the desktop's own night (summer-theme.js), not only the system scheme
+        c.add_init_script("localStorage.setItem('summer-theme','summer-night');")
     if signed:
         n, v = COOKIE.split("=", 1)
         # a German device: an English context of this account in the same script must not turn its unprefixed addresses English
@@ -944,6 +946,59 @@ def inline_player(br):
     print("PASS Chirp inline player: native audio dressed with play, position and clock, keyboard play")
 
 
+def chirp_article(br):
+    """A news article (/chirp/post/<id>, 18 Dec): what an RSS item opens. One entry in its own window with title, byline,
+    picture, text and a link into Chirp, nothing of the timeline (no other rows, visitor posts or replies). 1280 and 390,
+    DE and EN, day and night, and without JavaScript; the link into Chirp opens the Chirp window at that post."""
+    c = ctx_for(br); pg = c.new_page()
+    pg.goto(f"https://{H}/chirp", wait_until="load")
+    rid = chirp(pg).locator(".ch-row[data-entry^='release-']").filter(has=pg.locator(".ch-ti", has_text="Chirp-Quelle")).first.get_attribute("data-entry")
+    close_static_context(c)
+    assert rid and rid.startswith("release-"), rid
+    for width, height, touch in ((1280, 800, False), (390, 844, True)):
+        for en in (False, True):
+            for scheme in ("light", "dark"):
+                c = ctx_for(br, width, height, touch=touch, scheme=scheme); pg = c.new_page()
+                pg.goto(f"https://{H}{'/en' if en else ''}/chirp/post/{rid}", wait_until="load")
+                win = pg.locator(".win:has(.cpost)")
+                expect(win).to_have_count(1)
+                expect(pg.locator(".win:visible")).to_have_count(1)
+                art = win.locator("article.cp-art")
+                expect(art.locator("h1")).to_have_text("Chirp-Quelle")
+                expect(art.locator(".cp-meta")).to_have_text(f"NwebOS · {'3 Nov 2026' if en else '03.11.2026'}")
+                expect(art.locator(".cp-text p")).to_have_count(1)
+                expect(art.locator(".cp-fig img")).to_be_visible()
+                assert art.locator(".cp-fig img").evaluate("i => i.complete && i.naturalWidth === 1200"), "the share picture loads"
+                expect(art.locator(".cp-more a")).to_have_text("More in Chirp ›" if en else "Mehr in Chirp ›")
+                # nothing else: no timeline rows, groups, visitor posts, replies, composer or profile
+                expect(win.locator(".ch-row, .ch-grp, .ch-v, .ch-thread, .ch-compose, .ch-pp, .ch-tabs")).to_have_count(0)
+                assert win.locator(".wc").evaluate("e => e.scrollWidth <= e.clientWidth + 1"), "no sideways scrolling in the window"
+                assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert pg.url.endswith(f"/chirp/post/{rid}"), pg.url
+                # 11px floor for every text in the article
+                assert art.evaluate("a => [...a.querySelectorAll('*')].every(e => !e.textContent.trim() || parseFloat(getComputedStyle(e).fontSize) >= 11)")
+                if scheme == "dark":
+                    assert pg.evaluate("document.documentElement.dataset.theme === 'summer-night'"), "night theme"
+                shot(pg, f"chirp-article-{width}-{'en' if en else 'de'}-{'night' if scheme == 'dark' else 'day'}.png")
+                if width == 1280 and not en and scheme == "light":
+                    expect(win.locator(".tt")).to_have_text("Chirp-Quelle")
+                    art.locator(".cp-more a").click()
+                    expect(chirp(pg).locator(f'.ch-row.is-post[data-entry="{rid}"]')).to_be_visible()
+                    assert f"post={rid}" in pg.url, pg.url
+                close_static_context(c)
+    # without JavaScript: the article is the page, the desktop's other windows are not shown
+    for en in (False, True):
+        c = ctx_for(br, 390, 844, js=False); pg = c.new_page()
+        pg.goto(f"https://{H}{'/en' if en else ''}/chirp/post/{rid}", wait_until="load")
+        expect(pg.locator("#apps > section.app:visible")).to_have_count(1)
+        expect(pg.locator("#app-chirp-post h1")).to_have_text("Chirp-Quelle")
+        expect(pg.locator("#app-chirp-post .cp-meta")).to_be_visible()
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        shot(pg, f"chirp-article-nojs-390-{'en' if en else 'de'}.png")
+        close_static_context(c)
+    print("PASS Chirp article: one entry per window (title, byline, picture, text, More in Chirp), no timeline, visitor posts or replies; 1280 and 390, DE/EN, day/night, no JS; More in Chirp opens the post")
+
+
 def tray_account(br):
     for signed in (False, True):
         for en in (False, True):
@@ -1024,6 +1079,7 @@ if __name__ == "__main__":
             guestbook_replies(br)
             official_replies(br)
             inline_player(br)
+            chirp_article(br)
             tray_account(br)
             start_menu_short(br)
         finally:

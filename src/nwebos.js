@@ -68,6 +68,9 @@ export const EXTRA = [
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
   { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
   { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 586, x: 240, y: 30 },
+  // One news entry as an article (src/nwebos-apps.js newsPost): what an RSS item links to. The worker resolves the ID
+  // against the public timeline; percent-encoded slugs name entries without a permanent ID.
+  { k: "chirp-post", icon: "chirp", re: /^\/chirp\/post\/((?:[\w.:-]|%[0-9A-Fa-f]{2}){1,240})$/, de: "Chirp-Beitrag", en: "Chirp post", w: 620, h: 600, x: 300, y: 28 },
   { k: "profile", icon: "profile", path: "/profile", de: "Mein Profil", en: "My profile", w: 820, h: 646, x: 260, y: 30 },
   { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 606, x: 340, y: 20 },
   { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 606, x: 340, y: 20 },   // /writing/<slug> (not a chapter): routed by the worker
@@ -259,7 +262,7 @@ function searchIndex(lang, admin = false, pixelwand = false, game = null) {
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
-export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null } = {}) {
+export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null, news = null } = {}) {
   lang = lang === "en" ? "en" : "de";
   const t = T[lang];
   const cur = ALL.find((a) => a.k === app) || null;
@@ -282,7 +285,11 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
     const edit = admin && EDIT_AT[a.k];
     const { module, w, h, x, y } = pixelwand && a.k === "soon"
       ? { module: "/design/nwebos-pixelwand-mount.js", w: 1000, h: 640, x: 140, y: 40 } : a;
-    return `<section class="app"${isCur && profile ? ` data-sub="/@${profile.handle}"` : ""}${a.k === "admin" && owner ? " data-owner" + (pixelwand === "public" ? " data-pixel-admin" : "") : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}">${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
+    // A news article is one entry and nothing else, also for a reader's article view and without JS: the desktop's other
+    // windows stay in the page for the shell (it copies their contents into windows) but are hidden.
+    // Its own heading is the article's h1, so the no-JS window heading would only repeat it (and read as a second title).
+    const aside = app === "chirp-post" && !isCur ? " hidden" : "", ownHead = a.k === "chirp-post" ? " hidden" : "";
+    return `<section class="app"${aside}${isCur && profile ? ` data-sub="/@${profile.handle}"` : ""}${a.k === "admin" && owner ? " data-owner" + (pixelwand === "public" ? " data-pixel-admin" : "") : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}"${ownHead}>${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
   const sections = ordered.filter((a) => content[a.k] !== undefined).map(sec).join("\n");
   // routes the shell may open without a full page load (fetches their section from the address)
   const routes = ALL.filter((a) => a.path).map((a) => [a.k, a.path]);
@@ -311,12 +318,15 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
   const alt = (l) => `https://${MAIN_HOST}${href(l, path)}`;
   // Only public posts have share metadata. Keep draft artwork, text and preview tokens out of the head.
   const post = app === "blog-post" && article?.status === "published" ? article : null;
-  const cardKey = status === 200 && profile ? profile.card : status === 200 && Object.hasOwn(SHARE, app) ? app : "home", card = SHARE[cardKey][lang];
+  // A news article (/chirp/post/<id>): { title, desc, card, author, published } from the worker. Its share card is its source's.
+  const item = app === "chirp-post" && status === 200 && news ? news : null;
+  const cardKey = item && Object.hasOwn(SHARE, item.card) ? item.card : status === 200 && profile ? profile.card : status === 200 && Object.hasOwn(SHARE, app) ? app : "home", card = SHARE[cardKey][lang];
   const story = (app === "chapter" || app === "text") && status === 200 && winTitle;
-  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : profile ? profile.bio : card.desc;
+  const desc = story ? (lang === "en" ? "Writing by Nils" : "Texte von Nils") : post ? post.summary?.trim() || (post.lang === "en" ? "A blog post by Nils." : "Ein Blogbeitrag von Nils.") : item ? item.desc : profile ? profile.bio : card.desc;
   const share = story ? `<meta property="og:type" content="article"><meta name="author" content="Nils">
 <meta property="og:url" content="https://${MAIN_HOST}/${lang === "en" ? "en" : "de"}${esc(path)}">` :
-    app !== "blog-post" ? `<meta property="og:type" content="website"><meta property="og:url" content="${alt(lang)}">
+    app !== "blog-post" ? `${item ? `<meta property="og:type" content="article"><meta name="author" content="${esc(item.author)}">
+<meta property="article:published_time" content="${esc(item.published)}">` : `<meta property="og:type" content="website">`}<meta property="og:url" content="${alt(oneLang || lang)}">
 <meta property="og:image" content="https://${MAIN_HOST}/design/share/${cardKey}-${lang}.jpg?v=${AV}">
 <meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${esc(card.head)}. ${esc(card.line)}">
@@ -344,7 +354,7 @@ ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><
 ${profile ? `<link rel="alternate" type="application/rss+xml" title="${esc(profile.name)} · Chirp" href="${esc(profile.feed)}">` : ""}<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What’s new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
-<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : story || title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : item ? item.title : story || title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:site_name" content="NwebOS">${share}
 ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}">` : ""}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>
