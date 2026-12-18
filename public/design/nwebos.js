@@ -353,7 +353,7 @@
   var restoringWindows = new Map();
   function save() {
     var list = [];
-    open.forEach(function (o, k) { if (!APPS[k] || privateReader(APPS[k]) || k === "notfound" || k === "blog-edit" || k === "admin") return;   /* the editor is admin-only: never restored (Gatekeeper #119) */ list.push({ k: k, p: APPS[k].dataset.path || "", q: k === "chirp" ? APPS[k].dataset.q || "" : undefined, x: parseFloat(o.el.style.getPropertyValue("--x")) || 0, y: parseFloat(o.el.style.getPropertyValue("--y")) || 0, w: parseFloat(o.el.style.width) || o.el.offsetWidth, h: parseFloat(o.el.style.height) || o.el.offsetHeight, min: o.el.classList.contains("min"), max: o.el.classList.contains("max"), z: +o.el.style.zIndex || 0 }); });
+    open.forEach(function (o, k) { if (!APPS[k] || privateReader(APPS[k]) || k === "notfound" || k === "blog-edit" || k === "admin") return;   /* the editor is admin-only: never restored (Gatekeeper #119) */ list.push({ k: k, p: APPS[k].dataset.path || "", q: k === "chirp" ? APPS[k].dataset.q || "" : undefined, x: parseFloat(o.el.style.getPropertyValue("--x")) || 0, y: parseFloat(o.el.style.getPropertyValue("--y")) || 0, w: parseFloat(o.el.style.width) || o.el.offsetWidth, h: parseFloat(o.el.style.height) || o.el.offsetHeight, min: o.el.classList.contains("min"), max: o.el.classList.contains("max"), fit: o.el.dataset.fill === "auto" ? 1 : undefined, z: +o.el.style.zIndex || 0 }); });
     // A quick reload while restoring must not silently drop slower windows.
     restoringWindows.forEach(function (w) {
       if (keepDesktop) w.min = true;
@@ -1172,12 +1172,36 @@
     var maxY = workspaceHeight() - h - gap;
     return [Math.max(0, Math.min(x, innerWidth - Math.min(w, innerWidth) - gap)), Math.max(0, Math.min(y, maxY))];
   }
+  /* Picture windows (the Gallery, data-fill) open as big as the screen allows, beside the desktop icons, and fill the
+     workspace on an upright tablet or a narrow screen. They follow a rotation until the visitor moves, resizes or
+     maximises them by hand (data-fill="auto" until then). */
+  function iconEdge() {
+    var right = 0;
+    [].slice.call(document.querySelectorAll("#desk .dicons > *")).forEach(function (i) {
+      var r = i.getBoundingClientRect();
+      if (r.width && r.left < innerWidth / 2) right = Math.max(right, r.right);
+    });
+    return right ? Math.round(right) + 12 : 186;   // before the desktop shows: two icon columns
+  }
+  function fillGeom() {
+    var ws = workspaceHeight(), x0 = iconEdge(), room = innerWidth - x0 - 16;
+    if (innerHeight > innerWidth || room < 760 || ws < 440) return { max: true };
+    var w = Math.min(room, 1480), h = Math.min(ws - 20, 1040);
+    return { max: false, w: w, h: h, x: x0 + Math.round((room - w) / 2), y: Math.max(0, Math.round((ws - h) / 2)) };
+  }
+  function refill(o) {
+    var g = fillGeom(), el = o.el;
+    el.classList.toggle("max", !!g.max);
+    if (!g.max) { el.style.width = g.w + "px"; el.style.height = g.h + "px"; el.style.setProperty("--x", g.x + "px"); el.style.setProperty("--y", g.y + "px"); }
+    if (o.mxSet) o.mxSet();
+  }
   // The workspace changes size when a phone rotates, browser zoom changes or the taskbar grows.
   // Keep the requested window size for a larger screen, but move its controls back into reach.
   if (window.ResizeObserver) new ResizeObserver(function (entries) {
     var bounds = entries[0].contentRect;
     if (PHONE() || !bounds.width || !bounds.height) return;
     open.forEach(function (o) {
+      if (o.el.dataset.fill === "auto") { refill(o); return; }
       var style = o.el.style;
       var x = parseFloat(style.getPropertyValue("--x")) || 0, y = parseFloat(style.getPropertyValue("--y")) || 0;
       style.setProperty("--x", Math.max(0, Math.min(x, bounds.width - parseFloat(style.width))) + "px");
@@ -1241,6 +1265,8 @@
     var w = opt.w || +(src && src.dataset.w || 360), h = opt.h || +(src && src.dataset.h || 220);
     var dxy = src && src.dataset.x ? [+src.dataset.x, +src.dataset.y] : null;
     var d = opt.pos || (OSS && dxy) || DEF[k] || dxy || [120 + 30 * (seq % 8), 60 + 24 * (seq % 8)]; seq++;
+    var fill = !!(src && src.hasAttribute("data-fill") && (opt.fill || !opt.restore && !opt.pos && !opt.w));
+    if (fill && !PHONE()) { var fg = fillGeom(); if (fg.max) opt.max = true; else { w = fg.w; h = fg.h; d = [fg.x, fg.y]; opt.pos = d; } }
     if (src && src.dataset.menu === "no") opt.menu = false;
     // Only allocate a menu row when an app contributes commands of its own.
     var hasMenu = opt.menu !== false && !!L.menu && !!MENUS && !!(MENUS.defs[k] || src && src.dataset.edit);
@@ -1292,9 +1318,10 @@
     var edb = $(".wb.ed", el); if (edb) edb.onclick = edit;
     $(".mn", el).onclick = function (e) { minimize(k, false, e.detail > 0); };
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
-    function toggleMax() { el.classList.toggle("max"); mxSet(); save(); windowControl(k); }
+    function toggleMax() { el.classList.toggle("max"); delete el.dataset.fill; mxSet(); save(); windowControl(k); }
     mxb.onclick = function (e) { toggleMax(); if (e.detail) backToContent(el); };
-    rec.edit = edit; rec.toggleMax = toggleMax;
+    rec.edit = edit; rec.toggleMax = toggleMax; rec.mxSet = mxSet;
+    if (fill) el.dataset.fill = "auto";
     var menuBar = $(".wm", el);
     if (menuBar) {
       bindWindowMenus(menuBar, k, el);
@@ -1347,7 +1374,7 @@
           el.style.setProperty("--y", Math.max(0, Math.min(wins.clientHeight - h0, y0 + dy)) + "px");
         }
       };
-      var up = function () { handle.removeEventListener("pointermove", mv); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); save(); };
+      var up = function (ev) { handle.removeEventListener("pointermove", mv); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up); if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 3) delete el.dataset.fill; save(); };
       handle.addEventListener("pointermove", mv); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
     });
   }
@@ -2453,7 +2480,9 @@
   var homeEntry = atDesk && !deep && (!navigation || navigation.type === "navigate");
   sessionWindows.sort(function (a, b) { return a.z - b.z; }).forEach(function (w) {
     if (w.k === "blog-edit" || w.k === "admin") return;
-    var opt = { quiet: true, noPush: true, pos: [w.x, w.y], w: w.w, h: w.h, max: w.max };
+    var opt = { quiet: true, noPush: true, pos: [w.x, w.y], w: w.w, h: w.h, max: w.max, fill: !!w.fit };
+    // Saved before picture windows followed the screen: a Gallery still at its old default width counts as untouched.
+    if (w.fit == null && APPS[w.k] && APPS[w.k].hasAttribute("data-fill") && !w.max && +APPS[w.k].dataset.w === w.w) opt.fill = true;
     if (w.k === deep) {
       if (w.p === APPS[deep].dataset.path) deepOptions = opt;
       return;  // the current address wins, even if the previous article was different

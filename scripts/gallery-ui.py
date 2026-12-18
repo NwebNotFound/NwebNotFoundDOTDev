@@ -119,9 +119,11 @@ def run(p):
     check(pg.evaluate("getComputedStyle(document.querySelector('#wins .gv-img')).imageRendering") == "pixelated", "pixel art is not smoothed")
     check(pg.locator("#wins .gv-stage").get_attribute("data-zoom") == "fit", "picture starts fitted")
     shot(pg, "1280-de-day-viewer")
+    hist = pg.evaluate("history.length")
     pg.keyboard.press("ArrowRight")
     pg.wait_for_url("**/gallery/nwebos/hillside-studio-night")
     check("bei Nacht" in pg.locator("#wins .gv-info h1").inner_text(), "→ next picture")
+    check(pg.evaluate("history.length") == hist, "paging replaces the history entry (Back leaves the picture)")
     pg.keyboard.press("ArrowLeft")
     pg.wait_for_url("**/gallery/nwebos/hillside-studio-day")
     check(pg.evaluate("window.__keep") == 1, "← previous picture, still no page load")
@@ -161,10 +163,23 @@ def run(p):
     pg.keyboard.press("ArrowRight")
     pg.wait_for_url("**/hillside-studio-night")
     pg.go_back()
-    pg.wait_for_url("**/gallery/nwebos/hillside-studio-day")
+    pg.wait_for_url("**/gallery/nwebos")
     pg.wait_for_timeout(200)
-    check("Studio am Hang" == pg.locator("#wins .gv-info h1").inner_text().strip() and pg.evaluate("window.__keep") == 1, "browser Back shows the previous picture in the window")
-    pg.click("#wins [data-gv-up]")
+    check(pg.locator("#wins .gal-grid li").count() == 8 and pg.evaluate("window.__keep") == 1, "browser Back from a picture shows its folder in the window")
+    pg.go_forward()
+    pg.wait_for_url("**/hillside-studio-night")
+    ready(pg, viewer=True)
+    pg.click("#wins [data-gv-stage]")
+    pg.keyboard.press("+")
+    pg.keyboard.press("Escape")
+    check(pg.locator("#wins .gv-stage").get_attribute("data-zoom") == "fit" and pg.locator("#wins .gv").count() == 1, "Escape first undoes the zoom")
+    pg.keyboard.press("Escape")
+    pg.wait_for_url("**/gallery/nwebos")
+    check(pg.locator("#wins .win .gal-grid").count() == 1, "then Escape goes to the folder, the window stays open")
+    pg.click("#wins .gal-grid a[href='/gallery/nwebos/hillside-studio-day']")
+    pg.wait_for_url("**/gallery/nwebos/hillside-studio-day")
+    ready(pg, viewer=True)
+    pg.click("#wins [data-gal-up]")
     pg.wait_for_url("**/gallery/nwebos")
     check(pg.locator("#wins [data-gal-favs]").is_visible(), "favourites folder appears")
     pg.click("#wins [data-gal-favs] a")
@@ -181,6 +196,13 @@ def run(p):
     # copy link, wallpaper, download on the e2e picture (a real reload: direct address)
     pg.goto(SITE + "/gallery/cyberpunk/e2e-neon")
     ready(pg, viewer=True)
+    check(pg.locator("#wins [data-gv-share]").is_hidden(), "secondary actions sit in the More menu")
+    pg.click("#wins .gv-more summary")
+    check(pg.locator("#wins [data-gv-share]").is_visible() and pg.locator("#wins a[data-gv-dl]").is_visible(), "More opens with Copy link and Download")
+    pg.keyboard.press("Escape")
+    check(pg.locator("#wins [data-gv-share]").is_hidden() and pg.evaluate("document.activeElement.matches('.gv-more summary')") and pg.locator("#wins .gv").count() == 1,
+          "Escape closes More (focus on More, the picture stays)")
+    pg.click("#wins .gv-more summary")
     pg.click("#wins [data-gv-share]")
     pg.wait_for_timeout(300)
     try:
@@ -188,6 +210,8 @@ def run(p):
     except Exception:
         clip = ""
     check(clip.endswith("/gallery/cyberpunk/e2e-neon"), f"copy link ({clip})")
+    check(pg.locator("#wins .gv-more[open]").count() == 0, "an action closes More")
+    pg.click("#wins .gv-more summary")
     pg.click("#wins [data-gv-wall]")
     check(pg.evaluate("localStorage.getItem('nwebos.wallpaper')") == "gp:cyberpunk/e2e-neon"
           and pg.evaluate("document.querySelector('#desk .desktop-scene').dataset.paper") == "gallery", "set as wallpaper (pixel picture)")
@@ -199,6 +223,7 @@ def run(p):
     pg.goto(SITE + "/gallery/nwebos/meadow-day")
     ready(pg, viewer=True)
     check(pg.locator("#wins a[data-gv-dl]").count() == 0, "no download unless allowed")
+    pg.click("#wins .gv-more summary")
     pg.click("#wins [data-gv-wall]")
     check(pg.evaluate("localStorage.getItem('nwebos.wallpaper')") == "meadow" and pg.evaluate("document.querySelector('#desk .desktop-scene').dataset.paper") == "meadow", "a built-in picture picks the matching desktop paper")
     # Start menu and search
@@ -225,9 +250,13 @@ def run(p):
                     shot(pg, f"{tag}-root")
                 pg.goto(SITE + pre + "/gallery/nwebos/hillside-studio-night")
                 ready(pg, viewer=True)
-                txt = pg.locator("#wins .gv-info").inner_text()
+                # On a phone the info starts closed (a sheet behind the Info button): the text is in the page all the same.
+                txt = pg.locator("#wins .gv-info").text_content() + pg.locator("#wins .gal-status").text_content()
                 check(("Picture 4 of 8" in txt and "13 December 2026" in txt) if lang == "en" else ("Bild 4 von 8" in txt and "13. Dezember 2026" in txt), f"{tag}: viewer text and date in the page language")
+                rows = pg.evaluate("(() => { const c = [...document.querySelectorAll('#wins .gv-tools > *')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return c.length ? Math.round((Math.max(...c) - Math.min(...c)) / 20) + 1 : 0; })()")
+                check(rows == 1, f"{tag}: the toolbar is one row ({rows})")
                 if width < 700:
+                    check(pg.locator("#wins [data-gv-infopane]").is_hidden() and pg.locator("#wins [data-gv-info]").get_attribute("aria-pressed") == "false", f"{tag}: the info starts closed on a phone")
                     small = pg.evaluate("[...document.querySelectorAll('#wins .gv-tools .xpbtn')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length")
                     check(small == 0, f"{tag}: viewer buttons are 44 px targets")
                 if not (lang == "de" and not night and width == 1280):
@@ -257,6 +286,81 @@ def run(p):
     check(not hidden and pg.locator(".dicon[data-open='gallery']").count() == 1, f"390x340 landscape: Gallery icon, every shortcut and the cat tappable {hidden}")
     shot(pg, "desktop-390x340-landscape-studio")
     close(ctx)
+    browser.close()
+    webkit(p)
+
+
+def webkit(p):
+    """5. iPhone Safari (WebKit, mobile): fullscreen is not available there, the picture must still show; held sideways
+    the picture keeps most of the window; thumbnails stay inside their frames. Skipped when WebKit is not installed."""
+    try:
+        browser = p.webkit.launch()
+    except Exception as e:
+        print(f"  - WebKit not available, skipped ({str(e).splitlines()[0][:80]})")
+        return
+    for (w, h) in ((390, 844), (844, 390), (667, 375)):
+        tag = f"webkit {w}x{h}"
+        ctx = browser.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True, reduced_motion="reduce", locale="en-GB")
+        ctx.add_init_script("localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','me')")
+
+        def proxy(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != HOST:
+                return route.abort()
+            headers = {k: v for k, v in route.request.all_headers().items() if not k.startswith(":")}
+            headers.update({"host": "mc.nwebnotfound.dev", "x-nnf-test-host": HOST})
+            route.fulfill(response=route.fetch(url=BASE + url.path + ("?" + url.query if url.query else ""), headers=headers, max_redirects=0))
+        ctx.route("**/*", proxy)
+        pg = ctx.new_page()
+        pg.goto(SITE + "/en/gallery/nwebos")
+        ready(pg)
+        bad = pg.evaluate("""[...document.querySelectorAll('#wins .gal-th')].filter(f => { const b = f.getBoundingClientRect(), i = f.querySelector('img');
+            if (!i) return false; const r = i.getBoundingClientRect(); return r.width < 4 || r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1; }).length""")
+        check(bad == 0, f"{tag}: every thumbnail stays inside its frame ({bad})")
+        pg.goto(SITE + "/en/gallery/nwebos/meadow-day")
+        ready(pg, viewer=True)
+        pg.wait_for_timeout(300)
+        m = pg.evaluate("""() => { const i = document.querySelector('#wins .gv-img'), s = document.querySelector('#wins .gv-stage'), c = document.querySelector('#wins .win .wc');
+            const r = (e) => e.getBoundingClientRect();
+            return { hidden: i.hidden || getComputedStyle(i).display === 'none', iw: r(i).width, ih: r(i).height, sh: r(s).height, ch: r(c).height,
+                fs: !!document.fullscreenEnabled, fullBtn: !!document.querySelector('#wins button[data-gv-full]:not([hidden])') }; }""")
+        check(not m["hidden"] and m["iw"] > 100 and m["ih"] > 60, f"{tag}: the picture shows ({m['iw']:.0f}x{m['ih']:.0f}, fullscreen {m['fs']})")
+        if w > h:
+            check(m["sh"] >= 0.68 * h, f"{tag}: the stage has most of the screen height ({m['sh']:.0f} of {h})")
+        else:
+            # Paging never moves the toolbar: Next stays under the thumb whatever the shape of the picture.
+            ys = []
+            for _ in range(3):
+                ys.append(round(pg.locator("#wins .gv-tools").bounding_box()["y"]))
+                pg.locator("#wins a[data-gv-next]").tap()
+                pg.wait_for_timeout(250)
+            check(len(set(ys)) == 1, f"{tag}: the toolbar stays put while paging {ys}")
+            # A double tap zooms in and back (read from the pointer events, not dblclick).
+            sb = pg.locator("#wins .gv-stage").bounding_box()
+            for _ in range(2):
+                pg.touchscreen.tap(sb["x"] + sb["width"] / 2, sb["y"] + sb["height"] / 2)
+                pg.wait_for_timeout(120)
+            pg.wait_for_timeout(150)
+            check(pg.locator("#wins .gv-stage").get_attribute("data-zoom") != "fit", f"{tag}: a double tap zooms in")
+            pg.locator("#wins [data-gv-zoom='fit']").tap()
+            pg.locator("#wins [data-gv-show]").tap()
+            st = pg.evaluate("(() => { const b = document.querySelector('#wins [data-gv-show]'); return [b.getAttribute('aria-pressed'), getComputedStyle(b).backgroundImage, b.querySelector('use').getAttribute('href')]; })()")
+            check(st[0] == "true" and st[1] == "none" and st[2].endswith("#i-c-pause"), f"{tag}: a running slideshow shows as pressed with a pause icon {st}")
+            pg.locator("#wins [data-gv-show]").tap()
+        shot(pg, f"webkit-{w}x{h}-viewer")
+        # Full screen: iPhone Safari has no Fullscreen API, so the window covers the screen itself.
+        if w > h:
+            pg.locator("#wins .gv-tools .gv-fullb").tap()
+        else:
+            pg.locator("#wins .gv-more summary").tap()
+            pg.locator("#wins .gv-mi[data-gv-full]").tap()
+        pg.wait_for_timeout(300)
+        f = pg.evaluate("(() => { const i = document.querySelector('#wins .gv-img').getBoundingClientRect(), s = document.querySelector('#wins .gv-stage').getBoundingClientRect(); return { fs: !!document.fullscreenElement, imm: !!document.querySelector('#wins .win.gv-imm'), sh: s.height, sw: s.width }; })()")
+        check((f["fs"] or f["imm"]) and f["sh"] >= h - 4 and f["sw"] >= w - 8, f"{tag}: Full screen gives the picture the whole screen {f}")
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(200)
+        check(pg.locator("#wins .win.gv-imm").count() == 0 and pg.locator("#wins .gv").count() == 1, f"{tag}: Escape leaves full screen, the picture stays")
+        close(ctx)
     browser.close()
 
 
