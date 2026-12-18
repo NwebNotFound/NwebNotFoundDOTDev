@@ -47,6 +47,9 @@
     const empty = $(".nohit", bl);
     empty.hidden = count > 0;
     $(".journal-filter",bl).hidden = !names.length;
+    bl.classList.toggle("fl", names.length > 0);
+    const status = $("[data-ie-status]", bl), total = $$("[data-q]", bl).length;
+    if (status) status.textContent = (names.length ? count + T(" von ", " of ") : "") + total + " " + T(total === 1 ? "Beitrag" : "Beiträge", total === 1 ? "post" : "posts");
     $("[data-blog-heading]", bl).textContent = names.join(" · ");
     $("[data-blog-count]", bl).textContent = count + " " + T(count === 1 ? "Beitrag" : "Beiträge", count === 1 ? "post" : "posts");
     // A one-post blog needs no toolbar. A bookmarked search must still be editable.
@@ -79,6 +82,118 @@
     }
     filter(bl, true);
   }
+  /* ---------- Blog browser (T-100): Back / Forward / Refresh / Home and the address bar ----------
+     The Blog list and the post reader are one browser frame. Their in-window history is the list of blog addresses this
+     tab visited (sessionStorage), kept in step with the real address: the shell reports every address change
+     (nwebos:nav), the browser's own Back and Forward arrive as popstate. Going back to an address that is one step
+     behind counts as Back, one step ahead as Forward, anything else starts a new branch, like a browser. */
+  var IE_KEY = "nwebos.blog.hist", ieHist = { s: [], i: -1 }, ieMove = 0;
+  try { var ieSaved = JSON.parse(sessionStorage.getItem(IE_KEY) || "null"); if (ieSaved && Array.isArray(ieSaved.s) && ieSaved.i < ieSaved.s.length) ieHist = ieSaved; } catch (e) {}
+  var BLOG_URL = /^\/(?:(?:de|en)\/)?blog(?:\/(?!admin$|feed\.xml$)[a-z0-9-]+)?$/;
+  function ieSave() { try { sessionStorage.setItem(IE_KEY, JSON.stringify(ieHist)); } catch (e) {} }
+  function ieTrack(replace) {
+    if (!BLOG_URL.test(location.pathname) || /[?&]preview=/.test(location.search)) { iePaint(); return; }
+    var u = location.pathname + location.search, s = ieHist.s, i = ieHist.i;
+    if (s[i] === u) { /* same entry */ }
+    else if (ieMove < 0 && s[i - 1] === u || !ieMove && s[i - 1] === u && s[i + 1] !== u) ieHist.i--;
+    else if (ieMove > 0 && s[i + 1] === u || !ieMove && s[i + 1] === u) ieHist.i++;
+    else if (replace && i >= 0) s[i] = u;
+    else { ieHist.s = s.slice(0, i + 1).concat(u).slice(-50); ieHist.i = ieHist.s.length - 1; }
+    ieMove = 0;
+    ieSave(); iePaint();
+  }
+  /* A window's own address: the list with its filters, a post with its path (never a preview token). */
+  function ieAddress(root) {
+    var en = EN, pre = en ? "/en" : "";
+    if (root.classList.contains("bl")) return pre + "/blog" + (($("#app-blog") || {}).dataset?.q || "");
+    var sec = $("#app-blog-post");
+    return pre + (sec ? sec.dataset.path : "/blog/" + root.dataset.read);
+  }
+  function iePaint() {
+    $$("#wins .win .ieb").forEach(function (root) {
+      var back = $('[data-ie="back"]', root), fwd = $('[data-ie="fwd"]', root), field = $(".ie-addr input", root);
+      if (back && back.tagName === "BUTTON") back.disabled = ieHist.i <= 0;
+      if (fwd) fwd.disabled = ieHist.i < 0 || ieHist.i >= ieHist.s.length - 1;
+      if (field && document.activeElement !== field) field.value = location.host + ieAddress(root);
+    });
+  }
+  /* Open a blog address in the frame. The list keeps one window: its filters are its address (no request). */
+  function ieGo(url, fresh) {
+    var u = new URL(url, location.href);
+    if (u.origin !== location.origin) return;
+    var bare = u.pathname.replace(/^\/(?:de|en)(?=\/)/, ""), sec = $("#app-blog");
+    if (bare === "/blog" && sec && !fresh) {
+      sec.dataset.q = u.search;
+      return Promise.resolve(NwebOS.open(u.pathname)).then(function () { $$("#wins .bl").forEach(restoreBlog); ieTrack(); });
+    }
+    return Promise.resolve(NwebOS.open(u.pathname + u.search, { fresh: !!fresh }));
+  }
+  function ieStep(d) {
+    var to = ieHist.s[ieHist.i + d];
+    if (!to) return false;
+    ieMove = d;
+    ieGo(to);
+    return true;
+  }
+  if (window.NwebOS) NwebOS.blogBrowser = { back: function () { return ieStep(-1); }, forward: function () { return ieStep(1); }, history: function () { return { s: ieHist.s.slice(), i: ieHist.i }; } };
+  document.addEventListener("nwebos:nav", function (e) { ieTrack(!!(e.detail && e.detail.replace)); });
+  window.addEventListener("popstate", function () { setTimeout(ieTrack, 0); });
+  // Capture phase: these links and buttons are the browser's, not the desktop's generic "open the link's window".
+  window.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".ieb .ie-tb [data-ie]");
+    if (!b || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); e.stopPropagation();
+    if (b.disabled) return;
+    var root = b.closest(".ieb"), k = b.dataset.ie;
+    if (k === "back" && !ieStep(-1)) ieGo(b.getAttribute("href") || (EN ? "/en" : "") + "/blog");
+    else if (k === "fwd") ieStep(1);
+    else if (k === "reload") ieGo(ieAddress(root), true);
+    else if (k === "home") {
+      ieGo((EN ? "/en" : "") + "/blog");
+    }
+  }, true);
+  // The address bar takes a blog address, any page of this site ("/chirp") or search words for the blog.
+  function ieTarget(value) {
+    var raw = String(value || "").trim().slice(0, 200), home = (EN ? "/en" : "") + "/blog";
+    if (!raw) return home;
+    var v = raw.replace(/^https?:\/\//i, ""), host = /^([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?=\/|$)/i.exec(v);
+    var ours = host && (host[1] === location.hostname || /(^|\.)nwebnotfound\.dev$/i.test(host[1]));
+    if (host && !ours) return home + "?q=" + encodeURIComponent(raw.slice(0, 100));
+    if (host) v = v.slice(host[0].length) || "/";
+    if (!host && /^(?:(?:de|en)\/)?blog(?:[/?#]|$)/.test(v)) v = "/" + v;
+    var m = /^\/(?:(de|en)\/)?blog(?:\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?))?\/?(\?[^#]*)?(?:#.*)?$/.exec(v);
+    if (m) {
+      var base = m[1] ? "/" + m[1] + "/blog" : home;
+      if (m[2]) return ["admin", "feed", "rss"].indexOf(m[2]) >= 0 ? base : base + "/" + m[2];
+      var q = new URLSearchParams(m[3] || ""), keep = new URLSearchParams();
+      ["q", "topic", "tag", "month"].forEach(function (k) { if (q.get(k)) keep.set(k, q.get(k).slice(0, 100)); });
+      return base + (keep.toString() ? "?" + keep : "");
+    }
+    if ((host || v.charAt(0) === "/") && /^\/[a-z0-9@/_.?=&%-]*$/i.test(v) && v.slice(0, 2) !== "//") return v;
+    return home + "?q=" + encodeURIComponent(raw.slice(0, 100));
+  }
+  document.addEventListener("submit", function (e) {
+    var f = e.target.closest(".ieb .ie-addr");
+    if (!f) return;
+    e.preventDefault();
+    var field = $("input", f), to = ieTarget(field.value);
+    field.blur();
+    var path = to.split("?")[0], bare = path.replace(/^\/(?:de|en)(?=\/)/, "");
+    // Another language's address loads that page (the shell keeps one language per page).
+    if (/^\/(de|en)\//.test(path) && (path.indexOf("/en/") === 0) !== EN) { location.href = to; return; }
+    if (BLOG_URL.test(path)) ieGo(to);
+    else if (bare === "/" || bare === "") location.href = to;
+    else NwebOS.open(to);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !e.target.matches || !e.target.matches(".ieb .ie-addr input")) return;
+    // Esc puts back the address the window shows; a second Esc closes the window as usual.
+    var shown = location.host + ieAddress(e.target.closest(".ieb"));
+    if (e.target.value === shown) return;
+    e.stopPropagation(); e.preventDefault();
+    e.target.value = shown; e.target.select();
+  }, true);
+  document.addEventListener("focusin", function (e) { if (e.target.matches && e.target.matches(".ieb .ie-addr input")) setTimeout(function () { e.target.select(); }, 0); });
   window.addEventListener("popstate", function () {
     if (/\/blog$/.test(location.pathname)) $$("#wins .bl").forEach(restoreBlog);
     if (/\/changelog$/.test(location.pathname)) $$("#wins .cl2").forEach(restoreChangelog);
@@ -315,7 +430,7 @@
     });
     locate(query);
   }
-  function initWin(w) { $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
+  function initWin(w) { if ($(".ieb", w)) setTimeout(ieTrack, 0); $$(".projects",w).forEach(initProjects); $$(".bl", w).forEach(restoreBlog); $$(".cl2", w).forEach(restoreChangelog); $$(".chirp", w).forEach(initChirp); $$(".rd", w).forEach(initReader); $$("[data-p3]", w).forEach(initProfile); }
 
   /* ---------- Chirp: one timeline, filters (?f=), views (?tab=search|saved|rss), grouped posts, copy buttons ----------
      The server renders the chosen filter and view; links keep every one reachable without JS. Here every change goes
@@ -881,6 +996,7 @@
       return;
     }
     if ((b = t.closest(".bl [data-clear]"))) {
+      e.preventDefault();
       const blog = b.closest(".bl");
       $("[data-bq]", blog).value = "";
       $("[data-filter-tag]", blog).value = "";
@@ -961,7 +1077,7 @@
   document.addEventListener("change", function (e) {
     if (e.target.matches(".journal select[data-month], .journal select[data-filter-tag]")) filter(e.target.closest(".bl"));
   });
-  document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch")) e.preventDefault(); });   /* search filters in place */
+  document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch, .bl-side")) e.preventDefault(); });   /* search and categories filter in place (without JS the form loads the filtered list) */
   document.addEventListener("keydown", function (e) {
     if (e.target.matches("[data-trash-file]") && !e.altKey && !e.ctrlKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
       var files = $$("[data-trash-file]", e.target.closest("table")), last = files.length - 1;
@@ -973,5 +1089,6 @@
     if (e.key === "/" && !$("dialog[open]") && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) { var w = $(".win.focus [data-bq]"); if (w && w.getClientRects().length) { e.preventDefault(); w.focus(); } }
   });
   $$("#wins .win").forEach(initWin);
+  ieTrack();
   try { if (sessionStorage.getItem("nwebos.deleted")) { sessionStorage.removeItem("nwebos.deleted"); setTimeout(function () { if (window.NwebOS && NwebOS.toast) NwebOS.toast("ok", T("Deine Daten sind gelöscht.", "Your data is deleted.")); }, 300); } } catch (e) {}
 })();

@@ -193,8 +193,23 @@
     if (ctx.$("[data-blog-retry]")) return "";
     if (ctx.$(".bl-empty")) return T(ctx, "Über Datei → Abonnieren erhältst du neue Beiträge im Feedreader. Aktuelle Änderungen findest du in Chirp.", "Use File → Subscribe to get new posts in a feed reader. Recent updates are in Chirp.");
     if (ctx.$$(".bl-main [data-q]").length === 1) return T(ctx, "Wähle den Titel, um den Beitrag zu lesen. Über Datei → Abonnieren erhältst du neue Beiträge im Feedreader.", "Select the post title to read it. Use File → Subscribe to follow new posts in a feed reader.");
-    return T(ctx, "Suche nach Titel oder Tag und öffne einen Beitrag über seinen Titel. Datei → Abonnieren öffnet den Blog-Feed für deine Feed-App.", "Search by title or tag and open a post by selecting its title. File → Subscribe opens the Blog feed so you can follow new posts in a feed reader.");
+    return T(ctx, "Suche nach Titel oder Tag und öffne einen Beitrag über seinen Titel. In die Adressleiste kannst du eine Blog-Adresse oder Suchwörter tippen. Datei → Abonnieren öffnet den Blog-Feed für deine Feed-App.", "Search by title or tag and open a post by selecting its title. The address bar takes a blog address or search words. File → Subscribe opens the Blog feed so you can follow new posts in a feed reader.");
   };
+  /* The Blog browser (T-100): its toolbar is the source, the menu clicks it. Alt+← / Alt+→ and F5 are the browser's own
+     keys: they move through the same history (the address is the window), so they are shown, not bound. */
+  function browserGo(ctx, home) {
+    var tb = function (k) { return ctx.$('.ie-tb [data-ie="' + k + '"]'); };
+    var on = function (k) { var b = tb(k); return !!b && !b.disabled; };
+    var click = function (k) { return function () { tb(k).click(); }; };
+    return [
+      { id: "back", label: ["&Zurück", "&Back"], keys: "Alt+ArrowLeft", native: true, visible: function () { return !!tb("back"); }, enabled: function () { return on("back"); }, run: click("back") },
+      { id: "forward", label: ["&Vorwärts", "&Forward"], keys: "Alt+ArrowRight", native: true, visible: function () { return !!tb("fwd"); }, enabled: function () { return on("fwd"); }, run: click("fwd") },
+      home ? { id: "home", label: ["&Startseite des Blogs", "Blog &home page"], visible: function () { return !!tb("home"); }, run: click("home") } : null,
+      { id: "reload", label: ["A&ktualisieren", "&Refresh"], keys: "F5", native: true, visible: function () { return !!tb("reload"); }, run: click("reload") },
+      { id: "address", label: ["&Adressleiste", "A&ddress bar"], keys: "Alt+Shift+KeyD", visible: function () { return !!ctx.$(".ie-addr input"); }, run: function () { var f = ctx.$(".ie-addr input"); f.focus(); f.select(); } },
+      sep
+    ].filter(Boolean);
+  }
   register("blog", function (ctx) {
     var feed = ctx.take("a.subb[data-sub]"), help = BLOG_HELP(ctx);
     var view = ctx.$(".bl-main [data-cat]") ? ctx.$$(".bl-side:not([hidden]) .cats:not([hidden]) button:not([hidden])").map(function (b, i) {
@@ -212,6 +227,7 @@
         { id: "reset", label: ["&Filter zurücksetzen", "&Reset filters"], visible: function () { return !!ctx.$("[data-clear]"); }, run: function () { ctx.$("[data-clear]").click(); } }
       ] },
       { id: "view", items: view },
+      { id: "go", items: browserGo(ctx, true).slice(0, -1) },
       { id: "help", items: [help && { id: "using", label: ["Blog &verwenden", "&Using the blog"], run: function () { ctx.help(help); } }] }
     ];
   });
@@ -242,11 +258,11 @@
     return { menus: [
       { id: "file", items: readerFile(ctx) },
       { id: "view", items: readerView(ctx), phoneFirst: true },
-      { id: "go", items: [
+      { id: "go", items: browserGo(ctx, false).concat([
         { id: "older", label: ["Ält&erer Beitrag", "&Older post"], keys: "ArrowLeft", scope: "bare", visible: function () { return !!ctx.$(".rd"); }, enabled: function () { return !!ctx.$(".pn2 a[data-prev]"); }, run: function () { ctx.$(".pn2 a[data-prev]").click(); } },
         { id: "newer", label: ["&Neuerer Beitrag", "&Newer post"], keys: "ArrowRight", scope: "bare", visible: function () { return !!ctx.$(".rd"); }, enabled: function () { return !!ctx.$(".pn2 a[data-next]"); }, run: function () { ctx.$(".pn2 a[data-next]").click(); } },
-        { id: "all", label: ["A&lle Beiträge", "&All posts"], run: function () { ctx.open(ctx.path("/blog")); } }
-      ] }
+        { id: "all", label: ["A&lle Beiträge", "&All posts"], run: function () { var h = ctx.$('.ie-tb [data-ie="home"]'); if (h) h.click(); else ctx.open(ctx.path("/blog")); } }
+      ]) }
     ] };
   });
   register(["chapter", "text"], function (ctx) {

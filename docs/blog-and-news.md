@@ -24,6 +24,15 @@ Text autosaves while you write. Editing a published post updates the live text. 
 
 A confirmed public edit refreshes open Blog, reader and search windows in the same browser. Only a change notification crosses tabs. A visitor using a different browser gets current posts on a new visit.
 
+## Reading the blog
+
+The Blog window looks like a small web browser. Its toolbar has **Back**, **Forward**, **Refresh** and **Home**. They walk the blog addresses visited in this tab, and the browser's own Back and Forward update them. The address bar shows the real address (`nwebnotfound.dev/en/blog/<slug>`, filters included). Type a blog address, any page of the site (`/chirp`) or search words, then press Enter or **Go to**. An address on another site becomes a blog search. Esc restores the address. A post opens in the frame of the list, at the same place and size.
+
+- The list starts with a banner and the newest post with its cover. Other cards show a cover or a small pixel picture for their category, then category, date, reading time and excerpt. The filter bar has search, the monthly archive, tags and categories.
+- The reader has an author box (links to About me, @blog in Chirp and RSS), **Read next** (up to three posts with the same category or tags, then the newest), the link button and Older/Newer.
+- Without JavaScript the same pages work: the filter bar is a normal form (`/blog?q=…&topic=…&tag=…&month=YYYY-MM`) filtered on the server, and the address bar sends `/blog?go=…`, which redirects to the same target as in the browser. Addresses, feed GUIDs and dates did not change.
+- Cost: the list makes the same single read as before. The reader reads the published list once for Older, Newer and Read next.
+
 ## Chirp
 
 [Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It is one timeline: Card Bound articles, blog posts, music, writing, the pixel wall, website and Minecraft server releases and guestbook posts, newest day first. Each post shows its source’s picture and name, its text and plain actions underneath.

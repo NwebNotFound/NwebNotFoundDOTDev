@@ -7,7 +7,7 @@ import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS, ownerStatus } from "../src/nwebos.js";
 import { SHARE } from "../src/share.js";
 import { cleanBlock } from "../src/admin.js";
-import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text, newsArticle, newsArticlePath, newsPost, newsExcerpt } from "../src/nwebos-apps.js";
+import { addressTarget, blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text, newsArticle, newsArticlePath, newsPost, newsExcerpt } from "../src/nwebos-apps.js";
 import { chirp, chirpNews, chirpName, chirpOfficial, chirpPost, chirpQuery, chirpView, dayLabel, profileMeta, profilePath, HANDLE, CHIRP_FILTERS, CHIRP_VIEWS } from "../src/chirp.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
@@ -126,13 +126,91 @@ const bl = blogList("de", [{ slug: "a", category: "bauen", tags: ["<b>"], title:
 assert.match(bl, /<button[^>]+data-cat="bauen"/);
 assert.doesNotMatch(bl, /<button[^>]+data-cat="server"/, "Don't offer empty blog categories");
 assert.ok(!bl.includes("<img src=x>") && bl.includes("&lt;img src=x&gt;") && !bl.includes("#<b>"));
+// Blog browser (T-100): toolbar, address bar, server-side filters for no-JS, pixel art for posts without a cover.
+{
+  const p = (slug, category, tags, t, extra = {}) => ({ slug, category, tags, title: "T " + slug, summary: "S " + slug, published_at: t, body_len: 2400, hearts: 0, ...extra });
+  const posts = [p("neu", "bauen", ["holz"], Date.UTC(2026, 11, 14)), p("loop", "musik", ["fl"], Date.UTC(2026, 10, 20), { cover: { key: "k", width: 800, height: 450, alt: "x" } }), p("pause", "server", [], Date.UTC(2026, 10, 2))];
+  const de = blogList("de", posts), en = blogList("en", posts);
+  assert.match(de, /class="ie-tb" role="toolbar"[\s\S]*data-ie="back" disabled[\s\S]*data-ie="fwd" disabled[\s\S]*<a class="tbtn ie-b" data-ie="reload" href="\/blog"[\s\S]*data-ie="home" href="\/blog"/, "toolbar: Back/Forward wait for history, Refresh and Home are links");
+  assert.match(de, /<form class="ie-addr" method="get" action="\/blog">[\s\S]*name="go"[^>]*value="nwebnotfound\.dev\/blog"/, "address bar: a GET form showing the real address");
+  assert.match(en, /action="\/en\/blog"[\s\S]*value="nwebnotfound\.dev\/en\/blog"/);
+  assert.match(de, /Zurück[\s\S]*Vorwärts[\s\S]*Aktualisieren[\s\S]*Startseite[\s\S]*Adresse[\s\S]*Wechseln zu/);
+  assert.match(en, /Back[\s\S]*Forward[\s\S]*Refresh[\s\S]*Home[\s\S]*Address[\s\S]*Go to/);
+  assert.match(de, /class="bl-banner"[\s\S]*Nils’ Blog[\s\S]*Was ich baue, was schiefging/, "banner with the existing tagline");
+  assert.match(de, /class="journal-entry feat"[^>]*data-cat="bauen"[\s\S]*Neuester Beitrag/, "newest post leads");
+  assert.equal((de.match(/class="journal-entry feat"/g) || []).length, 1);
+  assert.match(de, /data-art="bauen"[\s\S]*#i-terminal[\s\S]*class="post-photo"[\s\S]*data-art="server"[\s\S]*#i-minecraft/, "pixel art per category, the cover where there is one");
+  assert.match(de, /<form class="bl-side" method="get" action="\/blog" role="search"[\s\S]*<noscript><button type="submit"/, "filters are a GET form without JS");
+  assert.match(de, /<button type="submit" name="topic" value="musik" aria-pressed="false" data-cat="musik"/);
+  assert.match(de, /class="ie-status"><span data-ie-status>3 Beiträge/);
+  assert.match(de, /14\. Dez\. 2026/);
+  assert.match(en, /14 Dec 2026/);
+  // ?topic / ?month / ?q filter on the server too (no-JS), with the same rule as the window.
+  const music = blogList("en", posts, { topic: "musik" });
+  assert.match(music, /class="bl journal ieb fl"/);
+  assert.match(music, /data-cat="bauen"[^>]*hidden>/);
+  assert.doesNotMatch(music, /data-cat="musik"[^>]*hidden>/);
+  assert.match(music, /value="musik" class="on" aria-pressed="true"/);
+  assert.match(music, /<b data-blog-heading>Music<\/b> <span data-blog-count>1 post<\/span>/);
+  assert.match(music, /<a class="lnk" data-clear href="\/en\/blog">/, "reset is a link without JS");
+  assert.match(music, /value="nwebnotfound\.dev\/en\/blog\?topic=musik"/);
+  const month = blogList("de", posts, { month: "2026-11" });
+  assert.match(month, /<option value="2026-11"[^>]* selected>/);
+  assert.equal((month.match(/<article [^>]*hidden>/g) || []).length, 1);
+  const none = blogList("de", posts, { q: "<b>nichts" });
+  assert.match(none, /class="empty nohit">/);
+  assert.match(none, /value="&lt;b&gt;nichts"/);
+  assert.ok(!none.includes("<b>nichts"));
+  // Address bar: blog addresses, other pages of the site, search words; never another site.
+  assert.equal(addressTarget("de", ""), "/blog");
+  assert.equal(addressTarget("de", "nwebnotfound.dev/blog/neu"), "/blog/neu");
+  assert.equal(addressTarget("en", "https://nwebnotfound.dev/en/blog/neu"), "/en/blog/neu");
+  assert.equal(addressTarget("en", "blog/neu"), "/en/blog/neu");
+  assert.equal(addressTarget("de", "/de/blog?topic=musik&x=1"), "/de/blog?topic=musik");
+  assert.equal(addressTarget("de", "nwebnotfound.dev/blog/admin"), "/blog");
+  assert.equal(addressTarget("en", "/chirp?f=music"), "/chirp?f=music");
+  assert.equal(addressTarget("de", "Pixel Icons"), "/blog?q=Pixel%20Icons");
+  assert.equal(addressTarget("en", "https://evil.example/blog/x"), "/en/blog?q=https%3A%2F%2Fevil.example%2Fblog%2Fx");
+  assert.equal(addressTarget("de", "evil.example/x"), "/blog?q=evil.example%2Fx");
+  assert.equal(addressTarget("de", "//evil.example"), "/blog?q=%2F%2Fevil.example");
+  assert.ok(!addressTarget("de", "javascript:alert(1)").startsWith("javascript"));
+  // Reader: the browser chrome keeps the old reader controls, adds the author box and "Read next".
+  const post = { slug: "neu", category: "bauen", tags: ["holz"], title: "Neu", summary: "", html: "<p>x</p>", toc: [], published_at: Date.UTC(2026, 11, 14), body_len: 1200, has_en: true, lang: "de" };
+  const rd = blogPost("de", post, {}, { related: [posts[1], posts[2]], older: { slug: "loop", title: "Loop" } });
+  assert.match(rd, /class="rd ieb"[\s\S]*class="ie-tb rbar" role="toolbar"[\s\S]*data-ie="back" href="\/blog" data-blog-back/);
+  assert.match(rd, /data-fs="-1"[\s\S]*hreflang="en"[\s\S]*data-copy=/, "text size, language and link stay in the toolbar");
+  assert.match(rd, /value="nwebnotfound\.dev\/blog\/neu"/);
+  assert.equal((rd.match(/a[^>]*hreflang=/g) || []).length, 1, "one language link in the reader");
+  assert.match(rd, /class="bl-author"[\s\S]*Geschrieben von Nils[\s\S]*href="\/about" data-open="about"[\s\S]*\/chirp\/@blog/);
+  assert.match(rd, /class="bl-rel"[\s\S]*Mehr zum Lesen[\s\S]*href="\/blog\/loop"[\s\S]*class="post-photo"[\s\S]*href="\/blog\/pause"[\s\S]*data-art="server"/);
+  assert.match(rd, /data-prev>/);
+  const pv = blogPost("en", { ...post, lang: "en" }, {}, { preview: true, previewToken: "tok", related: [posts[1]] });
+  assert.doesNotMatch(pv, /bl-author|bl-rel|data-copy/, "a private preview shows no author box, no related posts and no share link");
+  assert.doesNotMatch(pv, /value="[^"]*tok/, "the address bar never shows a preview token");
+}
+// About me (T-100): projects and new releases only from site data; Chirp and the guestbook one click away.
+{
+  const recent = [{ area: "blog", title: "Pixel <b>", href: "/en/blog/pixel", published_at: Date.UTC(2026, 11, 14) }, { area: "music", title: "Loop 1", href: "/en/music?loop=l1", published_at: Date.UTC(2026, 11, 2) },
+    { area: "stories", title: "Kapitel 1", href: "/en/writing/s/1", published_at: Date.UTC(2026, 11, 1) }, { area: "cardbound", title: "x", href: "https://cardbound.nwebnotfound.dev/x", published_at: 1 }];
+  const a = nwebosPage({ lang: "en", app: "about", path: "/about", site: { recent } });
+  const box = /<div class="about-now">[\s\S]*?<\/div>/.exec(a)[0];
+  assert.match(box, /Working on[\s\S]*href="\/en\/blog" data-open="blog"/);
+  assert.doesNotMatch(box, /href="\/en\/about"/, "About does not list itself");
+  assert.match(box, /Recently published[\s\S]*Pixel &lt;b&gt;[\s\S]*Blog · <time datetime="2026-12-14">14 Dec 2026[\s\S]*Music ·[\s\S]*Library ·/);
+  assert.doesNotMatch(box, /cardbound/);
+  assert.match(a, /class="xpbtn about-chirp" href="\/en\/chirp" data-open="chirp"[\s\S]*href="\/en\/chirp\?tab=guestbook" data-open="chirp"[^>]*>[\s\S]*Guestbook/);
+  assert.match(a, />My projects</);
+  assert.match(nwebosPage({ lang: "de", app: "about", path: "/about" }), /Gerade dran[\s\S]*Alles Neue in Chirp/);
+  assert.match(nwebosPage({ lang: "de", app: "about", path: "/about" }), /Auf diesem Desktop sammle ich/);
+  assert.match(nwebosPage({ lang: "en", app: "about", path: "/about" }), /On this desktop I collect my music, my stories and the projects I’m tinkering with right now\./);
+}
 assert.ok(profile("de", null).includes("Mit Discord anmelden") && !profile("de", null).includes("data-pf-delete"), "guest profile: sign-in prompt, no data");
 
 const withTopic = blogList("en", [{ slug: "demo", category: "notizen", tags: ["studio","audio"], title:"Test", summary:"Example", published_at: 1794059416661, body_len:20, hearts:0 }]);
 assert.match(withTopic, /data-cat="#studio"/);
 assert.doesNotMatch(withTopic, /data-cat="notizen"/);
 assert.match(withTopic, /class="bl-side" hidden/);
-assert.doesNotMatch(withTopic, /class="cover"|post-photo|<img |class="rxc"|data-open="writing"/, "A story without art is text-only");
+assert.doesNotMatch(withTopic, /class="cover"|post-photo|<img |class="rxc"|data-open="writing"/, "A post without a cover has no photo (a list of several gets pixel art, see below)");
 const pictured = { slug:"keys", title:"Keys", cover:{key:"photo-123",width:800,height:640,alt:'Old keys "on the desk" <after>'},
   tags:[], toc:[], html:"", lang:"en", has_en:true, published_at:1794059416661 };
 assert.match(blogList("en", [pictured]), /class="post-photo"[^>]+alt=""[^>]+loading="lazy"/);

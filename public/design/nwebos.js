@@ -297,12 +297,15 @@
     var path = pathOf(d.key);
     if (path !== location.pathname + location.search) history[d.replace ? "replaceState" : "pushState"]({ k: d.key }, "", path);
     syncLangLinks();
+    navigated(!!d.replace);
   });
+  /* The address changed (a window came to the front, a view changed it): the Blog browser keeps its in-window history from this. */
+  function navigated(replace) { document.dispatchEvent(new CustomEvent("nwebos:nav", { detail: { replace: replace } })); }
   function pageTitle(k) {
     if (k === "blog-post") return title(k);
     return k ? title(k) + " · NwebOS" : "NwebOS";
   }
-  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname + location.search !== p) history.pushState({ k: k || "" }, "", p); document.title = pageTitle(k); syncLangLinks(); };
+  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname + location.search !== p) history.pushState({ k: k || "" }, "", p); document.title = pageTitle(k); syncLangLinks(); navigated(false); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   /* ---------- sound: tiny WebAudio synth, created on the first gesture only ---------- */
@@ -1194,10 +1197,25 @@
   function windowControl(k) {
     if (NwebOS.unlock && realApp(k) && Array.from(open.keys()).filter(realApp).length > 1) NwebOS.unlock("manager");
   }
+  /* The Blog list and the post reader are one browser frame (T-100): a page opened from the other takes its place and size. */
+  var FRAME = { blog: "blog-post", "blog-post": "blog" };
+  function frameOf(k, opt) {
+    var o = FRAME[k] && open.get(FRAME[k]);
+    if (!o || opt.restore || PHONE() || !o.el.classList.contains("focus") || o.el.classList.contains("min")) return null;
+    return { pos: [parseFloat(o.el.style.getPropertyValue("--x")) || 0, parseFloat(o.el.style.getPropertyValue("--y")) || 0], w: parseFloat(o.el.style.width) || o.el.offsetWidth, h: parseFloat(o.el.style.height) || o.el.offsetHeight, max: o.el.classList.contains("max") };
+  }
   function openWin(k, opt) {
     opt = opt || {};
     restoringWindows.delete(k);
     if (!opt.restore) closeStart();
+    var frame = frameOf(k, opt);
+    if (frame && !open.has(k)) { opt.pos = frame.pos; opt.w = frame.w; opt.h = frame.h; opt.max = frame.max; }
+    else if (frame) {
+      var fe = open.get(k).el;
+      fe.style.setProperty("--x", frame.pos[0] + "px"); fe.style.setProperty("--y", frame.pos[1] + "px");
+      fe.style.width = frame.w + "px"; fe.style.height = frame.h + "px";
+      if (fe.classList.contains("max") !== frame.max) { var fr = open.get(k); if (fr.toggleMax) fr.toggleMax(); }
+    }
     // A phone on its side (or any very short screen) has no room for a floating window: fill the workspace.
     if (!opt.restore && !open.has(k) && !PHONE() && workspaceHeight() < 440) opt.max = true;
     if (open.has(k)) {

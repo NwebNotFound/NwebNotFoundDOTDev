@@ -47,7 +47,7 @@ const icon = (k, size) => k === "cardbound" ? gameIcon(size) : k === "minecraft"
 export const APPS = [
   { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 506, win: true, inline: true },
   { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 680, win: true, inline: true },
-  { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
+  { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 820, h: 600, x: 200, y: 30, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 646, x: 190, y: 60, win: true, inline: true, module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 546, x: 300, y: 50, win: true },
   // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
@@ -67,7 +67,7 @@ export const EXTRA = [
   // Verwaltung (mockups/nwebos/apps/admin): admin only, checked by the worker on every request; client
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
   { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
-  { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 586, x: 240, y: 30 },
+  { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 600, x: 200, y: 30 },
   // One news entry as an article (src/nwebos-apps.js newsPost): what an RSS item links to. The worker resolves the ID
   // against the public timeline; percent-encoded slugs name entries without a permanent ID.
   { k: "chirp-post", icon: "chirp", re: /^\/chirp\/post\/((?:[\w.:-]|%[0-9A-Fa-f]{2}){1,240})$/, de: "Chirp-Beitrag", en: "Chirp post", w: 620, h: 600, x: 300, y: 28 },
@@ -157,7 +157,7 @@ function about(lang, site) {
   // Only update the original seed introduction. Handwritten text in the editor wins.
   const lead = hero.lead === DEFAULT_BLOCKS["home.hero"][L].lead && hero.name === "Nils"
     ? (de ? "Auf diesem Desktop sammle ich meine Musik, meine Geschichten und die Projekte, an denen ich gerade bastle." :
-      "I made this little desktop for my music, my stories and the projects I’m still tinkering with.")
+      "On this desktop I collect my music, my stories and the projects I’m tinkering with right now.")
     : hero.lead;
   const decor = { site:"portfolio", music:"music", text:"book", heart:"heart", game:"mines", server:"minecraft" };
   const rows = facts.rows.map((r) => {
@@ -169,8 +169,31 @@ function about(lang, site) {
 <p>${esc(unmark(lead))}</p>
 </div></div>
 <dl class="props">${rows}<dt>${ic("profile",20)}${de ? "Im Netz" : "Find me"}</dt><dd class="about-links"><a href="${GITHUB}" target="_blank" rel="noopener">GitHub${external}</a><a href="${X}" target="_blank" rel="noopener">X${external}</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}
-<div class="about-open"><a class="xpbtn about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 20)}${de ? "Meine Projekte" : "View my projects"}</a>
-<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div></div>`;
+<div class="about-open"><a class="xpbtn about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 20)}${de ? "Meine Projekte" : "My projects"}</a>
+<a class="xpbtn about-chirp" href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 20)}Chirp</a>
+<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div>
+${aboutNow(lang, site)}</div>`;
+}
+/* About me, "what's going on": only what the site already publishes. Projects come from the Projects folder (live and
+   in-progress rows), new releases from the public timeline (blog, music, library) when the page has read it (the desktop
+   and /about); elsewhere the section points to Chirp. Nothing here is written for Nils. */
+const RECENT_ICON = { blog: "blog", music: "music", stories: "writing" };
+const RECENT_KIND = { blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Bibliothek", "Library"] };
+function aboutNow(lang, site) {
+  const de = lang !== "en", i = de ? 0 : 1;
+  const projects = projectRows(site?.projects, lang, false, site?.liveAreas || new Set())
+    .filter(([, , status, , , url]) => ["live", "neu", "open"].includes(status) && url !== "/about" && isProjectHref(url)).slice(0, 4);
+  const pr = projects.map(([k, t, s, , , url]) => {
+    const app = ALL.find((a) => a.path === url), state = (STATUS_LABEL[s] || STATUS_LABEL.idee)[i];
+    return `<li><a href="${esc(app ? href(lang, url) : url)}"${app ? ` data-open="${app.k}"` : ` target="_blank" rel="noopener"`}>${icon(k === "portfolio" && url === "/pixelwand" ? "soon" : k, 20)}<span>${esc(t)}</span><em class="st ${STATE_CLASS[s] || "idee"}">${esc(state)}</em></a></li>`;
+  }).join("");
+  const day = (ms) => new Date(ms).toLocaleDateString(de ? "de-DE" : "en-GB", { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric" });
+  const recent = (site?.recent || []).filter((r) => RECENT_ICON[r.area] && /^\/(?:en\/)?(?:blog\/|music\?|writing\/)/.test(r.href)).slice(0, 4).map((r) =>
+    `<li><a href="${esc(r.href)}">${ic(RECENT_ICON[r.area], 20)}<span><b>${esc(r.title)}</b><small>${esc(RECENT_KIND[r.area][i])} · <time datetime="${new Date(r.published_at).toISOString().slice(0, 10)}">${esc(day(r.published_at))}</time></small></span></a></li>`).join("");
+  const more = `<a class="lnk about-more" href="${href(lang, "/chirp")}?f=reading" data-open="chirp">${de ? "Alles Neue in Chirp" : "Everything new in Chirp"} ›</a>`;
+  if (!pr && !recent) return `<div class="about-now"><p class="about-more-only">${more}</p></div>`;
+  return `<div class="about-now">${pr ? `<section><h2>${ic("portfolio", 16)}${de ? "Gerade dran" : "Working on"}</h2><ul class="about-list">${pr}</ul></section>` : ""}
+<section><h2>${ic("chirp", 16)}${de ? "Neu erschienen" : "Recently published"}</h2>${recent ? `<ul class="about-list">${recent}</ul>` : ""}<p>${more}</p></section></div>`;
 }
 
 /* The public rows come from D1. PROJ is used on a fresh, unseeded database. */

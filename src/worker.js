@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsPost as osNewsPost, newsSource as osNewsSource, newsExcerpt, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { addressTarget, blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsPost as osNewsPost, newsSource as osNewsSource, newsExcerpt, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -1131,11 +1131,15 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     const legacy = items?.length ? {} : await studioCatalog(env.ASSETS, url.origin);
     content.music = osMusic(lang, { ...legacy, items: items || [], owner: isSiteOwner(adm.user, env), unavailable: !items || legacy.unavailable });
   }
-  else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
+  else if (k === "blog") {
+    // The browser's address bar without JavaScript: ?go=<address or words> leads to that blog address or a search.
+    if (url.searchParams.has("go")) return new Response(null, { status: 302, headers: { location: addressTarget(lang, url.searchParams.get("go")), "cache-control": "no-store" } });
+    content.blog = blogList(lang, await BLOG().os.list(env, lang), Object.fromEntries(url.searchParams));
+  }
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
     if (d) {
-      content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
+      content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, related: d.related || [], preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
       title = d.post.title; priv = d.priv;
       if (!d.post.has_en) oneLang = "de";
       if (!d.priv && d.post.status === "published") article = d.post;
@@ -1204,14 +1208,14 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   // Chirp loads its visitor posts itself (chirpSocial); other windows fetch them when Chirp opens.
   const [site, projects, publications] = await Promise.all([
     siteData(env), publicProjects(env),
-    !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
+    !k || k === "portfolio" || k === "about" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
   // /chirp/@blog: the profile page. The route only matches the five handles, so an unknown one is a 404 above.
   const profile = k === "chirp" && route.m ? profileMeta(route.m[1], lang) : null;
   if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams), profile: profile?.area || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null });
+  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas, recent: publications }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 

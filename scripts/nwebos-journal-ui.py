@@ -124,6 +124,53 @@ def check(browser, lang, width):
         assert field.evaluate("e=>e.selectionStart === 0 && e.selectionEnd === e.value.length")
         p.locator(".shx.sub [data-x]").click()
         expect(field).to_have_count(0)
+        # T-100: the window is a small browser. Back, Forward and Home walk the in-window history, which follows the real
+        # address; the address bar shows the real path and takes a blog path or search words.
+        p.evaluate("sessionStorage.clear()")
+        p.goto(url)
+        expect(entries).to_have_count(3)
+        bar = p.locator(".win.focus .ie-tb")
+        field = p.locator(".win.focus .ie-addr input")
+        expect(field).to_have_value("journal.test"+prefix+"/blog")
+        expect(bar.locator('[data-ie="back"]')).to_be_disabled()
+        expect(bar.locator('[data-ie="fwd"]')).to_be_disabled()
+        frame = p.locator(".win.focus").bounding_box()
+        entries.filter(has_text=titles[lang]).locator("a").first.click()
+        expect(reader.locator("h1")).to_have_text(titles[lang])
+        expect(field).to_have_value("journal.test"+prefix+"/blog/mix")
+        if width >= 600:
+            # The reader opens in the list's frame, like one browser window.
+            box = p.locator(".win.focus").bounding_box()
+            assert all(abs(box[k]-frame[k]) <= 1 for k in ("x","y","width","height")), (box, frame)
+        bar.locator('[data-ie="back"]').click()
+        expect(entries).to_have_count(3)
+        assert urlsplit(p.url).path == prefix+"/blog"
+        expect(bar.locator('[data-ie="fwd"]')).to_be_enabled()
+        bar.locator('[data-ie="fwd"]').click()
+        expect(reader.locator("h1")).to_have_text(titles[lang])
+        assert urlsplit(p.url).path == prefix+"/blog/mix"
+        bar.locator('[data-ie="home"]').click()
+        expect(entries).to_have_count(3)
+        assert urlsplit(p.url).path == prefix+"/blog"
+        field.fill(titles[lang])
+        field.press("Enter")
+        expect(entries).to_have_count(1)
+        assert q() == {"q":[titles[lang]]}
+        expect(field).to_have_value("journal.test"+urlsplit(p.url).path+"?"+urlsplit(p.url).query)
+        field.fill("evil.example/blog/mix")
+        field.press("Enter")
+        assert urlsplit(p.url).hostname == "journal.test" and q() == {"q":["evil.example/blog/mix"]}
+        field.fill(prefix.lstrip("/")+("/" if prefix else "")+"blog/mix")
+        field.press("Enter")
+        expect(reader.locator("h1")).to_have_text(titles[lang])
+        field.fill("something else")
+        field.press("Escape")
+        expect(field).to_have_value("journal.test"+prefix+"/blog/mix")
+        # The browser's own Back returns to the search, and the toolbar follows.
+        p.go_back()
+        expect(listing.locator(".nohit")).to_be_visible()
+        assert q() == {"q":["evil.example/blog/mix"]}
+        expect(bar.locator('[data-ie="fwd"]')).to_be_enabled()
         assert not errors, errors
     finally:
         close_routed_context(ctx)
@@ -136,6 +183,6 @@ if __name__ == "__main__":
         try:
             for lang,width in (("en",1280),("de",320)):
                 check(browser,lang,width)
-                print("PASS journal",lang,width,"no placeholder, optional cover, exact filters, language switch and link fallback")
+                print("PASS journal",lang,width,"no placeholder, optional cover, exact filters, language switch, link fallback, browser toolbar and address bar")
         finally:
             browser.close()
