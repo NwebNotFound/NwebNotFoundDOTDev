@@ -77,16 +77,7 @@
 .achievement-notice small{display:block;font:12px/1.4 var(--f);color:inherit}
 [data-theme=summer-night] .achievement-notice{background:#283453;color:#f5f6ff;border-color:#9caed8;box-shadow:1px 2px 6px #0006}
 [data-theme=summer-night] .achievement-notice::after{border-color:#9caed8}
-@media (max-width:700px){
- body>.achievement-notice,.mbar:has(.achievement-notice) #mtitle,.achievement-notice::after{display:none}
- .mbar .achievement-notice{position:static;flex:1;min-width:0;max-height:48px;overflow:hidden;padding:0;border:0;background:none;color:white;box-shadow:none;font-size:12px;line-height:1.15;overflow-wrap:anywhere;gap:5px}
- .mbar .achievement-notice svg{width:20px;height:20px}
- .mbar .achievement-notice small{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-}
-@media (max-width:369px){
- .mbar .achievement-notice{font-size:11px}
- .mbar .achievement-notice svg{display:none}
-}
+/* phones: the notice floats above the dock (nwebos-desktop.css, T-76), never inside it */
 @media print{.achievement-notice{display:none}}
 /* games */
 .p3-gm{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}

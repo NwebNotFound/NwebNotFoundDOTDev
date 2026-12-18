@@ -256,10 +256,11 @@ def launchers(browser):
         page = ctx.new_page()
         open_home(page, "en")
         # Phone: the bare launcher has its own search field (the bar's search button only shows while an app is open);
-        # Escape and closing a window opened from the results return focus to Home.
+        # Escape and closing a window opened from the results return focus to the dock's Search button.
         query = page.locator("#hq" if phone else "#smq")
         trigger = query if phone else page.locator("#startb")
-        back = page.locator("[data-home]") if phone else trigger
+        # The phone dock's Search button opens the launcher field, so Escape and closing a window land back on it (T-76)
+        back = page.locator("[data-msearch]") if phone else trigger
         results = page.locator("#hres" if phone else "#smres")
         if not phone:
             trigger.click()

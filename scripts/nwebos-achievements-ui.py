@@ -227,10 +227,13 @@ def mobile(browser, width):
     cmd = page.locator(".win.focus .term-prompt input")
     cmd.fill("help")
     cmd.press("Enter")
-    toast = page.locator(".mbar .achievement-notice")
+    # T-76: the notice floats above the phone dock instead of borrowing it, so the dock keeps its shape
+    toast = page.locator("body > .achievement-notice")
     expect(toast).to_contain_text("Read the Manual")
-    assert toast.bounding_box()["y"] >= page.locator(".task").bounding_box()["y"]
-    assert toast.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+    assert page.locator(".mbar .achievement-notice").count() == 0
+    box, bar = toast.bounding_box(), page.locator(".task").bounding_box()
+    assert box["y"] + box["height"] <= bar["y"] + 1 and box["x"] >= 0 and box["x"] + box["width"] <= width + 1, (box, bar)
+    assert toast.locator("span").evaluate("el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1"), "the notice text is not clipped"
     shot(page, "taskbar-" + str(width))
     page.locator("[data-quick]").tap()
     page.locator(".shx [data-awards]").tap()

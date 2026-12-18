@@ -51,6 +51,12 @@ a command that left focus on the menu hands it back to the window content.
 No bar under 701 px. The `⋯` caption button opens the same tree as a bottom sheet (menu titles as headings, 44 px rows,
 check and radio state as `aria-pressed`, no Minimise/Maximise/shortcut rows). Readers list View first.
 
+The phone dock (T-76, DESIGN.md "Phone dock") replaces the taskbar on phones: Start, Fenster/Windows, Suche/Search and
+the clock (quick sheet). It is one toolbar: Tab enters it once, ←/→/↑/↓ and Home/End move between the slots, Escape
+closes the Windows or quick sheet and returns to its slot. On a phone on its side wider than 700 px there is no Start
+button and no launcher field: Search opens the Start menu at its search field, and is named "Suche – Startmenü" /
+"Search – Start menu" there.
+
 ## New app checklist
 
 1. Add a definition in `nwebos-menus.js` and an About sentence in both languages.

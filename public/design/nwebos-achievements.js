@@ -49,9 +49,8 @@ window.initNwebAchievements = function (os, L) {
       notice.className = "achievement-notice";
       notice.append(document.getElementById("ic-awards").content.cloneNode(true), document.createElement("span"));
     }
-    // The phone's otherwise empty taskbar title slot keeps app controls visible.
-    if (matchMedia("(max-width:700px)").matches) document.getElementById("mtitle").after(notice);
-    else document.body.append(notice);
+    // A balloon above the taskbar or the phone dock; it never borrows the bar, so the bar keeps its shape (T-76).
+    document.body.append(notice);
     notice.classList.toggle("wordsmith-notice", id === "wordsmith");
     notice.dataset.unlocked = id;
     const label = document.createElement("small");
