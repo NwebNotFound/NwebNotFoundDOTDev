@@ -121,9 +121,11 @@ const extOf = (url) => (/\.([a-z0-9]{3,4})(?:\?|$)/i.exec(url || "") || [, "png"
 function small(it, img) {
   return it.av && it.av.includes("t") && it.fb ? `<picture><source type="image/avif" srcset="${esc(it.t)}">${img.replace(`src="${esc(it.t)}"`, `src="${esc(it.fb)}"`)}</picture>` : img;
 }
-/** Phones load the medium copy: `sizes` says a phone shows the picture about 320 px wide, so even a 3× screen asks for
- *  960 px (sharp enough there); bigger windows load the display copy. Zooming in switches to the display copy
- *  (nwebos-gallery.js). */
+/** Phones load the medium copy (Nils' brief: "phones download the medium one"). The viewer is about 375-430 px wide
+ *  there, but `sizes` deliberately says 320 px, so even a 3× screen asks for 960 px: about 2.4 device pixels per CSS
+ *  pixel, which looks the same as 3 on a phone and saves the 1600 px download. Nothing is scaled up in the file; the
+ *  browser just draws 960 px across the screen. Bigger windows load the display copy, and zooming in switches to it
+ *  (nwebos-gallery.js). An AVIF thumbnail never occurs any more (thumbnails are WebP); small() still covers one. */
 export const VIEW_SIZES = "(max-width: 700px) 320px, 100vw";
 function bigImg(it, cls, alt) {
   const set = it.m && it.mw ? ` srcset="${esc(it.m)} ${it.mw}w, ${esc(it.d)} ${it.w}w" sizes="${VIEW_SIZES}"` : "";

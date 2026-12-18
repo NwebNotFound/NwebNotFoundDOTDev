@@ -43,7 +43,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
   const say = (e) => msg[e] || T("Das hat nicht geklappt. Versuche es erneut.", "That didn’t work. Try again.");
   const STATUS = { draft: T("Entwurf", "Draft"), scheduled: T("Geplant", "Scheduled"), published: T("Veröffentlicht", "Published"), withdrawn: T("Zurückgezogen", "Withdrawn") };
   const STEP = { display: T("sucht die kleinste Datei (groß) …", "finding the smallest file (large) …"), medium: T("sucht die kleinste Datei (Handy) …", "finding the smallest file (phone) …"),
-    thumb: T("sucht die kleinste Datei (Vorschau) …", "finding the smallest file (thumbnail) …") };
+    thumb: T("sucht die kleinste Datei (Vorschau) …", "finding the smallest file (thumbnail) …"), fallback: T("WebP-Fassung für ältere Browser …", "WebP copy for older browsers …") };
   const KIND = { pixel: T("Pixel-Art", "Pixel art"), illustration: T("Bild", "Picture"), animated: T("Animation", "Animation") };
 
   async function api(method, path = "", body) {
@@ -116,14 +116,14 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
   }
   function queueHtml() {
     if (!queue.length) return "";
-    const busy = queue.some((q) => q.state === "work" || q.state === "up");
+    const busy = queue.some((q) => q.state === "work" || q.state === "up"), sending = queue.some((q) => q.state === "up");
     const ready = queue.filter((q) => q.state === "ready").length;
     return `<h3 class="admin-sec">${T("Zum Hochladen", "To upload")} (${queue.length})</h3><ul class="admin-list ga-queue">${queue.map((q, n) => `<li class="admin-row ga-q ${q.state}" data-q="${n}">
       <span class="ga-th">${q.preview ? `<img src="${q.preview}" alt="" class="${q.kind === "pixel" ? "px" : ""}">` : ""}</span>
       <span class="ga-qm"><input class="admin-in" data-q-title value="${esc(q.meta.title_de)}" maxlength="120" aria-label="${T("Titel", "Title")} · ${esc(q.name)}" ${q.state === "ready" ? "" : "disabled"}>
       <small>${esc(q.name)} · ${q.state === "work" ? (q.step ? esc(STEP[q.step] || q.step) : T("wird verkleinert …", "shrinking …")) : q.error ? `<b class="ga-bad">${esc(q.error)}</b>` : `${esc(size(q.before))} → <strong>${esc(size(q.after))}</strong>${q.how ? ` · <span data-q-how>${esc(q.how)}</span>` : ""} · ${q.w} × ${q.h} · ${esc(KIND[q.kind])}${q.state === "done" ? " · " + T("hochgeladen", "uploaded") : q.state === "up" ? " · " + T("lädt hoch …", "uploading …") : ""}`}</small>${q.state !== "work" && !q.error && q.copies ? `<small class="ga-copies" data-q-copies>${esc(q.copies)}</small>` : ""}</span>
       <span class="end">${q.state === "ready" || q.state === "error" ? `<button type="button" class="admin-ib dz" data-q-drop aria-label="${T("Entfernen", "Remove")} · ${esc(q.name)}">${ic("c-close", 20)}</button>` : ""}</span></li>`).join("")}</ul>
-      <div class="ga-qbar"><button type="button" class="xpbtn go" data-ga="upload" ${ready && !busy ? "" : "disabled"}>${T(`${ready} hochladen`, `Upload ${ready}`)}</button>
+      <div class="ga-qbar"><button type="button" class="xpbtn go" data-ga="upload" ${ready && !sending ? "" : "disabled"}>${T(`${ready} hochladen`, `Upload ${ready}`)}</button>
       <button type="button" class="xpbtn" data-ga="clear" ${busy ? "disabled" : ""}>${T("Liste leeren", "Clear list")}</button></div>`;
   }
   function rows() {
@@ -193,25 +193,41 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
   }
 
   // The encoder Worker: one for the window, jobs one after another; null once it failed to start (then the canvas path).
+  // A job that fails or stalls ends the Worker (a WebAssembly abort leaves its encoder unusable): the next file starts a
+  // fresh one. JOB_MS: a 1600 px photo takes well under a minute; five minutes only catches a hung encoder.
+  const JOB_MS = 300000;
   let worker, jobs = 0;
   const waiting = new Map();
+  const settle = (err) => { for (const job of waiting.values()) { clearTimeout(job.timer); job.no(err); } waiting.clear(); };
+  const reset = (w, err) => { settle(err); w.terminate(); if (worker === w) worker = undefined; };
   function encoder() {
     if (worker !== undefined) return worker;
     worker = null;
     if (typeof Worker !== "function" || typeof OffscreenCanvas !== "function" || typeof WebAssembly !== "object") return null;
     try {
       const w = new Worker("/design/gallery-encode-worker.js" + stamp, { type: "module" });
-      w.onmessage = (e) => { const m = e.data || {}, job = waiting.get(m.id); if (!job) return; if (m.step) return job.step(m.step); waiting.delete(m.id); m.ok ? job.ok(m.result) : job.no(new Error(m.error || "encode_failed")); };
-      w.onerror = (e) => { e.preventDefault?.(); for (const job of waiting.values()) job.no(new Error("encoder_failed")); waiting.clear(); worker = null; w.terminate(); };
-      signal?.addEventListener("abort", () => { w.terminate(); worker = null; }, { once: true });
+      w.onmessage = (e) => {
+        const m = e.data || {}, job = waiting.get(m.id);
+        if (!job) return;
+        if (m.step) return job.step(m.step);
+        waiting.delete(m.id); clearTimeout(job.timer);
+        if (m.ok) return job.ok(m.result);
+        job.no(new Error(m.error || "encode_failed"));
+        if (m.error !== "too_large") reset(w, new Error("encoder_failed"));
+      };
+      // the script itself did not load or run: no Worker for this window (null), the canvas path from now on
+      w.onerror = (e) => { e.preventDefault?.(); settle(new Error("encoder_failed")); w.terminate(); if (worker === w) worker = null; };
+      signal?.addEventListener("abort", () => reset(w, new DOMException("aborted", "AbortError")), { once: true });
       worker = w;
     } catch { worker = null; }
     return worker;
   }
   const run = (msg, transfer, step) => new Promise((ok, no) => {
     const w = encoder();
-    if (!w) return no(new Error("encoder_failed"));
-    const id = ++jobs; waiting.set(id, { ok, no, step: step || (() => {}) });
+    if (!w) return no(new Error("encoder_missing"));
+    const id = ++jobs;
+    const timer = setTimeout(() => reset(w, new Error("encoder_timeout")), JOB_MS);
+    waiting.set(id, { ok, no, timer, step: step || (() => {}) });
     w.postMessage({ ...msg, id, stamp }, transfer);
   });
 
@@ -253,6 +269,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
       anim = { bytes: clean, mime: U.sniffImage(clean).mime, how: "original" };
     }
     const own = kind === "animated" ? null : ownBytes(bytes, W, H);
+    let why = "";
     try {
       const copyBmp = await createImageBitmap(bmp);
       const own2 = own && { bytes: own.bytes.slice(), mime: own.mime };
@@ -262,6 +279,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
       return worked(r, kind, W, H);
     } catch (e) {
       if (e.message === "too_large" || signal?.aborted) { bmp.close?.(); throw e; }   // anything else: the canvas path below
+      if (e.message !== "encoder_missing") why = e.message === "encoder_timeout" ? T("Encoder hing", "encoder stalled") : T("Encoder fehlgeschlagen", "encoder failed");
     }
     // The canvas path: no Worker, OffscreenCanvas or WebAssembly here (or the encoder failed to load).
     const p = U.plan(W, H, kind === "animated" ? "illustration" : kind);
@@ -280,7 +298,7 @@ export async function mountGalleryAdmin(root, { lang, stamp = "", signal }) {
     bmp.close?.();
     if (!display || display.size > LIMITS.display || (thumb && thumb.size > LIMITS.thumb)) throw new Error("too_large");
     const w = kind === "animated" ? W : p.display.w, h = kind === "animated" ? H : p.display.h;
-    return { kind, display, thumb, w, h, how: T("Canvas", "canvas") + " " + (display.type === "image/png" ? "PNG" : display.type === "image/webp" ? "WebP q82" : display.type), copies: "", enc: null };
+    return { kind, display, thumb, w, h, how: (why ? why + " → " : "") + T("Canvas", "canvas") + " " + (display.type === "image/png" ? "PNG" : display.type === "image/webp" ? "WebP q82" : display.type), copies: "", enc: null };
   }
   /** The Worker's result as queue entry fields: blobs, the format line and what each copy became. */
   function worked(r, kind, W, H) {

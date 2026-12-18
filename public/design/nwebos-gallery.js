@@ -7,12 +7,12 @@
    copy link, set as wallpaper (only where allowed) and download (only where allowed). */
 (function () {
   "use strict";
-  var me = document.currentScript, m = me && /\?v=[^&#]*/.exec(me.src), stamp = m ? m[0] : "";
+  var me = document.currentScript, m = me && /\?v=[^&#]*/.exec(me.src), stamp = m ? m[0] : "", ver = stamp.slice(3);
   var viewP = null;
   var FAV = "nwebos.gallery.fav", FAV_RE = /^[a-z0-9][a-z0-9-]{0,39}\/[a-z0-9][a-z0-9-]{0,79}$/, FAV_CAP = 200;
   function css() {
     if (document.querySelector('link[href^="/design/nwebos-gallery.css"]')) return;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/design/nwebos-gallery.css" + stamp; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/design/nwebos-gallery.css?v=" + ver; document.head.appendChild(l);
   }
   function readFavs() {
     try { var v = JSON.parse(localStorage.getItem(FAV) || "[]"); return Array.isArray(v) ? v.filter(function (x) { return typeof x === "string" && FAV_RE.test(x); }).slice(0, FAV_CAP) : []; }

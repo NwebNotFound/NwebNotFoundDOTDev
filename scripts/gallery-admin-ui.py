@@ -141,6 +141,7 @@ def run(p):
         check(0 < photo.get("display_bytes", 0) < old["display"], f"photo: display copy smaller than before ({photo.get('display_bytes')} < {old['display']} bytes, canvas WebP q0.82)")
         check(photo.get("medium_key") and photo.get("medium_bytes", 0) > 0, "photo: medium copy stored")
         check(d.get("f") != "avif" or (photo.get("fallback_key") and enc.get("f", {}).get("f") == "webp"), "photo: an AVIF copy comes with a WebP copy for older browsers")
+        check(enc.get("t", {}).get("f") == "webp" and 0 < photo.get("thumb_bytes", 0) <= old["thumb"], f"photo: the thumbnail is WebP (every browser, no 960 px fallback in the grid), {photo.get('thumb_bytes')} <= {old['thumb']} bytes")
         ctype = pg.evaluate("async (k) => (await fetch('/api/admin/gallery/img/' + k)).headers.get('content-type')", photo.get("display_key", "0" * 64))
         check(ctype == "image/" + d.get("f", "?"), "the stored display copy is served as " + str(ctype))
         # the photo in public: AVIF in a <picture>, WebP for older browsers and link previews, 960 px on a phone

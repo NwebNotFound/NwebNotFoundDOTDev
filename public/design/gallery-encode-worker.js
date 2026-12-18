@@ -2,9 +2,10 @@
 // (public/design/gallery-admin.js), so the window stays responsive while a picture is encoded. Encoders are the
 // self-hosted WebAssembly builds in /vendor/squoosh/ (README.txt there: versions, licences), loaded on first use.
 //
-// Photos and illustrations: every copy (display ≤ 1600, medium ≤ 960 for phones, thumb ≤ 400) is encoded as AVIF and as
-// WebP at the lowest quality whose SSIM against the resized picture still reaches TARGET (gallery-encode.js), and the
-// smaller of the two is kept. Pixel art: lossless only (oxipng PNG with palette reduction, lossless WebP, the stripped
+// Photos and illustrations: the display (≤ 1600) and medium (≤ 960, phones) copies are encoded as AVIF and as WebP at
+// the lowest quality whose SSIM against the resized picture still reaches TARGET (gallery-encode.js), and the smaller
+// of the two is kept. The thumbnail (≤ 400) is WebP only: every browser shows it, so the grid never needs a fallback
+// copy (an AVIF thumbnail would send browsers without AVIF to the 960 px copy). Pixel art: lossless only (oxipng PNG with palette reduction, lossless WebP, the stripped
 // original), the smallest wins, nearest neighbour for the thumbnail. Animations stay as they are (the WebP build here
 // cannot write animations); only their still thumbnail is encoded.
 //
@@ -76,20 +77,34 @@ async function bestWebp(img, ref, hint) {
   return { mime: "image/webp", q: s.q, bytes: s.bytes, score: s.score, ok: s.ok };
 }
 
+/** A WebP copy at most `limit` bytes for browsers without AVIF: the searched one when it fits, else the highest quality
+ *  that fits (a detailed photo whose 960 px WebP at TARGET is larger than the limit). Null when even q30 does not fit. */
+async function fitWebp(img, ref, found, limit) {
+  if (found && found.bytes.length <= limit) return found;
+  for (let q = Math.min(90, found?.q ?? 80) - 6; q >= 30; q -= 6) {
+    const b = await encWebp(img, { quality: q, method: 6 });
+    if (b.length <= limit) { const sc = await measure(ref, b, "image/webp"); return { mime: "image/webp", q, bytes: b, score: sc, ok: E.passes(sc) }; }
+  }
+  return null;
+}
+
 async function photo(msg, say) {
-  const { bitmap, kind, source, limits } = msg;
+  const { bitmap, kind, limits } = msg;
+  // The original only competes in a format the server stores for illustrations (a still GIF is no illustration copy).
+  const source = msg.source && msg.source.mime !== "image/gif" ? msg.source : null;
   const W = bitmap.width, H = bitmap.height, plan = E.planSizes(W, H, "illustration");
   const out = { kind, w: plan.display.w, h: plan.display.h };
   let hintA = null, hintW = null;
   const sizes = kind === "animated" ? [["thumb", plan.thumb || plan.display]] : [["thumb", plan.thumb], ["medium", plan.medium], ["display", plan.display]];
-  const webps = {};
+  const webps = {}, made = {};
   for (const [name, s] of sizes) {
     if (!s) continue;
     say(name);
     const img = pixels(bitmap, s.w, s.h, true), ref = E.reference(img.data, s.w, s.h);
+    made[name] = { img, ref };
     const cands = [];
-    // An animation's still frame is the reduced-motion picture of <picture>: WebP, which every browser of the site shows.
-    if (kind !== "animated") { const a = await bestAvif(img, ref, hintA); hintA = a.q; cands.push(a); }
+    // Thumbnails (and an animation's still frame, the reduced-motion picture) are WebP, which every browser shows.
+    if (kind !== "animated" && name !== "thumb") { const a = await bestAvif(img, ref, hintA); hintA = a.q; cands.push(a); }
     const w = await bestWebp(img, ref, hintW); hintW = w.q; cands.push(w); webps[name] = w;
     if (name === "display" && source && s.w === W && s.h === H) cands.push({ mime: source.mime, bytes: source.bytes, ok: true, how: "original" });
     const limit = name === "display" ? limits.display : name === "medium" ? limits.medium : limits.thumb;
@@ -100,9 +115,10 @@ async function photo(msg, say) {
   // Browsers without AVIF (Safari before 16) get one WebP copy: the medium one, or the display one when there is none.
   const big = out.medium ? "medium" : "display";
   if (out[big] && out[big].mime === "image/avif") {
-    const w = webps[big];
-    if (w && w.bytes.length <= limits.medium) out.fallback = { ...w, w: out[big].w, h: out[big].h };
-    else if (webps.medium && webps.medium.bytes.length <= limits.medium) out.fallback = { ...webps.medium, w: out.medium.w, h: out.medium.h };
+    say("fallback");
+    const f = await fitWebp(made[big].img, made[big].ref, webps[big], limits.medium);
+    if (!f) throw new Error("too_large");   // the server needs this copy: say so now, not at upload time
+    out.fallback = { ...f, w: out[big].w, h: out[big].h };
   }
   return out;
 }
@@ -149,8 +165,9 @@ self.onmessage = async (e) => {
     if (!E) E = await import("/design/gallery-encode.js" + stamp);
     if (msg.op === "warm") { await Promise.all([avif(), webp(), oxi()]); self.postMessage({ id, ok: true }); return; }
     const t0 = Date.now();
-    const result = msg.kind === "pixel" ? await pixel(msg, say) : await photo(msg, say);
-    msg.bitmap.close?.();
+    let result;
+    try { result = msg.kind === "pixel" ? await pixel(msg, say) : await photo(msg, say); }
+    finally { msg.bitmap?.close?.(); }
     result.ms = Date.now() - t0;
     const transfer = ["display", "medium", "thumb", "fallback"].map((k) => result[k]?.bytes?.buffer).filter((b, i, a) => b && a.indexOf(b) === i);
     self.postMessage({ id, ok: true, result }, transfer);

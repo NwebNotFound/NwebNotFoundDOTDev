@@ -74,8 +74,7 @@ export function ssimPlane(a, b, w, h, win = 8, step = 4) {
   return count ? sum / count : 1;
 }
 
-/** Halve a plane (2×2 average): chroma is compared at half size, as 4:2:0 stores it, and large luma planes are
- *  compared at most ~1 MP so a search step stays quick. */
+/** Halve a plane (2×2 average): chroma is compared at half size, as 4:2:0 stores it. */
 export function halve(p, w, h) {
   const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), out = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -88,11 +87,16 @@ export function halve(p, w, h) {
 /** A reference prepared once per size, so every search step only converts the candidate. */
 export function reference(rgba, w, h) { return { w, h, ...planes(rgba, w, h) }; }
 
+/** Luma is compared at full size up to this many pixels: a 1600 × 1600 display copy is judged at the resolution
+ *  visitors see (averaging 2×2 first would hide exactly the fine texture AVIF and WebP smooth away). Only a larger
+ *  plane, which no stored copy is, gets halved. */
+export const LUMA_FULL = 1600 * 1600;
+
 /** Score of a decoded candidate against the reference: { y, c, a } (a is 1 for opaque pictures). */
 export function score(ref, rgba) {
   const t = planes(rgba, ref.w, ref.h);
   let { w, h } = ref, ry = ref.y, ty = t.y;
-  while (w * h > 1100000) { const A = halve(ry, w, h), B = halve(ty, w, h); ry = A.p; ty = B.p; w = A.w; h = A.h; }
+  while (w * h > LUMA_FULL) { const A = halve(ry, w, h), B = halve(ty, w, h); ry = A.p; ty = B.p; w = A.w; h = A.h; }
   const y = ssimPlane(ry, ty, w, h);
   const hc = (p) => halve(p, ref.w, ref.h);
   const cb1 = hc(ref.cb), cb2 = hc(t.cb), cr1 = hc(ref.cr), cr2 = hc(t.cr);

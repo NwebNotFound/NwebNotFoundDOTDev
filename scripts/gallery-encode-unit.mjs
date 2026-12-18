@@ -63,9 +63,13 @@ const noisy = (amp, seed = 7) => { const r = rnd(seed), d = base.slice(); for (l
   // halve averages 2×2 and handles odd sizes
   const h = E.halve(new Float32Array([0, 4, 8, 4, 8, 12, 0, 0, 0]), 3, 3);
   assert.equal(h.w, 1); assert.equal(h.h, 1); assert.equal(h.p[0], 4);
-  // large planes are compared at most ~1.1 MP (still exact for identical pictures)
+  // a 1600 px display copy is judged at full size: identical stays 1, and 1-px detail that an encoder smoothed away
+  // (stripes → flat grey) fails, though a 2×2 average of both would look identical
   const bw = 1600, bh = 1000, big = image(bw, bh, (x, y) => [x % 256, y % 256, (x + y) % 256]);
   assert.equal(E.score(E.reference(big, bw, bh), big).y, 1);
+  assert.ok(E.LUMA_FULL >= 1600 * 1600);
+  const stripes = image(bw, bh, (x) => (x % 2 ? [255, 255, 255] : [0, 0, 0])), grey = image(bw, bh, () => [128, 128, 128]);
+  assert.ok(E.score(E.reference(stripes, bw, bh), grey).y < 0.5, "fine texture lost at 1600 px must fail");
 }
 
 /* ---------- quality search ---------- */

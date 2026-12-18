@@ -1,0 +1,2 @@
+# Vendored encoder builds: byte-for-byte copies whose SHA-256 is listed in README.txt
+public/vendor/squoosh/* -text
