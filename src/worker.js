@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { addressTarget, blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsArticleId, newsAuthorPath, newsPost as osNewsPost, newsSource as osNewsSource, newsSummary, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsArticleId, newsAuthorPath, newsPost as osNewsPost, newsSource as osNewsSource, newsSummary, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -1131,11 +1131,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     const legacy = items?.length ? {} : await studioCatalog(env.ASSETS, url.origin);
     content.music = osMusic(lang, { ...legacy, items: items || [], owner: isSiteOwner(adm.user, env), unavailable: !items || legacy.unavailable });
   }
-  else if (k === "blog") {
-    // The browser's address bar without JavaScript: ?go=<address or words> leads to that blog address or a search.
-    if (url.searchParams.has("go")) return new Response(null, { status: 302, headers: { location: addressTarget(lang, url.searchParams.get("go")), "cache-control": "no-store" } });
-    content.blog = blogList(lang, await BLOG().os.list(env, lang), Object.fromEntries(url.searchParams));
-  }
+  else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang), Object.fromEntries(url.searchParams));
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
     if (d) {

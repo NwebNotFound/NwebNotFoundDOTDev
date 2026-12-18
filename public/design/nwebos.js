@@ -300,15 +300,12 @@
     var path = pathOf(d.key);
     if (path !== location.pathname + location.search) history[d.replace ? "replaceState" : "pushState"]({ k: d.key }, "", path);
     syncLangLinks();
-    navigated(!!d.replace);
   });
-  /* The address changed (a window came to the front, a view changed it): the Blog browser keeps its in-window history from this. */
-  function navigated(replace) { document.dispatchEvent(new CustomEvent("nwebos:nav", { detail: { replace: replace } })); }
   function pageTitle(k) {
     if (k === "blog-post") return title(k);
     return k ? title(k) + " · NwebOS" : "NwebOS";
   }
-  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname + location.search !== p) history.pushState({ k: k || "" }, "", p); document.title = pageTitle(k); syncLangLinks(); navigated(false); };
+  var push = function (k) { if (k && APPS[k] && !APPS[k].dataset.path) return; var p = pathOf(k); if (location.pathname + location.search !== p) history.pushState({ k: k || "" }, "", p); document.title = pageTitle(k); syncLangLinks(); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   /* ---------- sound: tiny WebAudio synth, created on the first gesture only ---------- */

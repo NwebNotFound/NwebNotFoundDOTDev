@@ -26,11 +26,11 @@ A confirmed public edit refreshes open Blog, reader and search windows in the sa
 
 ## Reading the blog
 
-The Blog window looks like a small web browser. Its toolbar has **Back**, **Forward**, **Refresh** and **Home**. They walk the blog addresses visited in this tab, and the browser's own Back and Forward update them. The address bar shows the real address (`nwebnotfound.dev/en/blog/<slug>`, filters included). Type a blog address, any page of the site (`/chirp`) or search words, then press Enter or **Go to**. An address on another site becomes a blog search. Esc restores the address. A post opens in the frame of the list, at the same place and size.
+The Blog window is the blog's own profile in Chirp's look (Nils preferred it to an early-browser frame). On top: the banner, the cat, **Nils' Blog** with the official mark, `@blog`, the tagline, the number of posts and the latest day, **Follow in Chirp** (opens `/chirp/@blog`) and **RSS**. Below: the categories as Chirp-style tabs, then search, the monthly **Archive** and tags. A post opening in the list's window takes its place and size.
 
-- The list starts with a banner and the newest post with its cover. Other cards show a cover or a small pixel picture for their category, then category, date, reading time and excerpt. The filter bar has search, the monthly archive, tags and categories.
-- The reader has an author box (links to About me, @blog in Chirp and RSS), **Read next** (up to three posts with the same category or tags, then the newest), the link button and Older/Newer.
-- Without JavaScript the same pages work: the filter bar is a normal form (`/blog?q=…&topic=…&tag=…&month=YYYY-MM`) filtered on the server, and the address bar sends `/blog?go=…`, which redirects to the same target as in the browser. Addresses, feed GUIDs and dates did not change.
+- Each post is a timeline row: the cat, Nils with the mark, `@blog`, day, reading time and category; the title, the excerpt, the cover as a large picture (posts without a cover show none), its tags (a tag filters the list) and the actions **Read post**, the blog's own heart count and **Copy link**. Giving a heart, star or sun happens in the post; Chirp's own heart button works only inside Chirp, so the list does not show it.
+- The reader keeps the reading column, the bar with **All posts**, text size, language and link. Its head is a Chirp post (cat, Nils, `@blog`, day, reading time), then the title and tags. At the end: the author box (About me, @blog in Chirp, RSS), **Read next** (up to three posts with the same category or tags, then the newest) and Older/Newer.
+- Without JavaScript the same pages work: tabs, search, archive and tags are one normal form or plain links (`/blog?q=…&topic=…&tag=…&month=YYYY-MM`) filtered on the server. Addresses, feed GUIDs and dates did not change.
 - Cost: the list makes the same single read as before. The reader reads the published list once for Older, Newer and Read next.
 
 ## Chirp

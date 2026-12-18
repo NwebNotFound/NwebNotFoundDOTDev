@@ -87,7 +87,7 @@ def check(browser, lang, width):
         expect(entries).to_contain_text(titles[lang])
         assert q() == {"month":["2026-10"],"tag":["guitar"]}
         expect(entries.locator("img")).to_have_attribute("alt","")
-        entries.locator("a").click()
+        entries.locator("a.journal-link").click()
         reader = p.locator(".win.focus .rd")
         expect(reader.locator(".post .post-photo")).to_have_attribute("alt","Hill")
         expect(reader.locator("h1")).to_have_text(titles[lang])
@@ -124,56 +124,38 @@ def check(browser, lang, width):
         assert field.evaluate("e=>e.selectionStart === 0 && e.selectionEnd === e.value.length")
         p.locator(".shx.sub [data-x]").click()
         expect(field).to_have_count(0)
-        # T-100: the window is a small browser. Back, Forward and Home walk the in-window history, which follows the real
-        # address; the address bar shows the real path and takes a blog path or search words.
-        p.evaluate("sessionStorage.clear()")
+        # T-100: the Blog window is the blog's profile in Chirp's look: header, category tabs, timeline rows. No browser
+        # toolbar or address bar. A tag under a post filters in place; the reader opens in the list's frame.
         p.goto(url)
         expect(entries).to_have_count(3)
-        bar = p.locator(".win.focus .ie-tb")
-        field = p.locator(".win.focus .ie-addr input")
-        expect(field).to_have_value("journal.test"+prefix+"/blog")
-        expect(bar.locator('[data-ie="back"]')).to_be_disabled()
-        expect(bar.locator('[data-ie="fwd"]')).to_be_disabled()
+        expect(p.locator(".win.focus .ie-tb, .win.focus .ie-addr")).to_have_count(0)
+        head = listing.locator(".bl-prof")
+        expect(head.locator(".ch-ban")).to_be_attached()
+        expect(head.locator(".ch-pn")).to_contain_text("Nils")
+        expect(head.locator('a[href$="/chirp/@blog"]')).to_be_visible()
+        expect(head.locator("a.bl-rss[href$='/blog/feed.xml']")).to_be_visible()
+        row = entries.filter(has_text=titles[lang])
+        expect(row.locator(".ch-by")).to_contain_text("@blog")
+        expect(row.locator(".bl-pic img")).to_be_visible()
+        listing.locator('.bl-tags a[data-tag-go="dev"]').first.click()
+        expect(entries).to_have_count(2)
+        assert q() == {"tag":["dev"]}
+        assert urlsplit(p.url).path == prefix+"/blog"
+        listing.locator("[data-clear]").click()
+        expect(entries).to_have_count(3)
         frame = p.locator(".win.focus").bounding_box()
-        entries.filter(has_text=titles[lang]).locator("a").first.click()
+        row.locator("a.journal-link").click()
         expect(reader.locator("h1")).to_have_text(titles[lang])
-        expect(field).to_have_value("journal.test"+prefix+"/blog/mix")
+        expect(reader.locator(".bl-by .ch-by")).to_contain_text("@blog")
         if width >= 600:
-            # The reader opens in the list's frame, like one browser window.
+            # The reader opens in the list's frame, at the same place and size.
             box = p.locator(".win.focus").bounding_box()
             assert all(abs(box[k]-frame[k]) <= 1 for k in ("x","y","width","height")), (box, frame)
-        # Keyboard: Back by Enter; focus stays in the window, never falls back to the page (review of T-100).
-        bar.locator('[data-ie="back"]').focus()
+        # Keyboard: back to the list by Enter; focus stays in a window.
+        reader.locator("[data-blog-back]").focus()
         p.keyboard.press("Enter")
         expect(entries).to_have_count(3)
         p.wait_for_function("() => document.activeElement && document.activeElement !== document.body && !!document.activeElement.closest('.win')")
-        assert urlsplit(p.url).path == prefix+"/blog"
-        expect(bar.locator('[data-ie="fwd"]')).to_be_enabled()
-        bar.locator('[data-ie="fwd"]').click()
-        expect(reader.locator("h1")).to_have_text(titles[lang])
-        assert urlsplit(p.url).path == prefix+"/blog/mix"
-        bar.locator('[data-ie="home"]').click()
-        expect(entries).to_have_count(3)
-        assert urlsplit(p.url).path == prefix+"/blog"
-        field.fill(titles[lang])
-        field.press("Enter")
-        expect(entries).to_have_count(1)
-        assert q() == {"q":[titles[lang]]}
-        expect(field).to_have_value("journal.test"+urlsplit(p.url).path+"?"+urlsplit(p.url).query)
-        field.fill("evil.example/blog/mix")
-        field.press("Enter")
-        assert urlsplit(p.url).hostname == "journal.test" and q() == {"q":["evil.example/blog/mix"]}
-        field.fill(prefix.lstrip("/")+("/" if prefix else "")+"blog/mix")
-        field.press("Enter")
-        expect(reader.locator("h1")).to_have_text(titles[lang])
-        field.fill("something else")
-        field.press("Escape")
-        expect(field).to_have_value("journal.test"+prefix+"/blog/mix")
-        # The browser's own Back returns to the search, and the toolbar follows.
-        p.go_back()
-        expect(listing.locator(".nohit")).to_be_visible()
-        assert q() == {"q":["evil.example/blog/mix"]}
-        expect(bar.locator('[data-ie="fwd"]')).to_be_enabled()
         assert not errors, errors
     finally:
         close_routed_context(ctx)
@@ -186,6 +168,6 @@ if __name__ == "__main__":
         try:
             for lang,width in (("en",1280),("de",320)):
                 check(browser,lang,width)
-                print("PASS journal",lang,width,"no placeholder, optional cover, exact filters, language switch, link fallback, browser toolbar and address bar")
+                print("PASS journal",lang,width,"no placeholder, optional cover, exact filters, language switch, link fallback, Chirp-style profile, tag filter and reader frame")
         finally:
             browser.close()

@@ -40,10 +40,12 @@ export const NEWS_TOPICS = {
   nwebos: { area: "website", title: ["NwebOS", "NwebOS"], about: ["Änderungen an der Website.", "Changes to the website."] },
 };
 const subb = (k, lang) => `<a class="subb" href="${FEED_URL[k](lang)}" data-sub="${k}">${RSSI}<span>${lang === "en" ? "Subscribe" : "Abonnieren"}</span></a>`;
-// ---------------- Blog: a small web browser (T-100) ----------------
-// The Blog window and the post reader share one browser frame: toolbar (Back, Forward, Refresh, Home), an address bar
-// that shows the real address and takes a blog address or search words, and a status bar. Every control is a plain link
-// or form without JavaScript; public/design/nwebos-apps.js turns them into in-window history.
+// ---------------- Blog: the blog's own Chirp profile (T-100) ----------------
+// Nils liked Chirp's look best, so the Blog window is the blog's profile in that style: banner, picture, name with the
+// official mark, handle, tagline and numbers; category tabs, the archive and a search field; posts as timeline rows
+// (picture, name, date, title, excerpt, cover, tags, actions). The classes and colours are Chirp's own
+// (public/design/nwebos-chirp.css), the layout bits live in nwebos-reading.css. Every control works without JavaScript:
+// tabs, archive and search are one GET form the server filters; public/design/nwebos-apps.js filters in place.
 // A cover is always chosen by the author. Reading it still checks the post's
 // current publication state. A private preview never becomes a public image URL.
 function blogCover(post, token = "", thumb = false) {
@@ -53,101 +55,79 @@ function blogCover(post, token = "", thumb = false) {
     (token ? "&preview=" + encodeURIComponent(token) : "");
   return `<img class="post-photo" width="${Number(c.width)}" height="${Number(c.height)}" src="${esc(url)}" alt="${esc(thumb ? "" : c.alt)}" decoding="async"${thumb ? ' loading="lazy"' : ""}>`;
 }
-// A post without a cover gets a small pixel scene in its category's colour (original art: the site's own 16 px icons).
-const BLOG_ART = { bauen: "terminal", server: "minecraft", musik: "music", notizen: "writing" };
+// A post without a cover gets a small pixel scene in its category's colour in "Read next" (the site's own 16 px icons).
+const BLOG_ART = { bauen: "terminal", server: "admin", musik: "music", notizen: "writing" };
 const blogArt = (p) => { const k = Object.hasOwn(BLOG_ART, p.category) ? p.category : "notizen"; return `<span class="bart" data-art="${k}" aria-hidden="true">${ic(BLOG_ART[k], 16, "ic bart-ic")}</span>`; };
-const thumbOf = (p, big = false) => p.cover?.key ? blogCover(p, "", !big) : blogArt(p);
+const thumbOf = (p) => p.cover?.key ? blogCover(p, "", true) : blogArt(p);
 export const BLOG_TAGLINE = ["Was ich baue, was schiefging und was ich dabei gelernt habe.", "What I build, what went wrong and what I learned."];
-const HOST = "nwebnotfound.dev";
-const ieWord = (de) => de
-  ? { tb: "Browser", back: "Zurück", fwd: "Vorwärts", reload: "Aktualisieren", home: "Startseite", addr: "Adresse", go: "Wechseln zu", goShort: "Los", addrHelp: "Blog-Adresse oder Suchwörter", done: "Fertig", zone: "Internet" }
-  : { tb: "Browser", back: "Back", fwd: "Forward", reload: "Refresh", home: "Home", addr: "Address", go: "Go to", goShort: "Go", addrHelp: "Blog address or search words", done: "Done", zone: "Internet" };
-/** Where the address bar leads: a blog address (any host, with or without https://, /de or /en), another page of the site
- *  starting with "/", or search words for the blog. Returns a site path; never another site. */
-export function addressTarget(lang, value) {
-  const raw = String(value ?? "").trim().slice(0, 200);
-  const home = href(lang, "/blog");
-  if (!raw) return home;
-  let v = raw.replace(/^https?:\/\//i, "");
-  const host = /^([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?=\/|$)/i.exec(v);
-  const ours = host && /(^|\.)nwebnotfound\.dev$/i.test(host[1]);
-  if (host && !ours) return home + "?q=" + encodeURIComponent(raw.slice(0, 100));
-  if (host) v = v.slice(host[0].length) || "/";
-  if (!host && /^(?:(?:de|en)\/)?blog(?:[/?#]|$)/.test(v)) v = "/" + v;
-  const m = /^\/(?:(de|en)\/)?blog(?:\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?))?\/?(\?[^#]*)?(?:#.*)?$/.exec(v);
-  if (m) {
-    const l = m[1] || lang, base = href(l === "en" ? "en" : "de", "/blog");
-    if (m[2] && !["admin", "feed", "rss"].includes(m[2])) return (m[1] ? "/" + l + "/blog/" : base + "/") + m[2];
-    if (m[2]) return base;
-    const q = new URLSearchParams(m[3] || ""), keep = new URLSearchParams();
-    for (const k of ["q", "topic", "tag", "month"]) if (q.get(k)) keep.set(k, q.get(k).slice(0, 100));
-    return (m[1] ? "/" + l + "/blog" : base) + (keep.toString() ? "?" + keep : "");
-  }
-  if ((host || v.startsWith("/")) && /^\/[a-z0-9@/_.?=&%-]*$/i.test(v) && !v.startsWith("//")) return v;
-  return home + "?q=" + encodeURIComponent(raw.slice(0, 100));
+const BLOG_NAME = ["Nils’ Blog", "Nils’ blog"];
+const postDate = (p, lang) => dateLong(p.published_at, lang);
+// Chirp's 14 px pixel icons and official mark, drawn the same way as in src/chirp.js (kept here: chirp.js imports this file).
+const BICON = {
+  heart: "M2 2h3v1h1v1h2V3h1V2h3v1h1v4h-1v1h-1v1h-1v1h-1v1H8v1H6v-1H5v-1H4V9H3V8H2V7H1V3h1z",
+  link: "M1 5h5v2H3v2h3v2H1zM8 5h5v6H8V9h3V7H8zM5 7h4v2H5z",
+  read: "M3 1h2v1h2v1h2v1h2v1h1v2h-1v1H9v1H7v1H5v1H3z",
+  search: "M4 1h4v1h1v1h1v5h1v1h1v1h1v2h-2v-1h-1v-1H9V9H8v1H4V9H3V8H2V3h1V2h1zM4 3v5h4V3z",
+};
+const bIcon = (k) => `<svg class="ch-i" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path${k === "search" ? ' fill-rule="evenodd"' : ""} d="${BICON[k]}"/></svg>`;
+const OK_SEAL = "M4 1h6v1h1v1h1v1h1v6h-1v1h-1v1h-1v1H4v-1H3v-1H2v-1H1V4h1V3h1V2h1z", OK_CHECK = "M10 4h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM3 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM5 10h1v1h-1z";
+const okMark = (de) => `<span class="ch-ok" role="img" aria-label="${de ? "offiziell" : "official"}" title="${de ? "Offiziell" : "Official"}"><svg viewBox="1 1 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path class="s" d="${OK_SEAL}"/><path class="c" d="${OK_CHECK}"/></svg></span>`;
+const nilsName = (de, lg = false) => `<span class="ch-nm${lg ? " ch-nm--lg" : ""}"><b>Nils</b>${okMark(de)}</span>`;
+const readTime = (p, de) => `${minutes(p.body_len)} ${de ? "Min. Lesezeit" : "min read"}`;
+const COUNT = (n, de) => `${n} ${de ? (n === 1 ? "Beitrag" : "Beiträge") : (n === 1 ? "post" : "posts")}`;
+
+/** The profile header: banner, cat, name, handle, tagline, numbers, Follow in Chirp and RSS. */
+function blogHead(lang, posts) {
+  const de = lang !== "en", L = de ? 0 : 1;
+  const latest = posts[0]?.published_at;
+  // The window lists at most the 50 newest posts (src/blog.js LIST_CAP): a full list says "at least".
+  const st = posts.length ? `<dl class="ch-st"><div><dt>${de ? "Beiträge" : "Posts"}</dt><dd>${posts.length}${posts.length >= 50 ? "+" : ""}</dd></div>${latest ? `<div><dt>${de ? "Zuletzt" : "Latest"}</dt><dd><time datetime="${new Date(latest).toISOString().slice(0, 10)}">${postDate({ published_at: latest }, lang)}</time></dd></div>` : ""}</dl>` : "";
+  return `<header class="ch-pp p-blog bl-prof">
+<div class="ch-ban" aria-hidden="true"></div>
+<div class="ch-top"><span class="ch-pav">${ic("cat", 48)}</span><div class="ch-who"><h1 class="ch-pn"><span class="ch-nm ch-nm--lg"><b>${BLOG_NAME[L]}</b>${okMark(de)}</span></h1><p class="ch-hd"><span class="sr">${de ? "Benutzername " : "Handle "}</span>@blog · ${de ? "von Nils" : "by Nils"}</p></div><p class="ch-bio">${BLOG_TAGLINE[L]}</p><div class="ch-meta">${st}<div class="ch-pa"><a class="xpbtn" href="${href(lang, "/chirp")}/@blog" data-open="chirp">${de ? "In Chirp folgen" : "Follow in Chirp"}</a><a class="xpbtn bl-rss" href="${FEED_URL.blog(lang)}">${RSSI}RSS</a></div></div></div>
+</header>`;
 }
-/** Toolbar + address bar. `back` is a link (reader: the list) or null (a disabled button until there is history). */
-function ieHead(lang, { address, back = null, reload, home, extra = "", cls = "" }) {
-  const w = ieWord(lang !== "en");
-  const btn = (k, label, icon, link) => link
-    ? `<a class="tbtn ie-b" data-ie="${k}" href="${esc(link)}"${k === "back" && cls.includes("rbar") ? " data-blog-back" : ""} title="${label}">${ic(icon, 16)}<span>${label}</span></a>`
-    : `<button type="button" class="tbtn ie-b" data-ie="${k}" disabled title="${label}">${ic(icon, 16)}<span>${label}</span></button>`;
-  return `<div class="ie-head"><div class="ie-tb${cls ? " " + cls : ""}" role="toolbar" aria-label="${w.tb}">${btn("back", w.back, "ie-back", back)}${btn("fwd", w.fwd, "ie-fwd", null)}${btn("reload", w.reload, "ie-reload", reload)}${btn("home", w.home, "ie-home", home)}<span class="sp"></span>${extra}</div>
-<form class="ie-addr" method="get" action="${href(lang, "/blog")}"><label class="ie-l"><span class="ie-lt">${w.addr}</span><span class="ie-field">${ic("ie-page", 16)}<input name="go" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="${esc(address)}" title="${w.addrHelp}" aria-label="${w.addr}: ${w.addrHelp}"></span></label><button type="submit" class="tbtn ie-go">${ic("ie-fwd", 16)}<span>${w.go}</span></button></form></div>`;
-}
-const ieStatus = (lang, text) => { const w = ieWord(lang !== "en"); return `<p class="ie-status"><span data-ie-status>${esc(text || w.done)}</span><span class="ie-zone">${ic("ie-page", 16)}${w.zone}</span></p>`; };
-const postMinutes = (p) => minutes(p.body_len);
-const postDate = (p, lang, long = false) => new Date(p.published_at).toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: long ? "long" : "short", year: "numeric" });
 
 /** Only published entries, newest first. `params` (topic, tag, month, q) are the list's own address: the server applies
  *  them too, so search and filters also work without JavaScript. */
 export function blogList(lang, posts = [], params = {}) {
-  const de = lang !== "en";
-  const w = ieWord(de), home = href(lang, "/blog");
+  const de = lang !== "en", home = href(lang, "/blog");
   const qp = (k) => String(params?.[k] ?? "").slice(0, 100);
   const query = qp("q").trim(), want = { topic: qp("topic"), tag: qp("tag"), month: qp("month") };
-  const search = new URLSearchParams();
-  for (const [k, v] of [["topic", want.topic], ["tag", want.tag], ["month", want.month], ["q", query]]) if (v) search.set(k, v);
-  const address = HOST + home + (search.toString() ? "?" + search : "");
-  const head = ieHead(lang, { address, reload: home + (search.toString() ? "?" + search : ""), home });
-  const banner = `<header class="bl-banner"><span class="bl-av">${ic("cat", 48)}</span><span class="bl-bt"><b>${de ? "Nils’ Blog" : "Nils’ blog"}</b><small>${de ? BLOG_TAGLINE[0] : BLOG_TAGLINE[1]}</small></span></header>`;
-  if (!posts.length) return `<div class="bl bl-empty ieb">${head}
+  if (!posts.length) return `<div class="bl bl-empty blt">${blogHead(lang, posts)}
     <div class="bl-main">
-      <header><h1>${de ? "Noch keine Beiträge" : "No posts yet"}</h1></header>
+      <header><h2>${de ? "Noch keine Beiträge" : "No posts yet"}</h2></header>
       ${subb("blog", lang)}
       <p>${de ? "Hier schreibe ich darüber, was ich baue, was schiefgeht und was ich dabei lerne." : "I’ll write here about what I build, what breaks and what I learn along the way."}</p>
       <a class="xpbtn" href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 16)}${de ? "Neuigkeiten in Chirp" : "What’s new in Chirp"}</a>
-    </div>${ieStatus(lang)}
+    </div>
   </div>`;
   const single = posts.length === 1;
   const titles = de ? "Alle Beiträge" : "All posts";
   const topics = new Map(), months = new Map(), tags = new Map();
   const inc = (map, key) => { if (key) map.set(key, (map.get(key) || 0) + 1); };
   let shown = 0;
-  const rows = posts.map((p, i) => {
+  const rows = posts.map((p) => {
     const b = berlin(p.published_at), month = `${b.y}-${String(b.m).padStart(2, "0")}`;
     const t = topic(p);
     inc(months, month);
     inc(topics, t);
     for (const tag of p.tags) inc(tags, tag);
-    const date = postDate(p, lang, single);
     const text = [p.title, p.summary, ...p.tags].join(" ").toLowerCase();
-    const labels = p.tags.map(tag => "#" + tag);
     const cat = t && !t.startsWith("#") ? catName(t, lang) : "";
     // Same rule as filter() in public/design/nwebos-apps.js.
     const match = (!want.topic || t === want.topic) && (!want.month || month === want.month) && (!want.tag || p.tags.includes(want.tag)) && (!query || text.includes(query.toLowerCase()));
     if (match) shown++;
-    const feat = i === 0 && !single;
-    const meta = `<time datetime="${month}-${b.d}">${date}</time> · ${minutes(p.body_len)} ${de ? "Min. Lesezeit" : "min read"}`;
-    return `<article class="journal-entry${feat ? " feat" : ""}" data-cat="${esc(t)}" data-tags="${esc(JSON.stringify(p.tags))}" data-m="${month}" data-q="${esc(text)}"${match ? "" : " hidden"}>
-      <a class="journal-link" href="${href(lang, "/blog/" + esc(p.slug))}">
-        ${single ? "" : `<span class="bthumb">${thumbOf(p, feat)}</span>`}
-        <div class="journal-date">${single ? ic("cat", 32) + "<b>Nils</b>" : feat ? `<em class="bl-new">${de ? "Neuester Beitrag" : "Latest post"}</em>` : ""}${cat ? `<span class="bl-cat">${esc(cat)}</span>` : ""}<span>${meta}</span>${p.hearts > 0 ? rxc(p.hearts) : ""}</div>
-        ${single ? blogCover(p, "", true) : ""}
-        <h2>${esc(p.title)}</h2>
-        ${p.summary ? `<p>${esc(p.summary)}</p>` : ""}
-        <div class="journal-foot">${single || feat ? `<strong>${de ? "Beitrag lesen" : "Read post"} <span aria-hidden="true">→</span></strong>` : ""}${labels.length ? `<span>${esc(labels.join("  "))}</span>` : ""}</div>
-      </a>
+    const link = href(lang, "/blog/" + esc(p.slug)), url = `https://nwebnotfound.dev/${de ? "de" : "en"}/blog/${encodeURIComponent(p.slug)}`;
+    const by = `<p class="ch-by journal-date">${nilsName(de)}<span class="ch-hd">@blog</span><span aria-hidden="true">·</span><time datetime="${month}-${b.d}">${postDate(p, lang)}</time><span aria-hidden="true">·</span><span>${readTime(p, de)}</span>${cat ? `<span class="bl-cat">${esc(cat)}</span>` : ""}</p>`;
+    const tagLine = p.tags.length ? `<p class="bl-tags">${p.tags.map((tag) => `<a href="${home}?tag=${encodeURIComponent(tag)}" data-tag-go="${esc(tag)}">#${esc(tag)}</a>`).join("")}</p>` : "";
+    // The blog's own reactions (the reader's heart, star and sun buttons) as a count; giving one happens in the post.
+    const hearts = p.hearts > 0 ? `<span class="ch-a gb-count" role="img" aria-label="${p.hearts} ${de ? (p.hearts === 1 ? "Herz" : "Herzen") : (p.hearts === 1 ? "heart" : "hearts")}">${bIcon("heart")}<span>${Number(p.hearts)}</span></span>` : "";
+    const acts = `<div class="ch-act journal-foot"><a class="ch-a bl-go" href="${link}" tabindex="-1">${bIcon("read")}<strong>${de ? "Beitrag lesen" : "Read post"}</strong></a>${hearts}<button type="button" class="ch-a" data-copy="${esc(url)}" aria-label="${de ? "Link kopieren" : "Copy link"}: ${esc(p.title)}">${bIcon("link")}</button></div>`;
+    return `<article class="journal-entry ch-row" data-cat="${esc(t)}" data-tags="${esc(JSON.stringify(p.tags))}" data-m="${month}" data-q="${esc(text)}"${match ? "" : " hidden"}>
+      <span class="ch-av" aria-hidden="true">${ic("cat", 32)}</span><div class="ch-body">${by}
+      <a class="journal-link" href="${link}"><h2 class="ch-ti">${esc(p.title)}</h2>${p.summary ? `<p class="bl-x">${esc(p.summary)}</p>` : ""}${p.cover?.key ? `<span class="bl-pic">${blogCover(p, "", true)}</span>` : ""}</a>
+      ${tagLine}${acts}</div>
     </article>`;
   }).join("");
   const name = key => MONTHS_LONG[de ? "de" : "en"][+key.slice(5) - 1] + " " + key.slice(0,4);
@@ -159,34 +139,31 @@ export function blogList(lang, posts = [], params = {}) {
   const topicOn = topics.has(want.topic) ? want.topic : "";
   const filtered = !!(topicOn || want.tag || want.month || query);
   const names = [want.month && months.has(want.month) && name(want.month), topicOn && (topicOn.startsWith("#") ? topicOn : catName(topicOn, lang)), want.tag && "#" + want.tag, query && "“" + query + "”"].filter(Boolean);
-  const count = (n) => `${n} ${de ? (n === 1 ? "Beitrag" : "Beiträge") : (n === 1 ? "post" : "posts")}`;
-  return `<div class="bl journal ieb${single ? " solo" : ""}${filtered ? " fl" : ""}">${head}
-    ${banner}
+  return `<div class="bl journal blt${single ? " solo" : ""}${filtered ? " fl" : ""}">${blogHead(lang, posts)}
     <form class="bl-side"${single && !query ? " hidden" : ""} method="get" action="${home}" role="search" aria-label="${de ? "Beiträge filtern" : "Filter posts"}">
-      <div class="bsearch">
-        ${ic("c-search")}<input type="search" name="q" data-bq maxlength="100" value="${esc(query)}" placeholder="${de ? "Beiträge durchsuchen" : "Search posts"}" aria-label="${de ? "Beiträge durchsuchen" : "Search posts"}"><kbd>/</kbd>
-      </div>
-      <label class="bl-arch"><span>${de ? "Archiv" : "Archive"}</span><select name="month" aria-label="${de ? "Archiv: Monat" : "Archive: month"}" data-month${months.size < 2 ? " hidden" : ""}>
-        <option value="">${de ? "Alle Monate" : "All months"}</option>${options(months, name, want.month)}
-      </select></label>
-      <select name="tag" aria-label="Tag" data-filter-tag${extraTags ? "" : " hidden"}>
-        <option value="">${de ? "Alle Tags" : "All tags"}</option>${options(tags, k => "#" + k, want.tag)}
-      </select>
-      <noscript><button type="submit" class="xpbtn">${w.goShort}</button></noscript>
       <nav class="cats" aria-label="${de ? "Themen" : "Topics"}">
         <button type="submit" name="topic" value=""${topicOn ? ' aria-pressed="false"' : ' class="on" aria-pressed="true"'} data-cat=""${hasTopics ? "" : " hidden"}>${de ? "Alle" : "All"}</button>
         ${[...topics].map(([key,n]) => `<button type="submit" name="topic" value="${esc(key)}"${key === topicOn ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'} data-cat="${esc(key)}"${n === posts.length ? " hidden" : ""}>${esc(key.startsWith("#") ? key : catName(key, lang))}</button>`).join("")}
       </nav>
+      <div class="bl-find">
+        <label class="bsearch">${bIcon("search")}<input type="search" name="q" data-bq maxlength="100" value="${esc(query)}" placeholder="${de ? "Im Blog suchen" : "Search the blog"}" aria-label="${de ? "Beiträge durchsuchen" : "Search posts"}"><kbd>/</kbd></label>
+        <label class="bl-arch"${months.size < 2 ? " hidden" : ""}><span>${de ? "Archiv" : "Archive"}</span><select name="month" aria-label="${de ? "Archiv: Monat" : "Archive: month"}" data-month${months.size < 2 ? " hidden" : ""}>
+          <option value="">${de ? "Alle Monate" : "All months"}</option>${options(months, name, want.month)}
+        </select></label>
+        <select name="tag" aria-label="Tag" data-filter-tag${extraTags ? "" : " hidden"}>
+          <option value="">${de ? "Alle Tags" : "All tags"}</option>${options(tags, k => "#" + k, want.tag)}
+        </select>
+        <noscript><button type="submit" class="xpbtn">${de ? "Los" : "Go"}</button></noscript>
+      </div>
     </form>
     <div class="bl-main">
       ${subb("blog", lang)}
-      <div class="journal-filter"${filtered ? "" : " hidden"}><span role="status"><b data-blog-heading>${filtered ? esc(names.join(" · ")) : titles}</b> <span data-blog-count>${filtered ? count(shown) : ""}</span></span>
+      <div class="journal-filter"${filtered ? "" : " hidden"}><span role="status"><b data-blog-heading>${filtered ? esc(names.join(" · ")) : titles}</b> <span data-blog-count>${filtered ? COUNT(shown, de) : ""}</span></span>
         ${filtered ? `<a class="lnk" data-clear href="${home}">${de ? "Filter zurücksetzen" : "Reset filters"}</a>` : `<button type="button" class="lnk" data-clear>${de ? "Filter zurücksetzen" : "Reset filters"}</button>`}
       </div>
       <p class="empty nohit"${shown ? " hidden" : ""}>${de ? "Keine passenden Beiträge." : "No matching posts."}</p>
-      <div class="bl-grid">${rows}</div>
+      <div class="bl-tl">${rows}</div>
     </div>
-    ${ieStatus(lang, count(posts.length))}
   </div>`;
 }
 
@@ -198,7 +175,6 @@ const writingLink = (de, path) => copyLink(de, "https://nwebnotfound.dev/" + (de
  *  rx: { heart, star, sun, mine: Set }, nav: { older, newer, related: [{ slug, title, summary, category, cover, published_at, body_len }] } */
 export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, newer = null, related = [], preview = false, previewToken = "" } = {}) {
   const de = lang !== "en";
-  const w = ieWord(de);
   const url = `https://nwebnotfound.dev/${post.lang === "en" ? "en" : "de"}/blog/${encodeURIComponent(post.slug)}`;
   const previewSuffix = preview && previewToken ? "?preview=" + encodeURIComponent(previewToken) : "";
   const other = post.has_en ? `<a class="tbtn" href="${post.lang === "en" ? "/de/blog/" + post.slug : "/en/blog/" + post.slug}${previewSuffix}" hreflang="${post.lang === "en" ? "de" : "en"}">${post.lang === "en" ? "DE" : "EN"}</a>` : "";
@@ -212,17 +188,17 @@ export function blogPost(lang, post, rx = {}, { signedIn = false, older = null, 
   const author = `<aside class="bl-author" aria-label="${de ? "Über den Autor" : "About the author"}">${ic("cat", 40, "ic dav")}<div><p><b>${de ? "Geschrieben von Nils" : "Written by Nils"}</b></p><p class="bl-author-links"><a href="${href(lang, "/about")}" data-open="about">${de ? "Über mich" : "About me"}</a><a href="${href(lang, "/chirp")}/@blog" data-open="chirp">${de ? "Blog in Chirp" : "Blog on Chirp"}</a><a href="${FEED_URL.blog(lang)}" data-sub="blog">RSS</a></p></div></aside>`;
   const rel = related.length ? `<section class="bl-rel" aria-labelledby="rel-${esc(post.slug)}"><h2 id="rel-${esc(post.slug)}">${de ? "Mehr zum Lesen" : "Read next"}</h2><ul>${related.map((r) => `<li><a href="${href(lang, "/blog/" + esc(r.slug))}"><span class="bthumb">${thumbOf(r)}</span><span><b>${esc(r.title)}</b><small>${r.published_at ? postDate(r, lang) + " · " : ""}${minutes(r.body_len)} ${de ? "Min." : "min"}</small></span></a></li>`).join("")}</ul></section>` : "";
   const back = href(lang, "/blog");
-  const tools = `<button type="button" class="tbtn ie-fs" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn ie-fs" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}${preview ? "" : copyLink(de, url)}`;
-  const head = ieHead(lang, { address: HOST + href(lang, "/blog/" + post.slug), back, reload: href(lang, "/blog/" + post.slug) + previewSuffix, home: back, extra: tools, cls: "rbar" });
   const cat = post.category && post.category !== "notizen" ? catName(post.category, lang) : "";
-  return `<div class="rd ieb" data-read="${esc(post.slug)}">${head}
+  // The head of a post looks like a Chirp post: the cat, Nils with the official mark, @blog, the day and the reading time.
+  const by = `<div class="bl-by"><span class="ch-av" aria-hidden="true">${ic("cat", 32)}</span><p class="ch-by">${nilsName(de)}<span class="ch-hd">@blog</span><span class="bl-when">${post.published_at ? `<time datetime="${new Date(post.published_at).toISOString().slice(0, 10)}">${dateLong(post.published_at, lang)}</time> · ` : ""}${readTime(post, de)}</span></p></div>`;
+  const tags = post.tags.length ? `<p class="bl-tags">${post.tags.map((t) => preview ? `<span>#${esc(t)}</span>` : `<a href="${back}?tag=${encodeURIComponent(t)}">#${esc(t)}</a>`).join("")}</p>` : "";
+  return `<div class="rd blt" data-read="${esc(post.slug)}"><div class="rbar"><a class="tbtn" data-blog-back href="${back}" data-open="blog">‹ ${de ? "Alle Beiträge" : "All posts"}</a><span class="sp"></span>
+<button type="button" class="tbtn" data-fs="-1" aria-label="${de ? "Schrift kleiner" : "Smaller text"}">A−</button><button type="button" class="tbtn" data-fs="1" aria-label="${de ? "Schrift größer" : "Larger text"}">A+</button>${other}${preview ? "" : copyLink(de, url)}</div>
 <div class="prog" aria-hidden="true"><i></i></div><div class="rscroll"><div class="rgrid">${toc}
-<article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2"><a href="${back}">Blog</a>${cat ? ` › <a href="${back}?topic=${esc(post.category)}">${esc(cat)}</a>` : ""}</p><h1>${esc(post.title)}</h1>
-<p class="by">${ic("cat", 28, "ic dav")}<span><b>Nils</b><small>${post.published_at ? dateLong(post.published_at, lang) + " · " : ""}${minutes(post.body_len)} ${de ? "Min. Lesezeit" : "min read"}</small></span>${post.tags.length ? `<span class="tg">${post.tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}</p>
+<article class="post" lang="${post.lang}">${preview ? `<p class="draftpill" role="status">${de ? "Entwurf · nur mit Link sichtbar" : "Draft · visible with the link only"}</p>` : ""}<p class="crumb2"><a href="${back}">Blog</a>${cat ? ` › <a href="${back}?topic=${esc(post.category)}">${esc(cat)}</a>` : ""}</p>${by}<h1>${esc(post.title)}</h1>${tags}
 ${blogCover(post, preview ? previewToken : "")}${post.summary ? `<p class="lead">${esc(post.summary)}</p>` : ""}<div class="pbody">${post.html}</div>
-${preview ? "" : author}${preview ? "" : react}${preview || !(older || newer) ? "" : pn}${preview ? "" : rel}</article></div></div>${ieStatus(lang)}</div>`;
+${preview ? "" : author}${preview ? "" : react}${preview || !(older || newer) ? "" : pn}${preview ? "" : rel}</article></div></div></div>`;
 }
-
 
 // ---------------- Changelog ----------------
 // Site entries: the merged main-site PRs (real), newest first. Server entries come from the mc changelog.
