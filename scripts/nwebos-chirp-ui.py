@@ -610,7 +610,8 @@ def profile_cardbound_retry(br):
         retry = head.locator("[data-ch-retry]")
         expect(retry).to_be_visible(); expect(retry).to_have_text("Retry" if en else "Erneut versuchen")
         assert retry.get_attribute("href").endswith("/chirp/@cardbound"), retry.get_attribute("href")
-        assert retry.bounding_box()["height"] >= (44 if en else 36) - 1
+        # the window may still be scaling in (open animation): wait for the settled size instead of one early measurement
+        pg.wait_for_function("([el, min]) => el.getBoundingClientRect().height >= min", arg=[retry.element_handle(), (44 if en else 36) - 1], timeout=3000)
         expect(head.locator(".ch-st")).to_have_count(0)   # no numbers at all: not "0 posts" next to a load error
         shot(pg, f"chirp-profile-@cardbound-retry-{'390' if en else '1280'}-{'en' if en else 'de'}.png")
         close_static_context(c)
@@ -947,56 +948,72 @@ def inline_player(br):
 
 
 def chirp_article(br):
-    """A news article (/chirp/post/<id>, 18 Dec): what an RSS item opens. One entry in its own window with title, byline,
-    picture, text and a link into Chirp, nothing of the timeline (no other rows, visitor posts or replies). 1280 and 390,
-    DE and EN, day and night, and without JavaScript; the link into Chirp opens the Chirp window at that post."""
+    """A news article (/chirp/post/<id>): what an RSS item opens. Since T-97 a document that reader views convert (Feeeed,
+    Safari Reader), not the desktop: one article with title, byline, picture and real paragraphs, a bar with NwebOS, Chirp
+    and DE | EN, and a way into the desktop. Nothing of the timeline (no other rows, visitor posts or replies). 1280 and
+    390, DE and EN, day and night, keyboard, and without JavaScript; the desktop link opens the Chirp window at that post."""
     c = ctx_for(br); pg = c.new_page()
     pg.goto(f"https://{H}/chirp", wait_until="load")
     rid = chirp(pg).locator(".ch-row[data-entry^='release-']").filter(has=pg.locator(".ch-ti", has_text="Chirp-Quelle")).first.get_attribute("data-entry")
     close_static_context(c)
     assert rid and rid.startswith("release-"), rid
+    floor = "[...document.querySelectorAll('body *')].filter(e => e.offsetParent && e.textContent.trim()).every(e => parseFloat(getComputedStyle(e).fontSize) >= 11)"
     for width, height, touch in ((1280, 800, False), (390, 844, True)):
         for en in (False, True):
             for scheme in ("light", "dark"):
                 c = ctx_for(br, width, height, touch=touch, scheme=scheme); pg = c.new_page()
                 pg.goto(f"https://{H}{'/en' if en else ''}/chirp/post/{rid}", wait_until="load")
-                win = pg.locator(".win:has(.cpost)")
-                expect(win).to_have_count(1)
-                expect(pg.locator(".win:visible")).to_have_count(1)
-                art = win.locator("article.cp-art")
+                expect(pg.locator("#desk, .win, .task")).to_have_count(0)
+                art = pg.locator("article.cp-art")
+                expect(art).to_have_count(1)
                 expect(art.locator("h1")).to_have_text("Chirp-Quelle")
                 expect(art.locator(".cp-meta")).to_have_text(f"NwebOS · {'3 Nov 2026' if en else '03.11.2026'}")
-                expect(art.locator(".cp-text p")).to_have_count(1)
+                expect(art.locator(".cp-meta a[rel=author]")).to_have_attribute("href", f"{'/en' if en else ''}/chirp/@nwebos")
+                expect(art.locator(".cp-lede")).to_have_text("X.")
+                expect(art.locator(".cp-text > p")).to_have_count(2)
+                expect(art.locator(".cp-text > p").nth(1)).to_contain_text("A change for NwebOS, released on 3 November 2026." if en else "Eine Änderung für NwebOS, veröffentlicht am 3. November 2026.")
                 expect(art.locator(".cp-fig img")).to_be_visible()
                 assert art.locator(".cp-fig img").evaluate("i => i.complete && i.naturalWidth === 1200"), "the share picture loads"
                 expect(art.locator(".cp-more a")).to_have_text("More in Chirp ›" if en else "Mehr in Chirp ›")
-                # nothing else: no timeline rows, groups, visitor posts, replies, composer or profile
-                expect(win.locator(".ch-row, .ch-grp, .ch-v, .ch-thread, .ch-compose, .ch-pp, .ch-tabs")).to_have_count(0)
-                assert win.locator(".wc").evaluate("e => e.scrollWidth <= e.clientWidth + 1"), "no sideways scrolling in the window"
-                assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                assert pg.url.endswith(f"/chirp/post/{rid}"), pg.url
-                # 11px floor for every text in the article
-                assert art.evaluate("a => [...a.querySelectorAll('*')].every(e => !e.textContent.trim() || parseFloat(getComputedStyle(e).fontSize) >= 11)")
+                expect(pg.locator(".nd-foot .nd-btn")).to_have_text("Open in the NwebOS desktop" if en else "Im NwebOS-Desktop öffnen")
+                expect(pg.locator(".nd-lang a[aria-current]")).to_have_text("EN" if en else "DE")
+                expect(pg.locator(".ch-row, .ch-grp, .ch-v, .ch-thread, .ch-compose, .ch-pp, .ch-tabs")).to_have_count(0)
+                assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "no sideways scrolling"
+                assert pg.evaluate(floor), "11px floor"
+                box = art.bounding_box()
+                assert box["width"] <= min(width, 700) and box["x"] >= 0, box
+                if touch:
+                    assert pg.locator(".nd-foot .nd-btn").evaluate("e => e.getBoundingClientRect().height >= 44"), "44px target on touch"
+                night = pg.evaluate("document.documentElement.dataset.theme === 'summer-night'")
+                assert night == (scheme == "dark"), "theme follows the system"
                 if scheme == "dark":
-                    assert pg.evaluate("document.documentElement.dataset.theme === 'summer-night'"), "night theme"
+                    assert pg.locator(".cpost").evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(28, 33, 48)", "night reading well"
                 shot(pg, f"chirp-article-{width}-{'en' if en else 'de'}-{'night' if scheme == 'dark' else 'day'}.png")
                 if width == 1280 and not en and scheme == "light":
-                    expect(win.locator(".tt")).to_have_text("Chirp-Quelle")
-                    art.locator(".cp-more a").click()
+                    # keyboard: the skip link first, then NwebOS home
+                    pg.keyboard.press("Tab")
+                    expect(pg.locator(".skip")).to_be_focused()
+                    pg.keyboard.press("Enter")
+                    assert pg.url.endswith("#cp-title"), pg.url
+                    pg.locator(".nd-lang a[hreflang=en]").click()
+                    pg.wait_for_url(f"**/en/chirp/post/{rid}")
+                    expect(pg.locator("article.cp-art .cp-more a")).to_have_text("More in Chirp ›")
+                    pg.locator(".nd-foot .nd-btn").click()
                     expect(chirp(pg).locator(f'.ch-row.is-post[data-entry="{rid}"]')).to_be_visible()
-                    assert f"post={rid}" in pg.url, pg.url
+                    assert f"post={rid}" in pg.url and "/en/chirp" in pg.url, pg.url
                 close_static_context(c)
-    # without JavaScript: the article is the page, the desktop's other windows are not shown
+    # without JavaScript: the same article, the only section of the page
     for en in (False, True):
         c = ctx_for(br, 390, 844, js=False); pg = c.new_page()
         pg.goto(f"https://{H}{'/en' if en else ''}/chirp/post/{rid}", wait_until="load")
         expect(pg.locator("#apps > section.app:visible")).to_have_count(1)
         expect(pg.locator("#app-chirp-post h1")).to_have_text("Chirp-Quelle")
         expect(pg.locator("#app-chirp-post .cp-meta")).to_be_visible()
+        expect(pg.locator("#app-chirp-post .cp-text > p")).to_have_count(2)
         assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
         shot(pg, f"chirp-article-nojs-390-{'en' if en else 'de'}.png")
         close_static_context(c)
-    print("PASS Chirp article: one entry per window (title, byline, picture, text, More in Chirp), no timeline, visitor posts or replies; 1280 and 390, DE/EN, day/night, no JS; More in Chirp opens the post")
+    print("PASS Chirp article: a reader-friendly document (title, byline, picture, lede, facts, source), bar with Chirp and DE | EN, way into the desktop, no timeline, visitor posts or replies; 1280 and 390, DE/EN, day/night, keyboard, no JS")
 
 
 def tray_account(br):

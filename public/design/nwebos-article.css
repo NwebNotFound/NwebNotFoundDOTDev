@@ -1,0 +1,70 @@
+/* One news article as a document (/chirp/post/<id>, src/nwebos.js newsDocument): what an RSS item opens.
+   A Luna window on the wallpaper with a white reading well. No shell script, so reader views convert the page.
+   Tokens follow DESIGN.md "NwebOS (Luna)"; day and night like the desktop (summer-theme.js or the system). */
+:root{--f:Tahoma,"Trebuchet MS",Verdana,"Segoe UI",sans-serif;--tb1:#3f86f2;--tb2:#2463d6;--tb3:#1c4fb8;--frame:#1f5bd8;--frame2:#5d98f5;
+--win:#ece9d8;--well:#fff;--ink:#1b1f2a;--mut:#4a576b;--rule:#cad7e7;--link:#154ea5;--xp-border:#375678;--xp-well:#829cbd;--xp-hot:#eda737;
+--wall:url(/design/nwebos-wall-day.svg);color-scheme:light}
+[data-theme=summer-night]{--tb1:#2b3f8a;--tb2:#1d2d6e;--tb3:#141f52;--frame:#23337a;--frame2:#4a5fb0;--win:#2b3142;--well:#1c2130;--ink:#e8ebf2;--mut:#bbc5dc;
+--rule:#42547b;--link:#adceff;--xp-border:#8ea4d6;--xp-well:#4a5a80;--wall:url(/design/nwebos-wall-night.svg);color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=summer-day]){--tb1:#2b3f8a;--tb2:#1d2d6e;--tb3:#141f52;--frame:#23337a;--frame2:#4a5fb0;--win:#2b3142;--well:#1c2130;
+--ink:#e8ebf2;--mut:#bbc5dc;--rule:#42547b;--link:#adceff;--xp-border:#8ea4d6;--xp-well:#4a5a80;--wall:url(/design/nwebos-wall-night.svg);color-scheme:dark}}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body.ndoc{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--tb3) var(--wall) center/cover fixed;color:var(--ink);font:16px/1.6 var(--f)}
+.ndoc .ic{display:block;flex:none}
+.skip{position:absolute;left:8px;top:-60px;z-index:2;padding:8px 12px;background:#fff;color:#154ea5;font-weight:700}
+.skip:focus{top:8px;outline:2px solid #ffd23f}
+/* the bar: the taskbar's blue, NwebOS home on the left, Chirp and the language on the right */
+.nd-bar{display:flex;align-items:center;gap:12px;min-height:40px;padding:0 12px;background:linear-gradient(var(--tb1),var(--tb2) 45%,var(--tb3));color:#fff;border-bottom:1px solid #0c2f7a}
+.nd-bar a{color:#fff;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 6px;border-radius:3px}
+.nd-bar a:hover{background:rgba(255,255,255,.14)}
+.nd-bar a:focus-visible{outline:2px solid #ffd23f;outline-offset:1px}
+.nd-home span{font:700 15px/1 var(--f);letter-spacing:.2px}
+.nd-home b{font-style:italic}
+.nd-nav{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px}
+.nd-lang{display:inline-flex;margin-left:4px;border-left:1px solid rgba(255,255,255,.35);padding-left:6px}
+.nd-lang a{min-width:32px;justify-content:center;font-weight:700;opacity:.8}
+.nd-lang a[aria-current]{opacity:1;text-decoration:underline;text-underline-offset:3px}
+/* the window */
+.nd-win{width:min(760px,calc(100% - 32px));margin:28px auto 0;background:var(--win);border:3px solid var(--frame);border-top:0;border-radius:8px 8px 0 0}
+.nd-tb{display:flex;align-items:center;gap:6px;height:30px;margin:0 -3px;padding:0 10px;border-radius:8px 8px 0 0;background:linear-gradient(var(--frame2),var(--frame) 40%,var(--frame));color:#fff;font:700 13px/1 var(--f)}
+.nd-main{padding:10px}
+.nd-main>.app>h2[hidden]{display:none}
+/* the article: a white well to read in */
+.ndoc .cpost{background:var(--well);border:1px solid var(--xp-well)}
+.ndoc .cp-art{max-width:640px;margin:0 auto;padding:28px 28px 22px;overflow-wrap:anywhere}
+.ndoc .cp-art h1{margin:0 0 10px;font:700 28px/1.22 var(--f);text-wrap:balance}
+.ndoc .cp-meta{display:flex;align-items:center;gap:10px;margin:0 0 18px;color:var(--mut);font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums}
+.ndoc .cp-meta .byline a{color:var(--ink);font-weight:700;text-decoration:none}
+.ndoc .cp-meta .byline a:hover{text-decoration:underline}
+.ndoc .cp-av svg{width:32px;height:32px}
+.ndoc .cp-type{color:var(--link);font-weight:700}
+.ndoc .cp-fig{margin:0 0 20px}
+.ndoc .cp-fig img{display:block;width:100%;height:auto;border:1px solid var(--rule)}
+.ndoc .cp-text p{margin:0 0 14px}
+.ndoc .cp-text .cp-lede{font-size:19px;line-height:1.5}
+.ndoc .cp-art a{color:var(--link);text-underline-offset:2px}
+.ndoc a:focus-visible{outline:2px solid var(--xp-hot);outline-offset:2px}
+.ndoc .cp-pr{margin:0 0 6px;font-size:15px}
+.ndoc .cp-more{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:15px}
+.ndoc .cp-pr a,.ndoc .cp-more a{display:inline-flex;align-items:center;min-height:32px}
+/* ways back: the desktop and the feed */
+.nd-foot{width:min(760px,calc(100% - 32px));margin:0 auto 28px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 12px;background:var(--win);border:3px solid var(--frame);border-top:0;font-size:14px}
+.nd-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border:1px solid var(--xp-border);border-radius:3px;background:linear-gradient(#fff,#e3dfd1);color:#1b1f2a;text-decoration:none;font-weight:700}
+.nd-btn:hover{border-color:var(--xp-hot)}
+.nd-rss{color:var(--link)}
+@media (any-pointer:coarse){.nd-bar a,.nd-btn,.ndoc .cp-pr a,.ndoc .cp-more a{min-height:44px}}
+/* phone: the article is the screen, no wallpaper around it */
+@media (max-width:700px){
+  body.ndoc{background:var(--win)}
+  .nd-win,.nd-foot{width:100%;margin:0;border-left:0;border-right:0;border-radius:0}
+  .nd-tb{display:none}
+  .nd-win{border:0}
+  .nd-main{padding:0}
+  .ndoc .cpost{border:0}
+  .ndoc .cp-art{padding:20px 16px 16px}
+  .ndoc .cp-art h1{font-size:24px}
+  .ndoc .cp-text .cp-lede{font-size:18px}
+  .nd-foot{flex:1;align-items:flex-start;border-top:1px solid var(--xp-well);border-bottom:0;padding:14px 16px 24px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

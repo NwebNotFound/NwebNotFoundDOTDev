@@ -167,7 +167,7 @@ export async function mountStudioAdmin(root, { lang, stamp, signal }) {
   function archiveTools(item) {
     if (!item || item.kind !== "track" || item.files.length < 2) return "";
     const repo = "https://github.com/NwebNotFound/studio-files/releases/";
-    const ext = (url, name) => `<a class="xpbtn" href="${repo}${url}" target="_blank" rel="noopener noreferrer">${name} ↗</a>`;
+    const ext = (url, name) => `<a class="xpbtn" href="${repo}${url}" target="_blank" rel="noopener noreferrer">${name} ↗︎</a>`;
     if (item.archive) return `<div class="sa-note">${ext("tag/"+item.archive.tag, item.archive.tag)}
       <p>${T("Die vollständigen Stems bleiben auf GitHub öffentlich, auch wenn du den Track hier zurückziehst oder löschst. Titel, BPM, Tonart und Bedingungen sind im Paket festgelegt.",
         "The full stems stay public on GitHub if you withdraw or delete this track here. The package fixes the title, BPM, key and terms.")}</p>
