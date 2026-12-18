@@ -41,3 +41,9 @@ Add one entry to `APPS`:
 
 ## 3. Tests
 Add a browser check in the style of `scripts/nwebos-ui.py`: open the icon, check that the module mounted (an element of yours exists), play a move, close it. Plus a unit check in `scripts/nwebos-unit.mjs` that the sections carry `data-module`.
+
+## Menu bar
+
+Each module window gets a menu bar from its definition in `public/design/nwebos-menus.js` (see `docs/nwebos-menus.md`).
+The shell rebuilds the bar after `mount`/`enhance` finishes, so rows may read the module's DOM. Keys the module already
+handles itself are listed with `handled: true`, so the menu shows them without binding them twice.

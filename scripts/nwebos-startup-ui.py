@@ -64,7 +64,7 @@ def about(browser):
             body = p.locator(".win.focus .bio")
             expect(body.locator("h1")).to_be_visible()
             if w==393:
-                expect(p.locator(".win.focus .wm-trigger").first).to_be_visible()
+                expect(p.locator(".win.focus .wt .wb.more")).to_be_visible()   # phones: the menu is the ⋯ sheet
             expect(body.locator(".about-links a")).to_have_count(2)
             expect(body.locator(".about-links svg")).to_have_count(2)
             expect(body.locator(".about-picture")).to_have_attribute("data-studio-cat","")
@@ -96,7 +96,7 @@ def project_links(browser):
             path = ORIGIN + ("/en" if lang == "en" else "") + "/portfolio"
             p.goto(path)
             win = p.locator(".win.focus")
-            menu = win.locator(".wm-trigger").first
+            menu = win.locator(".wt .wb.more") if phone else win.locator(".wm-trigger").first
             rows = win.locator(".files [data-project-id]:not(:has(.game-lead))")  # the game stays on top
             expect(rows.nth(1)).to_be_attached()
             first = rows.first.get_attribute("data-project-id")
@@ -110,7 +110,7 @@ def project_links(browser):
             def share():
                 if phone:
                     menu.tap()
-                    win.locator(".wm-panel:visible button").first.tap()
+                    p.locator(".shx.wms .wms-row").first.tap()
                 else:
                     menu.press("ArrowDown")
                     win.locator(".wm-panel:visible button").first.press("Enter")

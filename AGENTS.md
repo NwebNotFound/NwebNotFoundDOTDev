@@ -21,6 +21,7 @@ NwebOS is Nils' personal desktop from an alternate 2005: Windows XP Luna feel, o
 - Keep old URLs, RSS GUIDs, dates and deep links working. Redirect or alias, never drop.
 - Guestbook messages, drafts and future-dated items never reach a feed or an announcement.
 - Public pages work without JavaScript. Keyboard, focus rings, reduced motion and phone layouts are part of "done".
+- Window commands and shortcuts live in one menu definition per app (`public/design/nwebos-menus.js`, `docs/nwebos-menus.md`). Add a key there, not as a stray listener, so the menu row, the F1 list and the phone sheet show it.
 - PRs keep the `## Changelog` block from `.github/pull_request_template.md` (or `none`). Visitors read it in Chirp after deployment.
 
 ## Commands

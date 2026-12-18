@@ -160,10 +160,10 @@ def tabs_and_history(br):
     assert pg.url.endswith("/en/chirp?tab=search"), pg.url
     pg.go_back(); at(pg, "guestbook")
     # The View menu lists the filters and tools; the open one is pressed.
-    win.locator(".wm").get_by_role("button", name="View", exact=True).click()
+    win.locator(".wm").get_by_role("menuitem", name="View", exact=True).click()
     panel = win.locator(".wm-panel")
-    expect(panel.get_by_role("button", name="Guestbook", exact=True)).to_have_attribute("aria-pressed", "true")
-    panel.get_by_role("button", name="Subscribe (RSS)", exact=True).click()
+    expect(panel.get_by_role("menuitemradio", name="Guestbook", exact=True)).to_have_attribute("aria-checked", "true")
+    panel.get_by_role("menuitemradio", name="Subscribe (RSS)", exact=True).click()
     at(pg, "guestbook", "rss")
     shot(pg, "chirp-rss-1280-en.png")
     close_static_context(c)

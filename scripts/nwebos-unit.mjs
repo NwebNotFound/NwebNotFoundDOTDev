@@ -667,3 +667,94 @@ console.log("chirp unit ok");
     }
   }
 }
+
+// ---- Menu bars (T-84, public/design/nwebos-menus.js): every tree in both languages, guest and admin ----
+{
+  const vm = await import("node:vm");
+  const win = {};
+  vm.runInNewContext(fs.readFileSync(new URL("../public/design/nwebos-menus.js", import.meta.url), "utf8"), { window: win });
+  const M = win.NwebOSMenus;
+  // A stand-in for the page: every selector finds an element in its default state.
+  const node = (text) => ({ textContent: text, firstChild: { nodeType: 3, textContent: text }, hidden: false, disabled: false, open: true, dataset: { paneEd: "w" }, offsetParent: {},
+    style: { getPropertyValue: () => "" }, getAttribute: () => "true", closest: () => null, click() {}, focus() {}, cloneNode() { return this; }, classList: { contains: () => false } });
+  const ctxFor = (lang, admin, phone = false) => ({ lang, mac: false, phone, title: "App", admin, edit: admin ? () => {} : null,
+    $: () => node("x"), $$: () => [node("Alpha"), node("Beta"), node("Gamma")], shown: () => true, take: () => ({ href: "/blog/feed.xml" }),
+    path: (p) => (lang === "en" ? "/en" : "") + p, bare: () => "/admin", isMax: () => false,
+    open() {}, close() {}, minimize() {}, toggleMax() {}, subscribe() {}, help() {}, copy() {}, terminal() {}, shortcuts() {}, about() {} });
+  const RESERVED = ["Mod+KeyT", "Mod+KeyN", "Mod+KeyW", "Mod+KeyQ", "Mod+Tab", "Mod+KeyL", "Mod+KeyD", "Mod+KeyH", "Mod+KeyJ", "Mod+KeyO", "Mod+KeyU", "Mod+KeyR", "F5", "F11", "F12", "Alt+ArrowLeft", "Alt+ArrowRight", "Alt+Home", "Mod+Plus", "Mod+Minus", "Mod+Digit0"];
+  const ADMIN_ONLY = new Set(["edit-page", "edit-projects", "new-post", "manage", "moderate"]);
+  const apps = Object.keys(M.defs);
+  assert.ok(["about", "portfolio", "blog", "blog-post", "writing", "chapter", "text", "chirp", "music", "terminal", "trash", "mines", "five", "profile", "admin", "blog-edit"].every((k) => apps.includes(k)), "every app window has a definition");
+  for (const k of apps) for (const admin of [false, true]) for (const lang of ["de", "en"]) {
+    const tree = M.build(k, ctxFor(lang, admin)), i = lang === "en" ? 1 : 0, where = `${k} ${lang}${admin ? " admin" : ""}`;
+    assert.equal(tree.menus.at(-1).id, "help", where + ": Help is last");
+    assert.equal(tree.menus[0].id, "file", where + ": File is first");
+    const tops = new Set();
+    for (const m of tree.menus) {
+      const top = M.label(m.label[i]);
+      assert.ok(top.key && !tops.has(top.key), `${where}: menu title ${top.text} needs its own access key`); tops.add(top.key);
+      const keys = new Set();
+      for (const it of m.items) {
+        if (it.type === "sep") continue;
+        assert.ok(Array.isArray(it.label) && it.label[0] && it.label[1], `${where}/${it.id}: German and English label`);
+        if (!admin) assert.ok(!ADMIN_ONLY.has(it.id), `${where}: ${it.id} is admin only`);
+        if (it.dynamic) continue;
+        assert.equal((it.label[i].replace(/&&/g, "").match(/&/g) || []).length, 1, `${where}/${it.id}: exactly one access key in ${it.label[i]}`);
+        const key = M.label(it.label[i]).key;
+        assert.ok(!keys.has(key), `${where}/${m.id}: access key ${key} used twice (${it.label[i]})`); keys.add(key);
+      }
+    }
+    const chords = new Map();
+    for (const m of tree.menus) for (const it of m.items) {
+      if (!it.keys) continue;
+      for (const mac of [false, true]) {
+        const c = M.parse(it.keys, mac), win2 = typeof it.keys === "object" ? it.keys.win : it.keys;
+        assert.ok(c, `${where}/${it.id}: chord parses`);
+        const id = JSON.stringify([c, it.scope || "window", mac]);
+        assert.ok(!chords.has(id) || chords.get(id) === it.id, `${where}: ${it.id} and ${chords.get(id)} share a key`); chords.set(id, it.id);
+        if (!mac) assert.ok(!(c.ctrl && c.alt), `${where}/${it.id}: no Ctrl+Alt (AltGr on German keyboards)`);
+        if (!it.native) assert.ok(!RESERVED.includes(win2), `${where}/${it.id}: ${win2} belongs to the browser`);
+      }
+      if (it.scope === "bare") assert.ok(!["five", "terminal", "blog-edit", "admin"].includes(k), `${where}: no plain keys where people type`);
+    }
+  }
+  // Admin items never reach a visitor; the shared tails are always there and never on a phone where they make no sense.
+  const aboutRow = (title, lang = "de") => M.build("blog-post", { ...ctxFor(lang, false), title }).menus.at(-1).items.find((it) => it.id === "about").label[lang === "en" ? 1 : 0];
+  assert.equal(M.label(aboutRow("Q&A: Tom & Jerry")).text, "Über diese Seite …", "reader title never leaks into the About row");
+  assert.equal(M.label(aboutRow("Q&A", "en")).text, "About this window …");
+  assert.equal(M.label(aboutRow("Über mich")).text, "Über mich …", "About app: no doubled Über");
+  assert.equal(M.label(aboutRow("Über mich")).key, "b");
+  assert.equal(M.label(aboutRow("About me", "en")).text, "About me …");
+  assert.equal(M.label(aboutRow("About Q&A", "en")).text, "About Q&A …", "& in a title stays literal");
+  assert.ok(!M.build("about", ctxFor("de", false)).menus.some((m) => m.id === "edit"), "About: no Edit menu for visitors");
+  assert.ok(M.build("about", ctxFor("de", true)).menus.some((m) => m.id === "edit"), "About: Edit for the owner");
+  const phone = M.build("blog-post", ctxFor("de", false, true)).menus;
+  assert.ok(!phone.some((m) => m.items.some((it) => ["min", "max", "keys"].includes(it.id))), "phone sheet: no Minimise, Maximise or shortcut list");
+  assert.equal(phone.find((m) => m.id === "view").phoneFirst, true, "readers list View first on phones");
+  // Labels follow the UI language and the platform.
+  assert.equal(M.fmt("Mod+Shift+Digit7", "de", false), "Strg+Umschalt+7");
+  assert.equal(M.fmt("Mod+Shift+Digit7", "en", false), "Ctrl+Shift+7");
+  assert.equal(M.fmt("Mod+Shift+Digit7", "en", true), "⇧⌘7");
+  assert.equal(M.fmt("Alt+Shift+ArrowDown", "de", false), "Alt+Umschalt+↓");
+  assert.equal(M.fmt("Alt+Shift+KeyL", "en", false), "Alt+Shift+L");
+  assert.equal(M.fmt("Delete", "de", false), "Entf");
+  assert.equal(M.fmt({ win: "Ctrl+Shift+Digit2", mac: "Cmd+Alt+Digit2" }, "de", true), "⌥⌘2");
+  assert.equal(M.aria("Mod+KeyP", false), "Control+P"); assert.equal(M.aria("Mod+KeyP", true), "Meta+P"); assert.equal(M.aria("Alt+Shift+ArrowUp", false), "Alt+Shift+ArrowUp");
+  // German layout: Shift+7 types "/", AltGr (Ctrl+Alt) types characters and is never a shortcut.
+  const ev = (o) => ({ key: "", code: "", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, getModifierState: (m) => m === "AltGraph" && !!o.altGraph, ...o });
+  assert.ok(M.matches("Mod+Shift+Digit7", ev({ key: "/", code: "Digit7", ctrlKey: true, shiftKey: true }), false), "Ctrl+Shift+7 on QWERTZ");
+  assert.ok(!M.matches("/", ev({ key: "/", code: "Digit7", ctrlKey: true, shiftKey: true }), false), "a Ctrl chord is not the plain slash");
+  assert.ok(M.matches("/", ev({ key: "/", code: "Digit7", shiftKey: true }), false), "plain / typed with Shift+7");
+  assert.ok(M.matches("Plus", ev({ key: "+", code: "BracketRight" }), false) && M.matches("Plus", ev({ key: "+", code: "NumpadAdd" }), false), "+ on QWERTZ and the numpad");
+  assert.ok(M.matches("Plus", ev({ key: "+", code: "Equal", shiftKey: true }), false), "+ typed with Shift on US");
+  assert.ok(!M.matches("Mod+Digit2", ev({ key: "²", code: "Digit2", ctrlKey: true, altKey: true, altGraph: true }), false), "AltGr+2 types ², no shortcut");
+  assert.ok(M.matches("Alt+Shift+KeyL", ev({ key: "Ï", code: "KeyL", altKey: true, shiftKey: true }), true), "Option+Shift+L on a Mac by the physical key");
+  assert.ok(M.matches("Mod+KeyB", ev({ key: "b", code: "KeyB", metaKey: true }), true) && !M.matches("Mod+KeyB", ev({ key: "b", code: "KeyB", ctrlKey: true }), true), "Cmd on a Mac, not Ctrl");
+  assert.ok(M.matches("n", ev({ key: "N", code: "KeyN", shiftKey: false }), false) && !M.matches("n", ev({ key: "N", code: "KeyN", shiftKey: true }), false), "plain letters only without modifiers");
+  assert.ok(!M.matches("n", ev({ key: "n", code: "KeyN", isComposing: true }), false), "IME composition is never a shortcut");
+  assert.ok(M.matches("F2", ev({ key: "F2", code: "F2" }), false) && M.matches("Delete", ev({ key: "Delete", code: "Delete" }), false));
+  // Every global key the sheet lists is safe (no Ctrl+letter) and both languages exist.
+  for (const [labels, chords] of M.global) { assert.ok(labels[0] && labels[1]); for (const chord of [].concat(chords)) assert.ok(!M.parse(chord, false).ctrl, chord); }
+  for (const k of Object.keys(M.about)) assert.ok(M.about[k][0] && M.about[k][1], "About text " + k);
+  console.log("menus unit ok (" + apps.length + " app trees)");
+}

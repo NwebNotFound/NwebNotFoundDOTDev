@@ -242,7 +242,9 @@
       try {
         if (!mod.enhance) wc.replaceChildren();
         var result = mod.enhance ? mod.enhance(wc, ctx) : mod.mount(wc, ctx);
-        if (result?.then) result.catch(failed);
+        var menus = function () { if (current()) open.get(k)?.refreshMenus?.(); };
+        menus();
+        if (result?.then) result.then(menus, failed);
       } catch { failed(); }
     }
     if (MODS[k]) return go();
@@ -742,7 +744,14 @@
   }
 
   /* ---------- windows ---------- */
-  var windowMenu = null, nextMenuId = 0;
+  /* Menu bars (T-84, docs/nwebos-menus.md). The trees come from nwebos-menus.js (one definition per app plus shared
+     Close / Minimise / Maximise / Keyboard shortcuts / About); this part renders them, runs the keyboard model and the
+     window shortcuts, and shows the same tree as a bottom sheet on phones (the ⋯ button in the title bar). */
+  var MENUS = window.NwebOSMenus || null;
+  var MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || "");
+  var windowMenu = null, nextMenuId = 0, barReturn = null;
+  var tx = function (pair) { return Array.isArray(pair) ? pair[lang === "en" ? 1 : 0] : String(pair || ""); };
+  var editable = function (t) { return !!(t && t.closest && t.closest("input,textarea,select,[contenteditable]:not([contenteditable=false])")); };
   function dismissWindowMenu(returnFocus) {
     if (!windowMenu) return;
     var trigger = windowMenu;
@@ -761,137 +770,355 @@
     if (last && last.isConnected && wc && wc.contains(last)) last.focus({ preventScroll: true });
     if (!wc || !wc.contains(document.activeElement)) el.focus({ preventScroll: true });
   }
-  function bindWindowMenus(bar, k, el, edit, toggleMax) {
-    var en = lang === "en";
-    var publication = k === "blog";
-    var file = [{ label: L.close, run: function () { close(k); } }];
-    var view = [
-      { label: L.minimize, run: function () { minimize(k); } },
-      { label: L.maximize, className: "wm-size", run: toggleMax }
-    ];
-    if (k === "portfolio" && $(".projects [data-project-id]", el)) {
-      file.unshift({ label: en ? "Share a project…" : "Projekt teilen…",
-        run: () => $(".projects", el).dispatchEvent(new Event("nwebos:share-project")) });
+  var assetVersion = function () { var s = $('script[src*="/design/nwebos.js?v="]'); var m = s && /[?&]v=([^&]+)/.exec(s.getAttribute("src")); return m ? m[1] : ""; };
+  function linkOf(k) { return location.origin + pathOf(k); }
+  function copyText(text) {
+    var en = lang === "en", ok = function () { toast("ok", en ? "Link copied" : "Link kopiert", text); };
+    var fail = function () { toast("err", en ? "Couldn't copy the link" : "Link konnte nicht kopiert werden", text); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fail); else fail();
+  }
+  /* What a definition may use (nwebos-menus.js): everything acts on this window and reads its DOM, no requests. */
+  function menuCtx(k, el, rec) {
+    var wc = $(".wc", el), en = lang === "en";
+    return {
+      k: k, lang: lang, mac: MAC, phone: PHONE(), el: el, title: title(k) || rec.title,
+      $: function (s) { return $(s, wc); }, $$: function (s) { return $$(s, wc); },
+      shown: function (s) { var x = $(s, wc); return !!x && !x.closest("[hidden]") && getComputedStyle(x).display !== "none"; },
+      admin: !!$(".dicon.adm"), edit: rec.edit || null,
+      path: function (p) { return (en ? "/en" : "") + p; },
+      bare: function () { return bare(location.pathname); },
+      open: function (url) { return openUrl(url); },
+      close: function () { close(k); }, minimize: function () { minimize(k); },
+      toggleMax: function () { if (rec.toggleMax) rec.toggleMax(); }, isMax: function () { return el.classList.contains("max"); },
+      subscribe: function (key, path) { subscribe(key, path, true); },
+      help: function (text) {
+        sheet({ cls: "dlg", label: title(k), html: '<div class="hero"><h2>' + esc(title(k)) + '</h2><p>' + esc(text) +
+          '</p></div><div class="acts"><button type="button" class="xpbtn go" data-x>OK</button></div>' });
+      },
+      copy: function (url) { copyText(url || linkOf(k)); },
+      // The Terminal runs a menu command as if it was typed (it shows in the output and the history).
+      terminal: function (cmd) { var f = $("form", wc), i = f && $("input", f); if (!i) return; i.value = cmd; if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit", { cancelable: true })); i.focus({ preventScroll: true }); },
+      // The server renders the Blog's Subscribe link for visits without JavaScript; with the menu it moves to File.
+      take: function (sel) {
+        var a = $(sel, wc);
+        if (a) { var svg = $("svg", a); rec.taken = { href: a.getAttribute("href"), icon: svg ? function () { return svg.cloneNode(true); } : null }; a.remove(); }
+        return rec.taken || null;
+      },
+      shortcuts: function () { showShortcuts(k); },
+      about: function () { showAbout(k); }
+    };
+  }
+  function menuTree(k) {
+    var rec = open.get(k);
+    return MENUS && rec ? MENUS.build(k, menuCtx(k, rec.el, rec)) : { menus: [], extra: [] };
+  }
+  // Puts the access key's letter in <u class="ak">; dynamic labels (topics, tabs) get the first free letter.
+  function labelInto(node, text, used) {
+    var p = MENUS.label(text), at = p.at, key = p.key;
+    if (at < 0 && used) {
+      for (var i = 0; i < p.text.length; i++) { var c = p.text[i].toLowerCase(); if (/[a-zäöüß0-9]/.test(c) && !used[c]) { at = i; key = c; break; } }
     }
-    if (publication) {
-      // The server-rendered link remains in the source for direct visits without JavaScript.
-      var link = $(".wc a.subb[data-sub]", el);
-      if (link) {
-        var feed = link.getAttribute("href");
-        file.unshift({ label: link.textContent, icon: $("svg", link), className: "wm-rss",
-          run: function () { subscribe(k, feed, true); } });
-        link.remove();
-      }
-    }
-    if (k === "chirp") {
-      // File → Subscribe keeps the one-step way to the What’s new feed; the RSS tab lists every other feed.
-      var icon = $(".ch-fi svg", el);
-      file.unshift({ label: en ? "Subscribe" : "Abonnieren", icon: icon && icon.cloneNode(true), className: "wm-rss",
-        run: function () { subscribe("changelog", (en ? "/en" : "") + "/changelog/feed.xml", true); } });
-    }
-    if (k === "chirp") $$(".ch-tabs [data-ch-f], .ch-tabs [data-ch-view]", el).forEach(function (tab) {
-      view.push({ label: tab.textContent.trim() || tab.getAttribute("aria-label"), pressed: function () { return tab.getAttribute("aria-current") === "page"; },
-        run: function () { tab.click(); tab.focus({ preventScroll: true }); } });
+    if (used && key) used[key] = 1;
+    node.textContent = "";
+    if (at < 0) { node.textContent = p.text; return ""; }
+    var u = document.createElement("u"); u.className = "ak"; u.textContent = p.text[at];
+    node.append(p.text.slice(0, at), u, p.text.slice(at + 1));
+    return key;
+  }
+  function fillPanel(panel, menu) {
+    panel.replaceChildren();
+    var used = {};
+    menu.items.forEach(function (it) { if (it.type !== "sep" && !it.dynamic) { var key = MENUS.label(tx(it.label)).key; if (key) used[key] = 1; } });
+    menu.items.forEach(function (it) {
+      if (it.type === "sep") { var s = document.createElement("div"); s.className = "wm-sep"; s.setAttribute("role", "separator"); panel.appendChild(s); return; }
+      var b = document.createElement("button"), ck = document.createElement("span"), lb = document.createElement("span"), sc = document.createElement("span");
+      b.type = "button"; b.tabIndex = -1;
+      b.className = "wm-item" + (it.cls ? " " + it.cls : "");
+      b.setAttribute("role", it.type === "check" ? "menuitemcheckbox" : it.type === "radio" ? "menuitemradio" : "menuitem");
+      b.dataset.id = it.id || "";
+      ck.className = "ck"; ck.setAttribute("aria-hidden", "true");
+      var icon = typeof it.icon === "function" ? it.icon() : null; if (icon) ck.appendChild(icon);
+      lb.className = "lb";
+      var ak = it.dynamic ? labelInto(lb, tx(it.label), used) : labelInto(lb, tx(it.label));
+      if (ak) b.dataset.ak = ak;
+      sc.className = "sc"; sc.setAttribute("aria-hidden", "true");
+      if (it.keys) { sc.textContent = MENUS.fmt(it.keys, lang, MAC); b.setAttribute("aria-keyshortcuts", MENUS.aria(it.keys, MAC)); }
+      b.append(ck, lb, sc);
+      if (it.type === "check" || it.type === "radio") b.setAttribute("aria-checked", String(!!(it.checked && it.checked())));
+      if (it.enabled && !it.enabled()) b.setAttribute("aria-disabled", "true");
+      b._item = it;
+      panel.appendChild(b);
     });
-    if (k === "blog" && $(".bl-main [data-cat]", el)) {
-      $$(".bl-side:not([hidden]) .cats:not([hidden]) button:not([hidden])", el).forEach(function (category) {
-        view.push({ label: category.firstChild.textContent.trim(), pressed: function () { return category.classList.contains("on"); },
-          run: function () { category.click(); } });
-      });
-    }
-    var help = {
-      blog: en ? "Search by title or tag and open a post by selecting its title. File → Subscribe opens the Blog feed so you can follow new posts in a feed reader." :
-        "Suche nach Titel oder Tag und öffne einen Beitrag über seinen Titel. Datei → Abonnieren öffnet den Blog-Feed für deine Feed-App.",
-      mines: en ? "Reveal safe cells and flag suspected mines. To flag, use the on-screen flag button, right-click a cell, or press F. Arrow keys move between cells." :
-        "Decke sichere Felder auf und markiere vermutete Minen. Nutze die Flaggentaste am Touchscreen, einen Rechtsklick oder F. Die Pfeiltasten wechseln das Feld.",
-      chirp: en ? "Home shows what I published: Card Bound, blog, music, writing and the pixel wall. Changelog lists changes to the website and the Minecraft server. Sign the guestbook with Discord. RSS has every feed with a copy button." :
-        "Home zeigt, was ich veröffentlicht habe: Card Bound, Blog, Musik, Texte und die Pixelwand. Changelog listet Änderungen an Website und Minecraft-Server. Ins Gästebuch schreibst du mit Discord. Unter RSS findest du alle Feeds zum Kopieren.",
-      five: en ? "Guess the five-letter word in six tries. Use the on-screen keys or type, then press Enter. The colors show which letters are in the word and in the right place." :
-        "Errate das Wort mit fünf Buchstaben in sechs Versuchen. Tippe auf die Bildschirmtasten oder nutze die Tastatur und bestätige mit Enter. Die Farben zeigen passende Buchstaben und Positionen."
-    }[k];
-    if (k === "blog" && $$(".bl-main [data-q]", el).length === 1) help = en
-      ? "Select the post title to read it. Use File → Subscribe to follow new posts in a feed reader."
-      : "Wähle den Titel, um den Beitrag zu lesen. Über Datei → Abonnieren erhältst du neue Beiträge im Feedreader.";
-    if (k === "blog" && $("[data-blog-retry]", el)) help = "";
-    else if (k === "blog" && $(".bl-empty", el)) help = en
-      ? "Use File → Subscribe to get new posts in a feed reader. Recent updates are in Chirp."
-      : "Über Datei → Abonnieren erhältst du neue Beiträge im Feedreader. Aktuelle Änderungen findest du in Chirp.";
-    bar.setAttribute("aria-label", en ? "Window commands" : "Fensterbefehle");
-    function add(label, actions) {
+  }
+  function rove(bar, trigger) { $$(".wm-trigger", bar).forEach(function (t) { t.tabIndex = t === trigger ? 0 : -1; }); }
+  function renderBar(bar, k) {
+    var opened = bar.contains(windowMenu) ? windowMenu.dataset.menu : null, had = bar.contains(document.activeElement) ? document.activeElement : null;
+    var hadMenu = had && had.closest(".wm-group") && $(".wm-trigger", had.closest(".wm-group")).dataset.menu;
+    var hadItem = had && had._item && had._item.id;
+    if (opened) dismissWindowMenu();
+    var tree = menuTree(k);
+    bar.replaceChildren();
+    bar.setAttribute("role", "menubar");
+    bar.setAttribute("aria-label", lang === "en" ? "Window commands" : "Fensterbefehle");
+    var usedTop = {};
+    tree.menus.forEach(function (m) {
       var group = document.createElement("div"), trigger = document.createElement("button"), panel = document.createElement("div");
-      trigger.type = "button";
-      trigger.className = "wm-trigger";
-      trigger.textContent = label;
-      trigger.setAttribute("aria-expanded", "false");
-      panel.id = "wm-" + (++nextMenuId);
-      panel.className = "wm-panel";
-      panel.hidden = true;
+      group.className = "wm-group";
+      trigger.type = "button"; trigger.className = "wm-trigger"; trigger.tabIndex = -1;
+      trigger.setAttribute("role", "menuitem"); trigger.setAttribute("aria-haspopup", "menu"); trigger.setAttribute("aria-expanded", "false");
+      trigger.dataset.menu = m.id;
+      var ak = labelInto(trigger, tx(m.label), usedTop); if (ak) trigger.dataset.ak = ak;
+      panel.id = "wm-" + (++nextMenuId); panel.className = "wm-panel"; panel.hidden = true;
+      panel.setAttribute("role", "menu");
+      trigger.id = panel.id + "-t";
+      panel.setAttribute("aria-labelledby", trigger.id);
       trigger.setAttribute("aria-controls", panel.id);
+      fillPanel(panel, m);
       group.append(trigger, panel);
       bar.appendChild(group);
-      actions.forEach(function (action) {
-        var b = document.createElement("button");
-        b.type = "button";
-        b.textContent = action.label;
-        if (action.icon) b.prepend(action.icon);
-        if (action.className) b.className = action.className;
-        b.onclick = function (e) {
-          // The command runs with focus on its menu, so a dialog it opens returns there on close. Only a command
-          // that left focus on the menu (Maximize, a view toggle) hands it back to the content after a click.
-          dismissWindowMenu(true);
-          action.run();
-          if (e.detail && document.activeElement === trigger) backToContent(el);
-        };
-        panel.appendChild(b);
-      });
-      function show() {
-        dismissWindowMenu();
-        if (!el.classList.contains("focus")) focus(k, !!APPS[k]);
-        closeStart();
-        var size = $(".wm-size", panel);
-        if (size) size.textContent = el.classList.contains("max") ? L.restoreWin : L.maximize;
-        actions.forEach(function (action, i) {
-          if (action.pressed) panel.children[i].setAttribute("aria-pressed", String(action.pressed()));
-        });
-        windowMenu = trigger;
-        panel.hidden = false;
-        panel.style.setProperty("--wm-anchor", trigger.offsetLeft + "px");
-        trigger.setAttribute("aria-expanded", "true");
-      }
-      trigger.onclick = function (e) {
-        if (windowMenu === trigger) {
-          dismissWindowMenu(!e.detail);
-          if (e.detail) backToContent(el);
-        } else { show(); trigger.focus({ preventScroll: true }); }
-      };
-      // WebKit can focus the window instead of the pressed button and dismiss the panel before click.
-      // Button clicks already manage focus; leave keyboard focus and touch scrolling native.
-      group.addEventListener("mousedown", function (e) {
-        if (e.button === 0 && e.target.closest("button")) e.preventDefault();
-      });
-      group.addEventListener("keydown", function (e) {
-        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-        e.preventDefault();
-        if (windowMenu !== trigger) show();
-        var buttons = $$("button", panel).filter(function (b) { return b.offsetParent; });
-        var idx = buttons.indexOf(document.activeElement);
-        var step = e.key === "ArrowDown" ? 1 : -1;
-        buttons[idx < 0 ? (step > 0 ? 0 : buttons.length - 1) : (idx + step + buttons.length) % buttons.length].focus();
-      });
+    });
+    var triggers = $$(".wm-trigger", bar), back = function (id) { return triggers.filter(function (t) { return t.dataset.menu === id; })[0]; };
+    rove(bar, back(hadMenu) || triggers[0]);
+    // A refresh (new content, a publication) keeps an open menu open and the focus where it was.
+    if (opened && back(opened)) {
+      openMenu(back(opened));
+      // Content that arrives while a row is focused (Chirp loading, a mounted module) keeps that row focused.
+      var again = hadItem && $$(".wm-item", back(opened).nextElementSibling).filter(function (b) { return b._item && b._item.id === hadItem; })[0];
+      if (again) again.focus({ preventScroll: true });
     }
-    add(L.menu[0], file);
-    if (edit && !publication) add(L.menu[1], [{ label: L.menu[1] + "…", run: edit }]);
-    add(L.menu[2], view);
-    if (help) add(L.menu[3], [{ label: k === "blog" ? (en ? "Using the blog" : "Blog verwenden") : k === "chirp" ? (en ? "Using Chirp" : "Chirp verwenden") : (en ? "How to play" : "Spielanleitung"), run: function () {
-      sheet({ cls: "dlg", label: title(k), html: '<div class="hero"><h2>' + esc(title(k)) + '</h2><p>' + esc(help) +
-        '</p></div><div class="acts"><button type="button" class="xpbtn go" data-x>OK</button></div>' });
-    } }]);
+    if (hadMenu && back(hadMenu) && !bar.contains(document.activeElement)) back(hadMenu).focus({ preventScroll: true });
+  }
+  function openMenu(trigger, where) {
+    var bar = trigger.closest(".wm"), win = bar.closest(".win"), k = bar._k, panel = trigger.nextElementSibling;
+    dismissWindowMenu();
+    if (!win.classList.contains("focus")) focus(k, !!APPS[k]);
+    closeStart();
+    // State (checks, disabled rows, the Maximise/Restore label, topic lists) is read again from the page on every open.
+    var m = menuTree(k).menus.filter(function (x) { return x.id === trigger.dataset.menu; })[0];
+    if (m) fillPanel(panel, m);
+    windowMenu = trigger;
+    rove(bar, trigger);
+    panel.hidden = false;
+    panel.style.setProperty("--wm-anchor", trigger.offsetLeft + "px");
+    trigger.setAttribute("aria-expanded", "true");
+    var items = $$(".wm-item", panel);
+    if (where && items.length) items[where === "last" ? items.length - 1 : 0].focus({ preventScroll: true });
+    else trigger.focus({ preventScroll: true });
+  }
+  function leaveBar(bar) {
+    var win = bar.closest(".win"), to = barReturn;
+    barReturn = null;
+    bar.classList.remove("wm-kb");
+    if (to && to.isConnected && win.contains(to) && !bar.contains(to)) to.focus({ preventScroll: true });
+    else backToContent(win);
+  }
+  function activate(btn, e) {
+    if (btn.getAttribute("aria-disabled") === "true") return;
+    var it = btn._item, bar = btn.closest(".wm"), el = bar.closest(".win"), trigger = windowMenu;
+    // The command runs with focus on its menu, so a dialog it opens returns there on close. Only a command
+    // that left focus on the menu (Maximize, a view toggle) hands it back to the content after a click.
+    dismissWindowMenu(true);
+    bar.classList.remove("wm-kb");
+    barReturn = null;
+    if (it && it.run) it.run();
+    if (e && e.detail && trigger && document.activeElement === trigger) backToContent(el);
+  }
+  function bindWindowMenus(bar, k, el) {
+    bar._k = k;
+    renderBar(bar, k);
+    bar.addEventListener("click", function (e) {
+      var trigger = e.target.closest(".wm-trigger"), item = e.target.closest(".wm-item");
+      if (item) { activate(item, e); return; }
+      if (!trigger) return;
+      if (windowMenu === trigger) {
+        dismissWindowMenu(!e.detail);
+        if (e.detail) backToContent(el);
+      } else openMenu(trigger, e.detail ? null : "first");
+    });
+    // WebKit can focus the window instead of the pressed button and dismiss the panel before click.
+    // Button clicks already manage focus; leave keyboard focus and touch scrolling native.
+    bar.addEventListener("mousedown", function (e) {
+      if (e.button === 0 && e.target.closest("button")) e.preventDefault();
+    });
+    // XP: with one menu open, pointing at another title opens that one; pointing at a row makes it the hot row.
+    bar.addEventListener("mouseover", function (e) {
+      if (!matchMedia("(hover:hover)").matches || !windowMenu || !bar.contains(windowMenu)) return;
+      if (bar.classList.contains("wm-kb")) return;   // a menu opened by key under a parked pointer keeps its focus
+      var trigger = e.target.closest(".wm-trigger"), item = e.target.closest(".wm-item");
+      if (trigger && trigger !== windowMenu) openMenu(trigger);
+      else if (item && item.parentElement.contains(document.activeElement) && document.activeElement !== item) item.focus({ preventScroll: true });
+    });
+    bar.addEventListener("mousemove", function (e) { if (e.movementX || e.movementY) bar.classList.remove("wm-kb"); });   // a real pointer move hands the menu back to the mouse
+    bar.addEventListener("focusout", function (e) { if (!bar.contains(e.relatedTarget)) bar.classList.remove("wm-kb"); });
+    bar.addEventListener("keydown", function (e) {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      var key = e.key, trigger = e.target.closest(".wm-trigger"), item = e.target.closest(".wm-item");
+      var triggers = $$(".wm-trigger", bar);
+      var stop = function () { e.preventDefault(); e.stopPropagation(); };
+      var step = function (list, from, d) { return list[(list.indexOf(from) + d + list.length) % list.length]; };
+      if (key !== "Tab") bar.classList.add("wm-kb");
+      if (key === "Tab") { if (windowMenu && bar.contains(windowMenu)) dismissWindowMenu(true); bar.classList.remove("wm-kb"); return; }
+      var current = trigger || (item && item.parentElement.previousElementSibling);
+      if (!current) return;
+      if (key === "ArrowRight" || key === "ArrowLeft" || (trigger && (key === "Home" || key === "End"))) {
+        stop();
+        var next = key === "Home" ? triggers[0] : key === "End" ? triggers[triggers.length - 1] : step(triggers, current, key === "ArrowRight" ? 1 : -1);
+        if (item || windowMenu === trigger) openMenu(next, item ? "first" : null);
+        else { rove(bar, next); next.focus({ preventScroll: true }); }
+        return;
+      }
+      if (key === "Escape") {
+        stop();
+        if (windowMenu && bar.contains(windowMenu)) dismissWindowMenu(true); else leaveBar(bar);
+        return;
+      }
+      if (trigger) {
+        if (key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " ") {
+          stop();
+          if ((key === "Enter" || key === " ") && windowMenu === trigger) { dismissWindowMenu(true); return; }
+          openMenu(trigger, key === "ArrowUp" ? "last" : "first");
+          return;
+        }
+        if (key.length === 1) {
+          var hit = triggers.filter(function (t) { return t.dataset.ak === key.toLowerCase(); })[0];
+          if (hit) { stop(); openMenu(hit, "first"); }
+        }
+        return;
+      }
+      var items = $$(".wm-item", item.parentElement);
+      if (key === "ArrowDown" || key === "ArrowUp") { stop(); step(items, item, key === "ArrowDown" ? 1 : -1).focus({ preventScroll: true }); return; }
+      if (key === "Home" || key === "End") { stop(); items[key === "Home" ? 0 : items.length - 1].focus({ preventScroll: true }); return; }
+      if (key === "Enter" || key === " ") { stop(); activate(item); return; }
+      if (key.length === 1 && /\S/.test(key)) {
+        stop();
+        var k1 = key.toLowerCase(), byKey = items.filter(function (b) { return b.dataset.ak === k1; });
+        if (byKey.length === 1) { activate(byKey[0]); return; }
+        // Type-ahead: the next row whose label starts with the letter.
+        var from = items.indexOf(item), ring = items.slice(from + 1).concat(items.slice(0, from + 1));
+        var hit2 = ring.filter(function (b) { return ($(".lb", b).textContent || "").trim().toLowerCase().indexOf(k1) === 0; })[0] || byKey[0];
+        if (hit2) hit2.focus({ preventScroll: true });
+      }
+    });
   }
   function dismissOutsideWindowMenu(e) {
     if (windowMenu && !windowMenu.parentElement.contains(e.target)) dismissWindowMenu();
   }
   document.addEventListener("pointerdown", dismissOutsideWindowMenu, true);
   document.addEventListener("focusin", dismissOutsideWindowMenu);
+  // F10 / Alt+Shift+M: the bar becomes active (first title focused, access keys underlined); again or Esc goes back.
+  function activateBar(k) {
+    var rec = open.get(k); if (!rec) return;
+    if (PHONE()) { phoneMenu(k); return; }
+    var bar = $(".wm", rec.el), first = bar && $(".wm-trigger", bar);
+    if (!first) return;
+    if (bar.contains(document.activeElement)) { dismissWindowMenu(); leaveBar(bar); return; }
+    barReturn = document.activeElement;
+    bar.classList.add("wm-kb");
+    rove(bar, first);
+    first.focus({ preventScroll: true });
+  }
+  /* Phone: no bar. ⋯ in the title bar opens the same tree as a bottom sheet (titles as headings, 44 px rows). */
+  function phoneMenu(k) {
+    var tree = menuTree(k), rows = [], en = lang === "en";
+    if (!tree.menus.length) return;
+    var menus = tree.menus.slice().sort(function (a, b) { return (b.phoneFirst ? 1 : 0) - (a.phoneFirst ? 1 : 0); });
+    var html = '<h2 class="wms-t">' + esc(title(k)) + "</h2>" + menus.map(function (m, i) {
+      var id = "wms-" + (++nextMenuId);
+      return '<div class="wms-g" role="group" aria-labelledby="' + id + '"><h3 id="' + id + '">' + esc(MENUS.label(tx(m.label)).text) + "</h3>" +
+        m.items.map(function (it) {
+          if (it.type === "sep") return "";
+          rows.push(it);
+          var state = it.type === "check" || it.type === "radio" ? ' aria-pressed="' + !!(it.checked && it.checked()) + '"' : "";
+          var off = it.enabled && !it.enabled() ? ' aria-disabled="true"' : "";
+          var box = state ? '<i class="wms-ck' + (it.type === "radio" ? " r" : "") + '" aria-hidden="true"></i>' : "";
+          return '<button type="button" class="wms-row" data-row="' + (rows.length - 1) + '"' + state + off + ">" + box + "<span>" + esc(MENUS.label(tx(it.label)).text) + "</span></button>";
+        }).join("") + "</div>";
+    }).join("") + '<div class="acts"><button type="button" class="xpbtn" data-x>' + esc(L.close || (en ? "Close" : "Schließen")) + "</button></div>";
+    var s = sheet({ cls: "wms", label: (en ? "Menu: " : "Menü: ") + title(k), html: html });
+    s.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-row]"); if (!b || b.getAttribute("aria-disabled") === "true") return;
+      closeSheet();
+      var it = rows[+b.dataset.row]; if (it && it.run) it.run();
+    });
+  }
+  /* F1, ? and Help → Keyboard shortcuts: generated from the same tree, plus the app's own keys and the window keys. */
+  function showShortcuts(k) {
+    var tree = menuTree(k), en = lang === "en";
+    if (tree.shortcuts && tree.shortcuts()) return;
+    var row = function (text, keys) { return "<tr><td>" + esc(text) + "</td><td>" + [].concat(keys).map(function (c) { return "<kbd>" + esc(MENUS.fmt(c, lang, MAC)) + "</kbd>"; }).join(" / ") + "</td></tr>"; };
+    var group = function (name, rows) { return rows.length ? '<tbody><tr><th colspan="2" scope="colgroup">' + esc(name) + "</th></tr>" + rows.join("") + "</tbody>" : ""; };
+    var body = tree.menus.map(function (m) {
+      return group(MENUS.label(tx(m.label)).text, m.items.filter(function (it) { return it.keys && it.id !== "keys" && it.id !== "min" && it.id !== "max" && it.id !== "close"; })
+        .map(function (it) { return row(MENUS.label(tx(it.label)).text.replace(/ …$/, ""), it.keys); }));
+    }).join("") + group(en ? "In this window" : "In diesem Fenster", (tree.extra || []).map(function (x) { return row(tx(x[0]), x[1]); })) +
+      group(en ? "All windows" : "Alle Fenster", MENUS.global.map(function (x) { return row(tx(x[0]), x[1]); }));
+    var name = (en ? "Keyboard shortcuts · " : "Tastenkürzel · ") + title(k);
+    sheet({ cls: "dlg wmkeys", label: name, html: "<h2>" + esc(name) + '</h2><div class="wmk-scroll"><table class="wmk"><thead><tr><th scope="col">' + (en ? "Command" : "Befehl") +
+      '</th><th scope="col">' + (en ? "Keys" : "Tasten") + "</th></tr></thead>" + body + '</table></div><div class="acts"><button type="button" class="xpbtn go" data-x>OK</button></div>' });
+  }
+  function showAbout(k) {
+    var en = lang === "en", info = MENUS && MENUS.about[k], build = assetVersion();
+    var s = sheet({ cls: "dlg wmabout", label: (en ? "About " : "Über ") + title(k), html: '<div class="hero">' + (icon16(k) || "") + "<h2>" + esc(title(k)) + "</h2>" +
+      (info ? "<p>" + esc(tx(info)) + "</p>" : "") + '<p class="wmb">' + (en ? "Part of NwebOS" : "Teil von NwebOS") + (build ? " · Build " + esc(build) : "") + '</p></div><div class="acts"><button type="button" class="xpbtn go" data-x>OK</button></div>' });
+    var hero = $(".hero svg", s); if (hero) { hero.setAttribute("width", "48"); hero.setAttribute("height", "48"); }
+  }
+  // Alt+Shift+H: everything minimised; again restores what was open.
+  var shownDesktop = null;
+  function toggleDesktop() {
+    var visible = []; open.forEach(function (o, key) { if (!o.el.classList.contains("min")) visible.push(key); });
+    if (visible.length) { shownDesktop = visible; visible.forEach(function (key) { minimize(key); }); return; }
+    var back = (shownDesktop || []).filter(function (key) { return open.has(key); }); shownDesktop = null;
+    back.forEach(function (key) { restore(key); focus(key, false); });
+    if (back.length) { var t = back[back.length - 1]; focus(t); open.get(t).el.focus({ preventScroll: true }); }
+  }
+  function focusedWindow() { var hit = null; open.forEach(function (o, key) { if (o.el.classList.contains("focus") && !o.el.classList.contains("min")) hit = key; }); return hit; }
+  /* Window keys (scope rules in docs/nwebos-menus.md): Alt+Shift chords and F-keys from anywhere on the desktop,
+     menu-item keys only in the focused window, plain keys only outside text fields. Returns true when it took the key. */
+  function windowKeys(e) {
+    if (!MENUS || desk.hidden || $(".shx") || $("dialog[open]") || (e.getModifierState && e.getModifierState("AltGraph"))) return false;
+    var k = focusedWindow(), t = e.target, inField = editable(t), rec = k && open.get(k);
+    var inWin = rec && (rec.el.contains(t) || t === document.body || t === document.documentElement);
+    if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      if (MAC && inField) return false;   // Option+Shift types characters on a Mac
+      var c = e.code;
+      if (c === "KeyW") { cycleWindows(-1); return true; }
+      if (c === "KeyH") { toggleDesktop(); return true; }
+      if (c === "KeyS") { sb.click(); return true; }
+      if (!k) return false;
+      if (c === "KeyM") { activateBar(k); return true; }
+      if (c === "ArrowDown") { minimize(k); return true; }
+      if (c === "ArrowUp") { if (rec.toggleMax) rec.toggleMax(); return true; }
+      if (c === "KeyX") { close(k); return true; }
+      if (c === "KeyL") {
+        var link = null; menuTree(k).menus.forEach(function (m) { m.items.forEach(function (it) { if (it.id === "copy-link" && (!it.enabled || it.enabled())) link = it; }); });
+        if (!link) return false;   // no guessing a URL: a preview window's address carries a token
+        link.run();
+        return true;
+      }
+    }
+    if (!k || !inWin) return false;
+    var plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+    if (plain && !e.shiftKey && e.key === "F10") { activateBar(k); return true; }
+    if (plain && !e.shiftKey && e.key === "F1") { showShortcuts(k); return true; }
+    if (plain && e.key === "?" && !inField && !t.closest(".wm")) { showShortcuts(k); return true; }
+    if (t.closest && t.closest(".wm")) return false;
+    if (inField || /^(Shift|Control|Alt|Meta|AltGraph|CapsLock)$/.test(e.key)) return false;   // typing and bare modifiers never match: skip building the tree
+    var hit = null;
+    menuTree(k).menus.forEach(function (m) {
+      m.items.forEach(function (it) {
+        if (hit || !it.keys || it.handled || it.native) return;
+        if (it.scope === "bare" ? (inField || !plain) : inField) return;
+        if (MENUS.matches(it.keys, e, MAC)) hit = it;
+      });
+    });
+    if (!hit || (hit.enabled && !hit.enabled())) return false;
+    hit.run();
+    return true;
+  }
+  function cycleWindows(d) {
+    var ks = []; open.forEach(function (_, k) { ks.push(k); }); if (!ks.length) return;
+    var n = ks[(ks.indexOf(topWindow()) + d + ks.length) % ks.length]; restore(n); focus(n); open.get(n).el.focus();
+  }
 
   // Only scroll the task strip. Revealing a tab must not move the zoomed page.
   function showTask(btn) {
@@ -989,8 +1216,7 @@
     var d = opt.pos || (OSS && dxy) || DEF[k] || dxy || [120 + 30 * (seq % 8), 60 + 24 * (seq % 8)]; seq++;
     if (src && src.dataset.menu === "no") opt.menu = false;
     // Only allocate a menu row when an app contributes commands of its own.
-    var hasMenu = opt.menu !== false && L.menu && L.menu.length &&
-      (src && src.dataset.edit || ["blog", "chirp", "mines", "five", "portfolio"].includes(k));
+    var hasMenu = opt.menu !== false && !!L.menu && !!MENUS && !!(MENUS.defs[k] || src && src.dataset.edit);
     var editPath = src && src.dataset.edit;
     var prefersEditMenu = k === "chirp" || k === "about" || k === "portfolio";
     var showEditButton = editPath && (!prefersEditMenu || !hasMenu);
@@ -1010,7 +1236,8 @@
     var ico = opt.icon || icon16(k), tt = esc(opt.title || title(k));
     el.innerHTML = '<header class="wt">' + ico + '<span class="tt">' + tt + '</span>' +
       (showEditButton ? '<button type="button" class="wb ed" data-editgo="' + esc(editPath) + '" aria-label="' + (lang === "en" ? "Edit" : "Bearbeiten") + '">' + '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-pen"/></svg>' + '<span>' + (lang === "en" ? "Edit" : "Bearbeiten") + "</span></button>" : "") +
-      '<button type="button" class="wb mn" aria-label="' + esc(L.minimize) + '">–</button><button type="button" class="wb mx" aria-label="' + esc(L.maximize) + '">' + ic2("max") + '</button><button type="button" class="wb x" aria-label="' + esc(L.close) + '"><span class="wbt">×</span>' + ic2("close") + '</button></header>' + (hasMenu ? '<nav class="wm"></nav>' : '') + '<div class="wc"></div><span class="wr" aria-hidden="true"></span>';
+      (hasMenu ? '<button type="button" class="wb more" aria-haspopup="dialog" aria-label="' + (lang === "en" ? "Menu" : "Menü") + '"><span aria-hidden="true">⋯</span></button>' : "") +
+      '<button type="button" class="wb mn" aria-label="' + esc(L.minimize) + '">–</button><button type="button" class="wb mx" aria-label="' + esc(L.maximize) + '">' + ic2("max") + '</button><button type="button" class="wb x" aria-label="' + esc(L.close) + '"><span class="wbt">×</span>' + ic2("close") + '</button></header>' + (hasMenu ? '<div class="wm"></div>' : '') + '<div class="wc"></div><span class="wr" aria-hidden="true"></span>';
     var wc = $(".wc", el);
     if (src && src.hasAttribute("data-live")) { el.classList.add("live"); while (src.firstChild) wc.appendChild(src.firstChild); }   /* edition: moved, not cloned — the page scripts' handlers and ids stay */
     else if (src) [].slice.call(src.cloneNode(true).childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains("nojs-h"))) wc.appendChild(n); });
@@ -1040,20 +1267,16 @@
     var mxb = $(".mx", el), mxSet = function () { var m = el.classList.contains("max"); mxb.setAttribute("aria-label", m ? L.restoreWin : L.maximize); mxb.title = m ? L.restoreWin : ""; mxb.innerHTML = ic2(m ? "restore" : "max"); };
     function toggleMax() { el.classList.toggle("max"); mxSet(); save(); windowControl(k); }
     mxb.onclick = function (e) { toggleMax(); if (e.detail) backToContent(el); };
+    rec.edit = edit; rec.toggleMax = toggleMax;
     var menuBar = $(".wm", el);
     if (menuBar) {
-      bindWindowMenus(menuBar, k, el, edit, toggleMax);
-      if (k === "blog" || k === "portfolio") rec.refreshMenus = function () {
-        var triggers = $$(".wm-trigger", menuBar);
-        var opened = menuBar.contains(windowMenu) ? windowMenu : null;
-        var focusIndex = triggers.indexOf(opened || document.activeElement);
-        var sheetIndex = triggers.indexOf(sheetOpener);
-        if (opened) dismissWindowMenu();
-        menuBar.replaceChildren();
-        bindWindowMenus(menuBar, k, el, edit, toggleMax);
-        var updated = $$(".wm-trigger", menuBar);
-        if (focusIndex >= 0) (updated[focusIndex] || el).focus({ preventScroll: true });
-        if (sheetIndex >= 0) sheetOpener = updated[sheetIndex] || el;
+      bindWindowMenus(menuBar, k, el);
+      $(".wb.more", el).onclick = function () { phoneMenu(k); };
+      // New content (a refreshed folder, a publication, a mounted module) rebuilds the bar; an open menu stays open.
+      rec.refreshMenus = function () {
+        var opener = sheetOpener && menuBar.contains(sheetOpener) && sheetOpener.closest(".wm-group") ? $(".wm-trigger", sheetOpener.closest(".wm-group")).dataset.menu : null;
+        renderBar(menuBar, k);
+        if (opener) sheetOpener = $('.wm-trigger[data-menu="' + opener + '"]', menuBar) || el;
       };
     }
     var bar = $(".wt", el);
@@ -1592,7 +1815,8 @@
     // its cancel event before the desktop handles any window shortcuts.
     if (e.defaultPrevented || e.isComposing || ((e.key === "Escape" || e.altKey) && $("dialog[open]"))) return;
     if (e.key === "Escape") { if (tstb && !tstb.hidden) { e.preventDefault(); var fin = tstb.contains(document.activeElement) || document.activeElement === tst; statusBalloon(false); if (fin) statusBack(); return; } if (windowMenu) { e.preventDefault(); dismissWindowMenu(true); return; } if (!sm.hidden) { closeStart(); sb.focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
-    if (e.altKey && (e.key === "w" || e.key === "W")) { e.preventDefault(); var ks = []; open.forEach(function (_, k) { ks.push(k); }); if (!ks.length) return; var n = ks[(ks.indexOf(topWindow()) + 1) % ks.length]; restore(n); focus(n); open.get(n).el.focus(); }
+    if (windowKeys(e)) { e.preventDefault(); return; }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "w" || e.key === "W" || (e.code === "KeyW" && !editable(e.target)))) { e.preventDefault(); cycleWindows(e.shiftKey ? -1 : 1); }
   });
 
   /* ---------- tray: day/night shares summer-theme.js's choice; DE/EN are real links ---------- */

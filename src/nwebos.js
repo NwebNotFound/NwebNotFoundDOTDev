@@ -45,32 +45,32 @@ const icon = (k, size) => k === "cardbound" ? gameIcon(size) : k === "minecraft"
  * still lead to their current page (blog, music, writing) or the MC site until the apps PR.
  */
 export const APPS = [
-  { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 480, win: true, inline: true },
+  { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 506, win: true, inline: true },
   { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 680, win: true, inline: true },
   { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
-  { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 620, x: 190, y: 60, win: true, inline: true, menu: "no", module: "/design/nwebos-studio.js" },
-  { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 520, x: 300, y: 50, win: true, menu: "no" },
+  { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 646, x: 190, y: 60, win: true, inline: true, module: "/design/nwebos-studio.js" },
+  { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 546, x: 300, y: 50, win: true },
   // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
   // redirect to it (worker.js), so old links, feeds and bookmarks land on the matching tab.
   { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", short: "Minecraft", href: `https://${MC_HOST}/` },
-  { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 340, x: 520, y: 220, win: true, inline: true },
+  { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 366, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
   { k: "five", path: "", de: "Fünf", en: "Five", w: 340, h: 642, x: 880, y: 30, win: true, inline: true, module: "/design/nwebos-games.js" },
-  { k: "terminal", path: "", de: "Terminal", en: "Terminal", w: 700, h: 560, x: 290, y: 64, win: true, inline: true, menu: "no", module: "/design/nwebos-terminal.js", keywords: "terminal konsole console shell" },
+  { k: "terminal", path: "", de: "Terminal", en: "Terminal", w: 700, h: 586, x: 290, y: 64, win: true, inline: true, module: "/design/nwebos-terminal.js", keywords: "terminal konsole console shell" },
 ];
 /** Windows without a desktop icon: opened from links, the start menu or their address. `re` matches the bare path. */
 export const EXTRA = [
   // Blog editor (admin only, the server checks; mockups/nwebos/apps "Editor"): a module window, its client is
   // public/design/nwebos-editor.js on the #106 admin API.
-  { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}|writing\/\d{1,9}))?$/, de: "Editor", en: "Editor", w: 920, h: 580, x: 180, y: 20, menu: "no", module: "/design/nwebos-editor.js" },
+  { k: "blog-edit", icon: "blog", re: /^\/blog\/admin(?:\/([0-9a-f-]{36}|writing\/\d{1,9}))?$/, de: "Editor", en: "Editor", w: 920, h: 606, x: 180, y: 20, module: "/design/nwebos-editor.js" },
   // Verwaltung (mockups/nwebos/apps/admin): admin only, checked by the worker on every request; client
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
-  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 640, x: 150, y: 24, menu: "no", module: "/design/nwebos-admin.js" },
-  { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 560, x: 240, y: 30, menu: "no" },
-  { k: "profile", icon: "profile", path: "/profile", de: "Mein Profil", en: "My profile", w: 820, h: 620, x: 260, y: 30, menu: "no" },
-  { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 580, x: 340, y: 20, menu: "no" },
-  { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 580, x: 340, y: 20, menu: "no" },   // /writing/<slug> (not a chapter): routed by the worker
+  { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
+  { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 586, x: 240, y: 30 },
+  { k: "profile", icon: "profile", path: "/profile", de: "Mein Profil", en: "My profile", w: 820, h: 646, x: 260, y: 30 },
+  { k: "chapter", icon: "book", re: /^\/writing\/([a-z0-9-]+)\/(\d{1,3})$/, de: "Kapitel", en: "Chapter", w: 640, h: 606, x: 340, y: 20 },
+  { k: "text", icon: "writing", de: "Text", en: "Text", w: 640, h: 606, x: 340, y: 20 },   // /writing/<slug> (not a chapter): routed by the worker
   { k: "soon", icon: "soon", path: "/pixelwand", de: "Pixelwand", en: "Pixel wall", keywords: "pixelwand pixel wall canvas malen zeichnen draw paint", w: 460, h: 250, x: 460, y: 200, menu: "no", inline: true },
   { k: "notfound", icon: "warn", de: "Nicht gefunden", en: "Not found", w: 494, h: 296, x: 420, y: 180, menu: "no" },
 ];
@@ -353,7 +353,7 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <link rel="stylesheet" href="/design/nwebos-guestbook.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-chirp.css?v=${AV}">
 <link rel="stylesheet" href="/design/nwebos-desktop.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-control-panel.css?v=${AV}">` : ""}
-<script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos-secrets.js?v=${AV}" defer></script><script src="/design/nwebos-sync.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
+<script src="/design/nwebos-achievements.js?v=${AV}" defer></script><script src="/design/nwebos-secrets.js?v=${AV}" defer></script><script src="/design/nwebos-sync.js?v=${AV}" defer></script><script src="/design/nwebos-menus.js?v=${AV}" defer></script><script src="/design/nwebos.js?v=${AV}" defer></script><script src="/design/nwebos-mc.js?v=${AV}" defer></script><script src="/design/nwebos-apps.js?v=${AV}" defer></script></head><body>
 <a class="skip" href="#apps">${t.skip}</a>
 <div id="boot" class="scr" hidden><div class="bootin"><div class="blogo">${ic("cat", 72)}<span><b>Nweb</b>OS</span></div><div class="bbar"><i></i><i></i><i></i></div><p>${t.boot}</p></div><span class="bcopy">© {{Y}} Nils Weberruß</span></div>
 <div id="login" class="scr" hidden role="dialog" aria-modal="true" aria-label="NwebOS"><div class="lgtop"></div><div class="lgmid"><div class="lgl">${ic("cat", 64)}<b><span>Nweb</span>OS</b><p><span class="ptr-m">${t.loginHint}</span><span class="ptr-t">${t.loginHintT}</span></p></div>
