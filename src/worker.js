@@ -31,6 +31,7 @@ import { FEEDS } from "./generated/feeds.js";
 import { feedFor, matchesEtag } from "./feed.js";
 import { epubPath, seriesEpubPath } from "./epub.js";
 import { makeProfile } from "./profile-v3.js";
+import { makePublicProfile, PUB_TABLE } from "./public-profile.js";
 import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
 import { publicNews } from "./public-news.js";
@@ -438,7 +439,7 @@ L.innerHTML=(P?'<p class="mut" style="margin:0 0 .5rem">'+P+' Stapel im Abholfac
 const PROFILE_MC = () => shell({ title: "Profil · NwebNotFound MC", desc: "Dein Profil", css: MC_CSS, nav: mNav, footer: mFoot, themeColor: "#0b0f0c", body: PROFILE_BODY(true) });
 
 // Owner deletes their own data: guestbook entries, blog reading progress and reactions, sessions. POST from the site itself only.
-async function profileDelete(req, env) {
+async function profileDelete(req, env, ctx) {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (req.headers.get("origin") !== `https://${MAIN}`) return json({ error: "forbidden" }, 403);
   const u = await getUser(req, env).catch(() => null);
@@ -458,6 +459,7 @@ async function profileDelete(req, env) {
   ]);
   // profile v3 (migration 0018): settings, game stats, badges — own batch, so the old deletes never depend on it
   await env.DB.batch(["user_prefs", "game_stats", "user_badges", "post_hearts", "user_sync"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
+  await PUB().remove(env, ctx, u.id);   // the public profile (migration 0037) and this location's cached page
   return json({ ok: true }, 200, { "set-cookie": sessCookie("", 0) });
 }
 
@@ -574,6 +576,7 @@ async function auth(p, req, env, url) {
     const u = await ur.json();
     const sid = rand(32);
     await env.DB.prepare("INSERT INTO sessions (id, discord_id, username, global_name, avatar, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', ?))").bind(sid, u.id, u.username, u.global_name || null, u.avatar || null, `+${SESSION_DAYS} days`).run();
+    await PUB().refresh(env, null, { id: u.id, name: u.global_name || u.username, avatar: avatarUrl(u.id, u.avatar) }).catch(() => {});   // a public profile keeps the current name and picture
     const h = new Headers({ location: back, "cache-control": "no-store" });
     h.append("set-cookie", clear); h.append("set-cookie", sessCookie(await sign(env, sid), SESSION_DAYS * 86400));
     return new Response(null, { status: 302, headers: h });
@@ -836,6 +839,7 @@ async function mcIngest(req, env) {
 let _fb; const FB = () => _fb || (_fb = makeFeedback({ json, getUser, safeEq, MAIN, MCD }));
 let _trade; const TRADE = () => _trade || (_trade = makeTrade({ json, getUser, safeEq, MAIN, MCD }));
 let _p3; const P3 = () => _p3 || (_p3 = makeProfile({ json, getUser, MAIN }));   // "Mein Profil" v3 (src/profile-v3.js)
+let _pub; const PUB = () => _pub || (_pub = makePublicProfile({ json, html, getUser, MAIN, isOwner: isSiteOwner, projects: publicProjects, music: releases, news: publicNews }));   // /u/<handle> (src/public-profile.js)
 let _clIngest; const CL_INGEST = (req, env) => (_clIngest || (_clIngest = makeChangelogIngest({ json, safeEq, onWrite: purgeSite, logWrites })))(req, env);
 let _admin; const ADMIN = () => _admin || (_admin = makeAdmin({ json, getUser, MAIN, defaults: { blocks: DEFAULT_BLOCKS }, logWrites }));
 let _gAdmin; const GADMIN = () => _gAdmin || (_gAdmin = makeGalleryAdmin({ isAdmin: (req, env) => ADMIN().isAdmin(req, env), logWrites }));   // Gallery admin, owner only (src/gallery-admin.js)
@@ -1169,7 +1173,8 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       if ((cnt?.n || 0) > 0 && !has.has("gruss")) late.push("gruss");
       if (rows.some((r) => r.pct >= 100) && !has.has("leseratte")) late.push("leseratte");
       for (const b of late) { await P3().award(env, u.id, b); (v3.badges = v3.badges || []).push({ badge: b, earned_at: Date.now() }); }
-      content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
+      const pub = await PUB().settings(env, u).catch(() => null);
+      content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3, pub, pubNote: url.searchParams.get("error") || (url.searchParams.has("saved") ? "saved" : "") });
     } else content.profile = osProfile(lang, null);
   } else if (k === "chirp") news = await newsBody(req, env, lang, chirpNews, true);
   else if (k === "chirp-post") {
@@ -1231,9 +1236,10 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language, x-nwebos-section", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
-function entryQueries(env, about = true) {
+function entryQueries(env, about = true, pub = true) {
   // hidden = moderated in the Verwaltung. A reply shows only under a visible entry of this list.
-  const cols = `e.id, e.parent_id, e.name, e.message, e.created_at, e.discord_id, e.avatar, ${about ? "e.about" : "NULL AS about"}, (SELECT COUNT(*) FROM entry_hearts h WHERE h.entry_id = e.id) AS hearts`;
+  // `handle`: the author's public profile (migration 0037), only while it is public; the name then links to /u/<handle>.
+  const cols = `e.id, e.parent_id, e.name, e.message, e.created_at, e.discord_id, e.avatar, ${about ? "e.about" : "NULL AS about"}, (SELECT COUNT(*) FROM entry_hearts h WHERE h.entry_id = e.id) AS hearts, ${pub ? "(SELECT p.handle FROM public_profiles p WHERE p.discord_id = e.discord_id AND p.public = 1)" : "NULL"} AS handle`;
   const top = "SELECT id FROM entries WHERE hidden = 0 AND parent_id IS NULL ORDER BY id DESC LIMIT 50";
   const q = [
     env.DB.prepare(`SELECT ${cols} FROM entries e WHERE e.id IN (${top}) ORDER BY e.id DESC`),
@@ -1244,30 +1250,40 @@ function entryQueries(env, about = true) {
   return q;
 }
 function shapeEntries(list, answers, onPosts = []) {
-  const pub = r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null, hearts: r.hearts || 0, ...(r.about ? { about: r.about } : {}) });
+  const pub = r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null, hearts: r.hearts || 0, ...(r.about ? { about: r.about } : {}), ...(r.handle ? { handle: r.handle } : {}) });
   const replies = Map.groupBy(answers.results.slice().reverse(), r => r.parent_id);
   const seen = new Set(list.results.map(r => r.id));
   const rows = [...list.results, ...onPosts.filter(r => !seen.has(r.id))].sort((x, y) => y.id - x.id);
   return rows.map(r => ({ ...pub(r), replies: (replies.get(r.id) || []).map(pub) }));
 }
 // Latest guestbook entries (Discord avatar per rule 10), for the API and the server-rendered NwebOS window.
+// Before migration 0037 the profile links are left out. The missing table is remembered for this isolate (PUB_TABLE,
+// tried again after ten minutes or after a successful profile save), so such a database costs one extra batch per
+// isolate, not one per request.
+const pubTable = () => PUB_TABLE.ok || Date.now() - PUB_TABLE.at > 600000;
+function noPubTable(e) {
+  if (!/no such table: (?:main\.)?public_profiles\b/i.test(String(e?.message || e))) return false;
+  PUB_TABLE.ok = false; PUB_TABLE.at = Date.now(); return true;
+}
 async function guestEntries(env, about = true) {
-  const [list, answers] = await env.DB.batch(entryQueries(env, about).slice(0, 2));
-  return shapeEntries(list, answers);
+  const run = async (pub) => { const [list, answers] = await env.DB.batch(entryQueries(env, about, pub).slice(0, 2)); return shapeEntries(list, answers); };
+  if (!pubTable()) return run(false);
+  return run(true).catch((e) => { if (noPubTable(e)) return run(false); throw e; });
 }
 
 // Chirp's social layer in one round trip: the latest visitor posts and the public counts on official posts.
 // A database without migration 0031 still shows visitor posts, just without hearts and replies on official posts.
-async function chirpSocial(env) {
+async function chirpSocial(env, pub = pubTable()) {
   try {
     const [list, answers, onPosts, hearts, replies] = await env.DB.batch([
-      ...entryQueries(env),
+      ...entryQueries(env, true, pub),
       env.DB.prepare("SELECT post_id AS id, COUNT(*) AS n FROM post_hearts GROUP BY post_id"),
       env.DB.prepare("SELECT about AS id, COUNT(*) AS n FROM entries WHERE about IS NOT NULL AND hidden = 0 GROUP BY about"),
     ]);
     const map = rows => Object.fromEntries(rows.results.map(r => [r.id, r.n]));
     return { entries: shapeEntries(list, answers, onPosts.results), hearts: map(hearts), replies: map(replies), ready: true };
-  } catch {
+  } catch (e) {
+    if (pub && noPubTable(e)) return chirpSocial(env, false);   // before migration 0037
     return { entries: await guestEntries(env, false).catch(() => []), hearts: {}, replies: {}, ready: false };
   }
 }
@@ -1412,7 +1428,8 @@ async function route(req, env, ctx) {
     if (p === "/api/mc-ingest") return mcIngest(req, env);
     if (p === "/api/mc-data") return mcData(env);
     if (p === "/api/profile") return profileApi(req, env);
-    if (p === "/api/profile/delete") return profileDelete(req, env);
+    if (p === "/api/profile/delete") return profileDelete(req, env, ctx);
+    if (p === "/api/profile/public") return PUB().save(req, env, ctx);
     if (p === "/api/profile/prefs") return P3().prefs(req, env);
     if (p === "/api/profile/sync") return P3().sync(req, env);
     if (p === "/api/profile/games/five") return P3().five(req, env);
@@ -1499,6 +1516,15 @@ async function route(req, env, ctx) {
     { const m = /^\/(?:de\/|en\/)?changelog\/([a-z]+)\/feed\.xml$/.exec(p); if (siteHost === MAIN && m && Object.hasOwn(NEWS_TOPICS, m[1])) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true, m[1]); }
     // what a visitor follows in Chirp, one feed per selection (browser builds the address, see followFeed)
     if (siteHost === MAIN && /^\/(?:de\/|en\/)?chirp\/(?:feed|atom)\.xml$/.test(p)) return followFeed(req, env, url, p);
+    // ---- Public profiles (src/public-profile.js, docs/public-profile.md): /u/<handle>, /de|en/u/<handle>, the picture ----
+    { const m = siteHost === MAIN && (req.method === "GET" || req.method === "HEAD") ? /^(?:\/(de|en))?\/u\/([^/]{1,40})(\/avatar)?$/.exec(p) : null;
+      if (m) {
+        const raw = safeDecode(m[2]) || "", h = raw.toLowerCase();
+        if (m[3]) return PUB().avatar(req, env, ctx, m[1] ? "" : h);   // one address for the picture
+        if (raw !== h) return new Response(null, { status: 301, headers: { location: `${m[1] ? "/" + m[1] : ""}/u/${encodeURIComponent(h)}${url.search}`, "cache-control": "public, max-age=3600" } });
+        const lang = m[1] || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]);
+        return PUB().page(req, env, ctx, url, lang, h, !m[1]);
+      } }
     // ---- Creative Hub (nwebnotfound.dev) ----
     // Sprachpfade `/de/…` und `/en/…` plus die sprachlosen Pfade. `/` selbst rendert die gewählte
     // Sprache (Cookie → Accept-Language → Deutsch), statt umzuleiten: so kann kein Redirect-Loop

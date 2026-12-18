@@ -167,3 +167,48 @@ html.rm *,html.rm *::before,html.rm *::after{animation:none!important;transition
 /* tap areas (guard): card header links and the buttons inside the profile reach 44px */
 .p3-card h3 a{padding:15px 4px;margin-top:-15px;margin-bottom:-15px}
 .p3 .xpbtn{min-height:44px}
+/* Mein Profil > Öffentlich (src/nwebos-apps.js publicTab): the public page's settings. Frames and backgrounds use the
+   same class names as the page itself (public/design/nwebos-userpage.css). */
+.p3-pubv{display:grid;gap:4px}
+.p3-pubv .p3-row:not(:has(>.ri)){grid-template-columns:minmax(0,1fr) auto}
+.p3-pubv label.p3-row{cursor:pointer}
+.p3-cb{width:22px;height:22px;margin:0 11px;accent-color:#2463d6;cursor:pointer}
+.p3-cb:focus-visible,.p3-pick input:focus-visible+span,.p3-fav input:focus-visible{outline:2px dotted currentColor;outline-offset:2px}
+.p3-handle{grid-template-columns:28px minmax(0,1fr)}
+.p3-url{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:4px 0 2px;font-size:14px;color:var(--mut2)}
+.p3-url input,.p3-cbl input{min-height:36px;padding:4px 8px;border:1px solid var(--xp-border);border-radius:2px;background:var(--pn);color:var(--txt);font:14px var(--f)}
+.p3-url input{width:min(16em,100%)}
+.p3-cbl{grid-template-columns:minmax(0,1fr)}.p3-cbl input{width:100%;margin:4px 0 2px}
+.p3-url input:focus,.p3-cbl input:focus{outline:2px solid var(--xp-hot);outline-offset:0}
+.p3-pick,.p3-fav{margin:0 0 10px;padding:8px 10px 10px;border:1px solid var(--xp-well);border-radius:3px;background:var(--pn)}
+.p3-pick legend,.p3-fav legend{padding:0 4px;font:700 13px var(--f)}
+.p3-pick{display:flex;flex-wrap:wrap;gap:8px}
+.p3-pick label{position:relative;display:grid;justify-items:center;gap:4px;min-width:76px;padding:6px;border:1px solid transparent;border-radius:3px;font-size:12px;cursor:pointer}
+.p3-pick label:has(input:checked){border-color:var(--xp-hot);background:var(--project-hover,#dfe9fb)}
+.p3-pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.p3-fr{display:grid;place-items:center;width:52px;height:52px}
+.p3-fr .p3-frav,.p3-fr svg{width:40px;height:40px}
+.p3-bgs{display:block;width:64px;height:40px;border:1px solid var(--xp-border)}
+.p3-fav{display:grid;gap:2px}
+.p3-fav label{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
+.p3-fav input{width:20px;height:20px;accent-color:#2463d6}
+.p3-fav label:has(input:disabled){opacity:.6;cursor:default}
+.p3-pubnote{margin:0 0 6px;padding:8px 10px;border:1px solid var(--xp-well);border-radius:3px;background:var(--pn);font-weight:700}
+.p3-pubnote.ok{border-color:#2f8a3e}.p3-pubnote.err{border-color:#b3261e;color:#b3261e}
+[data-theme=summer-night] .p3-pubnote.err{color:#ff8a76}
+.p3-pubacts{margin:6px 0 0}
+.p3-pubacts [hidden]{display:none}
+/* avatar frames and backgrounds (shared with the public page) */
+.up-f-none img,.up-f-none svg{border-radius:50%}
+.up-f-luna img,.up-f-luna svg{border:3px solid #1f5bd8;border-radius:6px;box-shadow:inset 0 0 0 1px #5d98f5,0 0 0 1px #0c2f7a}
+.up-f-paper{background:#fffdf6;padding:3px 3px 9px;box-shadow:1px 2px 3px #0005;transform:rotate(-2deg)}
+.up-f-pixel img,.up-f-pixel svg{image-rendering:pixelated;box-shadow:0 -3px 0 #1b2238,0 3px 0 #1b2238,-3px 0 0 #1b2238,3px 0 0 #1b2238}
+.up-bg-meadow{background:#3d83dc url(/design/desktop/meadow.webp) 50% 62%/cover no-repeat}
+.up-bg-studio{background:#7fb6e8 url(/design/desktop/day.png) 65% 74%/cover no-repeat;image-rendering:pixelated}
+.up-bg-wall{background:#2463d6 url(/design/nwebos-wall-day.svg) center/cover no-repeat}
+.up-bg-solid{background:#23579c}
+[data-theme=summer-night] .up-bg-meadow{background-color:#16224a;background-image:url(/design/desktop/meadow-night.webp)}
+[data-theme=summer-night] .up-bg-studio{background-color:#1b2554;background-image:url(/design/desktop/night.png)}
+[data-theme=summer-night] .up-bg-wall{background-color:#141f52;background-image:url(/design/nwebos-wall-night.svg)}
+[data-theme=summer-night] .up-bg-solid{background:#141e42}
+@media (prefers-reduced-motion:reduce){.up-f-paper{transform:none}}

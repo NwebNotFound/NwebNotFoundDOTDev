@@ -274,6 +274,10 @@ button.about-picture:hover .av {bottom:5px}
 :is(#desk,.no-js) .projects .files li>:is(a,.project-note) b {grid-area:name;min-width:0;font:700 14px/1.35 var(--f)}
 :is(#desk,.no-js) .projects .files li>:is(a,.project-note) small {grid-area:text;font:12px/1.45 var(--f);color:var(--mut2)}
 :is(#desk,.no-js) .projects .files .project-state {grid-area:state;display:block}
+/* Projects → Chirp: a quiet second link under a project that posts there */
+:is(#desk,.no-js) .projects .files .project-news {justify-self:start;display:inline-flex;align-items:center;gap:5px;min-height:28px;margin:-8px 0 4px 68px;padding:0 6px;border-radius:2px;color:var(--txt);font:12px/1.3 var(--f);text-decoration:underline;text-underline-offset:2px}
+:is(#desk,.no-js) .projects .files .project-news:is(:hover,:focus-visible) {background:var(--project-hover)}
+@media (any-pointer:coarse) {:is(#desk,.no-js) .projects .files .project-news {min-height:40px;margin-top:-10px}}
 /* State is a word plus a lamp: filled = open to visitors, half = in progress, hollow = not started, two bars = paused. */
 :is(#desk,.no-js) .projects .files .st {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:700 12px/1.4 var(--f);font-style:normal}
 :is(#desk,.no-js) .projects .files .st::before {content:"";flex:none;width:9px;height:9px;border:1px solid currentColor}

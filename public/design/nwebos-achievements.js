@@ -117,7 +117,7 @@ window.initNwebAchievements = function (os, L) {
     const query = document.getElementById("app-profile")?.dataset.q;
     const selected = new URLSearchParams(query).get("tab");
     const page = selected === "badges" ? "badges" : root.hasAttribute("data-guest") ? "over" :
-      selected === "settings" ? "set" : selected === "games" ? "games" : "over";
+      selected === "settings" ? "set" : selected === "games" ? "games" : selected === "public" ? "pub" : "over";
     const tab = root.querySelector('[data-pane="p3-' + page + '"]');
     if (tab && tab.getAttribute("aria-selected") !== "true") tab.click();
   };

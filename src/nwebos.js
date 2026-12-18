@@ -234,6 +234,8 @@ function projectRows(rows, lang, pixelwand, liveAreas = new Set()) {
     return [icon, title, status, null, text, url, id];
   });
 }
+/** Project address → its Chirp profile (src/chirp.js HANDLE). */
+const PROJECT_NEWS = { "/blog": "blog", "/music": "music", "/writing": "writing", "/about": "nwebos" };
 function portfolio(lang, site, pixelwand) {
   const de = lang !== "en", list = projectRows(site?.projects, lang, pixelwand, site?.liveAreas);
   const game = playableGame(site);
@@ -258,9 +260,11 @@ function portfolio(lang, site, pixelwand) {
     const state = `<em class="st ${STATE_CLASS[s] || STATE_CLASS.idee}">${(STATUS_LABEL[s] || STATUS_LABEL.idee)[de ? 0 : 1]}</em>`;
     // The pixel wall has its own desktop icon. A plain folder would hide which project this is.
     const body = `${icon(target === "/pixelwand" && k === "portfolio" ? "soon" : k, 48)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="project-state">${state}</span>`;
-    if (!isProjectHref(target)) return `${start}<div class="project-note">${body}</div></li>`;
+    // A project with its own Chirp profile links its recent updates there (brief §14: Projects → Chirp).
+    const news = Object.hasOwn(PROJECT_NEWS, target) ? `<a class="project-news" href="${href(lang, "/chirp")}/@${PROJECT_NEWS[target]}" data-open="chirp">${ic("chirp", 16)}${de ? "Neuigkeiten in Chirp" : "Updates in Chirp"}</a>` : "";
+    if (!isProjectHref(target)) return `${start}<div class="project-note">${body}</div>${news}</li>`;
     const app = ALL.find((a) => a.path === target);
-    return `${start}<a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a></li>`;
+    return `${start}<a href="${esc(app ? href(lang, target) : target)}"${app ? ` data-open="${app.k}"` : ""}>${body}</a>${news}</li>`;
   }).join("")}</ul>${list.length ? "" : `<p class="pad empty">${de ? "Noch keine öffentlichen Projekte." : "No public projects yet."}</p>`}</div>
 <p class="project-summary">${ic("portfolio",16)}<span>${count}</span><span role="status" data-sorted></span></p></div>`;
 }

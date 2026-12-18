@@ -2200,6 +2200,95 @@ try {
       ok(satchel.status === 0, "Satchel: local editor browser flow at 375px and 1280px");
     }
   }
+  // Public profile (/u/<handle>, migration 0037, src/public-profile.js): private by default, 404 for private and unknown,
+  // owner-only writes, cached page purged on save, no Discord ID or reading progress on the page, export and deletion.
+  {
+    const PD = "100000000000000555", PD2 = "100000000000000556";
+    sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES ('spub','${PD}','lena.k','Lena K',datetime('now','+1 day')),('spub2','${PD2}','other','Other',datetime('now','+1 day'))`);
+    const cp = await cookieFor("spub"), cp2 = await cookieFor("spub2"), T = { testHost: "nwebnotfound.dev" };
+    const PP = (body, o = {}) => req("/api/profile/public", { method: "POST", cookie: cp, origin: "https://nwebnotfound.dev", testHost: "nwebnotfound.dev", body, ...o });
+    const G = (p, o = {}) => req(p, { ...T, ...o });
+    const proj = sqlRows("SELECT id FROM projects WHERE published = 1 ORDER BY sort, id LIMIT 1")[0]?.id;
+    const base = { public: false, handle: "lena-k", show: { projects: true, music: true, badges: true, games: true, saved: false, cardbound: true }, idx: false, frame: "pixel", bg: "studio", fp: proj ? [String(proj)] : [], fm: [], cb: "" };
+    const none = await G("/u/lena-k"), unknown = await G("/u/nobody-here");
+    ok(none.s === 404 && unknown.s === 404 && none.h.get("x-robots-tag") === "noindex" && none.t.replace(/lena-k/g, "") === unknown.t.replace(/nobody-here/g, ""),
+      "Öffentliches Profil: ohne Eintrag 404, gleich wie ein unbekannter Name, noindex", `${none.s} ${unknown.s}`);
+    const w0 = await PP(base), priv = await G("/u/lena-k");
+    ok(w0.s === 200 && w0.j?.public === 0 && priv.s === 404 && !priv.t.includes("Lena K"), "Öffentliches Profil: gespeichert, aber privat → 404 (nicht 403)", `${w0.s} ${priv.s}`);
+    const prevOwn = await G("/u/lena-k?preview", { cookie: cp }), prevOther = await G("/u/lena-k?preview", { cookie: cp2 }), prevAnon = await G("/u/lena-k?preview");
+    ok(prevOwn.s === 200 && prevOwn.t.includes("Vorschau") && /private, no-store/.test(prevOwn.h.get("cache-control")) && prevOwn.h.get("x-robots-tag") === "noindex" && prevOther.s === 404 && prevAnon.s === 404,
+      "Öffentliches Profil: Vorschau nur für die Besitzerin, nie gecacht", `${prevOwn.s} ${prevOther.s} ${prevAnon.s}`);
+    const bad = await Promise.all([PP({ ...base, handle: "x" }), PP({ ...base, handle: "admin" }), PP({ ...base, handle: "nils" }), PP({ ...base, frame: "gold" }), PP({ ...base, cb: "https://evil.example/#profile/code/aaaaaaaaaaaaaaaaaaaaaaaa" }),
+      PP(base, { origin: "https://evil.example" }), PP(base, { origin: null }), PP(base, { cookie: null }), req("/api/profile/public", { cookie: cp, ...T })]);
+    ok(JSON.stringify(bad.map((r) => r.s)) === "[400,400,400,400,400,403,403,401,405]" && JSON.stringify(bad.slice(0, 5).map((r) => r.j?.error)) === '["handle","reserved","reserved","invalid","cardbound"]',
+      "Öffentliches Profil: ungültige/reservierte Adresse, Rahmen, Card-Bound-Link 400; fremde Herkunft 403; ohne Login 401; GET 405", JSON.stringify(bad.map((r) => r.s)));
+    sql(`INSERT INTO user_badges (discord_id, badge, earned_at) VALUES ('${PD}','gruss',1700000000000),('${PD}','minen',1700000100000)`);
+    sql(`INSERT INTO game_stats (discord_id, game, variant, played, won, best, streak, best_streak, updated_at) VALUES ('${PD}','mines','9x9',4,2,95,0,0,1),('${PD}','five','de',6,5,NULL,3,4,1)`);
+    sql(`INSERT INTO blog_reads (discord_id, post_id, pct, updated_at) VALUES ('${PD}','blog:geheim-gelesen',40,1)`);
+    // A saved official post (named by the site, not by the synced title) and a saved guestbook entry of someone else (never shown).
+    sql(`INSERT INTO blog_posts (id, slug, status, category, title_de, body_de, created_at, updated_at, published_at) VALUES ('pub-e2e','pub-e2e','published','notizen','Gemerkt-E2E','Text',1,1,1000)`);
+    sql(`INSERT INTO user_sync (discord_id, ns, json, rev, updated_at) VALUES ('${PD}','chirp','{"c":{"s:blog-pub-e2e":["Synced-Titel-E2E",5],"s:gb-999":["Fremde-Nachricht-E2E",6]}}',1,1)`);
+    const w1 = await PP({ ...base, public: true }), on = await G("/u/lena-k"), en = await G("/en/u/lena-k"), head = await req("/u/lena-k", { ...T, method: "HEAD" });
+    ok(w1.s === 200 && w1.j?.path === "/u/lena-k" && on.s === 200 && on.t.includes("Lena K") && on.t.includes("@lena-k") && on.t.includes("Abzeichen") && on.t.includes("Minenräumer") && on.t.includes("1:35") && on.t.includes("Card Bound") &&
+      en.s === 200 && en.t.includes('lang="en"') && en.t.includes("Achievements") && en.t.includes("Minesweeper") && head.s === 200 && head.t === "",
+      "Öffentliches Profil: öffentlich → 200 DE/EN mit Abzeichen, Spielen, Card Bound; HEAD ohne Inhalt", `${w1.s} ${on.s} ${en.s} ${head.s}`);
+    ok(!on.t.includes(PD) && !on.t.includes("cdn.discordapp") && !on.t.includes("geheim-gelesen") && !on.t.includes("Gemerkt-E2E"),
+      "Öffentliches Profil: keine Discord-ID, keine CDN-Adresse, kein Lesefortschritt, Gemerktes aus");
+    ok(on.h.get("cache-control") === "public, max-age=10" && /accept-language/.test(on.h.get("vary") || "") && !en.h.get("vary") && on.h.get("x-robots-tag") === "noindex" && on.t.includes('<meta name="robots" content="noindex">') && (!proj || on.t.includes("Lieblingsprojekte")),
+      "Öffentliches Profil: kurz cachebar, noindex bis die Besitzerin Suchmaschinen erlaubt" + (proj ? ", Lieblingsprojekt" : ""), on.h.get("cache-control"));
+    const w2 = await PP({ ...base, public: true, idx: true, show: { ...base.show, saved: true } }), on2 = await G("/u/lena-k");
+    ok(w2.s === 200 && on2.t.includes("Gemerkt-E2E") && on2.t.includes('href="/blog/pub-e2e"') && !on2.t.includes("Synced-Titel-E2E") && !on2.t.includes("Fremde-Nachricht-E2E") && !on2.t.includes("gb-999") && !on2.h.get("x-robots-tag") && on2.t.includes('content="index"'),
+      "Öffentliches Profil: Speichern leert den Cache (Gemerktes sofort sichtbar, nur offizielle Beiträge mit ihrem Titel, Suchmaschinen erlaubt)");
+    const again = await G("/u/lena-k"), gone404 = await G("/u/nobody-here");
+    ok(again.s === 200 && again.h.get("cache-control") === "public, max-age=10" && gone404.h.get("cache-control") === "no-cache",
+      "Öffentliches Profil: auch aus dem Cache nur 10 s für den Browser, ein 404 nie", `${again.h.get("cache-control")} ${gone404.h.get("cache-control")}`);
+    sql("DELETE FROM blog_posts WHERE id = 'pub-e2e'");   // later checks see the blog unchanged
+    const upper = await G("/u/Lena-K"), upperEn = await G("/en/u/LENA-K"), upperPrev = await G("/u/Lena-K?preview");
+    ok(upper.s === 301 && upper.h.get("location") === "/u/lena-k" && upperEn.s === 301 && upperEn.h.get("location") === "/en/u/lena-k" && upperPrev.h.get("location") === "/u/lena-k?preview",
+      "Öffentliches Profil: Großschreibung → 301 auf die eine Adresse (mit ?preview)");
+    const taken = await PP({ ...base, handle: "lena-k" }, { cookie: cp2 });
+    ok(taken.s === 409 && taken.j?.error === "taken", "Öffentliches Profil: vergebene Adresse 409", `${taken.s}`);
+    // §14: the guestbook names a public author's profile
+    sql(`INSERT INTO entries (name, message, discord_id) VALUES ('Lena K','gruss-pub-e2e','${PD}'),('Other','gruss-other-e2e','${PD2}')`);
+    const gb = await G("/api/guestbook"), chirpPage = await G("/chirp?tab=guestbook");
+    const mine = (gb.j?.entries || []).find((e) => e.message === "gruss-pub-e2e"), other = (gb.j?.entries || []).find((e) => e.message === "gruss-other-e2e");
+    ok(mine?.handle === "lena-k" && other && !("handle" in other) && chirpPage.t.includes('<a href="/u/lena-k" class="ch-uprof">Lena K</a>'),
+      "Öffentliches Profil: Gästebuch verlinkt den Namen nur bei öffentlichem Profil", JSON.stringify([mine?.handle, other?.handle]));
+    const ren = await PP({ ...base, public: true, handle: "lena-neu" }), old = await G("/u/lena-k"), neu = await G("/u/lena-neu");
+    ok(ren.s === 200 && old.s === 404 && neu.s === 200, "Öffentliches Profil: neue Adresse, die alte antwortet 404", `${old.s} ${neu.s}`);
+    const form = await globalThis.fetch(BASE + "/api/profile/public", { method: "POST", redirect: "manual", headers: { host: HOST, "x-nnf-test-host": "nwebnotfound.dev", cookie: cp, origin: "https://nwebnotfound.dev", "content-type": "application/x-www-form-urlencoded" },
+      body: "lang=en&handle=lena-neu&public=1&show=badges&frame=luna&bg=meadow" });
+    const formBad = await globalThis.fetch(BASE + "/api/profile/public", { method: "POST", redirect: "manual", headers: { host: HOST, "x-nnf-test-host": "nwebnotfound.dev", cookie: cp, origin: "https://nwebnotfound.dev", "content-type": "application/x-www-form-urlencoded" },
+      body: "lang=de&handle=x" });
+    const afterForm = await G("/u/lena-neu");
+    ok(form.status === 303 && form.headers.get("location") === "/en/profile?tab=public&saved=1" && formBad.status === 303 && formBad.headers.get("location") === "/profile?tab=public&error=handle" && afterForm.s === 200 && !afterForm.t.includes("Pixelminen"),
+      "Öffentliches Profil: ohne JS speichert das Formular und kommt zurück (303), Fehler als Hinweis", `${form.status} ${form.headers.get("location")} ${formBad.headers.get("location")}`);
+    const win = await G("/profile?tab=public", { cookie: cp }), winErr = await G("/en/profile?tab=public&error=taken", { cookie: cp });
+    ok(win.s === 200 && win.t.includes('data-pane="p3-pub"') && win.t.includes('name="handle" value="lena-neu"') && winErr.t.includes("Someone already has that address"),
+      "Öffentliches Profil: Tab „Öffentlich“ im Profilfenster mit dem gespeicherten Stand und Hinweisen");
+    const av = await G("/u/nobody-here/avatar"), avEn = await G("/en/u/lena-neu/avatar");
+    ok(av.s === 404 && avEn.s === 404, "Öffentliches Profil: Bild nur unter /u/<name>/avatar eines öffentlichen Profils", `${av.s} ${avEn.s}`);
+    const ex = await G("/api/profile/export", { cookie: cp });
+    ok(ex.j?.public_profile?.handle === "lena-neu" && ex.j.public_profile.public === 1 && ex.j.public_profile.settings?.frame === "luna", "Öffentliches Profil: Teil des Datenexports");
+    // The Worker may ship before migration 0037: the window says so, saving answers unavailable, Chirp and the guestbook keep working.
+    sql("ALTER TABLE public_profiles RENAME TO public_profiles_held");
+    let gone, goneWin, goneGb, gonePage;
+    try { gone = await PP(base); goneWin = await G("/profile?tab=public", { cookie: cp }); goneGb = await G("/api/guestbook"); gonePage = await G("/u/not-cached-yet"); }
+    finally { sql("ALTER TABLE public_profiles_held RENAME TO public_profiles"); }
+    ok(gone.s === 200 && gone.j?.unavailable === true && goneWin.s === 200 && goneWin.t.includes("noch nicht eingerichtet") && goneGb.s === 200 && (goneGb.j?.entries || []).some((e) => e.message === "gruss-pub-e2e") && gonePage.s === 404,
+      "Öffentliches Profil: ohne Tabelle (vor Migration 0037) kein Fehler, Gästebuch ohne Profil-Links", JSON.stringify([gone.s, gone.j, goneWin.s, goneGb.s, gonePage.s]));
+    if (BROWSER && (!ONLY.length || ONLY.some((w) => "scripts/nwebos-public-profile-ui.py".includes(w)))) {
+      // a public project to pick as a favourite in the screenshots; removed again so later scripts see the folder unchanged
+      sql("INSERT INTO projects (sort, status, progress, href, icon, title_de, title_en, text_de, text_en, version, updated_at) VALUES (99, 'live', 10, '/music', 'music', 'Musik-E2E', 'Music-E2E', 'x', 'x', 1, 0)");
+      const favId = sqlRows("SELECT id FROM projects WHERE title_de = 'Musik-E2E'")[0].id;
+      await PP({ ...base, public: false, handle: "lena-k", show: { ...base.show, saved: true }, fp: [String(favId)] });
+      try { py("Öffentliches Profil (Einstellungen, Seite DE/EN, 404, ohne JS, Tastatur) im Browser fehlgeschlagen", "scripts/nwebos-public-profile-ui.py", BASE, cp); }
+      finally { sql(`DELETE FROM projects WHERE id = ${favId}`); }
+    }
+    const del = await req("/api/profile/delete", { method: "POST", cookie: cp, origin: "https://nwebnotfound.dev", ...T, body: { confirm: "delete" } });
+    const delPage = await G("/u/lena-k"), delPage2 = await G("/u/lena-neu");
+    ok(del.s === 200 && sqlRows(`SELECT COUNT(*) AS n FROM public_profiles WHERE discord_id='${PD}'`)[0].n === 0 && delPage.s === 404 && delPage2.s === 404, "Öffentliches Profil: Daten löschen entfernt es (Seite 404)");
+  }
   py("NwebOS: Terminal fehlgeschlagen", "scripts/nwebos-terminal-ui.py", BASE);
   py("NwebOS: Abzeichen im Browser fehlgeschlagen", "scripts/nwebos-achievements-ui.py", BASE, await cookieFor("swordimport"));
   py("NwebOS-Apps im Browser fehlgeschlagen", "scripts/nwebos-apps-ui.py", BASE, c1);

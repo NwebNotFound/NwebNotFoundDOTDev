@@ -29,7 +29,7 @@ for (const p of ["/chirp/@nobody", "/chirp/@Blog", "/chirp/@blog/", "/chirp/@", 
   assert.ok(pg.includes('<link rel="canonical" href="https://nwebnotfound.dev/en/chirp/@blog">') && pg.includes('hreflang="de" href="https://nwebnotfound.dev/chirp/@blog"'), "canonical and alternates name the profile");
   assert.ok(pg.includes('content="Nils writes about what he is building') && pg.includes("/design/share/blog-en.jpg") && pg.includes('<link rel="alternate" type="application/rss+xml" title="Blog · Chirp" href="/en/blog/feed.xml">'), "bio, share card and the profile's feed");
   const plain = nwebosPage({ lang: "en", app: "chirp", path: "/chirp", content: { chirp: "<p>x</p>" } });
-  assert.ok(plain.includes('data-path="/chirp"') && !plain.includes("data-sub=") && !plain.includes("@blog"), "the plain Chirp page has no profile"); }
+  assert.ok(plain.includes('data-path="/chirp"') && !plain.includes("data-sub=") && !plain.replace(/class="project-news" href="[^"]*"/g, "").includes("@blog"), "the plain Chirp page has no profile (the Projects folder's update links aside)"); }
 // every main-site page is a window: posts and chapters by pattern; the editor, feeds and unknown paths are not
 assert.equal(nwebosRoute("/blog/eine-navigation").k, "blog-post"); assert.equal(nwebosRoute("/blog/eine-navigation").m[1], "eine-navigation");
 for (const p of ["/blog/feed", "/blog/-x", "/blog/a/b", "/blog/admin/x", "/sommerfest", "/writing/x", "/api/blog"]) assert.equal(nwebosRoute(p), null, p);
@@ -932,3 +932,6 @@ console.log("chirp unit ok");
   for (const k of Object.keys(M.about)) assert.ok(M.about[k][0] && M.about[k][1], "About text " + k);
   console.log("menus unit ok (" + apps.length + " app trees)");
 }
+
+// The public profile (/u/<handle>, src/public-profile.js) has its own file.
+await import("./public-profile-unit.mjs");
