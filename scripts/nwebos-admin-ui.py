@@ -400,10 +400,10 @@ with sync_playwright() as p:
     print("PASS 1280 Texte: series (address from title), chapter draft autosave (not public), publish -> chapter window, withdraw, delete")
     # Edit on About opens the Verwaltung at the texts; desktop icon and Start are separate entry points.
     pg.goto(f"https://{H}/about", wait_until="load")
-    pg.locator(".win.focus .wm").get_by_role("button", name="Bearbeiten", exact=True).click()
+    pg.locator(".win.focus .wm").get_by_role("menuitem", name="Bearbeiten", exact=True).click()
     assert pg.locator(".dicon.adm").count() == 1 and pg.locator("#startm .adm-sm").count() == 1
     shot(pg, "admin-1280-edit-menu.png")
-    pg.locator(".win.focus .wm").get_by_role("button", name="Bearbeiten…", exact=True).click()
+    pg.locator(".win.focus .wm").get_by_role("menuitem", name="Seite bearbeiten …", exact=True).click()
     pg.locator('.win.focus [name="name"]').wait_for(timeout=10000)
     assert "/admin/home" in pg.url
     c.unroute_all(behavior="ignoreErrors"); c.close()
@@ -433,7 +433,9 @@ with sync_playwright() as p:
             shot(pg, f"admin-{tag}-{name}.png")
         if not night:
             pg.goto(f"https://{H}/about", wait_until="load"); pg.wait_for_timeout(500)
-            assert pg.locator(".win.focus .wm").get_by_role("button", name="Bearbeiten", exact=True).is_visible()
+            pg.locator(".win.focus .wt .wb.more").click(); pg.locator(".shx.wms").wait_for()   # phones: the ⋯ sheet holds Edit
+            assert pg.locator(".shx.wms").get_by_role("button", name="Seite bearbeiten …", exact=True).is_visible()
+            pg.keyboard.press("Escape"); pg.locator(".shx.wms").wait_for(state="detached")
             pg.locator("[data-quick]").click(); pg.locator(".shx.qs").wait_for(); pg.wait_for_timeout(300)
             assert pg.locator(".shx.qs .rows li").first.get_attribute("class") == "adm-q", "quick sheet: Verwaltung first"
             shot(pg, f"admin-{tag}-quick-sheet.png")

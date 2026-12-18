@@ -212,3 +212,60 @@ a.xpbtn[href*="/auth/discord"],.say .xpbtn{background:#5865f2;color:#fff}
 .nwebos .wc :is(.bl-empty,.lib-empty) h1{font:bold 18px var(--f);margin:0}
 .nwebos .wc :is(.bl-empty,.lib-empty) p{max-width:56ch;margin:12px 0}
 .nwebos .wc :is(.bl-empty,.lib-empty) a{min-height:44px}
+
+/* ---------- menu bars (T-84, docs/nwebos-menus.md): rows with a check column, label and right-aligned shortcut ---------- */
+.wm-group{position:static}
+.wm-panel{--wm-width:17rem}
+.wm .wm-item{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;column-gap:6px;padding:3px 10px 3px 4px}
+.wm-item .ck{display:grid;place-items:center;width:18px;height:16px;font-size:12px;line-height:1}
+.wm-item .ck svg{width:16px;height:16px;margin:0;vertical-align:0}
+.wm-item[role=menuitemcheckbox][aria-checked=true] .ck::before{content:"✓";font-weight:bold}
+.wm-item[role=menuitemradio][aria-checked=true] .ck::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.wm-item .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wm-item .sc{padding-inline-start:20px;white-space:nowrap;text-align:end;color:var(--mut,#5d6470)}
+.wm-sep{height:0;margin:3px 2px;border-top:1px solid var(--menu-line,var(--line))}
+.wm u.ak{text-decoration:none}
+.wm.wm-kb u.ak{text-decoration:underline;text-underline-offset:2px}
+/* XP hot row: dark blue, white text, for the pointer and the keyboard alike */
+.nwebos:not(.edb) .wm-panel .wm-item:is(:hover,:focus){background:#316ac5;color:#fff;outline:0}
+.nwebos:not(.edb) .wm-panel .wm-item:is(:hover,:focus) .sc{color:#fff}
+.nwebos:not(.edb) .wm-panel .wm-item:focus-visible{outline:1px dotted #fff;outline-offset:-3px}
+.nwebos:not(.edb) .wm-panel .wm-item[aria-disabled=true]{color:#8d9189;cursor:default}
+.nwebos:not(.edb) .wm-panel .wm-item[aria-disabled=true] .sc{color:#8d9189}
+.nwebos:not(.edb) .wm-panel .wm-item[aria-disabled=true]:is(:hover,:focus){background:transparent;color:#6f746b;outline:1px dotted currentColor;outline-offset:-3px}
+.nwebos:not(.edb) .wm-panel .wm-item[aria-disabled=true]:is(:hover,:focus) .sc{color:#6f746b}
+html[data-night] .nwebos:not(.edb) .wm-panel .wm-item[aria-disabled=true]{color:#9aa0a8}
+.nwebos .wm .wm-trigger:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.nwebos:not(.edb) .wm-panel .wm-item+.wm-item,.nwebos:not(.edb) .wm-panel .wm-sep+.wm-item{border-top:0}
+@media (any-pointer:coarse){.wm-item .sc{display:none}}
+/* Phone: no bar; ⋯ in the title bar opens the same commands as a sheet */
+.wt .wb.more{display:none}
+@media (max-width:700px){
+ .win .wm{display:none}
+ .wt .wb.more{display:grid;place-items:center;color:#fff;font:bold 18px/1 var(--f)}
+}
+.shx.wms .wms-t{margin:0 0 6px;font:700 17px var(--f)}
+.shx.wms .wms-g{margin:0 0 10px;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.shx.wms .wms-g h3{margin:0;padding:6px 14px 2px;background:var(--pn2);color:var(--mut2,var(--txt));font:700 12px var(--f);letter-spacing:.06em;text-transform:uppercase}
+.shx.wms .wms-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 14px;border:0;border-top:1px solid var(--line);background:var(--pn);color:var(--txt);font:600 15px var(--f);text-align:start;cursor:pointer;touch-action:manipulation}
+.shx.wms .wms-ck{flex:none;display:grid;place-items:center;width:18px;height:18px;border:2px solid currentColor;border-radius:3px;font-style:normal}
+.shx.wms .wms-ck.r{border-radius:50%}
+.shx.wms .wms-row[aria-pressed=true] .wms-ck{background:#316ac5;border-color:#316ac5;color:#fff}
+.shx.wms .wms-row[aria-pressed=true] .wms-ck::before{content:"✓";font-size:12px;font-weight:bold}
+.shx.wms .wms-row[aria-pressed=true] .wms-ck.r::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff}
+.shx.wms .wms-row[aria-disabled=true]{color:#8d9189;cursor:default}
+.shx.wms .wms-row:focus-visible{outline:2px solid #316ac5;outline-offset:-3px}
+/* Keyboard shortcuts: a plain XP list view */
+.shx.wmkeys{max-width:560px}
+.shx.wmkeys .wmk-scroll{max-height:min(60vh,520px);overflow:auto;margin:6px 0 10px;border:1px solid var(--edge);background:var(--pn)}
+.shx.wmkeys .wmk{width:100%;border-collapse:collapse;font-size:13px}
+.shx.wmkeys .wmk thead th{position:sticky;top:0;padding:3px 8px;background:var(--pn2);border-bottom:1px solid var(--edge);text-align:start;font-weight:600}
+.shx.wmkeys .wmk tbody th{padding:6px 8px 2px;text-align:start;font-weight:700;color:var(--txt)}
+.shx.wmkeys .wmk td{padding:2px 8px;vertical-align:top}
+.shx.wmkeys .wmk td:last-child{white-space:nowrap}
+.shx.wmkeys kbd{font:inherit}
+.shx.wmabout .wmb{font-size:12px;color:var(--mut,#5d6470)}
+@media (forced-colors:active){
+ .nwebos:not(.edb) .wm-panel .wm-item:is(:hover,:focus){background:Highlight;color:HighlightText;forced-color-adjust:none}
+ .wm-sep{border-color:CanvasText}
+}
