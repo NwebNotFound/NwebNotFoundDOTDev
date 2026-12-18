@@ -2011,7 +2011,7 @@ try {
         && L?.["@type"] === "BlogPosting" && L.headline === "E2E Lesemodus" && L.inLanguage === "de" && L.author?.name === "Nils" && !!L.datePublished && L.mainEntityOfPage === "https://nwebnotfound.dev/blog/e2e-lesemodus"
         && doc.t.includes('<meta property="article:published_time"') && doc.t.includes('<meta property="article:tag" content="lesen">') && doc.t.includes('<meta property="og:type" content="article">') && doc.t.includes('href="/blog/e2e-lesemodus?view=desktop"') && doc.t.includes("Im NwebOS-Desktop öffnen"),
         "Blogbeitrag: Dokument für Lesemodus (ein Artikel, h1, Datum, Autor, BlogPosting-JSON-LD, kein Desktop-Skript) mit Weg in den Desktop", `${rc.s} ${rp.s} ${doc.s} ${(doc.t.match(/<article /g) || []).length} ${(doc.t.match(/<h1[ >]/g) || []).length} ${JSON.stringify(L)?.slice(0, 200)} ${doc.t.slice(doc.t.indexOf("<h1") - 80, doc.t.indexOf("<h1") + 400)}`);
-      ok(desk.s === 200 && desk.t.includes('id="desk"') && desk.t.includes('class="rd"') && desk.t.includes("/design/nwebos.js") && seg.s === 200 && seg.t.includes('class="rd"') && !seg.t.includes("nwebos ndoc"),
+      ok(desk.s === 200 && desk.t.includes('id="desk"') && desk.t.includes('class="rd blt"') && desk.t.includes("/design/nwebos.js") && seg.s === 200 && seg.t.includes('class="rd blt"') && !seg.t.includes("nwebos ndoc"),
         "Blogbeitrag: ?view=desktop und der Abruf der Shell liefern das Lese-Fenster des Desktops", `${desk.s} ${seg.s}`);
       let R = null; try { const rq = createRequire(import.meta.url); R = { ...rq("@mozilla/readability"), JSDOM: rq("jsdom").JSDOM }; } catch { /* not installed */ }
       if (!R) console.log("  – Readability nicht installiert (NODE_PATH): Lesemodus-Extraktion des Blogbeitrags übersprungen");
