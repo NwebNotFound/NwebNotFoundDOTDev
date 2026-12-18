@@ -40,7 +40,7 @@
   var ROUTES = {}; (L.routes || []).forEach(function (r) { ROUTES[r[0]] = r[1]; });
   var bare = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; return p.replace(/\/$/, "") || "/"; };
   /* an address the shell can open as a window (the server renders it): no assets, APIs, auth or the old editor */
-  var osPath = function (u) { var p = bare(u.pathname); return u.origin === location.origin && !/\.[a-z0-9]{2,5}$/i.test(p) && !/^\/(api|auth|design|mc|vendor|bundle|downloads|content-assets|mc-icon|mc-head|mc-skin)(\/|$)/.test(p) && !/\/feed\.xml$/.test(p); };
+  var osPath = function (u) { var p = bare(u.pathname); return u.origin === location.origin && !/\.[a-z0-9]{2,5}$/i.test(p) && !/^\/(api|auth|design|mc|vendor|bundle|downloads|content-assets|mc-icon|mc-head|mc-skin|u)(\/|$)/.test(p) && !/\/feed\.xml$/.test(p); };
   var open = new Map(), z = 10, seq = 0, me = null, keepDesktop = false;
   /* App modules (docs/nwebos-modules.md): NwebOS.register(key, { mount(content, ctx), unmount?(content) }).
      A section with data-module loads that script on the first open; the window is mounted once it registered. */
@@ -208,6 +208,8 @@
   }, true);
   window.NwebOS.subscribe = subscribe;
   window.NwebOS.open = function (url, options) { return openUrl(url, { fresh: !!options?.fresh }); };
+  /* a module changed its view (the Gallery): rebuild that window's menu bar */
+  window.NwebOS.refreshMenus = function (k) { var o = open.get(k); if (o && o.refreshMenus) o.refreshMenus(); };
   function ctxFor(k, el, keyboardLaunch) { return { key: k, lang: lang, window: el, keyboardLaunch: keyboardLaunch, sound: { click: function () { sound.click(); }, open: function () { sound.open(); }, close: function () { sound.close(); }, tone: tone },
     session: function () {
       // A score refresh or a finished round may be the first action after an outage.
@@ -285,8 +287,8 @@
   var ic2 = function (k) { return '<svg class="ic2" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-c-' + k + '"/></svg>'; };
   var icon16 = function (k) { var t = $("#ic-" + k) || (OSS && $("template[id^=ic-]")); return t ? t.innerHTML : ""; };
   /* a window's address; `data-q` keeps the query of the address it was opened on (a draft's ?preview= token) */
-  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
-  var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; p = p.replace(/^(\/chirp)\/@[a-z]+$/, "$1"); var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); return hit; };
+  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; if (k === "blog-post" && !q) q = "?view=desktop"; /* the bare address is the article document (reader views); a reload must come back to this window */ return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
+  var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; p = p.replace(/^(\/chirp)\/@[a-z]+$/, "$1"); var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); if (!hit && APPS.gallery && /^\/gallery(?:\/|$)/.test(p)) hit = "gallery"; return hit; };   /* /gallery/<folder>/<picture>: one window (nwebos-gallery.js shows the view) */
   var langHref = function (code) { var b = bare(location.pathname); return "/" + (code === "en" ? "en" : "de") + (b === "/" ? "" : b) + location.search + location.hash; };
   var syncLangLinks = function () { $$(".lang a[hreflang], .qs a[hreflang]").forEach(function (a) { var c = a.getAttribute("hreflang"); if (c === "de" || c === "en") a.setAttribute("href", langHref(c)); }); };
   // Keep deep links, language links and restored windows in sync when an app changes its own view.
@@ -399,7 +401,7 @@
     return o;
   }
   function fetchSection(u, fresh) {
-    var options = { credentials: "include", headers: { accept: "text/html" } };
+    var options = { credentials: "include", headers: { accept: "text/html", "x-nwebos-section": "1" } };
     if (fresh) {
       options.cache = "no-store";
       options.referrerPolicy = "no-referrer";
@@ -700,6 +702,11 @@
       if (chirpWin && NwebOS.chirp) NwebOS.chirp.sync(chirpWin.el);
       return Promise.resolve("chirp");
     }
+    // The open Gallery shows another of its folders or pictures itself, from the data it already has.
+    if (!OSS && APPS.gallery && open.has("gallery") && /^\/gallery(?:\/|$)/.test(b) && u.origin === location.origin && !opt.fresh && !opt.restore && window.NwebOSGallery && window.NwebOSGallery.show(u)) {
+      openWin("gallery", opt);
+      return Promise.resolve("gallery");
+    }
     if (have && !u.search && !opt.fresh && have !== "notfound" && !privateReader(APPS[have]) && have !== "portfolio") {
       openWin(have, opt);
       return Promise.resolve(have);
@@ -776,7 +783,7 @@
     if (!wc || !wc.contains(document.activeElement)) el.focus({ preventScroll: true });
   }
   var assetVersion = function () { var s = $('script[src*="/design/nwebos.js?v="]'); var m = s && /[?&]v=([^&]+)/.exec(s.getAttribute("src")); return m ? m[1] : ""; };
-  function linkOf(k) { return location.origin + pathOf(k); }
+  function linkOf(k) { return location.origin + pathOf(k).replace(/\?view=desktop$/, ""); }   /* shared links are the readable article */
   function copyText(text) {
     var en = lang === "en", ok = function () { toast("ok", en ? "Link copied" : "Link kopiert", text); };
     var fail = function () { toast("err", en ? "Couldn't copy the link" : "Link konnte nicht kopiert werden", text); };
@@ -1197,10 +1204,25 @@
   function windowControl(k) {
     if (NwebOS.unlock && realApp(k) && Array.from(open.keys()).filter(realApp).length > 1) NwebOS.unlock("manager");
   }
+  /* The Blog list and the post reader are one browser frame (T-100): a page opened from the other takes its place and size. */
+  var FRAME = { blog: "blog-post", "blog-post": "blog" };
+  function frameOf(k, opt) {
+    var o = FRAME[k] && open.get(FRAME[k]);
+    if (!o || opt.restore || PHONE() || !o.el.classList.contains("focus") || o.el.classList.contains("min")) return null;
+    return { pos: [parseFloat(o.el.style.getPropertyValue("--x")) || 0, parseFloat(o.el.style.getPropertyValue("--y")) || 0], w: parseFloat(o.el.style.width) || o.el.offsetWidth, h: parseFloat(o.el.style.height) || o.el.offsetHeight, max: o.el.classList.contains("max") };
+  }
   function openWin(k, opt) {
     opt = opt || {};
     restoringWindows.delete(k);
     if (!opt.restore) closeStart();
+    var frame = frameOf(k, opt);
+    if (frame && !open.has(k)) { opt.pos = frame.pos; opt.w = frame.w; opt.h = frame.h; opt.max = frame.max; }
+    else if (frame) {
+      var fe = open.get(k).el;
+      fe.style.setProperty("--x", frame.pos[0] + "px"); fe.style.setProperty("--y", frame.pos[1] + "px");
+      fe.style.width = frame.w + "px"; fe.style.height = frame.h + "px";
+      if (fe.classList.contains("max") !== frame.max) { var fr = open.get(k); if (fr.toggleMax) fr.toggleMax(); }
+    }
     // A phone on its side (or any very short screen) has no room for a floating window: fill the workspace.
     if (!opt.restore && !open.has(k) && !PHONE() && workspaceHeight() < 440) opt.max = true;
     if (open.has(k)) {
@@ -1719,34 +1741,63 @@
       (DOCK() ? $("[data-quick]") : sb)?.focus({preventScroll:true});
     }
     const current=scene.dataset.paper;
+    const choices=Object.assign({}, papers, current==="gallery" ? { gallery: en ? "Gallery picture" : "Galerie-Bild" } : {});
     const box=sheet({ cls:"display-options",label:title,html:
       '<h2>'+icon16("about")+title+'</h2><div class="wall-crt" aria-hidden="true"><div data-sample="'+current+'"></div></div>'+
       '<fieldset><legend>'+(en?"Wallpaper":"Hintergrundbild")+'</legend>'+
-      Object.entries(papers).map(([id,name])=>'<label><input type="radio" name="wall" value="'+id+'" '+(current===id?"checked":"")+'>'+name+'</label>').join("")+
+      Object.entries(choices).map(([id,name])=>'<label><input type="radio" name="wall" value="'+id+'" '+(current===id?"checked":"")+'>'+name+'</label>').join("")+
       '</fieldset><p>'+(en?"NwebOS by Nils · Saved in this browser":"NwebOS von Nils · In diesem Browser gespeichert")+'</p>'+
       '<div class="acts two"><button type="button" class="xpbtn go" data-save-paper>OK</button><button type="button" class="xpbtn" data-x>'+(en?"Cancel":"Abbrechen")+'</button></div>'
     });
     box.querySelector("input:checked").focus({preventScroll:true});
+    box.querySelector("[data-sample]").style.setProperty("--gallery-wall",scene.style.getPropertyValue("--gallery-wall"));
     box.onchange=()=>{
       const option=box.querySelector("input:checked");
       box.querySelector("[data-sample]").dataset.sample=option.value;
       option.focus({preventScroll:true});
     };
     box.querySelector("[data-save-paper]").onclick=()=>{
-      scene.dataset.paper=box.querySelector("input:checked").value;
-      store.set("wallpaper",scene.dataset.paper);
+      const picked=box.querySelector("input:checked").value, value=picked==="gallery" ? scene.dataset.gallery : picked;
+      showPaper(value);
+      store.set("wallpaper",value);
       window.NwebSync?.touch("desk");
       closeSheet();
       fitCat();
     };
   }
+  // A Gallery picture as wallpaper (T-99): "g:<folder>/<slug>" or "gp:" for pixel art. Only its address is stored;
+  // /api/gallery/wall/ answers with the picture while it is public and allowed as a wallpaper (else the plain colour shows).
+  const GALLERY_WALL=/^gp?:([a-z0-9][a-z0-9-]{0,39})\/([a-z0-9][a-z0-9-]{0,79})$/;
+  function showPaper(value) {
+    const g=GALLERY_WALL.exec(value || "");
+    if (g) {
+      scene.dataset.paper="gallery";
+      scene.dataset.gallery=value;
+      scene.style.setProperty("--gallery-wall",'url("/api/gallery/wall/'+g[1]+"/"+g[2]+'")');
+      scene.classList.toggle("wall-px", value.startsWith("gp:"));
+      return;
+    }
+    delete scene.dataset.gallery;
+    scene.style.removeProperty("--gallery-wall");
+    scene.classList.remove("wall-px");
+    scene.dataset.paper=Object.hasOwn(papers,value) ? value : "meadow";
+  }
+  const paperValue=()=>scene.dataset.paper==="gallery" ? scene.dataset.gallery : scene.dataset.paper;
+  /* The Gallery's "Set as wallpaper": a built-in paper id or a gallery picture. True when it was applied. */
+  window.NwebOS.setWallpaper = function (value) {
+    if (!scene || OSS || !pet || !(Object.hasOwn(papers,value) || GALLERY_WALL.test(value || ""))) return false;
+    showPaper(value);
+    store.set("wallpaper",value);
+    window.NwebSync?.touch("desk");
+    fitCat();
+    return true;
+  };
   if (scene && !OSS && pet) {
-    const stored=store.get("wallpaper");
-    scene.dataset.paper=Object.hasOwn(papers,stored) ? stored : "meadow";
+    showPaper(store.get("wallpaper"));
     // Another device chose a wallpaper (nwebos-sync.js stored it).
     document.addEventListener("nwebos:sync", e=>{
       const next=store.get("wallpaper");
-      if (e.detail?.ns === "desk" && Object.hasOwn(papers,next) && next !== scene.dataset.paper) { scene.dataset.paper=next; fitCat(); }
+      if (e.detail?.ns === "desk" && next && next !== paperValue() && (Object.hasOwn(papers,next) || GALLERY_WALL.test(next))) { showPaper(next); fitCat(); }
     });
     const watch=new ResizeObserver(fitCat);
     watch.observe(scene);
@@ -2373,7 +2424,9 @@
     if (k) {
       APPS[k].dataset.q = location.search;
       if (k === "chirp") { var at = /\/chirp\/@([a-z]+)\/?$/.exec(location.pathname); if (at) APPS.chirp.dataset.sub = "/@" + at[1]; else delete APPS.chirp.dataset.sub; }
+      if (k === "gallery") APPS.gallery.dataset.path = bare(location.pathname);   /* the module renders that view (no request) */
       openWin(k, { noPush: true });
+      if (k === "gallery" && window.NwebOSGallery) window.NwebOSGallery.sync();
       if (k === "profile") NwebOS.profileTab?.(open.get(k).el);
       syncLangLinks(); return;
     }

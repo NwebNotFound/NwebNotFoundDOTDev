@@ -228,7 +228,7 @@ export function makeProfile({ json, getUser, MAIN }) {
     async exportData(req, env) {
       const o = await own(req, env, "GET"); if (o.err) return o.err;
       const q = (sql) => env.DB.prepare(sql).bind(o.id).all().then((x) => x.results || []).catch(() => []);
-      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports, hearts, postHearts, syncRows, fiveRounds, fiveStreak] = await Promise.all([
+      const [entries, reads, reactions, prefs, games, badges, sessions, link, wall, placements, reports, hearts, postHearts, syncRows, fiveRounds, fiveStreak, pubRows] = await Promise.all([
         q("SELECT name, message, created_at, about FROM entries WHERE discord_id = ? ORDER BY id"),
         q("SELECT post_id, pct, updated_at FROM blog_reads WHERE discord_id = ?"),
         q("SELECT post_id, kind, created_at FROM blog_reactions WHERE discord_id = ?"),
@@ -250,9 +250,11 @@ export function makeProfile({ json, getUser, MAIN }) {
         q("SELECT day, lang, guesses, solved, done, updated_at FROM five_daily WHERE discord_id = ? ORDER BY day, lang"),
         // never the stop token: it is a capability, not data about the player
         q("SELECT current, best, last_day, lang, remind, reminded_day, updated_at FROM five_streak WHERE discord_id = ?"),
+        q("SELECT handle, public, name, json, updated_at FROM public_profiles WHERE discord_id = ?"),   // migration 0037
       ]);
       const sync = syncRows.map((r) => { let j = null; try { j = JSON.parse(r.json); } catch { /* exported as null */ } return { ns: r.ns, rev: r.rev, updated_at: r.updated_at, json: j }; });
-      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, guestbook_hearts: hearts, chirp_hearts: postHearts, reading: reads, reactions, prefs: prefs[0] || null, games, five_daily: { streak: fiveStreak[0] || null, rounds: fiveRounds }, badges, sync, sessions, minecraft: link[0] || null,
+      const pub = pubRows[0] ? (() => { const r = pubRows[0]; let j = null; try { j = JSON.parse(r.json); } catch { /* exported as null */ } return { handle: r.handle, public: r.public, name: r.name, settings: j, updated_at: r.updated_at }; })() : null;
+      const body = { exported_at: new Date().toISOString(), user: { id: o.id, name: o.u.name, username: o.u.username }, guestbook: entries, guestbook_hearts: hearts, chirp_hearts: postHearts, reading: reads, reactions, prefs: prefs[0] || null, games, five_daily: { streak: fiveStreak[0] || null, rounds: fiveRounds }, badges, sync, public_profile: pub, sessions, minecraft: link[0] || null,
         pixelwand: wall[0] ? { ...wall[0], placements, reports } : null };
       return new Response(JSON.stringify(body, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="nwebnotfound-meine-daten.json"', "cache-control": "private, no-store" } });
     },

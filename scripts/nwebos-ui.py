@@ -310,7 +310,7 @@ with sync_playwright() as p:
     close_static_context(c)
     c = ctx_for(br, 375)
     pg = c.new_page()
-    pg.goto(f"https://{H}/blog/vip-welten", wait_until="load")
+    pg.goto(f"https://{H}/blog/vip-welten?view=desktop", wait_until="load")
     pg.locator(".win.focus .rd .post h1").wait_for()
     assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden(), "phone: deep link to a post opens it directly"
     close_static_context(c)

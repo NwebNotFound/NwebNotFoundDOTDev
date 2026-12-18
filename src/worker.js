@@ -21,7 +21,7 @@ import { navReady, sitePage } from "./hub.js";
 import { nwebosPage, nwebosChoice, nwebosRoute, DEFAULT_BLOCKS } from "./nwebos.js";
 import { pixelwandMode, pixelwandResponse } from "./pixelwand-routes.js";
 import { forgetPixelMember, maintainPixelwand } from "./pixelwand-maintenance.js";
-import { blogList, blogPost, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsArticleId, newsAuthorPath, newsPost as osNewsPost, newsSource as osNewsSource, newsSummary, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
+import { blogList, blogPost, blogArticle, changelog as osChangelog, changelogFeed as osChangelogFeed, newsArticle, newsArticleId, newsAuthorPath, newsPost as osNewsPost, newsSource as osNewsSource, newsSummary, NEWS_CARD, NEWS_TOPICS, FEED_URL as OS_FEED_URL, FOLLOW_AREAS, followParam, writing as osWriting, chapter as osChapter, text as osText, profile as osProfile, notfound as osNotfound, music as osMusic } from "./nwebos-apps.js";
 import { studioCatalog } from "./studio.js";
 import { studioApi, releases, isSiteOwner } from "./studio-api.js";
 import { CONTENT } from "./generated/content.js";
@@ -32,6 +32,7 @@ import { feedFor, matchesEtag } from "./feed.js";
 import { epubPath, seriesEpubPath } from "./epub.js";
 import { makeProfile } from "./profile-v3.js";
 import { makeFiveDaily, fiveReminders, fivePurge } from "./five-daily.js";
+import { makePublicProfile, PUB_TABLE } from "./public-profile.js";
 import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
 import { publicNews } from "./public-news.js";
@@ -39,6 +40,8 @@ import { cardBoundNews } from "./cardbound-news.js";
 import { handoff } from "./handoff.js";
 import { writingIndex, writingFeeds } from "./writing.js";
 import { nwebosMcPage } from "./nwebos-mc.js";
+import { loadGallery, galleryRoute, osGallery, serveGalleryImage, galleryWall } from "./gallery.js";
+import { makeGalleryAdmin, announceDue } from "./gallery-admin.js";
 import { chirp as osChirp, chirpNews, chirpFragment, chirpView, chirpPost, chirpQuery, profileMeta, HANDLE } from "./chirp.js";
 import { LANG_COOKIE, pickLang, splitLang, langCookie, withLang } from "./i18n/index.js";
 import { safeDecode } from "./safe-decode.js";
@@ -437,7 +440,7 @@ L.innerHTML=(P?'<p class="mut" style="margin:0 0 .5rem">'+P+' Stapel im Abholfac
 const PROFILE_MC = () => shell({ title: "Profil · NwebNotFound MC", desc: "Dein Profil", css: MC_CSS, nav: mNav, footer: mFoot, themeColor: "#0b0f0c", body: PROFILE_BODY(true) });
 
 // Owner deletes their own data: guestbook entries, blog reading progress and reactions, sessions. POST from the site itself only.
-async function profileDelete(req, env) {
+async function profileDelete(req, env, ctx) {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (req.headers.get("origin") !== `https://${MAIN}`) return json({ error: "forbidden" }, 403);
   const u = await getUser(req, env).catch(() => null);
@@ -459,6 +462,7 @@ async function profileDelete(req, env) {
   await env.DB.batch(["user_prefs", "game_stats", "user_badges", "post_hearts", "user_sync"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
   // Fünf word of the day (migration 0036): own batch, the tables may not exist yet
   await env.DB.batch(["five_daily", "five_streak"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
+  await PUB().remove(env, ctx, u.id);   // the public profile (migration 0037) and this location's cached page
   return json({ ok: true }, 200, { "set-cookie": sessCookie("", 0) });
 }
 
@@ -575,6 +579,7 @@ async function auth(p, req, env, url) {
     const u = await ur.json();
     const sid = rand(32);
     await env.DB.prepare("INSERT INTO sessions (id, discord_id, username, global_name, avatar, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', ?))").bind(sid, u.id, u.username, u.global_name || null, u.avatar || null, `+${SESSION_DAYS} days`).run();
+    await PUB().refresh(env, null, { id: u.id, name: u.global_name || u.username, avatar: avatarUrl(u.id, u.avatar) }).catch(() => {});   // a public profile keeps the current name and picture
     const h = new Headers({ location: back, "cache-control": "no-store" });
     h.append("set-cookie", clear); h.append("set-cookie", sessCookie(await sign(env, sid), SESSION_DAYS * 86400));
     return new Response(null, { status: 302, headers: h });
@@ -838,8 +843,10 @@ let _fb; const FB = () => _fb || (_fb = makeFeedback({ json, getUser, safeEq, MA
 let _trade; const TRADE = () => _trade || (_trade = makeTrade({ json, getUser, safeEq, MAIN, MCD }));
 let _five; const FIVE = () => _five || (_five = makeFiveDaily({ json, getUser, MAIN }));   // Fünf word of the day (src/five-daily.js)
 let _p3; const P3 = () => _p3 || (_p3 = makeProfile({ json, getUser, MAIN }));   // "Mein Profil" v3 (src/profile-v3.js)
+let _pub; const PUB = () => _pub || (_pub = makePublicProfile({ json, html, getUser, MAIN, isOwner: isSiteOwner, projects: publicProjects, music: releases, news: publicNews }));   // /u/<handle> (src/public-profile.js)
 let _clIngest; const CL_INGEST = (req, env) => (_clIngest || (_clIngest = makeChangelogIngest({ json, safeEq, onWrite: purgeSite, logWrites })))(req, env);
 let _admin; const ADMIN = () => _admin || (_admin = makeAdmin({ json, getUser, MAIN, defaults: { blocks: DEFAULT_BLOCKS }, logWrites }));
+let _gAdmin; const GADMIN = () => _gAdmin || (_gAdmin = makeGalleryAdmin({ isAdmin: (req, env) => ADMIN().isAdmin(req, env), logWrites }));   // Gallery admin, owner only (src/gallery-admin.js)
 let _blog; const BLOG = () => _blog || (_blog = makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, notFound, onReadEnd: (env, id) => P3().award(env, id, "leseratte"), chapterExists: async (env, s, n) => osSeries(await writingAll(env, "de")).some((se) => se.slug === s && se.chapters.some((c) => c.n === n)) }));
 let _vipq; const VIPQ = () => _vipq || (_vipq = makeVip({ json, getUser, safeEq, MAIN, MCD }));
 async function mcData(env) {
@@ -1114,14 +1121,14 @@ function osLegacy(bare, all) {
 }
 async function osResponse(req, env, url, lang, route, pixelwand = false) {
   const de = lang !== "en";
-  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null, newsItem = null;
+  let k = route.k, content = {}, title = "", status = 200, priv = false, oneLang = "", article = null, news = null, newsItem = null, blogDoc = false, galleryShare = null;
   const u = ["profile", "blog-post"].includes(k) ? await getUser(req, env).catch(() => null) : null;
   // Verwaltung: the window and every entry point (icon, start menu, quick sheet, ✎) exist only for admins. Only a
   // session cookie costs the check (no cookie: no D1 read).
   const adm = k === "admin" || /(?:^|;\s*)nnf_session=/.test(req.headers.get("cookie") || "") ? await ADMIN().isAdmin(req, env).catch(() => ({ err: 500 })) : { err: 401 };
   if (k === "admin") {
     if (adm.err === 401) return new Response(null, { status: 302, headers: { location: `/auth/discord/login?next=${encodeURIComponent("https://" + MAIN + url.pathname)}`, "cache-control": "no-store" } });
-    if (adm.err || (route.m?.[1] === "studio" && (!isSiteOwner(adm.user, env) || route.m[2]))) k = "notfound";
+    if (adm.err || ((route.m?.[1] === "studio" || route.m?.[1] === "gallery") && (!isSiteOwner(adm.user, env) || route.m[2]))) k = "notfound";
     else { priv = true; content.admin = `<p class="pad">${de ? "Die Verwaltung braucht JavaScript." : "The admin needs JavaScript."}</p>`; }
   }
   if (k === "blog-edit") {
@@ -1135,14 +1142,19 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     const legacy = items?.length ? {} : await studioCatalog(env.ASSETS, url.origin);
     content.music = osMusic(lang, { ...legacy, items: items || [], owner: isSiteOwner(adm.user, env), unavailable: !items || legacy.unavailable });
   }
-  else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
+  else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang), Object.fromEntries(url.searchParams));
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
     if (d) {
-      content["blog-post"] = blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
       title = d.post.title; priv = d.priv;
       if (!d.post.has_en) oneLang = "de";
       if (!d.priv && d.post.status === "published") article = d.post;
+      // A public post is an article page (what an RSS item opens, readable in a reader view and without JS), like a news
+      // article. The desktop's reader window comes with ?view=desktop and for the shell's own fetches (it opens windows
+      // from the page of their address and marks the request); drafts (preview) stay the window page.
+      blogDoc = !!article && url.searchParams.get("view") !== "desktop" && !req.headers.has("x-nwebos-section");
+      content["blog-post"] = blogDoc ? blogArticle(lang, d.post, { older: d.older, newer: d.newer })
+        : blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, related: d.related || [], preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
     }
     else k = "notfound";
   } else if (k === "profile") {
@@ -1165,7 +1177,8 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       if ((cnt?.n || 0) > 0 && !has.has("gruss")) late.push("gruss");
       if (rows.some((r) => r.pct >= 100) && !has.has("leseratte")) late.push("leseratte");
       for (const b of late) { await P3().award(env, u.id, b); (v3.badges = v3.badges || []).push({ badge: b, earned_at: Date.now() }); }
-      content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3 });
+      const pub = await PUB().settings(env, u).catch(() => null);
+      content.profile = osProfile(lang, { user: u, gbCount: cnt?.n || 0, entries: entries || [], reads, link, ...v3, pub, pubNote: url.searchParams.get("error") || (url.searchParams.has("saved") ? "saved" : "") });
     } else content.profile = osProfile(lang, null);
   } else if (k === "chirp") news = await newsBody(req, env, lang, chirpNews, true);
   else if (k === "chirp-post") {
@@ -1203,26 +1216,34 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     else k = "notfound";
   }
   else if (k === "text") { content.text = osText(lang, route.item, route.item.html || ""); title = route.item.title; }
+  else if (k === "gallery") {
+    // Public artwork only (src/gallery.js): an unknown folder or picture, a draft or a withdrawn piece is the 404 window.
+    const view = galleryRoute(route.m, url.searchParams);
+    const g = view && osGallery(lang, await loadGallery(env), view, `/design/nwebos-icons.svg?v=${AV}`);
+    if (!g || g.status === 404) k = "notfound";
+    else { content.gallery = g.html; galleryShare = g.share; if (g.type === "item" || g.type === "folder") title = `${g.title} · ${de ? "Galerie" : "Gallery"}`; }
+  }
   if (k === "notfound") { content.notfound = osNotfound(lang, route.path); status = 404; }
   // The desktop contains the same Projects folder as its direct route. Check
   // availability for both. Other apps fetch a fresh folder on first open.
   // Chirp loads its visitor posts itself (chirpSocial); other windows fetch them when Chirp opens.
   const [site, projects, publications] = await Promise.all([
     siteData(env), publicProjects(env),
-    !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
+    !k || k === "portfolio" || k === "about" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
   // /chirp/@blog: the profile page. The route only matches the five handles, so an unknown one is a 404 above.
   const profile = k === "chirp" && route.m ? profileMeta(route.m[1], lang) : null;
   if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams), profile: profile?.area || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null });
-  return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
+  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas, recent: publications }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null, doc: blogDoc, gallery: k === "gallery" ? galleryShare : null });
+  return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language, x-nwebos-section", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 
-function entryQueries(env, about = true) {
+function entryQueries(env, about = true, pub = true) {
   // hidden = moderated in the Verwaltung. A reply shows only under a visible entry of this list.
-  const cols = `e.id, e.parent_id, e.name, e.message, e.created_at, e.discord_id, e.avatar, ${about ? "e.about" : "NULL AS about"}, (SELECT COUNT(*) FROM entry_hearts h WHERE h.entry_id = e.id) AS hearts`;
+  // `handle`: the author's public profile (migration 0037), only while it is public; the name then links to /u/<handle>.
+  const cols = `e.id, e.parent_id, e.name, e.message, e.created_at, e.discord_id, e.avatar, ${about ? "e.about" : "NULL AS about"}, (SELECT COUNT(*) FROM entry_hearts h WHERE h.entry_id = e.id) AS hearts, ${pub ? "(SELECT p.handle FROM public_profiles p WHERE p.discord_id = e.discord_id AND p.public = 1)" : "NULL"} AS handle`;
   const top = "SELECT id FROM entries WHERE hidden = 0 AND parent_id IS NULL ORDER BY id DESC LIMIT 50";
   const q = [
     env.DB.prepare(`SELECT ${cols} FROM entries e WHERE e.id IN (${top}) ORDER BY e.id DESC`),
@@ -1233,30 +1254,40 @@ function entryQueries(env, about = true) {
   return q;
 }
 function shapeEntries(list, answers, onPosts = []) {
-  const pub = r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null, hearts: r.hearts || 0, ...(r.about ? { about: r.about } : {}) });
+  const pub = r => ({ id: r.id, name: r.name, message: r.message, created_at: r.created_at, avatar: r.discord_id ? avatarUrl(r.discord_id, r.avatar) : null, hearts: r.hearts || 0, ...(r.about ? { about: r.about } : {}), ...(r.handle ? { handle: r.handle } : {}) });
   const replies = Map.groupBy(answers.results.slice().reverse(), r => r.parent_id);
   const seen = new Set(list.results.map(r => r.id));
   const rows = [...list.results, ...onPosts.filter(r => !seen.has(r.id))].sort((x, y) => y.id - x.id);
   return rows.map(r => ({ ...pub(r), replies: (replies.get(r.id) || []).map(pub) }));
 }
 // Latest guestbook entries (Discord avatar per rule 10), for the API and the server-rendered NwebOS window.
+// Before migration 0037 the profile links are left out. The missing table is remembered for this isolate (PUB_TABLE,
+// tried again after ten minutes or after a successful profile save), so such a database costs one extra batch per
+// isolate, not one per request.
+const pubTable = () => PUB_TABLE.ok || Date.now() - PUB_TABLE.at > 600000;
+function noPubTable(e) {
+  if (!/no such table: (?:main\.)?public_profiles\b/i.test(String(e?.message || e))) return false;
+  PUB_TABLE.ok = false; PUB_TABLE.at = Date.now(); return true;
+}
 async function guestEntries(env, about = true) {
-  const [list, answers] = await env.DB.batch(entryQueries(env, about).slice(0, 2));
-  return shapeEntries(list, answers);
+  const run = async (pub) => { const [list, answers] = await env.DB.batch(entryQueries(env, about, pub).slice(0, 2)); return shapeEntries(list, answers); };
+  if (!pubTable()) return run(false);
+  return run(true).catch((e) => { if (noPubTable(e)) return run(false); throw e; });
 }
 
 // Chirp's social layer in one round trip: the latest visitor posts and the public counts on official posts.
 // A database without migration 0031 still shows visitor posts, just without hearts and replies on official posts.
-async function chirpSocial(env) {
+async function chirpSocial(env, pub = pubTable()) {
   try {
     const [list, answers, onPosts, hearts, replies] = await env.DB.batch([
-      ...entryQueries(env),
+      ...entryQueries(env, true, pub),
       env.DB.prepare("SELECT post_id AS id, COUNT(*) AS n FROM post_hearts GROUP BY post_id"),
       env.DB.prepare("SELECT about AS id, COUNT(*) AS n FROM entries WHERE about IS NOT NULL AND hidden = 0 GROUP BY about"),
     ]);
     const map = rows => Object.fromEntries(rows.results.map(r => [r.id, r.n]));
     return { entries: shapeEntries(list, answers, onPosts.results), hearts: map(hearts), replies: map(replies), ready: true };
-  } catch {
+  } catch (e) {
+    if (pub && noPubTable(e)) return chirpSocial(env, false);   // before migration 0037
     return { entries: await guestEntries(env, false).catch(() => []), hearts: {}, replies: {}, ready: false };
   }
 }
@@ -1401,7 +1432,8 @@ async function route(req, env, ctx) {
     if (p === "/api/mc-ingest") return mcIngest(req, env);
     if (p === "/api/mc-data") return mcData(env);
     if (p === "/api/profile") return profileApi(req, env);
-    if (p === "/api/profile/delete") return profileDelete(req, env);
+    if (p === "/api/profile/delete") return profileDelete(req, env, ctx);
+    if (p === "/api/profile/public") return PUB().save(req, env, ctx);
     if (p === "/api/profile/prefs") return P3().prefs(req, env);
     if (p === "/api/profile/sync") return P3().sync(req, env);
     if (p === "/api/profile/games/five") return P3().five(req, env);
@@ -1469,9 +1501,13 @@ async function route(req, env, ctx) {
     if (siteHost === MAIN && p === "/api/guestbook/report") return guestbookReport(req, env);
     if (siteHost === MAIN && p === "/api/guestbook/heart") return guestbookHeart(req, env);
     if (siteHost === MAIN && /^\/api\/(?:admin\/)?studio(?:\/|$)/.test(p)) return studioApi(req, env, ctx, url, ADMIN().isAdmin);
+    if (siteHost === MAIN && (p === "/api/admin/gallery" || p.startsWith("/api/admin/gallery/"))) return GADMIN().api(req, env, url);
     if (p === "/api/admin" || p.startsWith("/api/admin/")) return ADMIN().api(p, req, env, url);
     if (siteHost === MAIN && p === "/api/changelog") return newsResponse(req, env, url.searchParams.get("lang") === "en" ? "en" : "de", false, url.searchParams.get("view") === "chirp" ? "chirp" : "");
     if (p === "/api/changelog/ingest") return CL_INGEST(req, env);   // merged PRs -> Neuigkeiten (GitHub Action, bearer token)
+    // Gallery pictures and wallpapers (migration 0035, src/gallery.js): public artwork only, cached.
+    if (siteHost === MAIN && p.startsWith("/api/gallery/img/")) return serveGalleryImage(req, env, ctx, p.slice(17));
+    if (siteHost === MAIN && p.startsWith("/api/gallery/wall/")) { const [c, s, extra] = p.slice(18).split("/"); return extra === undefined ? galleryWall(req, env, c, s) : new Response(null, { status: 404 }); }
     if (siteHost === MAIN && p.startsWith("/api/img/")) return BLOG().image(req, env, p.slice(9));   // pictures in posts and texts (migration 0033)
     if (p === "/api/blog" || p.startsWith("/api/blog/")) { const r = await BLOG().api(p, req, env, url); if (r) return r; }
     // ---- Feeds (Creative Hub, phase 3b) ----
@@ -1489,6 +1525,15 @@ async function route(req, env, ctx) {
     { const m = /^\/(?:de\/|en\/)?changelog\/([a-z]+)\/feed\.xml$/.exec(p); if (siteHost === MAIN && m && Object.hasOwn(NEWS_TOPICS, m[1])) return newsResponse(req, env, p.startsWith("/en/") ? "en" : "de", true, m[1]); }
     // what a visitor follows in Chirp, one feed per selection (browser builds the address, see followFeed)
     if (siteHost === MAIN && /^\/(?:de\/|en\/)?chirp\/(?:feed|atom)\.xml$/.test(p)) return followFeed(req, env, url, p);
+    // ---- Public profiles (src/public-profile.js, docs/public-profile.md): /u/<handle>, /de|en/u/<handle>, the picture ----
+    { const m = siteHost === MAIN && (req.method === "GET" || req.method === "HEAD") ? /^(?:\/(de|en))?\/u\/([^/]{1,40})(\/avatar)?$/.exec(p) : null;
+      if (m) {
+        const raw = safeDecode(m[2]) || "", h = raw.toLowerCase();
+        if (m[3]) return PUB().avatar(req, env, ctx, m[1] ? "" : h);   // one address for the picture
+        if (raw !== h) return new Response(null, { status: 301, headers: { location: `${m[1] ? "/" + m[1] : ""}/u/${encodeURIComponent(h)}${url.search}`, "cache-control": "public, max-age=3600" } });
+        const lang = m[1] || pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]);
+        return PUB().page(req, env, ctx, url, lang, h, !m[1]);
+      } }
     // ---- Creative Hub (nwebnotfound.dev) ----
     // Sprachpfade `/de/…` und `/en/…` plus die sprachlosen Pfade. `/` selbst rendert die gewählte
     // Sprache (Cookie → Accept-Language → Deutsch), statt umzuleiten: so kann kein Redirect-Loop
@@ -1551,6 +1596,9 @@ export default {
       if (await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pixelwand_board'").first()) {
         await maintainPixelwand(env.DB);
       }
+      // Gallery: a scheduled picture that asked for a Chirp note gets it within the hour after it goes public.
+      const notes = await announceDue(env).catch((e) => { console.error("gallery notes failed", e && e.stack || e); return 0; });
+      if (notes) console.log("gallery notes", notes);
     }
     catch (e) { console.error("purge failed", e && e.stack || e); throw e; }
     // Fünf: old daily rounds (04:xx Berlin) and the streak reminders (16:xx Berlin; off without the CINDER binding).

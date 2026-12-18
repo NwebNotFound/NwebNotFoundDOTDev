@@ -109,6 +109,9 @@
 
 /* Desktop settings and the cat by the studio fence. */
 #desk .desktop-scene[data-paper=solid],.display-options [data-sample=solid] {background:#23579c}
+/* A Gallery picture as wallpaper (public/design/nwebos.js showPaper): the colour shows until it loads or if it is gone. */
+.nwebos:not(.edb) .desktop-scene[data-paper=gallery],.display-options [data-sample=gallery] {background:var(--gallery-wall,none) center/cover no-repeat,#23579c;image-rendering:auto}
+.nwebos:not(.edb) .desktop-scene[data-paper=gallery].wall-px {image-rendering:pixelated}
 [data-theme=summer-night] #desk .desktop-scene[data-paper=solid],[data-theme=summer-night] .display-options [data-sample=solid]{background:#141e42}
 #desk [data-hill-cat][hidden]{display:none}
 #desk [data-hill-cat] {
@@ -271,6 +274,10 @@ button.about-picture:hover .av {bottom:5px}
 :is(#desk,.no-js) .projects .files li>:is(a,.project-note) b {grid-area:name;min-width:0;font:700 14px/1.35 var(--f)}
 :is(#desk,.no-js) .projects .files li>:is(a,.project-note) small {grid-area:text;font:12px/1.45 var(--f);color:var(--mut2)}
 :is(#desk,.no-js) .projects .files .project-state {grid-area:state;display:block}
+/* Projects → Chirp: a quiet second link under a project that posts there */
+:is(#desk,.no-js) .projects .files .project-news {justify-self:start;display:inline-flex;align-items:center;gap:5px;min-height:28px;margin:-8px 0 4px 68px;padding:0 6px;border-radius:2px;color:var(--txt);font:12px/1.3 var(--f);text-decoration:underline;text-underline-offset:2px}
+:is(#desk,.no-js) .projects .files .project-news:is(:hover,:focus-visible) {background:var(--project-hover)}
+@media (any-pointer:coarse) {:is(#desk,.no-js) .projects .files .project-news {min-height:40px;margin-top:-10px}}
 /* State is a word plus a lamp: filled = open to visitors, half = in progress, hollow = not started, two bars = paused. */
 :is(#desk,.no-js) .projects .files .st {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:700 12px/1.4 var(--f);font-style:normal}
 :is(#desk,.no-js) .projects .files .st::before {content:"";flex:none;width:9px;height:9px;border:1px solid currentColor}
@@ -637,3 +644,28 @@ button.about-picture:hover .av {bottom:5px}
 .nwebos:not(.edb) .shx.wsh .wnone{margin:0 0 14px;font-size:15px;color:var(--txt)}
 .nwebos:not(.edb) .shx.wsh .bot{display:grid}
 .nwebos:not(.edb) .shx.wsh .bot .xpbtn{min-height:44px}
+/* About me, what is going on (T-100): projects and new releases the site already lists, as two plain XP lists. */
+.bio .about-open:not(:last-child) {margin-top:0;margin-bottom:12px}
+.bio .about-now {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:4px 18px;margin:0 18px 12px;padding-top:10px;border-top:1px solid var(--line)}
+.bio .about-now h2 {display:flex;align-items:center;gap:6px;margin:0 0 4px;font:700 13px/1.4 var(--f);color:var(--txt)}
+.bio .about-now h2 svg {shape-rendering:crispEdges}
+.bio .about-list {margin:0;padding:0;list-style:none}
+.bio .about-list a {display:flex;align-items:center;gap:8px;min-height:36px;padding:3px 4px;border:1px solid transparent;color:var(--txt);text-decoration:none;font:13px/1.35 var(--f)}
+.bio .about-list a:hover {border-color:var(--xp-well);background:var(--pn2)}
+.bio .about-list a:focus-visible {outline:2px solid var(--xp-selection);outline-offset:1px}
+.bio .about-list svg {flex:none;shape-rendering:crispEdges}
+.bio .about-list span {display:flex;flex-direction:column;min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+.bio .about-list b {color:var(--link,#1543a2);font-weight:700}
+[data-theme=summer-night] .bio .about-list b {color:#b4d7ff}
+.bio .about-list small {color:var(--mut2);font-size:12px}
+.bio .about-list .st {flex:none;margin-left:auto}
+.bio .about-now p {margin:2px 0 0}
+.bio .about-now .about-more {display:inline-flex;align-items:center;min-height:32px;font:13px var(--f);color:var(--link,#1543a2)}
+[data-theme=summer-night] .bio .about-now .about-more {color:#b4d7ff}
+.bio .about-now:has(.about-more-only) {display:block}
+@container bio (max-width:450px) {
+  .bio .about-now {margin-inline:14px}
+}
+@media (any-pointer:coarse),(max-width:700px) {
+  .bio .about-list a,.bio .about-now .about-more {min-height:44px}
+}

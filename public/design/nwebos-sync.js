@@ -9,10 +9,11 @@
   var NS = ["badges", "chirp", "desk", "games"];
   var AREAS = ["cardbound", "music", "blog", "stories", "website", "server", "pixelwall", "guestbook"];
   var PAPERS = ["meadow", "studio", "solid"];
+  var GWALL = /^gp?:[a-z0-9][a-z0-9-]{0,39}\/[a-z0-9][a-z0-9-]{0,79}$/, GFAV = /^[a-z0-9][a-z0-9-]{0,39}\/[a-z0-9][a-z0-9-]{0,79}$/;
   var GOALS = { pixel: 10, fuenf5: 5 };
   var SAVED_CAP = 200, DEAD_CAP = 40, MAX_BYTES = 7600;        // the server allows 8192; keep a margin
   var ID = /^[\w.:-]{1,80}$/, CTRL = /[\u0000-\u001f\u007f]/;
-  var META = "nwebos.sync.v1", FOLLOW = "nwebos.chirp.follow", SAVED = "nwebos.chirp.saved", WALL = "nwebos.wallpaper", STUDIO = "nwebos.studio-b.v1", RESUME = "nwebos.games.resume";
+  var META = "nwebos.sync.v1", FOLLOW = "nwebos.chirp.follow", SAVED = "nwebos.chirp.saved", WALL = "nwebos.wallpaper", STUDIO = "nwebos.studio-b.v1", RESUME = "nwebos.games.resume", GALLERY = "nwebos.gallery.fav";
 
   /* ---------- pure rules ---------- */
   function stable(v) {
@@ -82,7 +83,7 @@
   function trim(ns, p) {
     if (ns === "badges" || ns === "games") return p;     // games: two small cells, far below the limit
     var c = p.c, keys = Object.keys(c), dead = [], live = [];
-    keys.forEach(function (k) { if (k.slice(0, 2) === "s:") (c[k][0] === null ? dead : live).push(k); });
+    keys.forEach(function (k) { if (k.slice(0, 2) === "s:" || k.slice(0, 2) === "g:") (c[k][0] === null ? dead : live).push(k); });   /* saved posts, favourite pictures */
     var oldest = function (x, y) { return c[y][1] - c[x][1] || (x < y ? -1 : 1); };      // newest first
     var drop = {};
     dead.sort(oldest).slice(DEAD_CAP).forEach(function (k) { drop[k] = 1; });
@@ -136,7 +137,12 @@
     }
     if (ns === "games") return gameCells(json(RESUME, {}));
     var cur = {};
-    if (ns === "desk") { var w = rd(WALL); if (PAPERS.indexOf(w) >= 0) cur.w = w; return cur; }
+    if (ns === "desk") {
+      var w = rd(WALL); if (PAPERS.indexOf(w) >= 0 || GWALL.test(w || "")) cur.w = w;
+      var favs = json(GALLERY, []);
+      (Array.isArray(favs) ? favs : []).slice(0, SAVED_CAP).forEach(function (x) { if (typeof x === "string" && GFAV.test(x)) cur["g:" + x] = 1; });
+      return cur;
+    }
     var f = json(FOLLOW, {}); if (Array.isArray(f)) f = {};
     AREAS.forEach(function (a) { if (typeof f[a] === "string" && okText(f[a].slice(0, 80), 80)) cur["f:" + a] = f[a].slice(0, 80); });
     var list = json(SAVED, []), n = 0;
@@ -171,6 +177,13 @@
     }
     if (ns === "desk") {
       if (c.w && c.w[0] && c.w[0] !== rd(WALL)) { wr(WALL, c.w[0]); changed = true; }
+      // Favourite pictures: newest first, removals travel as null.
+      var had = json(GALLERY, []); if (!Array.isArray(had)) had = [];
+      var favKeys = Object.keys(c).filter(function (k) { return k.slice(0, 2) === "g:" && c[k][0] === 1; })
+        .sort(function (x, y) { return c[y][1] - c[x][1] || (x < y ? -1 : 1); }).map(function (k) { return k.slice(2); });
+      var mine = had.filter(function (x) { return typeof x === "string" && favKeys.indexOf(x) >= 0; });
+      var next = mine.concat(favKeys.filter(function (x) { return mine.indexOf(x) < 0; })).slice(0, SAVED_CAP);
+      if (stable(next) !== stable(had)) { wr(GALLERY, JSON.stringify(next)); changed = true; }
       return changed;
     }
     var f = json(FOLLOW, {}); if (Array.isArray(f)) f = {}; var before = stable(f);

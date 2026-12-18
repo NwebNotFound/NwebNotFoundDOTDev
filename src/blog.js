@@ -11,7 +11,7 @@
 //     Post data is JSON, the optional cover is a bounded JPEG (migration 0028).
 //   - Drafts are only readable by the admin or with the post's secret preview token.
 import { renderMarkdown, escapeHtml as esc, htmlToText } from "./markdown.js";
-import { xmlEscape, cdata, rfc822, feedEtag, matchesEtag } from "./feed.js";
+import { xmlEscape, cdata, rfc822Time, feedEtag, matchesEtag } from "./feed.js";
 import { AV } from "./asset-version.js";
 import { isAdmin, WRITING_BODY_MAX } from "./admin.js";
 import { changeCover, blogCoverPath } from "./blog-cover.js";
@@ -106,16 +106,35 @@ export function renderBody(md) {
 const parseTags = (s) => { try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const likeEscape = (s) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 
+// Words only one of the two languages uses (no "die", "in", "was", "an"), to tell which language the served text is
+// really in. A German-field body can hold English text (and the other way round): the feed's dc:language and the
+// page's lang attribute follow the text, not the column.
+const EN_WORDS = new Set("the and of to that you with are this but have your they what for not from will would about can it its his her been".split(" "));
+const DE_WORDS = new Set("der die das und nicht ich ein eine mit für auf ist wir auch sich dass wenn aber oder von zu den dem sind war wird noch nur mir mich".split(" "));
+/** "de" or "en" for a text, or `fallback` when it is too short or not clear. Markup, code fences and links are ignored. */
+export function detectLang(text, fallback = "de") {
+  const words = String(text || "").replace(/```[\s\S]*?```|<[^>]*>|https?:\/\/\S+/g, " ").slice(0, 6000).toLowerCase().match(/[a-zäöüß']+/g) || [];
+  let en = 0, de = 0;
+  for (const w of words) { if (EN_WORDS.has(w)) en++; else if (DE_WORDS.has(w)) de++; }
+  if (en + de < 12) return fallback;
+  return en >= de * 2 ? "en" : de >= en * 2 ? "de" : fallback;
+}
+
+/** The time of a post: first publication, else creation (stable when the post is edited), else the last change (never nothing for a published post). */
+export const postTime = (row) => Number(row.published_at) > 0 ? Number(row.published_at) : Number(row.created_at) > 0 ? Number(row.created_at) : Number(row.updated_at) > 0 ? Number(row.updated_at) : null;
+
 /** A post in the reader's language: EN only when it has an EN title and body, else DE. */
 export function localized(row, lang) {
   const en = lang === "en" && !!row.title_en && !!(row.body_en || "").trim();
+  const body = en ? row.body_en : row.body_de;
   return {
     slug: row.slug, category: row.category, tags: parseTags(row.tags), status: row.status, cover: row.cover ?? null,
     lang: en ? "en" : "de", has_en: !!row.title_en && !!(row.body_en || "").trim(),
     title: en ? row.title_en : row.title_de,
     summary: (en ? row.summary_en : row.summary_de) || "",
-    body: en ? row.body_en : row.body_de,
-    published_at: row.published_at || null, updated_at: row.updated_at,
+    body,
+    text_lang: (body || "").length >= 200 ? detectLang(body, en ? "en" : "de") : en ? "en" : "de",
+    published_at: row.status === "published" ? postTime(row) : row.published_at || null, updated_at: row.updated_at,
   };
 }
 
@@ -134,6 +153,16 @@ function withCover({ cover_key: key, cover_alt: alt, cover_width: width, cover_h
 }
 const fmtDate = (ms, lang) => (ms ? new Date(ms).toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }) : "");
 
+/** Up to three other published posts for "Read next": same category (except Notizen) and shared tags first, then the
+ *  newest. `all` is the published list (newest first, no bodies). */
+export function relatedPosts(row, all, lang, n = 3) {
+  const tags = new Set(parseTags(row.tags));
+  const score = (r) => (r.category === row.category && r.category !== "notizen" ? 2 : 0) + parseTags(r.tags).filter((x) => tags.has(x)).length;
+  const others = all.filter((r) => r.slug !== row.slug).map((r, i) => ({ r, s: score(r), i }));
+  const pick = [...others.filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i), ...others.filter((x) => x.s === 0)].slice(0, n);
+  return pick.map(({ r }) => { const p = localized({ ...r, body_de: "" }, lang); return { slug: p.slug, title: p.title, summary: p.summary, category: p.category, tags: p.tags, cover: p.cover, published_at: p.published_at, body_len: p.lang === "en" ? r.en_len : r.de_len }; });
+}
+
 /** Most reading-progress rows one user can have (every post and chapter they open; Gatekeeper #115). */
 export const READS_CAP = 500;
 
@@ -151,6 +180,10 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   const deny = (s, e) => json({ error: e }, s);
 
   // ---- reads ----
+  const LIST_CAP = 50;
+  // Newest posts "Read next" picks from (same category and shared tags first).
+  const RELATED_POOL = 12;
+  const olderThan = (env, at) => env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at < ? ORDER BY published_at DESC LIMIT 1").bind(at).first().catch(() => null);
   async function listPublished(env, { q = "", cat = "" } = {}) {
     let sql = `SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published'`;
     const args = [];
@@ -161,7 +194,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       sql += " AND (lower(title_de) LIKE ? ESCAPE '\\' OR lower(coalesce(title_en, '')) LIKE ? ESCAPE '\\' OR lower(tags) LIKE ? ESCAPE '\\')";
       args.push(like, like, like);
     }
-    sql += " ORDER BY published_at DESC LIMIT 50";
+    sql += ` ORDER BY published_at DESC LIMIT ${LIST_CAP}`;
     const { results } = await env.DB.prepare(sql).bind(...args).all();
     return results.map(withCover);
   }
@@ -390,8 +423,8 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   async function feed(req, env, lang) {
     if (!["GET", "HEAD"].includes(req.method)) return new Response(null, {status: 405, headers: { Allow: "GET, HEAD" }});
     const { results } = await env.DB.prepare(`SELECT p.slug, p.title_de, p.title_en, p.body_de, p.body_en,
-      p.tags, p.category, p.published_at, ${COVER_COLS} FROM ${POST_ROWS}
-      WHERE p.status='published' ORDER BY p.published_at DESC, p.id DESC LIMIT 30`).all();
+      p.tags, p.category, p.status, p.published_at, p.updated_at, p.created_at, ${COVER_COLS} FROM ${POST_ROWS}
+      WHERE p.status='published' ORDER BY coalesce(p.published_at, p.created_at) DESC, p.id DESC LIMIT 30`).all();
     const base = SITE + href(lang, "/blog");
     const lines = ['<?xml version="1.0" encoding="utf-8"?>',
       '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">', "<channel>",
@@ -403,7 +436,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const u = xmlEscape(base + "/" + p.slug);
       const picture = p.cover ? `<p><img src="${esc(SITE + blogCoverPath(p))}" alt="${esc(p.cover.alt)}"></p>` : "";
       lines.push("<item>", `<title>${xmlEscape(p.title)}</title>`, `<link>${u}</link>`, `<guid isPermaLink="true">${u}</guid>`,
-        `<pubDate>${rfc822(new Date(p.published_at).toISOString())}</pubDate>`, "<dc:creator>Nils</dc:creator>", `<dc:language>${p.lang}</dc:language>`,
+        ...(rfc822Time(p.published_at) ? [`<pubDate>${rfc822Time(p.published_at)}</pubDate>`] : []), "<dc:creator>Nils</dc:creator>", `<dc:language>${p.text_lang}</dc:language>`,
         `<description>${cdata(picture + renderBody(p.body).html)}</description>`,
         ...[...(p.category === "notizen" ? [] : [catLabel(p.category, p.lang)]), ...p.tags].map(tag => `<category>${xmlEscape(tag)}</category>`), "</item>");
     }
@@ -454,14 +487,21 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const u = await getUser(req, env).catch(() => null);
       const p = postJson(got.row, lang, preview);
       const rx = got.priv ? { heart: 0, star: 0, sun: 0, mine: new Set() } : await reactions(env, got.row.id, u && u.id).catch(() => ({ heart: 0, star: 0, sun: 0, mine: new Set() }));
-      let older = null, newer = null;
+      let older = null, newer = null, related = [];
       if (!got.priv && got.row.published_at) {
-        older = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at < ? ORDER BY published_at DESC LIMIT 1").bind(got.row.published_at).first().catch(() => null);
-        newer = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(got.row.published_at).first().catch(() => null);
+        // Two index lookups (one row each) for Older/Newer and one short newest-first read for "Read next":
+        // about RELATED_POOL rows per view instead of the whole 50-post list (Cloudflare free tier).
+        const at = got.row.published_at;
+        [older, newer, related] = await Promise.all([
+          olderThan(env, at),
+          env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(at).first().catch(() => null),
+          env.DB.prepare(`SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published' AND p.slug <> ? ORDER BY published_at DESC LIMIT ${RELATED_POOL}`).bind(got.row.slug).all()
+            .then(({ results }) => relatedPosts(got.row, results.map(withCover), lang)).catch(() => []),
+        ]);
       }
       const t = (r) => r && { slug: r.slug, title: lang === "en" && r.title_en ? r.title_en : r.title_de };
       const body = p.lang === "en" ? got.row.body_en : got.row.body_de;
-      return { post: { ...p, body_len: (body || "").length }, rx, older: t(older), newer: t(newer), priv: got.priv, signedIn: !!u };
+      return { post: { ...p, body_len: (body || "").length }, rx, older: t(older), newer: t(newer), related, priv: got.priv, signedIn: !!u };
     },
     /** The signed-in reader's progress, newest first: [{ key, pct }]. */
     async reads(env, uid, limit = 6) {

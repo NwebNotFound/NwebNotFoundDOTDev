@@ -1,0 +1,16 @@
+Rust crates statically linked into squoosh_oxipng_bg.wasm besides oxipng itself (found by their crate paths in the
+binary; versions as built by @jsquash/oxipng 2.3.0). Each is used under the MIT licence (text in
+LICENSE-oxipng-MIT.txt, with the copyright line below in place of oxipng's) or Apache-2.0 (LICENSE-jsquash-Apache-2.0.txt).
+
+  crate              version   licence                  copyright
+  oxipng             9.1.1     MIT                      Joshua Holmer and the oxipng contributors
+  libdeflater        1.20.0    Apache-2.0               Adam Kewley and the libdeflater contributors
+    libdeflate (C)   bundled   MIT                      Eric Biggers
+  bitvec             1.0.1     MIT                      myrrlyn and the bitvec contributors
+  wyz                0.5.1     MIT                      myrrlyn
+  hashbrown          0.14.5    MIT OR Apache-2.0 (MIT)  Amanieu d'Antras
+  indexmap           2.2.6     Apache-2.0 OR MIT (MIT)  bluss, Josh Stone and the indexmap contributors
+  Rust std/core/alloc          MIT OR Apache-2.0 (MIT)  The Rust Project Developers
+
+Crates without panic paths leave no trace in the binary and may also be linked. oxipng 9.1 (default features off,
+as jSquash builds it) depends only on MIT and/or Apache-2.0 crates.
