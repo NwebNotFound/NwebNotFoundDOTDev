@@ -40,7 +40,7 @@ def shot(pg, name):
         pg.wait_for_timeout(450); pg.screenshot(path=os.path.join(SHOTS, name))
 
 
-WINDOWS = [("/blog", "blog", ".bl"), ("/blog/eine-navigation-fuer-zwei-seiten", "post", ".rd .post"), ("/profile", "profile", ".pf"), ("/chirp", "chirp", ".chirp"),
+WINDOWS = [("/blog", "blog", ".bl"), ("/blog/eine-navigation-fuer-zwei-seiten?view=desktop", "post", ".rd .post"), ("/profile", "profile", ".pf"), ("/chirp", "chirp", ".chirp"),
            ("/music", "music", ".mp"), ("/writing", "writing", ".lib"), ("/trash", "trash", ".trw"), ("/pixelwand", "soon", ".soonw"), ("/sommerfest", "notfound", ".nf")]
 
 with sync_playwright() as p:
@@ -117,7 +117,7 @@ with sync_playwright() as p:
     # Signed in: reaction toggles and counts, reading progress is saved and shows up in the profile.
     c = ctx_for(br, 1280, signed=True)
     pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(f"https://{H}/blog/eine-navigation-fuer-zwei-seiten", wait_until="load")
+    pg.goto(f"https://{H}/blog/eine-navigation-fuer-zwei-seiten?view=desktop", wait_until="load")   # the desktop reader; the plain address is an article page (blog-article-ui.py)
     pg.locator(".win.focus .rd").wait_for()
     pg.wait_for_function("() => window.__me && window.__me.user")
     em = pg.locator('.win.focus [data-react="sun"] em'); n0 = int(em.inner_text())
@@ -183,7 +183,7 @@ with sync_playwright() as p:
     # Deep links (Gatekeeper #115): /de/… opens its window; a draft's ?preview= token stays in the address after the boot.
     c = ctx_for(br, 1280)
     pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
-    for p in ("/de/blog", "/de/blog/eine-navigation-fuer-zwei-seiten"):
+    for p in ("/de/blog", "/de/blog/eine-navigation-fuer-zwei-seiten?view=desktop"):
         pg.goto(f"https://{H}{p}", wait_until="load")
         pg.locator(".win.focus .bl, .win.focus .rd .post h1").first.wait_for(timeout=10000)
     prev = os.environ.get("NWEBOS_PREVIEW", "")

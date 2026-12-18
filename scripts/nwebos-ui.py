@@ -309,7 +309,7 @@ with sync_playwright() as p:
     close_static_context(c)
     c = ctx_for(br, 375)
     pg = c.new_page()
-    pg.goto(f"https://{H}/blog/vip-welten", wait_until="load")
+    pg.goto(f"https://{H}/blog/vip-welten?view=desktop", wait_until="load")
     pg.locator(".win.focus .rd .post h1").wait_for()
     assert pg.locator("#boot").is_hidden() and pg.locator("#login").is_hidden(), "phone: deep link to a post opens it directly"
     close_static_context(c)
@@ -540,8 +540,8 @@ with sync_playwright() as p:
     other = pg.locator(".g-mines .c").nth(pg.locator(".g-mines .c:not(.o):not(.f)").first.evaluate("e => [...e.parentElement.children].indexOf(e)")); other.dispatch_event("touchstart"); pg.wait_for_timeout(550)
     assert "f" in (other.get_attribute("class") or "").split(), "T-98: touch long press plants a flag"
     pg.wait_for_timeout(1300); t1 = pg.locator("[data-t]").inner_text(); assert t1 != "000", "timer runs while playing"
-    pg.locator('.win.focus .mn').click(); pg.wait_for_timeout(300); t1 = pg.locator("[data-t]").inner_text()   # read after minimising: a tick may land between the read and the click
-    pg.wait_for_timeout(2300)
+    # .min lands after the minimise animation; a tick inside that window is fine, so read the time once it is minimised
+    pg.locator('.win.focus .mn').click(); pg.locator(".win.min .g-mines").wait_for(state="attached"); t1 = pg.locator("[data-t]").inner_text(); pg.wait_for_timeout(2300)
     assert pg.locator("[data-t]").inner_text() == t1, "no timer tick while minimised"
     shot(pg, "games-mines-1280.png")
     pg.locator(".tbb").first.click(); pg.wait_for_timeout(300)

@@ -229,7 +229,7 @@ def reader(browser):
     """A published post (seeded by scripts/e2e.mjs): plain keys in the reader, disabled rows, check rows and the phone sheet."""
     slug, title = "eine-navigation-fuer-zwei-seiten", "Eine Navigation für zwei Seiten"
     ctx, page = new_page(browser, 1280)
-    win = go(page, "/blog/" + slug)
+    win = go(page, "/blog/" + slug + "?view=desktop")
     expect(win.locator(".rd .post h1")).to_have_text(title)
     rd = win.locator(".rd")
     view = command(win, "Ansicht")
@@ -272,7 +272,7 @@ def reader(browser):
     close(ctx)
     # Phone: no bar, the ⋯ sheet lists View first with its check rows.
     ctx, page = new_page(browser, 390)
-    win = go(page, "/blog/" + slug)
+    win = go(page, "/blog/" + slug + "?view=desktop")
     expect(win.locator(".wm")).to_be_hidden()
     more = win.locator(".wt .wb.more")
     layout(more, win, touch=True, contrast=False)

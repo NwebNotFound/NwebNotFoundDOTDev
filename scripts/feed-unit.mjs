@@ -21,6 +21,7 @@ import {
   permalinkOf,
   renderFeed,
   rfc822,
+  rfc822Time,
   rfc3339,
   xmlEscape,
 } from "../src/feed.js";
@@ -79,6 +80,8 @@ assert.equal(rfc822("2026-11-03"), "Tue, 03 Nov 2026 00:00:00 GMT");
 assert.equal(rfc822("2024-02-29"), "Thu, 29 Feb 2024 00:00:00 GMT", "leap day");
 assert.equal(rfc822("2026-02-30"), null, "a day that does not exist has no RFC 822 form");
 assert.equal(rfc822(""), null);
+assert.equal(rfc822Time(1797197305870), "Sun, 13 Dec 2026 21:28:25 GMT", "a moment in ms, with the time of day");
+for (const bad of [null, undefined, 0, -1, NaN, "", "abc", Infinity, 1e20]) assert.equal(rfc822Time(bad), null, `no usable time: ${bad}`);
 assert.equal(rfc3339("2026-11-03"), "2026-11-03T00:00:00Z");
 assert.equal(rfc3339("2026-13-01"), null);
 

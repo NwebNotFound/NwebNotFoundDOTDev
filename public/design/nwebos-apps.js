@@ -47,6 +47,7 @@
     const empty = $(".nohit", bl);
     empty.hidden = count > 0;
     $(".journal-filter",bl).hidden = !names.length;
+    bl.classList.toggle("fl", names.length > 0);
     $("[data-blog-heading]", bl).textContent = names.join(" · ");
     $("[data-blog-count]", bl).textContent = count + " " + T(count === 1 ? "Beitrag" : "Beiträge", count === 1 ? "post" : "posts");
     // A one-post blog needs no toolbar. A bookmarked search must still be editable.
@@ -324,9 +325,9 @@
   var FILTER_OF = { cardbound: "games", music: "music", blog: "reading", stories: "reading", website: "updates", server: "updates", pixelwall: "updates", guestbook: "guestbook" };
   /* Profile pages (/chirp/@blog): the window shows one profile's header and its sources' posts. Same table as HANDLE and
      PROFILE_SRC in src/chirp.js. The address is the window's path plus data-sub on #app-chirp. */
-  var PROF_OF = { nwebos: "website", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
-  var HANDLE_OF = { website: "nwebos", music: "music", blog: "blog", stories: "writing", cardbound: "cardbound" };
-  var PROF_SRC = { website: ["website", "server", "pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
+  var PROF_OF = { nwebos: "website", minecraft: "server", pixelwall: "pixelwall", music: "music", blog: "blog", writing: "stories", cardbound: "cardbound" };
+  var HANDLE_OF = { website: "nwebos", server: "minecraft", pixelwall: "pixelwall", music: "music", blog: "blog", stories: "writing", cardbound: "cardbound" };
+  var PROF_SRC = { website: ["website"], server: ["server"], pixelwall: ["pixelwall"], music: ["music"], blog: ["blog"], stories: ["stories"], cardbound: ["cardbound"] };
   var CHIRP_AT = /\/chirp(?:\/@[a-z]+)?\/?$/;
   function chirpProf(root) {
     var here = CHIRP_AT.test(location.pathname);   // the address is Chirp's: it names the profile (or none)
@@ -485,7 +486,9 @@
       // Older than the timeline: what was stored when it was saved. Only addresses this site or the game could have given.
       var li = document.createElement("li"), body = document.createElement("div"), by = document.createElement("p"), who = document.createElement("b"), b = document.createElement("b"), act = document.createElement("div"), rm = document.createElement("button");
       li.className = "ch-row ch-old"; li.dataset.entry = x.id; body.className = "ch-body"; by.className = "ch-by"; b.className = "ch-ti";
-      who.textContent = String(x.tag || ""); by.appendChild(who);
+      who.textContent = String(x.tag || "");
+      if (Object.prototype.hasOwnProperty.call(HANDLE_OF, x.t)) { var pa = document.createElement("a"); pa.href = (EN ? "/en" : "") + "/chirp/@" + HANDLE_OF[x.t]; pa.dataset.chProfGo = x.t; pa.appendChild(who.firstChild || document.createTextNode("")); who.appendChild(pa); }   // an older saved post still opens its source's profile
+      by.appendChild(who);
       if (x.day) { var small = document.createElement("small"); small.className = "ch-day"; small.textContent = String(x.day); by.appendChild(small); }
       if (/^(\/(?!\/)|https:\/\/cardbound\.nwebnotfound\.dev\/)/.test(x.href || "")) {
         var a = document.createElement("a"); a.href = x.href; a.textContent = x.title;
@@ -555,7 +558,7 @@
     var post = chirpMark(root, q.get("post"));
     if (post) state = { f: "all", view: "" };
     // An old link (#prof-blog on the filter) opens the profile page: the server cannot see the fragment.
-    var oldProf = /^#prof-(website|music|blog|stories|cardbound)$/.exec(location.hash), prof = chirpProf(root);
+    var oldProf = /^#prof-(website|music|blog|stories|cardbound|server|pixelwall)$/.exec(location.hash), prof = chirpProf(root);
     if (!prof && oldProf && /\/chirp\/?$/.test(location.pathname) && root.closest(".win") && root.closest(".win").classList.contains("focus")) {
       prof = oldProf[1];
       history.replaceState(history.state, "", (EN ? "/en" : "") + "/chirp/@" + HANDLE_OF[prof]);
@@ -881,6 +884,7 @@
       return;
     }
     if ((b = t.closest(".bl [data-clear]"))) {
+      e.preventDefault();
       const blog = b.closest(".bl");
       $("[data-bq]", blog).value = "";
       $("[data-filter-tag]", blog).value = "";
@@ -961,7 +965,19 @@
   document.addEventListener("change", function (e) {
     if (e.target.matches(".journal select[data-month], .journal select[data-filter-tag]")) filter(e.target.closest(".bl"));
   });
-  document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch")) e.preventDefault(); });   /* search filters in place */
+  /* A tag under a post filters the list in place (capture phase: before the desktop opens the link as a window).
+     Without JS it is a plain /blog?tag= link the server filters. */
+  window.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest(".bl a[data-tag-go]");
+    if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); e.stopPropagation();
+    var bl = a.closest(".bl"), sel = $("[data-filter-tag]", bl);
+    sel.value = a.dataset.tagGo;
+    if (sel.selectedIndex < 0) sel.value = "";
+    filter(bl);
+    var top = $(".bl-side", bl); if (top && top.scrollIntoView) top.scrollIntoView({ block: "nearest", behavior: RM ? "auto" : "smooth" });
+  }, true);
+  document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch, .bl-side")) e.preventDefault(); });   /* search and categories filter in place (without JS the form loads the filtered list) */
   document.addEventListener("keydown", function (e) {
     if (e.target.matches("[data-trash-file]") && !e.altKey && !e.ctrlKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
       var files = $$("[data-trash-file]", e.target.closest("table")), last = files.length - 1;

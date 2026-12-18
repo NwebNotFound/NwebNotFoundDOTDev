@@ -481,3 +481,141 @@
     .wc .rd.rbook .page h1 { margin-bottom:13px;padding-bottom:10px }
   }
 }
+
+/* Blog as the blog's own Chirp profile (T-100, Nils: "I liked the twitter like way more"). The header, tabs, rows and
+   actions reuse Chirp's classes and colours (nwebos-chirp.css: .ch-ban, .ch-top, .ch-row, .ch-by, .ch-act, the --ch-*
+   colours on .blt); this block only fits them into the Blog window: a timeline column, big tweet-style cover pictures,
+   tags and the reader's head as a Chirp post. Square XP edges, no cards, no gradients on rows. */
+@media screen {
+  .wc .bl.blt { container:chirp / inline-size;display:flex;flex-direction:column;min-height:100%;background:var(--ch-soft);font:13px/1.4 var(--f) }
+  .wc .bl.blt :is(.bl-prof,.bl-tl,.nohit:not([hidden])) { background:var(--pn) }
+  .wc .bl.blt .nohit:not([hidden]) { margin-block:0;padding:20px 14px;border:1px solid var(--ch-rule);border-top:0 }
+  .wc .bl.blt > .bl-main { flex:1 0 auto;width:100%;max-width:none }
+  .wc .bl.blt :is(.bl-prof,.bl-side,.bl-main > *) { box-sizing:border-box;width:100%;max-width:720px;margin-inline:auto }
+  .wc .bl.blt .bl-prof { border-inline:1px solid var(--ch-rule);border-bottom:1px solid var(--ch-rule) }
+  .wc .bl.blt .bl-prof .ch-ban { border-top:0 }
+  .wc .bl.blt .ch-pav > svg { shape-rendering:crispEdges }
+  .wc .bl.blt .ch-pn { font:700 20px/1.25 var(--f) }
+  .wc .bl.blt .ch-pa .bl-rss { gap:6px }
+  .wc .bl.blt .ch-pa .bl-rss svg { width:16px;height:16px }
+  .wc .bl.blt .bl-main > .subb { display:none }
+
+  /* Tabs (the categories) like Chirp's filter words, the search and the archive on one quiet row below. */
+  .wc .bl.blt .bl-side { position:sticky;top:0;z-index:2;display:block;padding:0;background:var(--pn);border:1px solid var(--ch-rule);border-top:0 }
+  .wc .bl.blt .cats { display:flex;flex:none;gap:0;max-width:none;padding:0 6px;border-bottom:1px solid var(--ch-rule);background:var(--pn) }
+  .wc .bl.blt .cats:not(:has(button:not([hidden]))) { display:none }
+  .wc .bl.blt .cats button {
+    display:inline-flex;align-items:center;justify-content:center;min-height:38px;min-width:0;padding:2px 9px;
+    border:0;border-radius:0;background:none;color:var(--ch-link);font:13.5px var(--f);white-space:nowrap;
+  }
+  .wc .bl.blt .cats button:hover { background:none;text-decoration:underline;text-underline-offset:3px }
+  .wc .bl.blt .cats button.on { background:none;color:var(--txt);font-weight:700;box-shadow:inset 0 -3px var(--xp-hot,#e39729);text-decoration:none }
+  .wc .bl.blt .cats button:focus-visible,.wc .bl.blt .cats button.on:focus-visible { outline:2px solid var(--ch-link);outline-offset:-4px }
+  .wc .bl.blt .bl-find { display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 14px;background:var(--ch-soft) }
+  .wc .bl.blt .bsearch { display:block;flex:1 1 180px }
+  .wc .bl.blt .bsearch .ch-i { position:absolute;top:50%;left:9px;transform:translateY(-50%);color:var(--ch-mut);pointer-events:none }
+  .wc .bl.blt :is(input,select) { min-height:var(--ch-hit);border:1px solid var(--ch-edge);border-radius:0;background:var(--pn);font:14px var(--f) }
+  .wc .bl.blt .bsearch input { padding-inline:30px 8px }
+  .wc .bl.blt :is(input,select):focus-visible { outline:2px solid var(--ch-link);outline-offset:-1px }
+  .wc .bl.blt .bl-arch { display:flex;align-items:center;gap:6px;margin:0 }
+  .wc .bl.blt .bl-arch span { color:var(--ch-mut);font:700 12.5px var(--f) }
+  .wc .bl.blt .bl-find noscript .xpbtn { min-height:var(--ch-hit) }
+  .wc .bl.blt .journal-filter { padding:6px 14px;border:1px solid var(--ch-rule);border-top:0;background:var(--ch-over) }
+
+  /* The timeline: one row per post, picture on the left, like Chirp. */
+  .wc .bl.blt .bl-tl { border-inline:1px solid var(--ch-rule) }
+  .wc .bl.blt .journal-entry.ch-row { padding:12px 14px 4px;border-bottom:1px solid var(--ch-rule) }
+  .wc .bl.blt .journal-entry.ch-row:hover { background:var(--ch-soft) }
+  .wc .bl.blt .journal-entry .ch-av svg { shape-rendering:crispEdges;object-fit:contain;padding:4px;box-sizing:border-box }
+  .wc .bl.blt .journal-date { display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;margin:0;color:var(--ch-mut);font:12.5px/1.45 var(--f) }
+  .wc .bl.blt .journal-date b { color:var(--txt);font:700 14px/1.4 var(--f) }
+  .wc .bl.blt .journal-date time { font-variant-numeric:tabular-nums }
+  .wc .bl.blt .bl-cat { padding:0 5px;border:1px solid var(--ch-rule);background:var(--ch-soft);color:var(--txt);font:700 11.5px/1.5 var(--f) }
+  .wc .bl.blt .journal-link { display:block;padding:0;color:var(--txt);text-decoration:none }
+  .wc .bl.blt:not(.solo) .journal-link:hover { background:none }
+  .wc .bl.blt .journal-link h2.ch-ti { margin:1px 0 2px;color:var(--txt);font:700 16px/1.35 var(--f) }
+  .wc .bl.blt .journal-link:is(:hover,:focus-visible) h2 { color:var(--ch-link) }
+  .wc .bl.blt .journal-link .bl-x { margin:0;font:14px/1.5 var(--f);color:var(--txt) }
+  .wc .bl.blt .journal-link:focus-visible { outline:2px solid var(--ch-link);outline-offset:2px }
+  /* the cover like a picture in a tweet: the full width of the text column, cropped to 16:9 */
+  .wc .bl.blt .bl-pic { display:block;margin:8px 0 2px;border:1px solid var(--xp-well);background:var(--ch-soft);overflow:hidden }
+  .wc .bl.blt .bl-pic .post-photo { float:none;display:block;width:100%;height:auto;max-width:none;aspect-ratio:16/9;margin:0;object-fit:cover }
+  .wc .bl.blt .bl-tags { display:flex;flex-wrap:wrap;gap:0 10px;margin:4px 0 0 }
+  .wc .bl.blt .bl-tags a { display:inline-flex;align-items:center;min-height:28px;color:var(--ch-link);font:13px var(--f);text-decoration:none }
+  .wc .bl.blt .bl-tags a:hover { text-decoration:underline;text-underline-offset:2px }
+  .wc .bl.blt .journal-foot.ch-act { margin:2px 0 0 -7px;word-spacing:normal }
+  .wc .bl.blt .ch-act .bl-go { color:var(--ch-link) }
+  .wc .bl.blt .ch-act .bl-go strong { font:700 12.5px var(--f) }
+  .wc .bl.blt .ch-act [data-copy] { margin-left:auto }
+  /* One post: the same row, a bit roomier. */
+  .wc .bl.blt.solo .journal-entry.ch-row { padding-block:16px 8px }
+  .wc .bl.blt.solo .journal-link h2.ch-ti { font-size:19px }
+
+  /* The reader: a calm column; its head is a Chirp post (picture, Nils with the mark, @blog, day). */
+  .wc .rd.blt .rgrid:not(:has(.toc)) { max-width:720px }
+  .wc .rd.blt .post .pbody > p { margin:0 0 1em;text-wrap:pretty }
+  .wc .rd.blt .post { line-height:1.7 }
+  .wc .rd.blt .crumb2 a { color:inherit;text-decoration:none }
+  .wc .rd.blt .crumb2 a:hover { text-decoration:underline }
+  .wc .rd.blt .bl-by { display:flex;align-items:center;gap:10px;margin:8px 0 6px;--ch-av:40px }
+  .wc .rd.blt .bl-by .ch-av svg { shape-rendering:crispEdges;padding:4px;box-sizing:border-box }
+  .wc .rd.blt .bl-by .ch-by { display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;line-height:1.35 }
+  .wc .rd.blt .bl-by .ch-by b { font-size:15px }
+  .wc .rd.blt .bl-by .bl-when { flex-basis:100%;font-variant-numeric:tabular-nums }
+  .wc .rd.blt .post h1 { margin:4px 0 6px }
+  .wc .rd.blt .bl-tags { display:flex;flex-wrap:wrap;gap:0 10px;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--read-rule);font:13px/1.5 var(--f) }
+  .wc .rd.blt .bl-tags a { color:var(--ch-link);text-decoration:none }
+  .wc .rd.blt .bl-tags a:hover { text-decoration:underline }
+  .wc .rd.blt .post h1:not(:has(+ .bl-tags)) { padding-bottom:12px;border-bottom:1px solid var(--read-rule);margin-bottom:14px }
+  .wc .rd.blt .bl-author {
+    display:flex;align-items:center;gap:12px;margin:28px 0 0;padding:12px 14px;
+    border:1px solid var(--read-rule);background:var(--read-soft);font:14px/1.5 var(--f);
+  }
+  .wc .rd.blt .bl-author .dav { flex:none;width:44px;height:44px;padding:2px;border:1px solid var(--xp-well);border-radius:0;background:var(--pn);shape-rendering:crispEdges }
+  .wc .rd.blt .bl-author p { margin:0 }
+  .wc .rd.blt .bl-author-links { display:flex;flex-wrap:wrap;gap:2px 14px }
+  .wc .rd.blt .bl-author-links a { display:inline-flex;align-items:center;min-height:var(--read-hit);color:var(--read-link) }
+  .wc .rd.blt .bl-rel { margin-top:26px }
+  .wc .rd.blt .bl-rel h2 { margin-top:0 }
+  .wc .rd.blt .bl-rel ul { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:8px 0 0;padding:0;list-style:none }
+  .wc .rd.blt .bl-rel li { margin:0 }
+  .wc .rd.blt .bl-rel a {
+    display:flex;flex-direction:column;height:100%;border:1px solid var(--read-rule);background:var(--pn);
+    color:var(--txt);text-decoration:none;font:14px/1.4 var(--f);
+  }
+  .wc .rd.blt .bl-rel a:hover { border-color:var(--xp-well);background:var(--read-soft) }
+  .wc .rd.blt .bl-rel a > span:last-child { display:flex;flex-direction:column;gap:2px;padding:8px 10px 10px }
+  .wc .rd.blt .bl-rel b { color:var(--read-link) }
+  .wc .rd.blt .bl-rel small { color:var(--mut2);font-size:12px }
+  .wc .rd.blt .bl-rel .bthumb { position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border-bottom:1px solid var(--read-rule) }
+  .wc .rd.blt .bl-rel .bthumb .post-photo { float:none;width:100%;height:100%;max-height:none;margin:0;object-fit:cover }
+  .wc .rd.blt .bart { position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;background:#1d4fb8 }
+  .wc .rd.blt .bart[data-art=server] { background:#2f7a2a }
+  .wc .rd.blt .bart[data-art=musik] { background:#4841ad }
+  .wc .rd.blt .bart[data-art=notizen] { background:#b95d20 }
+  .wc .rd.blt .bart .bart-ic { width:32px;height:32px;shape-rendering:crispEdges }
+  .wc .rd.blt .pn2 { margin-top:22px }
+
+  @container chirp (max-width:540px) {
+    .wc .bl.blt .bl-find { padding:8px 10px }
+    .wc .bl.blt .bsearch { flex-basis:100% }
+    .wc .bl.blt .bsearch kbd { display:none }
+    .wc .bl.blt .bl-find select { flex:1 1 0;max-width:none }
+    .wc .bl.blt .bl-arch { flex:1 1 0;min-width:0 }
+    .wc .bl.blt .bl-arch span { display:none }
+    .wc .bl.blt .bl-arch select { width:100% }
+    .wc .bl.blt :is(input,select) { font-size:16px }
+    .wc .bl.blt .bl-tl { --ch-av:36px }
+    .wc .bl.blt .journal-entry.ch-row { gap:0 10px;padding:10px 10px 2px }
+    .wc .bl.blt .journal-link h2.ch-ti { font-size:15px }
+    .wc .bl.blt .ch-act { gap:0 6px }
+  }
+  @media (any-pointer:coarse),(max-width:700px) {
+    .wc .bl.blt .cats button { min-width:44px;min-height:44px }
+    .wc .bl.blt .bl-tags a { min-height:44px;min-width:44px }
+    .wc .bl.blt .journal-link { min-height:44px }
+    .wc .rd.blt .bl-tags a { display:inline-flex;align-items:center;min-height:44px;min-width:44px }
+  }
+}
+/* Without JS the blog is one plain page: the bar does not stick. */
+.no-js .bl.blt .bl-side { position:static }

@@ -22,6 +22,9 @@
   var OSNAV = document.documentElement.dataset.osNav === "page";   /* edition: links load pages, no fetched windows */
   try { var rmSet = localStorage.getItem(PFX + "rm"); if (rmSet === "1") RM = true; else if (rmSet === "0") RM = false; if (RM) document.documentElement.classList.add("rm"); } catch (e) {}
   var PHONE = function () { return matchMedia("(max-width:700px)").matches; };
+  /* T-76: a phone on its side shows the same dock as a 48px bar (main edition only: it has the Windows slot) */
+  var LANDQ = "(min-width:701px) and (max-width:1024px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse)";
+  var DOCK = function () { return PHONE() || (!!document.querySelector("[data-wins]") && matchMedia(LANDQ).matches); };
   /* With data-os-store the boot/login "seen" flag lives in the shared nnf_os cookie on .nwebnotfound.dev (1 = seen), so it
      plays once across main and mc; everything else stays under the host's own prefix. Without the attribute: unchanged. */
   var seenCookie = function () { return /(?:^|;\s*)nnf_os=1(?:;|$)/.test(document.cookie); };
@@ -284,7 +287,7 @@
   var ic2 = function (k) { return '<svg class="ic2" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="' + (L.sprite || "/design/nwebos-icons.svg") + '#i-c-' + k + '"/></svg>'; };
   var icon16 = function (k) { var t = $("#ic-" + k) || (OSS && $("template[id^=ic-]")); return t ? t.innerHTML : ""; };
   /* a window's address; `data-q` keeps the query of the address it was opened on (a draft's ?preview= token) */
-  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
+  var pathOf = function (k) { var p = k && APPS[k] ? APPS[k].dataset.path : "/", q = k && APPS[k] ? APPS[k].dataset.q || "" : "", sub = k && APPS[k] ? APPS[k].dataset.sub || "" : ""; p += sub; if (k === "blog-post" && !q) q = "?view=desktop"; /* the bare address is the article document (reader views); a reload must come back to this window */ return (lang === "en" ? (p === "/" ? "/en" : "/en" + p) : p) + q; };
   var appOf = function (pathname) { var p = pathname.replace(/^\/(de|en)(?=\/|$)/, "") || "/"; p = p.replace(/\/$/, "") || "/"; p = p.replace(/^(\/chirp)\/@[a-z]+$/, "$1"); var hit = null; Object.keys(APPS).forEach(function (k) { if (APPS[k].dataset.path === p) hit = k; }); if (!hit && APPS.gallery && /^\/gallery(?:\/|$)/.test(p)) hit = "gallery"; return hit; };   /* /gallery/<folder>/<picture>: one window (nwebos-gallery.js shows the view) */
   var langHref = function (code) { var b = bare(location.pathname); return "/" + (code === "en" ? "en" : "de") + (b === "/" ? "" : b) + location.search + location.hash; };
   var syncLangLinks = function () { $$(".lang a[hreflang], .qs a[hreflang]").forEach(function (a) { var c = a.getAttribute("hreflang"); if (c === "de" || c === "en") a.setAttribute("href", langHref(c)); }); };
@@ -398,7 +401,7 @@
     return o;
   }
   function fetchSection(u, fresh) {
-    var options = { credentials: "include", headers: { accept: "text/html" } };
+    var options = { credentials: "include", headers: { accept: "text/html", "x-nwebos-section": "1" } };
     if (fresh) {
       options.cache = "no-store";
       options.referrerPolicy = "no-referrer";
@@ -780,7 +783,7 @@
     if (!wc || !wc.contains(document.activeElement)) el.focus({ preventScroll: true });
   }
   var assetVersion = function () { var s = $('script[src*="/design/nwebos.js?v="]'); var m = s && /[?&]v=([^&]+)/.exec(s.getAttribute("src")); return m ? m[1] : ""; };
-  function linkOf(k) { return location.origin + pathOf(k); }
+  function linkOf(k) { return location.origin + pathOf(k).replace(/\?view=desktop$/, ""); }   /* shared links are the readable article */
   function copyText(text) {
     var en = lang === "en", ok = function () { toast("ok", en ? "Link copied" : "Link kopiert", text); };
     var fail = function () { toast("err", en ? "Couldn't copy the link" : "Link konnte nicht kopiert werden", text); };
@@ -1201,10 +1204,25 @@
   function windowControl(k) {
     if (NwebOS.unlock && realApp(k) && Array.from(open.keys()).filter(realApp).length > 1) NwebOS.unlock("manager");
   }
+  /* The Blog list and the post reader are one browser frame (T-100): a page opened from the other takes its place and size. */
+  var FRAME = { blog: "blog-post", "blog-post": "blog" };
+  function frameOf(k, opt) {
+    var o = FRAME[k] && open.get(FRAME[k]);
+    if (!o || opt.restore || PHONE() || !o.el.classList.contains("focus") || o.el.classList.contains("min")) return null;
+    return { pos: [parseFloat(o.el.style.getPropertyValue("--x")) || 0, parseFloat(o.el.style.getPropertyValue("--y")) || 0], w: parseFloat(o.el.style.width) || o.el.offsetWidth, h: parseFloat(o.el.style.height) || o.el.offsetHeight, max: o.el.classList.contains("max") };
+  }
   function openWin(k, opt) {
     opt = opt || {};
     restoringWindows.delete(k);
     if (!opt.restore) closeStart();
+    var frame = frameOf(k, opt);
+    if (frame && !open.has(k)) { opt.pos = frame.pos; opt.w = frame.w; opt.h = frame.h; opt.max = frame.max; }
+    else if (frame) {
+      var fe = open.get(k).el;
+      fe.style.setProperty("--x", frame.pos[0] + "px"); fe.style.setProperty("--y", frame.pos[1] + "px");
+      fe.style.width = frame.w + "px"; fe.style.height = frame.h + "px";
+      if (fe.classList.contains("max") !== frame.max) { var fr = open.get(k); if (fr.toggleMax) fr.toggleMax(); }
+    }
     // A phone on its side (or any very short screen) has no room for a floating window: fill the workspace.
     if (!opt.restore && !open.has(k) && !PHONE() && workspaceHeight() < 440) opt.max = true;
     if (open.has(k)) {
@@ -1342,7 +1360,7 @@
     if (on && !v) o.btn.insertAdjacentHTML("beforeend", '<small class="vh" data-min> ' + (L.minimised || "") + "</small>");   /* not a span: the label span stays the only one */
     else if (!on && v) v.remove();
   }
-  function toBtn(k) { var o = open.get(k), r = o.btn.getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
+  function toBtn(k) { var o = open.get(k), r = (DOCK() && $("[data-wins]") || o.btn).getBoundingClientRect(); o.el.style.setProperty("--mx", r.left + "px"); o.el.style.setProperty("--my", r.top - 40 + "px"); }
   function minimize(k, fromHistory, byPointer) {
     var o = open.get(k); if (!o) return; toBtn(k);
     if (!fromHistory) windowControl(k);
@@ -1359,7 +1377,7 @@
       if (byPointer && t && !PHONE() && (o.el.contains(document.activeElement) || document.activeElement === document.body)) backToContent(open.get(t).el);
       else if (o.el.contains(document.activeElement) || document.activeElement === o.btn || document.activeElement === document.body) {
         // On a full strip the next app may have scrolled the old button out of view.
-        var target = PHONE() ? $("[data-home]") : t && tb.scrollWidth > tb.clientWidth ? open.get(t).btn : o.btn;
+        var target = DOCK() ? $("[data-home]") : t && tb.scrollWidth > tb.clientWidth ? open.get(t).btn : o.btn;
         target.focus({ preventScroll: true });
         if (target === o.btn) showTask(target);
       }
@@ -1578,7 +1596,7 @@
       else window.open(r.url, "_blank", "noopener");
     };
     /* phone: the bar's search button only shows while an app covers the launcher (main edition); otherwise focus returns to Home */
-    var searchTrigger = function () { if (!form) return sb; var m = $("[data-msearch]"); return m && m.getClientRects().length ? m : $("[data-home]"); };
+    var searchTrigger = function () { if (!form) return DOCK() && $("[data-msearch]") || sb; var m = $("[data-msearch]"); return m && m.getClientRects().length ? m : $("[data-home]"); };
     var go = function (r, keyboardLaunch) {
       if (!r) return;
       if (r.counter) { playSearchEgg("67"); return; }
@@ -1629,7 +1647,7 @@
   }
   bindSearch($("#smq"), $("#smres"), closeStart); bindSearch($("#hq"), $("#hres"));
   document.addEventListener("click", function (e) {
-    if (!sm.hidden && !e.target.closest("#startm,#startb")) closeStart();
+    if (!sm.hidden && !e.target.closest("#startm,#startb,[data-msearch]")) closeStart();
     var retryBlog = e.target.closest("[data-blog-retry]");
     if (retryBlog) { refreshReader(retryBlog.dataset.blogRetry); return; }
     var op = e.target.closest("[data-open]");
@@ -1720,7 +1738,7 @@
   function displaySettings() {
     const en=lang==="en", title=en?"Desktop settings":"Desktop anpassen";
     if (sm.contains(document.activeElement) || document.activeElement===document.body) {
-      (PHONE() ? $("[data-quick]") : sb)?.focus({preventScroll:true});
+      (DOCK() ? $("[data-quick]") : sb)?.focus({preventScroll:true});
     }
     const current=scene.dataset.paper;
     const choices=Object.assign({}, papers, current==="gallery" ? { gallery: en ? "Gallery picture" : "Galerie-Bild" } : {});
@@ -1837,10 +1855,84 @@
   };
   /* Keep focus in the initiating tap on the main site so iOS can open its keyboard. */
   var ms = $("[data-msearch]"); if (ms) ms.onclick = function () {
+    /* a phone on its side has no launcher field: the dock's Search opens the Start menu at its search field (T-76) */
+    if (!PHONE() && DOCK()) { if (sm.hidden) sb.click(); else { closeStart(); ms.focus(); } return; }
     showHome();
-    var focusSearch = function () { var q = $("#hq"); if (q) q.focus(); };
+    var focusSearch = function () { var q = $("#hq"); if (q) { q.focus(); q.scrollIntoView({ block: "nearest" }); } };
     if (OSNAV) setTimeout(focusSearch, 60); else focusSearch();
   };
+  /* on its side the Search slot opens the Start menu, so its name says so (the visible label stays "Suche"/"Search") */
+  if (ms && $("[data-wins]")) {
+    var msName = function () { if (!PHONE() && DOCK()) ms.setAttribute("aria-label", lang === "en" ? "Search – Start menu" : "Suche – Startmenü"); else ms.removeAttribute("aria-label"); };
+    msName(); var landMq = matchMedia(LANDQ); if (landMq.addEventListener) landMq.addEventListener("change", msName);
+  }
+  /* ---------- phone dock (T-76): a toolbar of four slots; Windows opens a sheet of the open windows ---------- */
+  var dockBar = $(".mbar[role=toolbar]"), winsBtn = $("[data-wins]");
+  function dockCount() {
+    if (!winsBtn) return;
+    var n = open.size, en = lang === "en", c = $("[data-wcount]", winsBtn);
+    c.textContent = n > 99 ? "99+" : String(n); c.hidden = !n;
+    winsBtn.setAttribute("aria-label", (en ? "Windows" : "Fenster") + (n ? ", " + n + (en ? " open" : " offen") : en ? ", none open" : ", keine offen"));
+  }
+  function winsRows() {
+    var en = lang === "en", top = topWindow(), out = "";
+    $$(".tbb", tb).forEach(function (btn) {   /* the task strip keeps the windows in opening order */
+      var k = null; open.forEach(function (o, key) { if (o.btn === btn) k = key; }); if (k === null) return;
+      var o = open.get(k), name = btn.title || o.title, icon = $("svg,img", btn), min = o.el.classList.contains("min");
+      out += '<li><button type="button" class="wgo" data-wgo="' + escH(k) + '"' + (k === top ? ' aria-current="true"' : "") + ">" + (icon ? icon.outerHTML : "") +
+        "<span>" + escH(name) + (min ? "<small>" + (en ? "minimised" : "minimiert") + "</small>" : k === top ? "<small>" + (en ? "in front" : "im Vordergrund") + "</small>" : "") + "</span></button>" +
+        '<button type="button" class="wx" data-wclose="' + escH(k) + '" aria-label="' + escH((en ? "Close " : "Schließen: ") + name) + '"><span aria-hidden="true">×</span></button></li>';
+    });
+    return out;
+  }
+  function winsSheet() {
+    var en = lang === "en", label = en ? "Open windows" : "Offene Fenster";
+    var s = sheet({ cls: "wsh", label: label, html: "<h2>" + label + "</h2>" +
+      '<ul class="wl" data-wlist>' + winsRows() + "</ul>" +
+      '<p class="wnone"' + (open.size ? " hidden" : "") + ">" + (en ? "No windows are open. Tap an icon on the home screen to open one." : "Gerade ist kein Fenster offen. Tippe auf dem Startbildschirm ein Symbol an.") + "</p>" +
+      '<div class="bot"><button type="button" class="xpbtn ghost" data-x>' + (en ? "Close" : "Schließen") + "</button></div>" });
+    var list = $("[data-wlist]", s);
+    if (!open.size) $("[data-x]", s).focus({ preventScroll: true });
+    else { var cur = $(".wgo[aria-current]", s); if (cur) cur.focus({ preventScroll: true }); }
+    s.addEventListener("click", function (e) {
+      var go = e.target.closest("[data-wgo]"), x = e.target.closest("[data-wclose]");
+      if (go) {
+        var k = go.dataset.wgo, o = open.get(k); sound.click(); closeSheet(); if (!o) return;
+        if (o.el.classList.contains("min")) restore(k);
+        focus(k); o.el.focus({ preventScroll: true });
+        return;
+      }
+      if (x) {
+        var key = x.dataset.wclose, li = x.closest("li"), next = li.nextElementSibling || li.previousElementSibling, nk = next && $(".wgo", next).dataset.wgo;
+        close(key);
+        list.innerHTML = winsRows(); $(".wnone", s).hidden = !!open.size;
+        var to = nk && $$(".wgo", list).filter(function (b) { return b.dataset.wgo === nk; })[0];
+        (to || $("[data-x]", s)).focus({ preventScroll: true });
+      }
+    });
+  }
+  if (winsBtn) {
+    winsBtn.onclick = function () { sound.click(); statusBalloon(false); winsSheet(); };
+    new MutationObserver(dockCount).observe(tb, { childList: true });
+    dockCount();
+  }
+  /* toolbar keys: one Tab stop, arrows move between the slots */
+  if (dockBar && winsBtn) {
+    var slots = $$(".dk", dockBar);
+    var rove = function (b) { slots.forEach(function (x) { x.tabIndex = x === b ? 0 : -1; }); };
+    rove(slots[0]);
+    dockBar.addEventListener("focusin", function (e) { var b = e.target.closest(".dk"); if (b) rove(b); });
+    dockBar.addEventListener("keydown", function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      var i = slots.indexOf(e.target.closest(".dk")), n = slots.length, to = null; if (i < 0) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") to = (i + 1) % n;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = (i + n - 1) % n;
+      else if (e.key === "Home") to = 0;
+      else if (e.key === "End") to = n - 1;
+      if (to === null) return;
+      e.preventDefault(); slots[to].focus();
+    });
+  }
   /* Phone: an open app covers the home screen, so its icons leave the Tab order (inert) until the app is minimized or closed. Home stays reachable. */
   function syncInert() { var ic = $(".dicons"); if (ic) ic.inert = !!(PHONE() && topWindow()); if (pet) pet.inert = !!(PHONE() && topWindow()); desk.classList.toggle("app-open", !!(PHONE() && topWindow())); }
   new MutationObserver(syncInert).observe(wins, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
@@ -1852,7 +1944,7 @@
     // A native picker can leave focus on body. Let the modal receive
     // its cancel event before the desktop handles any window shortcuts.
     if (e.defaultPrevented || e.isComposing || ((e.key === "Escape" || e.altKey) && $("dialog[open]"))) return;
-    if (e.key === "Escape") { if (tstb && !tstb.hidden) { e.preventDefault(); var fin = tstb.contains(document.activeElement) || document.activeElement === tst; statusBalloon(false); if (fin) statusBack(); return; } if (windowMenu) { e.preventDefault(); dismissWindowMenu(true); return; } if (!sm.hidden) { closeStart(); sb.focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
+    if (e.key === "Escape") { if (tstb && !tstb.hidden) { e.preventDefault(); var fin = tstb.contains(document.activeElement) || document.activeElement === tst; statusBalloon(false); if (fin) statusBack(); return; } if (windowMenu) { e.preventDefault(); dismissWindowMenu(true); return; } if (!sm.hidden) { closeStart(); (DOCK() && $("[data-msearch]") || sb).focus(); return; } var t = topWindow(); if (t && !desk.hidden) close(t); }
     if (windowKeys(e)) { e.preventDefault(); return; }
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "w" || e.key === "W" || (e.code === "KeyW" && !editable(e.target)))) { e.preventDefault(); cycleWindows(e.shiftKey ? -1 : 1); }
   });
@@ -1863,7 +1955,7 @@
   function syncTheme() { thm.setAttribute("aria-pressed", String(night())); R.toggleAttribute("data-night", night()); if (L.dayTip) thm.title = night() ? L.nightTip : L.dayTip; }
   thm.onclick = function () { var n = night() ? "summer-day" : "summer-night"; R.dataset.theme = n; try { localStorage.setItem("summer-theme", n); } catch (e) {} syncTheme(); sound.click(); savePref({ theme: n === "summer-night" ? "night" : "day" }); };
   syncTheme();
-  var tick = function () { var t = new Date().toLocaleTimeString(lang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); $("#clock").textContent = t; $("#mclock").textContent = t; var qc = $("[data-qclock]"); if (qc) qc.textContent = t;
+  var tick = function () { var t = new Date().toLocaleTimeString(lang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); $("#clock").textContent = t; $("#mclock").textContent = t; var qc = $("[data-qclock]"); if (qc) { qc.textContent = t; if (qb && L.quick && document.activeElement !== qb) qb.setAttribute("aria-label", t + " – " + L.quick); };   /* not while focused: a changing name is re-announced */
     /* the date as the clock's tooltip, in the visitor's local time like the clock itself (no timeZone) */
     var ck = $("#clock"); if (ck && !OSS) ck.title = new Date().toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
   tick(); setTimeout(function () { tick(); setInterval(tick, 60000); }, 60000 - (Date.now() % 60000));
@@ -1871,11 +1963,11 @@
   /* ---------- Nils' status: tray icon + XP balloon (the markup only exists when a status is set) ---------- */
   var tst = $("#tst"), tstb = $("#tstb"), hideT, pinned = false, quietFocus = false;   /* pinned: opened by a click or tap, so leaving with the mouse keeps it */
   /* after Escape or the close box, focus goes back to the icon (phone: the mini tray) without opening the balloon again */
-  function statusBack() { quietFocus = true; (PHONE() ? $("[data-quick]") : tst).focus({ preventScroll: true }); quietFocus = false; }
+  function statusBack() { quietFocus = true; (DOCK() ? $("[data-quick]") : tst).focus({ preventScroll: true }); quietFocus = false; }
   function statusBalloon(open, auto) {
     if (!tstb) return;
     clearTimeout(hideT);
-    var anchor = PHONE() ? $(".mme .mst") : tst;
+    var anchor = DOCK() ? $(".mme .mst") : tst;
     if (open && !anchor) open = false;
     tstb.hidden = !open; if (tst) tst.setAttribute("aria-expanded", String(open));
     if (!open) { pinned = false; return; }

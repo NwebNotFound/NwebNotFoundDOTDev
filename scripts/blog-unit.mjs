@@ -5,7 +5,18 @@
 // The API part runs against a real SQLite (node:sqlite) loaded with schema.sql behind a tiny D1 shim.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cleanPost, slugify, renderBody, publishProblem, localized, makeBlog } from "../src/blog.js";
+import { cleanPost, slugify, renderBody, publishProblem, localized, makeBlog, relatedPosts, detectLang, postTime } from "../src/blog.js";
+
+// ---- related posts (T-100): same category and shared tags first, then the newest; never the post itself ----
+{
+  const row = (slug, category, tags, t) => ({ slug, category, tags: JSON.stringify(tags), title_de: slug.toUpperCase(), title_en: null, summary_de: "", body_en: "", de_len: 1200, en_len: null, published_at: t, cover: null });
+  const all = [row("e", "musik", [], 5), row("d", "bauen", ["holz"], 4), row("c", "notizen", ["holz", "dach"], 3), row("b", "server", [], 2), row("a", "bauen", [], 1)];
+  const me = row("x", "bauen", ["holz", "dach"], 6);
+  assert.deepEqual(relatedPosts(me, [me, ...all], "de").map((r) => r.slug), ["d", "c", "a"], "category + tag, then two tags, then category");
+  assert.deepEqual(relatedPosts(row("y", "notizen", [], 0), all, "de", 2).map((r) => r.slug), ["e", "d"], "no match: the newest");
+  assert.equal(relatedPosts(me, [me], "de").length, 0);
+  assert.equal(relatedPosts(me, all, "en")[0].title, "D", "English list falls back to the German title");
+}
 
 // ---- pure helpers ----
 assert.equal(slugify("Über Häuser & Bäume!"), "ueber-haeuser-baeume");
@@ -41,6 +52,24 @@ assert.ok(r.html.includes('href="https://example.com"') && r.html.includes("&lt;
 assert.deepEqual(r.toc.map((h) => h.id), ["h-script-alert-1-script-titel", "h-zwei", "h-zwei-2"]);
 assert.ok(r.toc.every((h) => /^h-[a-z0-9-]+$/.test(h.id)) && r.toc[0].text === "<script>alert(1)</script> Titel");
 assert.equal(localized({ title_de: "D", body_de: "d", title_en: "E", body_en: "  ", tags: "[]" }, "en").lang, "de", "EN only with an EN body");
+
+// The language of a text follows the words, not the column it is stored in (an English text in a German field is English).
+const ENGLISH = "Well, there are a lot of reasons why I can't seem to finish my projects. Some of them are ideas that are way too big, and getting distracted by other things. You can always come back and improve it later, and that is what this is about.";
+const GERMAN = "Es gibt eine Menge Gründe, warum ich meine Projekte nicht fertig bekomme. Ein Teil davon ist, dass die Ideen viel zu groß sind und ich mich mit anderen Dingen ablenke. Du kannst später immer wieder zurückkommen und es besser machen, und darum geht es hier.";
+assert.equal(detectLang(ENGLISH), "en"); assert.equal(detectLang(GERMAN, "en"), "de");
+assert.equal(detectLang("Kurz.", "en"), "en", "too short: the fallback"); assert.equal(detectLang("", "de"), "de");
+assert.equal(detectLang("```\nthe and of to that you with are this\n```\n" + GERMAN), "de", "code fences are ignored");
+assert.equal(localized({ title_de: "T", body_de: ENGLISH, tags: "[]", status: "published", published_at: 5 }, "de").text_lang, "en", "English text in the German field");
+assert.equal(localized({ title_de: "T", body_de: GERMAN, title_en: "E", body_en: ENGLISH, tags: "[]" }, "en").text_lang, "en");
+assert.equal(localized({ title_de: "T", body_de: "kurz", tags: "[]" }, "de").text_lang, "de");
+// A published post always has a time: published, else last change, else creation. A draft keeps what it has.
+assert.equal(postTime({ published_at: 7, updated_at: 9, created_at: 3 }), 7);
+assert.equal(postTime({ published_at: null, updated_at: 9, created_at: 3 }), 3);
+assert.equal(postTime({ published_at: null, updated_at: 9 }), 9);
+assert.equal(postTime({ published_at: 0, updated_at: 0, created_at: 3 }), 3);
+assert.equal(postTime({}), null);
+assert.equal(localized({ title_de: "T", tags: "[]", status: "published", published_at: null, updated_at: 9, created_at: 4 }, "de").published_at, 4);
+assert.equal(localized({ title_de: "T", tags: "[]", status: "draft", published_at: null, updated_at: 9 }, "de").published_at, null);
 
 // ---- API against SQLite ----
 let sqlite = null;
@@ -137,7 +166,47 @@ if (sqlite) {
   // RSS: well-formed enough, escaped title, sanitised body inside CDATA.
   const feed = await (await B.page("/blog/feed.xml", new Request("https://nwebnotfound.dev/blog/feed.xml"), env, new URL("https://nwebnotfound.dev/blog/feed.xml"), "de")).text();
   assert.ok(feed.startsWith("<?xml") && feed.includes("<title>Mein Haus &lt;b&gt;</title>") && feed.includes("https://nwebnotfound.dev/blog/mein-haus-b") && !feed.includes("<script>x"));
+  // The feed never prints "null": every item has a usable date, English text says it is English, GUIDs stay.
+  // (Bug 18 Dec: the date was fed to a day-only formatter and came out as <pubDate>null</pubDate> for every post.)
+  { const feedDate = (t, slug) => new RegExp(`<guid isPermaLink="true">https://nwebnotfound\\.dev/${slug}</guid>\\s*<pubDate>([^<]+)</pubDate>`).exec(t)?.[1];
+    const first = db.prepare("SELECT published_at FROM blog_posts WHERE slug = 'mein-haus-b'").get().published_at;
+    db.prepare("INSERT INTO blog_posts (id, slug, status, category, tags, title_de, body_de, created_at, updated_at, published_at) VALUES ('nodate', 'ohne-datum', 'published', 'notizen', '[]', 'Ohne Datum', ?, 1797197371443, 1797199999999, NULL), ('eng', 'english-text', 'published', 'notizen', '[]', 'English text', ?, 1000, 2000, 1797197305870)").run(GERMAN, ENGLISH);
+    const raw = (path, lang = "de") => B.page("/blog/feed.xml", new Request("https://nwebnotfound.dev" + path), env, new URL("https://nwebnotfound.dev" + path), lang).then((r) => r.text());
+    const f = await raw("/blog/feed.xml"), fe = await raw("/en/blog/feed.xml", "en");
+    assert.ok(!/null|undefined|NaN|Invalid/.test(f.replace(/<description><!\[CDATA\[[\s\S]*?\]\]><\/description>/g, "")), "no null in the feed");
+    assert.equal(feedDate(f, "blog/ohne-datum"), "Sun, 13 Dec 2026 21:29:31 GMT", "no publication date: the creation time, not the last edit");
+    assert.equal(feedDate(f, "blog/english-text"), "Sun, 13 Dec 2026 21:28:25 GMT");
+    assert.equal(feedDate(f, "blog/mein-haus-b"), new Date(first).toUTCString(), "a dated post keeps its time");
+    assert.equal(feedDate(fe, "en/blog/english-text"), "Sun, 13 Dec 2026 21:28:25 GMT");
+    assert.match(f.split("<item>").find((i) => i.includes("english-text")), /<dc:language>en<\/dc:language>/, "English text in the German field is English");
+    assert.match(f.split("<item>").find((i) => i.includes("ohne-datum")), /<dc:language>de<\/dc:language>/);
+    assert.match(f, /<language>de<\/language>/); assert.match(fe, /<language>en<\/language>/);
+    assert.ok(f.indexOf("english-text") < f.indexOf("mein-haus-b") || first > 1797197305870, "newest first");
+    db.exec("DELETE FROM blog_posts WHERE id IN ('nodate', 'eng')"); }
   // Public pages escape everything.
+  // Reader data (T-100): Older/Newer and "Read next" come from the published list only, never a draft or the post itself.
+  {
+    const pubSlugs = (await call("GET", "/api/blog")).j.posts.map((p) => p.slug);
+    const r = await B.os.post(new Request("https://nwebnotfound.dev/blog/mein-haus-b"), env, "mein-haus-b", null, "de");
+    assert.ok(r && Array.isArray(r.related) && r.related.every((x) => x.slug !== "mein-haus-b" && pubSlugs.includes(x.slug)), "related: published others only");
+    assert.ok(!r.older || pubSlugs.includes(r.older.slug));
+    const pv2 = await B.os.post(new Request("https://nwebnotfound.dev/blog/x"), env, "mein-haus-b", null, "de");
+    assert.equal(pv2.related.length, r.related.length);
+  }
+  // Older past the 50-post list cap: the 50th newest still links to the 51st (review of T-100).
+  {
+    const ins = db.prepare("INSERT INTO blog_posts (id, slug, status, category, title_de, body_de, created_at, updated_at, published_at) VALUES (?, ?, 'published', 'notizen', ?, 'b', 1, 1, ?)");
+    for (let i = 0; i < 60; i++) ins.run(`cap-${i}`, `cap-${i}`, `Cap ${i}`, 10 + i);
+    const list = (await call("GET", "/api/blog")).j.posts.map((p) => p.slug);
+    assert.equal(list.length, 50);
+    const edge = list.at(-1), n = Number(edge.slice(4));
+    const r = await B.os.post(new Request(`https://nwebnotfound.dev/blog/${edge}`), env, edge, null, "de");
+    assert.equal(r.older && r.older.slug, `cap-${n - 1}`, "older past the list cap");
+    assert.equal(r.newer && r.newer.slug, `cap-${n + 1}`);
+    const last = await B.os.post(new Request("https://nwebnotfound.dev/blog/cap-0"), env, "cap-0", null, "de");
+    assert.equal(last.older, null, "the oldest post has no Older");
+    db.exec("DELETE FROM blog_posts WHERE id LIKE 'cap-%'");
+  }
   const lp = await page("/blog?q=%3Cscript%3E");
   assert.ok(lp.s === 200 && !lp.t.includes("<script>") && lp.t.includes("&lt;script&gt;"));
 }

@@ -12,7 +12,7 @@ import { renderMarkdown } from "./markdown.js";
 import { WIKI } from "./mc-hub.js";
 import { blogCoverPath } from "./blog-cover.js";
 import { SHARE } from "./share.js";
-import { badgeNames, FEED_URL, trophy, music, trash, soon, ic2 } from "./nwebos-apps.js";
+import { badgeNames, FEED_URL, trophy, music, trash, soon, ic2, catName as blogSection } from "./nwebos-apps.js";
 import { isProjectHref } from "./admin.js";
 
 export const MAIN_HOST = "nwebnotfound.dev";
@@ -45,16 +45,16 @@ const icon = (k, size) => k === "cardbound" ? gameIcon(size) : k === "minecraft"
  * still lead to their current page (blog, music, writing) or the MC site until the apps PR.
  */
 export const APPS = [
-  { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 506, win: true, inline: true },
+  { k: "about", path: "/about", de: "Über mich", en: "About me", w: 492, h: 640, win: true, inline: true },
   { k: "portfolio", path: "/portfolio", de: "Projekte", en: "Projects", w: 640, h: 680, win: true, inline: true },
-  { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 780, h: 520, x: 200, y: 40, win: true },
+  { k: "blog", path: "/blog", de: "Blog", en: "Blog", w: 820, h: 600, x: 200, y: 30, win: true },
   { k: "music", path: "/music", de: "Musik", en: "Music", w: 900, h: 646, x: 190, y: 60, win: true, inline: true, module: "/design/nwebos-studio.js" },
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 546, x: 300, y: 50, win: true },
   // Gallery (T-99, src/gallery.js): Explorer folders and a picture viewer. /gallery/<folder>[/<picture>] is the same window.
   { k: "gallery", path: "/gallery", re: /^\/gallery\/([a-z0-9][a-z0-9-]{0,39})(?:\/([a-z0-9][a-z0-9-]{0,79}))?$/, de: "Galerie", en: "Gallery", w: 900, h: 620, x: 160, y: 30, win: true, module: "/design/nwebos-gallery.js", keywords: "galerie gallery bilder pictures fotos art kunst artwork wallpaper hintergrund pixel pixel-art illustration" },
   // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
   // redirect to it (worker.js), so old links, feeds and bookmarks land on the matching tab.
-  { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
+  { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|minecraft|pixelwall|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", short: "Minecraft", href: `https://${MC_HOST}/` },
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 366, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },
@@ -69,7 +69,7 @@ export const EXTRA = [
   // Verwaltung (mockups/nwebos/apps/admin): admin only, checked by the worker on every request; client
   // public/design/nwebos-admin.js on /api/admin. /admin/<section>[/<id>|/new] opens that view.
   { k: "admin", icon: "admin", re: /^\/admin(?:\/(home|projects|changelog|guestbook|writing|series|studio|gallery)(?:\/(\d{1,9}|new))?)?$/, de: "Verwaltung", en: "Admin", w: 980, h: 666, x: 150, y: 24, module: "/design/nwebos-admin.js" },
-  { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 586, x: 240, y: 30 },
+  { k: "blog-post", icon: "blog", re: /^\/blog\/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)$/, de: "Beitrag", en: "Post", w: 820, h: 600, x: 200, y: 30 },
   // One news entry as an article (src/nwebos-apps.js newsPost): what an RSS item links to. The worker resolves the ID
   // against the public timeline; percent-encoded slugs name entries without a permanent ID.
   { k: "chirp-post", icon: "chirp", re: /^\/chirp\/post\/((?:[\w.:-]|%[0-9A-Fa-f]{2}){1,240})$/, de: "Chirp-Beitrag", en: "Chirp post", w: 620, h: 600, x: 300, y: 28 },
@@ -96,6 +96,7 @@ const T = {
     minimize: "Minimieren", maximize: "Maximieren", restoreWin: "Wiederherstellen", close: "Schließen", back: "Zurück", menu: ["Datei", "Bearbeiten", "Ansicht", "Hilfe"],
     signInDiscord: "Anmelden mit Discord", dayTip: "Tag · klicken für Nacht", nightTip: "Nacht · klicken für Tag", sndOn: "Ton an", sndOff: "Ton aus", minimised: "(minimiert)",
     stName: "Nils: ", stSince: "seit", stMore: "Ansehen ›", stClose: "Hinweis schließen", quick: "Schnellmenü: Konto, Tag/Nacht, Ton, Sprache",
+    dock: "Taskleiste", dkWins: "Fenster", dkSearch: "Suche",
   },
   en: {
     skip: "Skip to content", boot: "Click or press a key to skip",
@@ -109,6 +110,7 @@ const T = {
     minimize: "Minimise", maximize: "Maximise", restoreWin: "Restore", close: "Close", back: "Back", menu: ["File", "Edit", "View", "Help"],
     signInDiscord: "Sign in with Discord", dayTip: "Day · click for night", nightTip: "Night · click for day", sndOn: "Sound on", sndOff: "Sound off", minimised: "(minimised)",
     stName: "Nils: ", stSince: "since", stMore: "Take a look ›", stClose: "Close notice", quick: "Quick menu: account, day/night, sound, language",
+    dock: "Taskbar", dkWins: "Windows", dkSearch: "Search",
   },
 };
 
@@ -159,7 +161,7 @@ function about(lang, site) {
   // Only update the original seed introduction. Handwritten text in the editor wins.
   const lead = hero.lead === DEFAULT_BLOCKS["home.hero"][L].lead && hero.name === "Nils"
     ? (de ? "Auf diesem Desktop sammle ich meine Musik, meine Geschichten und die Projekte, an denen ich gerade bastle." :
-      "I made this little desktop for my music, my stories and the projects I’m still tinkering with.")
+      "On this desktop I collect my music, my stories and the projects I’m tinkering with right now.")
     : hero.lead;
   const decor = { site:"portfolio", music:"music", text:"book", heart:"heart", game:"mines", server:"minecraft" };
   const rows = facts.rows.map((r) => {
@@ -171,8 +173,31 @@ function about(lang, site) {
 <p>${esc(unmark(lead))}</p>
 </div></div>
 <dl class="props">${rows}<dt>${ic("profile",20)}${de ? "Im Netz" : "Find me"}</dt><dd class="about-links"><a href="${GITHUB}" target="_blank" rel="noopener">GitHub${external}</a><a href="${X}" target="_blank" rel="noopener">X${external}</a></dd></dl>${more && more.md ? `<div class="pad about-md">${renderMarkdown(more.md)}</div>` : ""}
-<div class="about-open"><a class="xpbtn about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 20)}${de ? "Meine Projekte" : "View my projects"}</a>
-<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div></div>`;
+<div class="about-open"><a class="xpbtn about-projects" href="${href(lang, "/portfolio")}" data-open="portfolio">${ic("portfolio", 20)}${de ? "Meine Projekte" : "My projects"}</a>
+<a class="xpbtn about-chirp" href="${href(lang, "/chirp")}" data-open="chirp">${ic("chirp", 20)}Chirp</a>
+<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${ic("guestbook", 20)}${de ? "Gästebuch" : "Guestbook"}</a></div>
+${aboutNow(lang, site)}</div>`;
+}
+/* About me, "what's going on": only what the site already publishes. Projects come from the Projects folder (live and
+   in-progress rows), new releases from the public timeline (blog, music, library) when the page has read it (the desktop
+   and /about); elsewhere the section points to Chirp. Nothing here is written for Nils. */
+const RECENT_ICON = { blog: "blog", music: "music", stories: "writing" };
+const RECENT_KIND = { blog: ["Blog", "Blog"], music: ["Musik", "Music"], stories: ["Bibliothek", "Library"] };
+function aboutNow(lang, site) {
+  const de = lang !== "en", i = de ? 0 : 1;
+  const projects = projectRows(site?.projects, lang, false, site?.liveAreas || new Set())
+    .filter(([, , status, , , url]) => ["live", "neu", "open"].includes(status) && url !== "/about" && isProjectHref(url)).slice(0, 4);
+  const pr = projects.map(([k, t, s, , , url]) => {
+    const app = ALL.find((a) => a.path === url), state = (STATUS_LABEL[s] || STATUS_LABEL.idee)[i];
+    return `<li><a href="${esc(app ? href(lang, url) : url)}"${app ? ` data-open="${app.k}"` : ` target="_blank" rel="noopener"`}>${icon(k === "portfolio" && url === "/pixelwand" ? "soon" : k, 20)}<span>${esc(t)}</span><em class="st ${STATE_CLASS[s] || "idee"}">${esc(state)}</em></a></li>`;
+  }).join("");
+  const day = (ms) => new Date(ms).toLocaleDateString(de ? "de-DE" : "en-GB", { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric" });
+  const recent = (site?.recent || []).filter((r) => RECENT_ICON[r.area] && /^\/(?:en\/)?(?:blog\/|music\?|writing\/)/.test(r.href)).slice(0, 4).map((r) =>
+    `<li><a href="${esc(r.href)}">${ic(RECENT_ICON[r.area], 20)}<span><b>${esc(r.title)}</b><small>${esc(RECENT_KIND[r.area][i])} · <time datetime="${new Date(r.published_at).toISOString().slice(0, 10)}">${esc(day(r.published_at))}</time></small></span></a></li>`).join("");
+  const more = `<a class="lnk about-more" href="${href(lang, "/chirp")}?f=reading" data-open="chirp">${de ? "Alles Neue in Chirp" : "Everything new in Chirp"} ›</a>`;
+  if (!pr && !recent) return `<div class="about-now"><p class="about-more-only">${more}</p></div>`;
+  return `<div class="about-now">${pr ? `<section><h2>${ic("portfolio", 16)}${de ? "Gerade dran" : "Working on"}</h2><ul class="about-list">${pr}</ul></section>` : ""}
+<section><h2>${ic("chirp", 16)}${de ? "Neu erschienen" : "Recently published"}</h2>${recent ? `<ul class="about-list">${recent}</ul>` : ""}<p>${more}</p></section></div>`;
 }
 
 /* The public rows come from D1. PROJ is used on a fresh, unseeded database. */
@@ -262,8 +287,10 @@ function searchIndex(lang, admin = false, pixelwand = false, game = null) {
     ...WIKI.map((w) => ({ t: `Wiki: ${w.title}`, d: `${MC_HOST}/wiki · ${t.newTab}`, url: `${mc}/wiki/${w.slug}`, ic: "minecraft", kw: `wiki minecraft ${w.sum || ""}` })),
     { t: "GitHub · NwebNotFound", d: t.newTab, url: GITHUB, ic: "portfolio", kw: "github code" }];
 }
-export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null, news = null, gallery = null } = {}) {
+export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey = "", content: extra = {}, title: winTitle = "", status = 200, oneLang = "", article = null, site = null, admin = false, owner = false, pixelwand = false, profile = null, news = null, gallery = null, doc = false } = {}) {
   lang = lang === "en" ? "en" : "de";
+  // `doc`: a published blog post served as a document (like a news article), see blogDocument.
+  const blogDoc = doc && app === "blog-post" && article?.status === "published";
   const t = T[lang];
   const cur = ALL.find((a) => a.k === app) || null;
   const curTitle = winTitle || (cur ? cur[lang] : "");
@@ -288,7 +315,7 @@ export function nwebosPage({ lang = "de", app = "", path: curPath = "", sitekey 
     // A news article is one entry and nothing else, also for a reader's article view and without JS: the desktop's other
     // windows stay in the page for the shell (it copies their contents into windows) but are hidden.
     // Its own heading is the article's h1, so the no-JS window heading would only repeat it (and read as a second title).
-    const aside = app === "chirp-post" && !isCur ? " hidden" : "", ownHead = a.k === "chirp-post" ? " hidden" : "";
+    const asDoc = app === "chirp-post" || blogDoc, aside = asDoc && !isCur ? " hidden" : "", ownHead = asDoc && isCur ? " hidden" : "";
     return `<section class="app"${aside}${isCur && profile ? ` data-sub="/@${profile.handle}"` : ""}${a.k === "admin" && owner ? " data-owner" + (pixelwand === "public" ? " data-pixel-admin" : "") : ""} id="app-${a.k}" data-app="${a.k}" data-path="${esc(p)}"${edit ? ` data-edit="${esc(href(lang, edit))}"` : ""}${module ? ` data-module="${esc(module)}?v=${AV}"` : ""} data-title-de="${esc(isCur && winTitle ? winTitle : a.de)}" data-title-en="${esc(isCur && winTitle ? winTitle : a.en)}" data-w="${w}" data-h="${h}"${x != null ? ` data-x="${x}" data-y="${y}"` : ""}${a.menu ? ` data-menu="${a.menu}"` : ""}${a.icon ? ` data-icon="${a.icon}"` : ""} aria-labelledby="h-${a.k}"><h2 class="nojs-h" id="h-${a.k}"${ownHead}>${esc(tt)}</h2>${content[a.k] ?? ""}</section>`; };
   const sections = ordered.filter((a) => content[a.k] !== undefined).map(sec).join("\n");
   // routes the shell may open without a full page load (fetches their section from the address)
@@ -339,6 +366,8 @@ ${pic.width ? `<meta property="og:image:width" content="${Number(pic.width)}"><m
     !post ? "" : `<meta property="og:type" content="article"><meta name="author" content="Nils">
 ${post.published_at ? `<meta property="article:published_time" content="${new Date(post.published_at).toISOString()}">` : ""}
 <meta property="og:url" content="https://${MAIN_HOST}/${post.lang === "en" ? "en" : "de"}/blog/${encodeURIComponent(post.slug)}">
+<meta property="og:locale" content="${(post.text_lang || post.lang) === "en" ? "en_GB" : "de_DE"}">${post.updated_at ? `<meta property="article:modified_time" content="${new Date(post.updated_at).toISOString()}">` : ""}
+<meta property="article:author" content="Nils">${post.category && post.category !== "notizen" ? `<meta property="article:section" content="${esc(blogSection(post.category, post.lang))}">` : ""}${(post.tags || []).map((g) => `<meta property="article:tag" content="${esc(g)}">`).join("")}
 ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${esc(blogCoverPath(post))}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="${Number(post.cover.width)}"><meta property="og:image:height" content="${Number(post.cover.height)}">
@@ -362,6 +391,8 @@ ${profile ? `<link rel="alternate" type="application/rss+xml" title="${esc(profi
   // A news article (/chirp/post/<id>) is what an RSS item opens: a plain document a reader view converts (Safari, Feeeed,
   // Readability), in the NwebOS look, with the ways back to the desktop and Chirp. Not the desktop shell.
   if (item) return newsDocument({ lang, meta, item, path, oneLang, section: sec(cur) });
+  // A published blog post is the same kind of page: an article a reader view converts, with a way into the desktop.
+  if (blogDoc) return blogDocument({ lang, meta, post, path, section: sec(cur) });
   return `<!doctype html>
 <html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${meta}
@@ -390,7 +421,7 @@ ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}
 <div class="smbot"><nav class="lang" data-lang="${lang}" aria-label="${t.lang}"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${lang === "de" ? ' aria-current="true"' : ""}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a></nav><button type="button" data-egg="logout">${t.logout}</button><button type="button" data-egg="shutdown" class="sd">${t.shutdown}</button></div></div>
 <footer class="task"><button id="startb" type="button" aria-expanded="false" aria-controls="startm" aria-label="NwebOS – ${t.start}">${ic("cat", 22)}<span>NwebOS</span></button><div id="tbtns" role="tablist" aria-label="${t.openWins}"></div>
 <div class="tray"><div class="nfy">${stBtn}<button id="thm" type="button" aria-label="${t.theme}" aria-pressed="false">${trayIc("tray-sun", "t-sun")}${trayIc("tray-moon", "t-moon")}</button><button id="snd" type="button" aria-pressed="true" aria-label="${t.sound}">${trayIc("tray-vol", "s-on")}${trayIc("tray-mute", "s-off")}</button><a class="tacct" href="${esc(href(lang, "/profile"))}" data-open="profile" data-tacct aria-label="${lang === "en" ? "Sign in" : "Anmelden"}" title="${t.signInDiscord}"><span class="tguest">${ic("tray-guest")}</span></a><time id="clock"></time></div></div>
-${stBalloon}<nav class="mbar" aria-label="NwebOS"><button type="button" data-home aria-label="NwebOS – ${t.home}">${ic("cat", 22)}<span>NwebOS</span></button><span id="mtitle">NwebOS</span><button type="button" class="msrch" data-msearch aria-label="${t.search}">${ic2("search")}</button><button type="button" class="mme" data-quick aria-haspopup="dialog" aria-label="${t.quick}">${st ? `<span class="mst">${ic(st.ic)}</span>` : ""}${trayIc("tray-sun", "t-sun")}${trayIc("tray-moon", "t-moon")}${trayIc("tray-vol", "s-on")}${trayIc("tray-mute", "s-off")}<b class="mlang" aria-hidden="true">${lang.toUpperCase()}</b><span class="tguest">${ic("tray-guest")}</span><span class="mav"><img alt="" src="data:," width="20" height="20" data-qav></span><time data-qclock></time></button><time id="mclock"></time></nav></footer></div>
+${stBalloon}<div class="mbar" role="toolbar" aria-label="${t.dock}"><button type="button" class="dk" data-home aria-label="Start – ${t.home}">${ic("cat", 32)}<span class="dl">Start</span></button><button type="button" class="dk" data-wins aria-haspopup="dialog" aria-label="${t.dkWins}">${ic("tray-wins", 32)}<b class="dct" data-wcount hidden></b><span class="dl">${t.dkWins}</span></button><button type="button" class="dk msrch" data-msearch>${ic("tray-find", 32)}<span class="dl">${t.dkSearch}</span></button><button type="button" class="dk mme" data-quick aria-haspopup="dialog" aria-label="${t.quick}">${st ? `<span class="mst">${ic(st.ic)}</span>` : ""}<span class="tguest">${ic("tray-guest", 32)}</span><span class="mav"><img alt="" src="data:," width="32" height="32" data-qav></span><time class="dl" data-qclock></time></button><span id="mtitle" hidden>NwebOS</span><time id="mclock" hidden></time></div></footer></div>
 <main id="apps">${sections}</main>${tpl}<template id="ic-awards">${trophy()}</template>${admQ}
 <script type="application/json" id="os-l">${JSON.stringify(L).replace(/</g, "\\u003c")}</script>
 <noscript><p class="nojs-note">${t.nojs}</p></noscript>
@@ -404,27 +435,53 @@ ${stBalloon}<nav class="mbar" aria-label="NwebOS"><button type="button" data-hom
  * The article stays in `#apps > section.app` (data-app="chirp-post"), so the shell can still open it as a window.
  */
 function newsDocument({ lang, meta, item, path, oneLang, section }) {
-  const en = lang === "en", url = `https://${MAIN_HOST}${href(oneLang || lang, path)}`;
+  const url = `https://${MAIN_HOST}${href(oneLang || lang, path)}`;
   const ld = { "@context": "https://schema.org", "@type": "NewsArticle", headline: item.title, description: item.desc, inLanguage: lang,
     image: [`https://${MAIN_HOST}/design/share/${item.card || "chirp"}-${lang}.jpg`], datePublished: item.published, dateModified: item.published,
     author: { "@type": "Organization", name: item.author, ...(item.authorPath ? { url: `https://${MAIN_HOST}${item.authorPath}` } : {}) },
     publisher: { "@type": "Organization", name: "NwebNotFound", url: `https://${MAIN_HOST}/`, logo: { "@type": "ImageObject", url: `https://${MAIN_HOST}/design/desktop/cat-180.png` } },
     mainEntityOfPage: url };
-  const chirp = href(lang, "/chirp"), desk = `${chirp}?post=${encodeURIComponent(item.id || "")}`;
+  const chirp = href(lang, "/chirp");
+  return articleDocument({ lang, meta, ld, path, section, extra: `<meta property="article:section" content="${esc(item.section || "Chirp")}"><meta property="article:author" content="${esc(item.author)}">`,
+    app: { icon: "chirp", name: "Chirp", href: chirp }, desk: `${chirp}?post=${encodeURIComponent(item.id || "")}`,
+    rss: { href: `${lang === "en" ? "/en" : ""}/changelog/feed.xml`, de: "Neuigkeiten als RSS", en: "What’s new as RSS" } });
+}
+
+/**
+ * A published blog post (/blog/<slug>) as a document, the same way: one article with h1, byline, time, cover and body,
+ * BlogPosting JSON-LD, and a way into the desktop (`?view=desktop` serves the reader window page, which the shell also
+ * fetches). A reader view shows the post like any blog; the language of the text is the language of the page.
+ */
+function blogDocument({ lang, meta, post, path, section }) {
+  const tl = (post.text_lang || post.lang) === "en" ? "en" : "de", url = `https://${MAIN_HOST}${href(post.lang === "en" ? "en" : "de", path)}`;
+  const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title, description: post.summary || undefined, inLanguage: tl, ...(post.cover?.key ? { image: [`https://${MAIN_HOST}${blogCoverPath(post)}`] } : {}),
+    ...(post.published_at ? { datePublished: new Date(post.published_at).toISOString() } : {}),
+    ...(post.updated_at || post.published_at ? { dateModified: new Date(post.updated_at || post.published_at).toISOString() } : {}),
+    author: { "@type": "Person", name: "Nils", url: `https://${MAIN_HOST}${href(lang, "/about")}` },
+    publisher: { "@type": "Organization", name: "NwebNotFound", url: `https://${MAIN_HOST}/`, logo: { "@type": "ImageObject", url: `https://${MAIN_HOST}/design/desktop/cat-180.png` } },
+    ...(post.category && post.category !== "notizen" ? { articleSection: blogSection(post.category, post.lang) } : {}), ...(post.tags?.length ? { keywords: post.tags.join(", ") } : {}), mainEntityOfPage: url };
+  return articleDocument({ lang, htmlLang: tl, meta, ld, path, section, extra: "",
+    app: { icon: "blog", name: "Blog", href: href(lang, "/blog") }, desk: `${href(lang, path)}?view=desktop`,
+    rss: { href: href(lang, "/blog/feed.xml"), de: "Blog als RSS", en: "Blog as RSS" } });
+}
+
+/** The shared document frame of newsDocument and blogDocument: bar, one Luna window with the article, ways back. */
+function articleDocument({ lang, htmlLang = lang, meta, ld, path, section, extra, app, desk, rss }) {
+  const en = lang === "en";
   return `<!doctype html>
-<html lang="${lang}" class="no-js nwebos ndoc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${htmlLang}" class="no-js nwebos ndoc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${meta}
-<meta property="article:section" content="${esc(item.section || "Chirp")}"><meta property="article:author" content="${esc(item.author)}">
+${extra}
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="stylesheet" href="/design/nwebos-article.css?v=${AV}">
 </head><body class="ndoc">
-<a class="skip" href="#cp-title">${en ? "Skip to the article" : "Zum Artikel springen"}</a>
-<header class="nd-bar"><a class="nd-home" href="${href(lang, "/")}">${ic("cat", 22)}<span><b>Nweb</b>OS</span></a>
-<nav class="nd-nav" aria-label="NwebOS"><a href="${chirp}">${ic("chirp", 16)}<span>Chirp</span></a><span class="nd-lang"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${en ? "" : ' aria-current="true"'}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${en ? ' aria-current="true"' : ""}>EN</a></span></nav></header>
-<div class="nd-win"><div class="nd-tb" aria-hidden="true">${ic("chirp", 16)}<span>Chirp</span></div>
+<a class="skip" href="#cp-title" lang="${lang}">${en ? "Skip to the article" : "Zum Artikel springen"}</a>
+<header class="nd-bar" lang="${lang}"><a class="nd-home" href="${href(lang, "/")}">${ic("cat", 22)}<span><b>Nweb</b>OS</span></a>
+<nav class="nd-nav" aria-label="NwebOS"><a href="${app.href}">${ic(app.icon, 16)}<span>${app.name}</span></a><span class="nd-lang"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${en ? "" : ' aria-current="true"'}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${en ? ' aria-current="true"' : ""}>EN</a></span></nav></header>
+<div class="nd-win"><div class="nd-tb" aria-hidden="true">${ic(app.icon, 16)}<span>${app.name}</span></div>
 <main id="apps" class="nd-main">${section}</main></div>
-<footer class="nd-foot"><a class="nd-btn" href="${esc(desk)}">${ic("cat", 16)}<span>${en ? "Open in the NwebOS desktop" : "Im NwebOS-Desktop öffnen"}</span></a>
-<a class="nd-rss" href="${en ? "/en" : ""}/changelog/feed.xml">${en ? "What’s new as RSS" : "Neuigkeiten als RSS"}</a></footer>
+<footer class="nd-foot" lang="${lang}"><a class="nd-btn" href="${esc(desk)}">${ic("cat", 16)}<span>${en ? "Open in the NwebOS desktop" : "Im NwebOS-Desktop öffnen"}</span></a>
+<a class="nd-rss" href="${rss.href}">${rss[lang]}</a></footer>
 </body></html>`;
 }
 
