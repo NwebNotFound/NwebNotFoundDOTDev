@@ -363,7 +363,7 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [],
       + `<p><small>${x([by(e), typeOf(e)].filter(Boolean).join(" · "))}</small></p>`
       + paras(e.text).map((p) => `<p>${x(p)}</p>`).join("")
       + (pr ? `<p><a href="${x(e.pr)}">GitHub #${pr[1]}</a></p>` : "")
-      + `<p><a href="${x(url)}">${e.game ? "Read on Card Bound" : de ? "Weiterlesen" : "Read more"}</a></p>`;
+      + `<p><a href="${x(url)}">${e.game ? (de ? "Auf Card Bound weiterlesen" : "Read on Card Bound") : de ? "Weiterlesen" : "Read more"}</a></p>`;
   };
   const media = (image) => { if (!image) return ""; const size = image.native === false ? "" : ` width="${image.width}" height="${image.height}"`;
     return `<media:content url="${x(image.url)}" medium="image" type="${image.type}"${size}/><media:thumbnail url="${x(image.url)}"${size}/>`; };

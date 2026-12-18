@@ -1170,7 +1170,9 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     // changelog rows (read fresh, as the feeds do), other IDs the publications too. No query of its own.
     const id = safeDecode(route.m[1]);
     const release = id && /^(?:release-\d{1,9}|\d{4}-\d\d-\d\d-.*)$/.test(id);
-    const found = !id ? null : release
+    // Only the shapes the timeline gives its entries reach the publication queries: anything else is a 404 at once.
+    const known = release || (id && /^(?:(?:blog|music|stories)-[a-z0-9][a-z0-9-]{0,80}|cardbound:updates:[\w.-]{1,120})$/.test(id));
+    const found = !known ? null : release
       ? newsArticle(lang, new Date(), (await siteData(env, Date.now(), true)).changelog, [], id)
       : await newsBody(req, env, lang, (l, day, rows, extra) => newsArticle(l, day, rows, extra, id));
     const e = found?.e;
