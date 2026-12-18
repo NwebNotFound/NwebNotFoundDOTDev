@@ -26,8 +26,7 @@
       dNext: function (h, m) { return "Nächstes Wort des Tages in " + (h ? h + " h " : "") + m + " min"; }, dNow: "Das neue Wort des Tages ist da.", dLoad: "Laden",
       share: "Ergebnis teilen", copied: "Ergebnis kopiert. Ohne Buchstaben, nichts wird verraten.", copyFail: "Kopieren ging nicht.", playEndless: "Endlos weiterspielen",
       shareHead: function (n, l, sc) { return "Fünf · Wort des Tages #" + n + " (" + l + ") " + sc + "/6"; },
-      askT: "Erinnere mich auf Discord, bevor meine Serie reißt", askS: "Cinder schreibt dir gegen 21 Uhr, wenn das Wort des Tages dann noch offen ist. Höchstens einmal am Tag, jederzeit abschaltbar.",
-      askYes: "Ja, erinnern", askNo: "Nein danke", askOn: "Erinnerung ist an. Ausschalten kannst du sie im Profil unter Einstellungen.", askFail: "Nicht gespeichert. Nochmal versuchen."
+      dDone: function (ok) { return ok ? "Gelöst" : "Nicht gelöst"; }
     },
     en: {
       mines: "Pixel Mines", grid: "Board 9 by 9", cell: "Cell", row: "row", col: "column", hidden: "hidden", flag: "flag", mine: "mine", near: "mines nearby", empty: "empty",
@@ -47,8 +46,7 @@
       dNext: function (h, m) { return "Next word of the day in " + (h ? h + " h " : "") + m + " min"; }, dNow: "The new word of the day is here.", dLoad: "Load",
       share: "Share result", copied: "Result copied. No letters, nothing is spoiled.", copyFail: "Couldn’t copy.", playEndless: "Keep playing endless",
       shareHead: function (n, l, sc) { return "Five · Word of the day #" + n + " (" + l + ") " + sc + "/6"; },
-      askT: "Remind me on Discord before my streak breaks", askS: "Cinder messages you around 9 pm if the word of the day is still open then. At most once a day, switch it off any time.",
-      askYes: "Yes, remind me", askNo: "No thanks", askOn: "Reminder is on. You can switch it off in your profile settings.", askFail: "Not saved. Try again."
+      dDone: function (ok) { return ok ? "Solved" : "Not solved"; }
     }
   };
   var WORDS = {
@@ -428,8 +426,7 @@
       '<span class="fvmsg" role="status"></span><span class="fvscore" role="status"></span>' +
       '<div class="fvgrid" role="group"></div><div class="kb"></div>' +
       '<div class="fvend" hidden><p class="fvres"></p><p class="fvser"></p><p class="fvdef"></p><p class="fvnext"></p>' +
-      '<div class="fvacts"><button type="button" class="xpbtn fvshare"></button><button type="button" class="xpbtn fvplay"></button></div>' +
-      '<div class="fvask" hidden><p><b></b><small></small></p><div class="fvacts"><button type="button" class="xpbtn go fvyes"></button><button type="button" class="xpbtn fvno"></button></div></div></div>' +
+      '<div class="fvacts"><button type="button" class="xpbtn fvshare"></button><button type="button" class="xpbtn fvplay"></button></div></div>' +
       '<p class="fvhelp"><i class="lg t"></i><span data-h1></span><i class="lg o"></i><span data-h2></span><i class="lg s"></i><span data-h3></span></p><p class="mnstat" role="status"></p></div>';
     var G = el.querySelector(".fvgrid"), K = el.querySelector(".kb"), msg = el.querySelector(".fvmsg"), sl = el.querySelector(".mnstat");
     var END = el.querySelector(".fvend"), HELP = el.querySelector(".fvhelp"), q = function (s) { return el.querySelector(s); };
@@ -439,11 +436,13 @@
       var current = G.querySelector("[aria-current]");
       if (current) current.removeAttribute("aria-current");
       if (!done) G.children[row].setAttribute("aria-current", "step");
-      el.querySelector(".fvcount").textContent = t.guess + " " + Math.min(row + 1, 6) + " / 6";
+      var fin = mode === "daily" && done && R[L];   // a finished daily says how it ended, not "Guess 2 / 6"
+      el.querySelector(".fvcount").textContent = fin ? t.dDone(!!R[L].solved) : t.guess + " " + Math.min(row + 1, 6) + " / 6";
     }
     function nope(s) { say(s, true); var r = G.children[row]; r.classList.remove("shake"); void r.offsetWidth; r.classList.add("shake"); setTimeout(function () { r.classList.remove("shake"); }, 400); }
     function showStats() {
-      if (mode === "daily") { var ds = streakNow(); sl.textContent = t.dStreak(ds.current, ds.best); return; }
+      // The daily's streak shows here while playing; once the end panel is up, it shows there (not twice).
+      if (mode === "daily") { var ds = streakNow(); sl.textContent = R[L] && R[L].done ? "" : t.dStreak(ds.current, ds.best); return; }
       const { totals: s, saving, error } = fiveStats, text = S[L].score;
       if (saving) { sl.textContent = text.saving; return; }
       if (error === "save" || error === "read" || error === "device") {
@@ -521,6 +520,7 @@
       [].forEach.call(G.children, function (r, y) { r.hidden = y >= played; });
       var had = END.contains(document.activeElement);
       K.hidden = fin; HELP.hidden = fin; END.hidden = !fin;
+      // On-screen keys hand focus back to the window on every click (K's handler), so hiding them loses nothing.
       if (fin) paintEnd(); else { clearTimeout(tick); if (had) win.focus({ preventScroll: true }); }
     }
 
@@ -535,18 +535,17 @@
       ctx.store.set("daily", JSON.stringify(o));
     }
     function setSkip(on) { var o = dLocal(); if (on) o.skip = 1; else delete o.skip; ctx.store.set("daily", JSON.stringify(o)); }
-    function localStreak() { var s = load(ctx, "daily.streak", null); return s && typeof s === "object" ? s : null; }
+    function localStreak() { var s = load(ctx, "daily.streak", null); return s && typeof s === "object" && typeof s.stk === "string" ? s : null; }   // only a streak the Worker signed
     function streakNow() {
       if (D && D.signed) return D.streak || { current: 0, best: 0, remind: 0 };
       var s = localStreak(), n = D ? D.day : today.n;
       if (!s) return { current: 0, best: 0 };
       return { current: s.last != null && s.last >= n - 1 ? s.cur || 0 : 0, best: s.best || 0 };
     }
-    function solveLocal(n) {
-      var s = localStreak() || { cur: 0, best: 0, last: null };
-      if (s.last === n) return;
-      s.cur = s.last === n - 1 ? (s.cur || 0) + 1 : 1; s.last = n; s.best = Math.max(s.best || 0, s.cur);
-      ctx.store.set("daily.streak", JSON.stringify(s));
+    /* a guest's solve: the Worker counted it and signed the new streak (stk); the browser only keeps it */
+    function solveLocal(n, j) {
+      if (!j.stk || !j.streak) return;
+      ctx.store.set("daily.streak", JSON.stringify({ cur: j.streak.current, best: j.streak.best, last: n, stk: j.stk }));
     }
     function paint(y, res, animate) {
       var g = grid[y];
@@ -612,11 +611,12 @@
     }
     /* a guest who signs in: today's rounds and the local streak join the account once, then the local copies go */
     function merge(local) {
-      var todayRounds = {}, any = false, s = localStreak();
-      ["de", "en"].forEach(function (l) { if (local[l] && local[l].guest && local[l].guesses && local[l].guesses.length) { todayRounds[l] = local[l].guesses; any = true; } });
+      // Only the Worker's signed tokens travel: today's round tokens and the signed guest streak.
+      var toks = {}, any = false, s = localStreak();
+      ["de", "en"].forEach(function (l) { if (local[l] && local[l].guest && local[l].tok) { toks[l] = local[l].tok; any = true; } });
       if (!any && !s) return;
       fetch("/api/five/daily/merge", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ streak: s ? { current: s.cur, best: s.best, last: s.last } : null, today: todayRounds, lang: L }), signal: AbortSignal.timeout(10000) })
+        body: JSON.stringify({ stk: s ? s.stk : null, tok: toks, lang: L }), signal: AbortSignal.timeout(10000) })
         .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(r.status)); })
         .then(function (j) {
           ctx.store.set("daily.streak", null);
@@ -636,7 +636,7 @@
       busy = true; say(t.busy);
       var r = R[L] || { guesses: [] }, my = dGen, at = row;
       var body = { lang: L, day: D.day, guess: g };
-      if (!D.signed) body.prior = r.guesses;
+      if (!D.signed) { if (r.tok) body.tok = r.tok; var ls = localStreak(); if (ls && ls.stk) body.stk = ls.stk; }
       fetch("/api/five/daily/guess", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) })
         .then(function (res) { return res.json().catch(function () { return {}; }).then(function (j) { return { s: res.status, j: j }; }); })
         .then(function (x) {
@@ -647,6 +647,7 @@
           if (x.s === 409 && x.j.state) { R[L] = x.j.state; if (x.j.streak) D.streak = x.j.streak; dSave(); return startDaily(); }
           if (x.s !== 200 || !x.j.state || !x.j.mark) throw new Error(x.s);
           R[L] = x.j.state;
+          if (x.j.tok) R[L].tok = x.j.tok;   // guest: the signed round, sent back with the next guess
           if (x.j.streak) D.streak = x.j.streak;
           say("");
           var res = x.j.mark.split("");
@@ -661,7 +662,7 @@
     function endDaily(j) {
       var r = R[L];
       done = true;
-      if (r.solved && !D.signed) { solveLocal(D.day); NwebOS.unlock?.("wordsmith"); }
+      if (r.solved && !D.signed) { solveLocal(D.day, j); NwebOS.unlock?.("wordsmith"); }
       (j.unlocked || []).forEach(function (id) { NwebOS.unlock?.(id, { account: true }); });
       dSave(); markGuess();
       say(r.solved ? t.got : t.was + r.answer);
@@ -674,13 +675,6 @@
       q(".fvser").textContent = t.dStreak(s.current, s.best);
       q(".fvdef").textContent = t.dDef;
       q(".fvshare").textContent = t.share; q(".fvplay").textContent = t.playEndless;
-      var ask = q(".fvask");
-      if (D && D.signed && s.current >= 3 && !s.remind && ctx.store.get("daily.ask") !== "no" && !ask.dataset.done) {
-        ask.hidden = false;
-        q(".fvask b").textContent = t.askT; q(".fvask small").textContent = t.askS;
-        q(".fvyes").textContent = t.askYes; q(".fvno").textContent = t.askNo;
-        q(".fvask .fvacts").hidden = false;
-      } else if (!ask.dataset.done) ask.hidden = true;
       countdown();
     }
     function countdown() {
@@ -712,18 +706,6 @@
           .then(function () { say(t.copied); }, function () { say(t.copyFail, true); });
       } else if (b.classList.contains("fvplay")) { leaveDaily(); }
       else if (b.classList.contains("fvreload")) { D = null; startDaily(); }
-      else if (b.classList.contains("fvno")) { ctx.store.set("daily.ask", "no"); q(".fvask").hidden = true; win.focus({ preventScroll: true }); }
-      else if (b.classList.contains("fvyes")) {
-        b.disabled = true;
-        fetch("/api/five/remind", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: true, lang: L }), signal: AbortSignal.timeout(10000) })
-          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-          .then(function (j) {
-            if (D && D.streak) D.streak.remind = j.remind;
-            var ask = q(".fvask"); ask.dataset.done = "1"; q(".fvask .fvacts").hidden = true;
-            q(".fvask small").textContent = t.askOn;
-          })
-          .catch(function () { b.disabled = false; q(".fvask small").textContent = t.askFail; });
-      }
     });
     /* daily -> endless: remembered for today, so the next open starts in endless. An endless round saved earlier resumes. */
     function leaveDaily() {

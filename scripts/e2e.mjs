@@ -2115,8 +2115,10 @@ try {
     const F = await import("../src/five-daily.js"), day = F.dayOf();
     sql(`INSERT OR REPLACE INTO five_streak (discord_id, current, best, last_day, lang, remind, updated_at) VALUES ('100000000000000555', 2, 4, ${day - 1}, 'en', 0, 1)`);
     process.env.FIVE_DAILY_ANSWERS = ["de", "en"].map((l) => l + ":" + F.dailyWord(F.parseList(fs.readFileSync(path.join(ROOT, `public/design/fuenf-words-${l}.txt`), "utf8")), l, day)).join(",");
-    py("Fünf: Wort des Tages, Tage-Serie, Teilen, Erinnerung im Browser fehlgeschlagen", "scripts/five-daily-ui.py", BASE, await cookieFor("sdaily"));
-    delete process.env.FIVE_DAILY_ANSWERS; }
+    // a guest's streak is a token the Worker signed (key from SESSION_SECRET): two signed streaks ending yesterday
+    process.env.FIVE_DAILY_STK = [await F.seal({ SESSION_SECRET: SECRET }, `s1|2|2|${day - 1}`), await F.seal({ SESSION_SECRET: SECRET }, `s1|1|1|${day - 1}`)].join(" ");
+    py("Fünf: Wort des Tages, Tage-Serie, Teilen, Erinnerungs-Schalter im Browser fehlgeschlagen", "scripts/five-daily-ui.py", BASE, await cookieFor("sdaily"));
+    delete process.env.FIVE_DAILY_ANSWERS; delete process.env.FIVE_DAILY_STK; }
   py("Wechsel Block Edition ⇄ Hauptseite fehlgeschlagen", "scripts/site-switch-ui.py", BASE);
   py("NwebOS Block Edition (Fenster, Shell-Look, kein Überlauf, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-mc-ui.py", BASE);
   py("3D-Viewer: Pause/Fortsetzen fehlgeschlagen", "scripts/player3d-ui.py", BASE);

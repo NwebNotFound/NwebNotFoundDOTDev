@@ -1553,7 +1553,7 @@ export default {
       }
     }
     catch (e) { console.error("purge failed", e && e.stack || e); throw e; }
-    // Fünf: old daily rounds (04:xx Berlin) and the streak reminders (21:xx/22:xx Berlin; off without the CINDER binding).
+    // Fünf: old daily rounds (04:xx Berlin) and the streak reminders (16:xx Berlin; off without the CINDER binding).
     try { await fivePurge(env); const r = await fiveReminders(env); if (r.day) console.log("five reminders", JSON.stringify(r)); }
     catch (e) { console.error("five reminders failed", e && e.stack || e); }
   },

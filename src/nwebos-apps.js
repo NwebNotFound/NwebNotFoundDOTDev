@@ -791,7 +791,7 @@ export function profile(lang, d) {
     row(PX(ART.pixel, 24), T("Bewegung reduzieren", "Reduce motion"), T("keine Fenster-, Wolken- und Pop-Animationen", "no window, cloud and pop animations"), sw("reduced_motion", p.reduced_motion === 1, T("Bewegung reduzieren", "Reduce motion"))),
   ])}${grp(T("Fünf", "Five"), [row(ic("five", 24), T("Erinnere mich auf Discord, bevor meine Serie reißt", "Remind me on Discord before my streak breaks"),
     fd.remind === 2 ? T("Pausiert: Cinder konnte dir keine Direktnachricht schicken. Erlaube DMs vom Server und schalte es neu ein.", "Paused: Cinder couldn’t send you a direct message. Allow DMs from the server and switch it on again.")
-      : T("Eine Nachricht von Cinder gegen 21 Uhr, wenn das Wort des Tages noch offen ist und deine Serie mindestens 2 Tage lang ist", "One message from Cinder around 9 pm when the word of the day is still open and your streak is at least 2 days"),
+      : T("Eine Nachricht von Cinder gegen 16 Uhr, wenn das Wort des Tages dann noch offen ist und deine Serie mindestens 2 Tage lang ist", "One message from Cinder around 4 pm (Berlin time) when the word of the day is still open then and your streak is at least 2 days"),
     `<button type="button" class="p3s" role="switch" aria-checked="${fd.remind === 1}" aria-label="${esc(T("Discord-Erinnerung für Fünf", "Discord reminder for Five"))}" data-five-remind></button>`)])}
 ${grp(T("Ton", "Sound"), [row(PX(ART.note, 24), T("Klänge", "Sounds"), T("Klicks, Start-Jingle, Spiele", "clicks, start jingle, games"), sw("sound", p.sound !== 0, T("Klänge", "Sounds")))])}
 ${grp(T("Per RSS abonnieren", "Subscribe via RSS"), [

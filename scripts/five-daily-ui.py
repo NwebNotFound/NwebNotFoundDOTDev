@@ -2,9 +2,10 @@
 """Fünf word of the day in a real browser (T-101, src/five-daily.js): Five opens with "Wort des Tages #N"; the page
 and the browser storage never hold the answer before the round ends; the server grades each guess; solving shows the
 result panel with the day streak, its definition, the countdown and Share (an emoji grid without letters); reopening
-goes straight to endless with a way back; a guest's streak joins the account after sign-in; the reminder prompt after a
-3-day streak and the profile switch. Desktop 1280 and phone 390, German and English.
-Args: BASE COOKIE. Env: FIVE_DAILY_ANSWERS="de:XXXXX,en:YYYYY" (the e2e harness computes them), FIVE_SHOTS (folder)."""
+goes straight to endless with a way back; a guest's signed streak joins the account after sign-in; no reminder prompt in
+the game (Nils, Q-52), the switch lives in the profile settings. Desktop 1280 and phone 390, German and English.
+Args: BASE COOKIE. Env: FIVE_DAILY_ANSWERS="de:XXXXX,en:YYYYY" and FIVE_DAILY_STK="<2-day> <1-day>" (signed guest
+streaks ending yesterday; the e2e harness computes both), FIVE_SHOTS (folder)."""
 import os
 import sys
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ BASE = sys.argv[1]
 COOKIE = sys.argv[2] if len(sys.argv) > 2 else ""
 assert urlsplit(BASE).hostname == "127.0.0.1"
 ANS = dict(x.split(":") for x in os.environ["FIVE_DAILY_ANSWERS"].split(","))
+STK2, STK1 = os.environ["FIVE_DAILY_STK"].split(" ")
 SHOTS = os.environ.get("FIVE_SHOTS") or os.environ.get("E2E_SCREENS_DIR", "")
 H = "nwebnotfound.dev"
 DAY_JS = "new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())"
@@ -103,7 +105,9 @@ def check(errs):
         expect(win.locator(".fvser")).to_have_text("Tage-Serie 1 · Beste 1")
         expect(win.locator(".fvdef")).to_contain_text("Nur spielen reicht nicht")
         expect(win.locator(".fvnext")).to_contain_text("Nächstes Wort des Tages in")
-        expect(win.locator(".fvask")).to_be_hidden()   # guests have no Discord to remind
+        expect(win.locator(".fvask")).to_have_count(0)   # no reminder prompt in the game (Nils, Q-52)
+        expect(win.locator(".fvcount")).to_have_text("Gelöst")   # not "Versuch 2 / 6" once it is over
+        expect(win.locator(".mnstat")).to_have_text("")   # the streak shows once, in the end panel
         win.locator(".fvshare").click()
         expect(win.locator(".fvmsg")).to_contain_text("Ergebnis kopiert")
         clip = pg.evaluate("navigator.clipboard.readText()").replace("\r\n", "\n")   # the Windows clipboard stores CRLF
@@ -111,6 +115,7 @@ def check(errs):
         assert clip.rstrip().endswith("nwebnotfound.dev/five"), clip
         shot(pg, "daily-solved-1280-de.png")
         assert pg.evaluate("JSON.parse(localStorage.getItem('nwebos.five.daily.streak')).cur") == 1
+        assert "." in pg.evaluate("JSON.parse(localStorage.getItem('nwebos.five.daily.streak')).stk"), "guest streak is a signed token"
         pg.reload()
         expect(win.locator(".fvback")).to_have_text(f"‹ Wort des Tages #{n} ✓")
         expect(win.locator(".fvnew")).to_have_text("Neues Wort")
@@ -122,8 +127,18 @@ def check(errs):
         assert pg.evaluate("JSON.parse(localStorage.getItem('nwebos.five.daily')).skip") == 1
         close_routed_context(c)
 
-        # ---- guest, phone, English: daily start, a streak from yesterday becomes 3, a miss reveals ----
-        c = ctx_for(br, 390, extra=f"localStorage.setItem('nwebos.five.daily.streak', JSON.stringify({{cur:2,best:2,last:{NUM_JS}-1}}));")
+        # ---- guest, desktop, English: the daily start ----
+        c = ctx_for(br, 1280)
+        pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        open_five(pg, "en")
+        win = pg.locator(".win.focus")
+        expect(win.locator(".fvdt")).to_have_text(f"Word of the day #{n}")
+        expect(win.locator(".fvcount")).to_have_text("Guess 1 / 6")
+        shot(pg, "daily-start-1280-en.png")
+        close_routed_context(c)
+
+        # ---- guest, phone, English: daily start, a signed streak from yesterday becomes 3 ----
+        c = ctx_for(br, 390, extra=f"localStorage.setItem('nwebos.five.daily.streak', JSON.stringify({{cur:2,best:2,last:{NUM_JS}-1,stk:'{STK2}'}}));")
         pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         open_five(pg, "en")
         win = pg.locator(".win.focus")
@@ -140,18 +155,22 @@ def check(errs):
             win.locator(f'.kb [data-k="{k}"]').click()
         win.locator('.kb [data-k="↵"]').click()
         expect(win.locator(".fr").nth(0).locator(".t, .o, .s")).to_have_count(5)
-        typ(pg, ANS["en"])
+        for k in ANS["en"]:   # the solving guess on the on-screen keys, which hide when the round ends
+            win.locator(f'.kb [data-k="{k}"]').click()
+        win.locator('.kb [data-k="↵"]').click()
         expect(win.locator(".fvser")).to_have_text("Day streak 3 · best 3")
+        expect(win).to_be_focused()   # the keys hand focus back to the window: nothing is lost when they hide
+        expect(win.locator(".fvcount")).to_have_text("Solved")
         fits = pg.evaluate("(() => { const w = document.querySelector('.win.focus .g-five'); return w.scrollHeight <= w.clientHeight + 1; })()")
         assert fits, "result panel fits the phone window"
         shot(pg, "daily-solved-390-en-guest.png")
         close_routed_context(c)
 
-        # ---- signed in, phone, English: the account's streak, the guest copy merged once, the prompt after 3 days ----
+        # ---- signed in, phone, English: the account's streak, the guest's signed streak merged once, no prompt ----
         if COOKIE:
-            # The harness gave this account a 2-day streak (best 4) ending yesterday. A small guest streak in this browser
-            # is sent to the account once and then removed; it cannot lower or inflate the account's numbers.
-            c = ctx_for(br, 390, signed=True, extra=f"if(!sessionStorage.getItem('t101')){{sessionStorage.setItem('t101','1');localStorage.setItem('nwebos.five.daily.streak', JSON.stringify({{cur:1,best:1,last:{NUM_JS}-1}}))}}")
+            # The harness gave this account a 2-day streak (best 4) ending yesterday. A smaller signed guest streak in this
+            # browser is sent to the account once and then removed; it cannot lower the account's numbers.
+            c = ctx_for(br, 390, signed=True, extra=f"if(!sessionStorage.getItem('t101')){{sessionStorage.setItem('t101','1');localStorage.setItem('nwebos.five.daily.streak', JSON.stringify({{cur:1,best:1,last:{NUM_JS}-1,stk:'{STK1}'}}))}}")
             pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
             open_five(pg, "en")
             win = pg.locator(".win.focus")
@@ -166,13 +185,17 @@ def check(errs):
             no_answer(pg, "en")
             typ(pg, ANS["en"])
             expect(win.locator(".fvser")).to_have_text("Day streak 3 · best 4")
-            ask = win.locator(".fvask")
-            expect(ask).to_be_visible()
-            expect(ask).to_contain_text("Remind me on Discord before my streak breaks")
-            shot(pg, "reminder-prompt-390-en.png")
+            expect(win.locator(".fvask")).to_have_count(0)   # signed in with a 3-day streak: still no prompt in the game
+            shot(pg, "solved-streak-390-en-signed.png")
+            # the switch in the profile settings (phone)
+            pg.goto(f"https://{H}/en/profile?tab=settings")
+            sw = pg.locator(".win.focus [data-five-remind]")
+            expect(sw).to_have_attribute("aria-checked", "false")
+            sw.scroll_into_view_if_needed()
+            shot(pg, "profile-reminder-390-en.png")
             close_routed_context(c)
 
-            # desktop, German, same account: solving DE the same day keeps 3; the prompt; yes turns it on
+            # desktop, German, same account: solving DE the same day keeps 3; the switch turns the reminder on and off
             c = ctx_for(br, 1280, signed=True)
             pg = c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
             open_five(pg, "de")
@@ -180,20 +203,20 @@ def check(errs):
             expect(win.locator(".mnstat")).to_have_text("Tage-Serie 3 · Beste 4")
             typ(pg, ANS["de"])
             expect(win.locator(".fvres")).to_have_text("Gelöst mit 1 von 6 Versuchen")
-            ask = win.locator(".fvask")
-            expect(ask).to_contain_text("Erinnere mich auf Discord, bevor meine Serie reißt")
-            shot(pg, "reminder-prompt-1280-de.png")
-            win.locator(".fvyes").click()
-            expect(ask).to_contain_text("Erinnerung ist an")
+            expect(win.locator(".fvask")).to_have_count(0)
             shot(pg, "solved-streak-1280-de-signed.png")
             r = pg.evaluate("fetch('/api/five/daily').then(r => r.json())")
-            assert r["signed"] and r["streak"]["current"] == 3 and r["streak"]["remind"] == 1 and r["state"]["de"]["solved"], r
+            assert r["signed"] and r["streak"]["current"] == 3 and r["streak"]["remind"] == 0 and r["state"]["de"]["solved"], r
             # the profile shows the day streak and the switch
             pg.goto(f"https://{H}/profile?tab=settings")
             sw = pg.locator(".win.focus [data-five-remind]")
+            expect(sw).to_have_attribute("aria-checked", "false")
+            sw.click()
             expect(sw).to_have_attribute("aria-checked", "true")
             sw.scroll_into_view_if_needed()
             shot(pg, "profile-reminder-1280-de.png")
+            r = pg.evaluate("fetch('/api/five/daily').then(r => r.json())")
+            assert r["streak"]["remind"] == 1, r
             sw.click()
             expect(sw).to_have_attribute("aria-checked", "false")
             r = pg.evaluate("fetch('/api/five/daily').then(r => r.json())")
