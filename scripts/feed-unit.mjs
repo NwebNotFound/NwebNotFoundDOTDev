@@ -347,7 +347,7 @@ assert.deepEqual(feedPaths({ type: "series", series: "sommer" }), { rss: "/writi
     // first, then real paragraphs (the subline as a sentence, the facts, what the source is) and the way to the page.
     const unx = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
     const rel = unx(f(release, "content:encoded"));
-    assert.match(rel, new RegExp(`^<figure><img src="https://nwebnotfound\\.dev/design/share/chirp-${lang}\\.jpg" width="1200" height="630" alt=""></figure><p>`), "the picture first");
+    assert.match(rel, new RegExp(`^<figure><img src="https://nwebnotfound\\.dev/design/share/chirp-${lang}\\.jpg" width="1200" height="630" alt="${lang === "en" ? "Chirp: news from the site" : "Chirp: Neuigkeiten von der Seite"}"></figure><p>`), "the picture first, with the share card's alt text");
     assert.ok(rel.includes(lang === "en" ? "<p>One sentence &amp; more.</p>" : "<p>Ein Satz &amp; mehr.</p>"), "the subline as the lede");
     assert.ok(rel.includes(lang === "en" ? "<p>A new feature for NwebOS, released on 16 December 2026. The code is in pull request <a href=\"https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/220\">#220</a>"
       : "<p>Eine neue Funktion für NwebOS, veröffentlicht am 16. Dezember 2026. Den Code dazu findest du in Pull Request <a href=\"https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/220\">#220</a>"), "facts paragraph");

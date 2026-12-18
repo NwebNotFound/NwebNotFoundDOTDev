@@ -42,10 +42,14 @@ const writing = `SELECT w.slug, w.kind, w.chapter, w.title_de, w.title_en, w.pub
       OR (w.kind = 'short' AND w.series_id IS NULL AND w.chapter IS NULL))
   ORDER BY w.published_at DESC, w.slug LIMIT ${perSource}`;
 
+// Without blog_covers (before migration 0028) the posts still reach the feed, only without their cover.
+const blogNoCover = blog.replace(/, c\.cover_key[^\r\n]*\r?\n/, "\n").replace(/ LEFT JOIN blog_covers AS c ON [^\r\n]*/, "");
+
 async function rows(db, sql, now) {
   try {
     return (await db.prepare(sql).bind(now).all()).results;
   } catch (e) {
+    if (sql === blog && /no such table: (?:main\.)?blog_covers\b/i.test(e.message)) return rows(db, blogNoCover, now);
     // Older databases may have only some of the publication tables.
     if (/no such table: (?:main\.)?(?:blog_posts|studio_items|writing_items|writing_series)\b/i.test(e.message)) return [];
     throw e;

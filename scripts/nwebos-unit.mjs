@@ -59,6 +59,10 @@ assert.deepEqual([nwebosRoute("/writing/roman/3").k, nwebosRoute("/writing/roman
   // entries without an ID (the Minecraft changelog mirror) are named by their day and title; the other language redirects
   const mirror = newsArticle("de", now, null, [], "2026-11-06-neue-startseite");
   assert.ok(mirror?.e && !mirror.e.id, "a mirror entry has an article");
+  // with no release table the same title comes from the built-in site log first: no claim about the mc changelog there
+  assert.ok(!newsPost("de", mirror.e).includes("Changelog auf mc."), "a site-log entry makes no claim about the mc changelog");
+  const mirrored = newsArticle("de", now, [], [], "2026-11-06-neue-startseite");
+  assert.ok(mirrored?.e.mirror && newsPost("de", mirrored.e).includes("Sie steht auch im Changelog auf mc.nwebnotfound.dev."), "a mirror entry says where else it is listed");
   const other = newsArticle("en", now, null, [], "2026-11-06-neue-startseite");
   assert.ok(other?.other?.startsWith("/en/chirp/post/2026-11-06-") && newsArticle("en", now, null, [], decodeURIComponent(other.other.slice(15))).e, "the English address of the same entry: " + other?.other);
   // T-97: the article reads like any news article in a reader (Feeeed, Safari Reader, Readability): one article with an h1,
@@ -86,7 +90,8 @@ assert.deepEqual([nwebosRoute("/writing/roman/3").k, nwebosRoute("/writing/roman
     assert.ok(!/ch-row|ch-grp|data-gb-id|ch-thread|ch-compose|data-ch-reply/.test(html), "no timeline, visitor posts, replies or composer");
     // a fix without a subline still has a body: the facts and the source; no made-up lede
     const fix = newsPost(lang, newsArticle(lang, now, rows, extra, "release-981").e);
-    assert.ok(!fix.includes("cp-lede") && fix.includes(en ? "A fix for the Minecraft server, released on 16 December 2026. It is also listed in the changelog on mc.nwebnotfound.dev." : "Eine Fehlerbehebung für den Minecraft-Server, veröffentlicht am 16. Dezember 2026. Sie steht auch im Changelog auf mc.nwebnotfound.dev."));
+    assert.ok(!fix.includes("cp-lede") && fix.includes(en ? "A fix for the Minecraft server, released on 16 December 2026." : "Eine Fehlerbehebung für den Minecraft-Server, veröffentlicht am 16. Dezember 2026.")
+      && !/[Cc]hangelog (?:auf|on) mc\./.test(fix), "only entries from the Minecraft changelog mirror say they are listed there");
     assert.equal(newsSummary(lang, e), en ? "Line one." : "Erste Zeile. Zweite Zeile & mehr.");
     const news = { title: e.title, desc: newsSummary(lang, e, 200), card: "chirp", author: "NwebOS", authorPath: newsAuthorPath(lang, "website"), section: "NwebOS", id: "release-980", published: "2026-12-16T12:00:00.000Z" };
     const page = nwebosPage({ lang, app: "chirp-post", path: "/chirp/post/release-980", title: e.title, content: { "chirp-post": html }, news });

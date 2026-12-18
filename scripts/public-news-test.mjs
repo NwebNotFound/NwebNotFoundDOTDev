@@ -126,6 +126,8 @@ const archive = await news();
 assert.equal(archive.length, 30);
 assert.equal(archive[0].id, "blog-de-only");
 assert.equal(archive.at(-1).id, "blog-older-28");
+db.exec("DROP TABLE blog_covers");
+assert.deepEqual(await news(), archive, "a database without blog_covers still lists the posts");
 db.exec("DROP TABLE blog_posts");
 assert.deepEqual(await news(), []);
 db.exec("CREATE TABLE blog_posts (unexpected INTEGER)");

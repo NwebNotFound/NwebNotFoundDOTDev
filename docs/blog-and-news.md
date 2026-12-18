@@ -103,7 +103,7 @@ Each release note has a page of its own: `/chirp/post/release-980`, `/en/chirp/p
 The text of a release note is written from what the release stores, nothing else (`newsStory`):
 
 - **Lede:** the subline of the PR's `## Changelog` block as a sentence (a lower-case first word gets a capital, a missing full stop is added), one paragraph per line.
-- **Facts:** type, source and day, e.g. "An improvement for NwebOS, released on 18 December 2026.", and the pull request with its link when there is one. Minecraft entries add that they are also in the changelog on mc.nwebnotfound.dev.
+- **Facts:** type, source and day, e.g. "An improvement for NwebOS, released on 18 December 2026.", and the pull request with its link when there is one. Entries that come from the Minecraft changelog mirror add that they are also in the changelog on mc.nwebnotfound.dev.
 - **About the source:** one sentence per source in Nils' words, from the Projects folder and the share cards (`NEWS_ABOUT`).
 
 A release only stores a title and one subline, so an article is short (about 350 to 450 characters). A longer text would need a longer changelog block and a place to store it; see T-97 in the plan.

@@ -259,7 +259,7 @@ export function newsStory(lang, e) {
   let facts = `${kind} ${PLACE[e.t]?.[L] || ""}`.trim() + (e.iso ? `, ${de ? "veröffentlicht am" : "released on"} ${dayLong(e.iso, lang)}.` : ".");
   if (pr) facts += de ? ` Den Code dazu findest du in Pull Request #${pr.n} im öffentlichen Repository NwebNotFoundDOTDev auf GitHub.`
     : ` The code is in pull request #${pr.n} in the public NwebNotFoundDOTDev repository on GitHub.`;
-  else if (e.t === "server" || !e.id) facts += de ? " Sie steht auch im Changelog auf mc.nwebnotfound.dev." : " It is also listed in the changelog on mc.nwebnotfound.dev.";
+  else if (e.mirror) facts += de ? " Sie steht auch im Changelog auf mc.nwebnotfound.dev." : " It is also listed in the changelog on mc.nwebnotfound.dev.";
   return { lede, facts, about: NEWS_ABOUT[e.t]?.[L] || "", pr };
 }
 /** The facts paragraph as HTML (escaped by `x`), the pull request number linked. */
@@ -330,7 +330,7 @@ export function changelogDays(lang, today, rows = null, extra = []) {
   else for (const [iso, t, tde, ten, xde, xen] of SITE_LOG) add(iso, t, de ? tde : ten, de ? xde : xen);
   for (const e of latestEntries(24, undefined, lang, { isoDates: true })) {
     if (!e.date) continue;
-    add(e.date, /\b(?:website|webseite)\b/i.test(e.title + " " + e.sub) ? "website" : "server", e.title, e.sub);
+    add(e.date, /\b(?:website|webseite)\b/i.test(e.title + " " + e.sub) ? "website" : "server", e.title, e.sub, { mirror: true });
   }
   return { groups };
 }
@@ -409,7 +409,8 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [],
     const card = NEWS_CARD[e.t];
     // Card Bound covers are pixel art (96 × 80, shown three times as large); their size in bytes is unknown here, so no enclosure.
     const image = e.cover ? { url: e.cover, type: "image/png", width: 288, height: 240, native: false }
-      : card ? { url: `${SITE}/design/share/${card}-${lang}.jpg`, type: "image/jpeg", width: 1200, height: 630, length: SHARE_BYTES[`${card}-${lang}`] } : null;
+      : card ? { url: `${SITE}/design/share/${card}-${lang}.jpg`, type: "image/jpeg", width: 1200, height: 630, length: SHARE_BYTES[`${card}-${lang}`],
+        alt: SHARE_HEAD[card]?.[L] || "" } : null;
     entries.push({ e, url, image, guid: e.game ? id : "changelog:" + id, date: new Date(e.published_at || e.iso + "T12:00:00Z") });
   }
   // What a reader shows, like any news site's item: a clean summary sentence (description / summary) and the article
