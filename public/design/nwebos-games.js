@@ -352,6 +352,7 @@
     function focusCell(k) { selectCell(k); grid.children[k].focus(); }
     grid.addEventListener("focusin", function (e) { if (e.target.matches(".c")) selectCell(+e.target.dataset.i); });
     grid.addEventListener("click", function (e) { var b = e.target.closest(".c"); if (b) { selectCell(+b.dataset.i); if (flagMode) flag(cur); else open(cur); } });
+    grid.addEventListener("selectstart", function (e) { e.preventDefault(); });
     grid.addEventListener("contextmenu", function (e) { var b = e.target.closest(".c"); if (b) { e.preventDefault(); clearTimeout(lpT); if (!lpDone) flag(+b.dataset.i); } });
     /* touch: long-press (450 ms) flags (phone audit A6); the click that follows the long-press is swallowed */
     var lpT = 0, lpDone = false;

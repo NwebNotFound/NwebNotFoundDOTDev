@@ -96,7 +96,7 @@
     function nav(active) {
       return '<nav class="admin-nav" aria-label="' + T("Verwaltung", "Admin") + '"><div class="admin-me"><img alt="" src="' + esc(/^https:\/\//.test(me.avatar || "") ? me.avatar : "https://cdn.discordapp.com/embed/avatars/0.png") + '"><span><b>' + esc(me.name || "Admin") + "</b><small>nwebnotfound.dev</small></span></div>" +
         '<a href="' + base + '" data-go=""' + (active === "" ? ' aria-current="page"' : "") + ">" + ic("admin", 20) + T("Übersicht", "Overview") + '</a><span class="sep"></span>' +
-        ORDER.map(function (k) { var s = SEC[k], n = badge(k); return (k === "mc" ? '<span class="sep"></span>' : "") + '<a href="' + esc(s.out || s.url || base + "/" + k) + '"' + (s.out ? ' target="_blank" rel="noopener"' : s.url ? ' data-url="' + esc(s.url) + '"' : s.soon ? ' class="soon" aria-disabled="true"' : ' data-go="' + k + '"') + (active === k ? ' aria-current="page"' : "") + ">" + ic(s.icon, 20) + esc(s.t) + (n ? '<em class="n">' + n + "</em>" : s.out ? "<em>↗</em>" : "") + "</a>"; }).join("") + "</nav>";
+        ORDER.map(function (k) { var s = SEC[k], n = badge(k); return (k === "mc" ? '<span class="sep"></span>' : "") + '<a href="' + esc(s.out || s.url || base + "/" + k) + '"' + (s.out ? ' target="_blank" rel="noopener"' : s.url ? ' data-url="' + esc(s.url) + '"' : s.soon ? ' class="soon" aria-disabled="true"' : ' data-go="' + k + '"') + (active === k ? ' aria-current="page"' : "") + ">" + ic(s.icon, 20) + esc(s.t) + (n ? '<em class="n">' + n + "</em>" : s.out ? "<em>↗︎</em>" : "") + "</a>"; }).join("") + "</nav>";
     }
     function badge(k) { if (!counts) return 0; if (k === "blog") return counts.blog.drafts; if (k === "guestbook") return counts.guestbook.new + counts.guestbook.reported; return 0; }
     function sub(k) {
@@ -571,7 +571,7 @@
     }
     function banner(text, btn, fn) {
       var sc = $(".admin-scroll"); if (!sc || $(".admin-banner", sc)) return;
-      sc.insertAdjacentHTML("afterbegin", '<div class="admin-banner" role="alert">⚠ ' + esc(text) + '<button type="button" class="xpbtn" data-bn>' + esc(btn) + "</button></div>");
+      sc.insertAdjacentHTML("afterbegin", '<div class="admin-banner" role="alert">⚠︎ ' + esc(text) + '<button type="button" class="xpbtn" data-bn>' + esc(btn) + "</button></div>");
       $("[data-bn]", sc).onclick = fn;
     }
     /* `taken`: the address or chapter number is already used (the server's unique check); `chapter` the number sent */

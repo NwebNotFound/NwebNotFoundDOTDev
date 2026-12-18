@@ -218,25 +218,84 @@ export function newsArticle(lang, today, rows, extra, id) {
   return same ? { other: newsArticlePath(lang, newsArticleId(same)) } : null;
 }
 
-/** The window of one news entry: source, date and type, the title, the source's picture, the text, the PR and a way to Chirp. */
+// The story of one entry, as a feed reader and a reader view expect an article: a lede, what happened and when, and what
+// the source is. Release notes only store a title and one subline (the PR's "## Changelog" block), so everything here
+// comes from real fields (type, source, day, pull request) and from the site's own descriptions of each source
+// (the Projects folder and the share cards). Nothing is made up. Facts and source share one paragraph: reader views
+// (Readability's isProbablyReaderable, Safari) look for paragraphs of some length, not many short lines.
+/** A subline as a sentence: a lower-case first word gets a capital, a missing full stop is added. "iOS", "npm" … stay. */
+export function sentence(s) {
+  let t = String(s || "").replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  if (/^[a-zäöüß]+(?=[\s,;:]|$)/.test(t) && !/^(?:npm|iOS|iPhone|iPad)\b/.test(t)) t = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?…:)"“”’»]$/.test(t) ? t : t + ".";
+}
+const dayLong = (iso, lang) => { const [y, m, d] = iso.split("-").map(Number); const mo = MONTHS_LONG[lang === "en" ? "en" : "de"][m - 1];
+  return lang === "en" ? `${d} ${mo} ${y}` : `${d}. ${mo} ${y}`; };
+const KIND = { new: ["Eine neue Funktion", "A new feature"], improved: ["Eine Verbesserung", "An improvement"], fixed: ["Eine Fehlerbehebung", "A fix"] };
+const PLACE = { website: ["für NwebOS", "for NwebOS"], server: ["für den Minecraft-Server", "for the Minecraft server"], pixelwall: ["für die Pixelwand", "for the Pixel Wall"],
+  blog: ["für den Blog", "for the blog"], music: ["für die Musik-App", "for the Music app"], stories: ["für die Texte", "for Writing"] };
+/** What each source is, in Nils' words (src/nwebos.js PROJ, src/share.js). */
+export const NEWS_ABOUT = {
+  website: ["NwebOS ist mein Zuhause im Netz: ein Desktop mit Gästebuch, Blog, Musik und kleinen Spielen, zweisprachig und selbst gebaut auf Cloudflare Workers.",
+    "NwebOS is my home on the web: a desktop with a guestbook, a blog, music and small games, in two languages and built by me on Cloudflare Workers."],
+  server: ["Der Minecraft-Server ist ein kleiner Vanilla+-Server für Freunde mit eigener Economy, Markt und Wiki, zu Hause auf mc.nwebnotfound.dev.",
+    "The Minecraft server is a small Vanilla+ server for friends with its own economy, market and wiki, at home on mc.nwebnotfound.dev."],
+  pixelwall: ["Die Pixelwand ist eine gemeinsame Leinwand auf NwebOS, auf der jeder ein paar Pixel setzt.", "The Pixel Wall is a shared canvas on NwebOS where everyone sets a few pixels."],
+  blog: ["Im Blog schreibe ich darüber, was ich baue, was schiefging und was ich dabei gelernt habe.", "In the blog I write about what I build, what went wrong and what I learned."],
+  music: ["In der Musik-App hörst du meine Tracks und Loops, lädst freie Stems herunter oder baust im Browser deinen eigenen Beat.",
+    "In the Music app you can listen to my tracks and loops, download free stems or make your own beat in the browser."],
+  stories: ["Unter Texte stehen meine Geschichten, Kapitel für Kapitel.", "Writing holds my stories, chapter by chapter."],
+};
+/**
+ * { lede: [sentences], facts, about, pr: { url, n } | null } of one release note (an entry without a page of its own).
+ * lede: the subline, one sentence per line of text. facts: type, source and day, and the pull request when there is one.
+ */
+export function newsStory(lang, e) {
+  const de = lang !== "en", L = de ? 0 : 1;
+  const m = PR_RE.exec(e.pr || ""), pr = m ? { url: e.pr, n: m[1] } : null;
+  const lede = paras(e.text).map(sentence);
+  const kind = Object.hasOwn(KIND, e.type) ? KIND[e.type][L] : de ? "Eine Änderung" : "A change";
+  let facts = `${kind} ${PLACE[e.t]?.[L] || ""}`.trim() + (e.iso ? `, ${de ? "veröffentlicht am" : "released on"} ${dayLong(e.iso, lang)}.` : ".");
+  if (pr) facts += de ? ` Den Code dazu findest du in Pull Request #${pr.n} im öffentlichen Repository NwebNotFoundDOTDev auf GitHub.`
+    : ` The code is in pull request #${pr.n} in the public NwebNotFoundDOTDev repository on GitHub.`;
+  else if (e.mirror) facts += de ? " Sie steht auch im Changelog auf mc.nwebnotfound.dev." : " It is also listed in the changelog on mc.nwebnotfound.dev.";
+  return { lede, facts, about: NEWS_ABOUT[e.t]?.[L] || "", pr };
+}
+/** The facts paragraph as HTML (escaped by `x`), the pull request number linked. */
+export const factsHtml = (s, x) => { const t = x(s.facts); return s.pr ? t.replace(`#${s.pr.n}`, `<a href="${x(s.pr.url)}">#${s.pr.n}</a>`) : t; };
+/** A clean one-line summary for a reader's grey line and og:description: the lede, else the facts. */
+export const newsSummary = (lang, e, max = 240) => { const s = newsStory(lang, e); return newsExcerpt(s.lede.join(" ") || s.facts, max); };
+/** The Chirp profile of a source (/chirp/@nwebos …): the byline's link. */
+const SOURCE_HANDLE = { website: "nwebos", server: "nwebos", pixelwall: "nwebos", blog: "blog", music: "music", stories: "writing" };
+export const newsAuthorPath = (lang, t) => SOURCE_HANDLE[t] ? `${lang === "en" ? "/en" : ""}/chirp/@${SOURCE_HANDLE[t]}` : "";
+
+/**
+ * One news entry as an article (/chirp/post/<id>): byline, title, the source's picture, lede, facts, what the source is,
+ * the PR and the ways back. Plain document markup (one article, h1, time, p), so a reader view extracts it whole.
+ */
 export function newsPost(lang, e) {
-  const de = lang !== "en", L = de ? 0 : 1, card = NEWS_CARD[e.t];
+  const de = lang !== "en", L = de ? 0 : 1, card = NEWS_CARD[e.t], base = lang === "en" ? "/en" : "";
+  const s = newsStory(lang, e), who = newsSource(e.t, lang);
   const day = e.iso ? `<time datetime="${esc(e.iso)}">${dateLong(Date.parse(e.iso + "T12:00:00Z"), lang)}</time>` : "";
   const type = Object.hasOwn(TYPES, e.type) ? `<span class="cp-type">${TYPES[e.type][L]}</span>` : "";
-  const meta = [`<b>${esc(newsSource(e.t, lang))}</b>`, day, type].filter(Boolean).join(" · ");   // real text: a reader's article view keeps it
-  const pr = PR_RE.exec(e.pr || "");
-  const text = paras(e.text).map((p) => `<p>${esc(p)}</p>`).join("");
-  const chirpLink = `${lang === "en" ? "/en" : ""}/chirp?post=${encodeURIComponent(newsArticleId(e))}`;
+  const author = SOURCE_HANDLE[e.t] ? `<a rel="author" href="${newsAuthorPath(lang, e.t)}">${esc(who)}</a>` : esc(who);
+  const meta = [`<span class="byline author">${author}</span>`, day, type].filter(Boolean).join(" · ");
+  const chirpLink = `${base}/chirp?post=${encodeURIComponent(newsArticleId(e))}`;
+  const alt = card ? `${SHARE_HEAD[card]?.[L] || ""}` : "";
   return `<div class="cpost"><article class="cp-art" aria-labelledby="cp-title">
-<header class="cp-head"><p class="cp-meta"><span class="cp-av" aria-hidden="true">${ic(SOURCE_ICON[e.t] || "chirp", 32)}</span><span>${meta}</span></p>
-<h1 id="cp-title">${esc(e.title)}</h1></header>
-${card ? `<figure class="cp-fig"><img src="/design/share/${card}-${lang}.jpg?v=${AV}" width="1200" height="630" alt="" decoding="async"></figure>` : ""}
-<div class="cp-text">${text}</div>
-${pr ? `<p class="cp-pr"><a href="${esc(e.pr)}" target="_blank" rel="noopener noreferrer">${de ? "Änderung auf GitHub" : "Change on GitHub"}: #${pr[1]} ↗</a></p>` : ""}
+<header class="cp-head"><h1 id="cp-title">${esc(e.title)}</h1>
+<p class="cp-meta"><span class="cp-av" aria-hidden="true">${ic(SOURCE_ICON[e.t] || "chirp", 32)}</span><span>${meta}</span></p></header>
+<div class="cp-text">${card ? `<figure class="cp-fig"><img src="/design/share/${card}-${lang}.jpg?v=${AV}" width="1200" height="630" alt="${esc(alt)}" decoding="async"></figure>` : ""}
+${s.lede.map((p, i) => `<p${i ? "" : ' class="cp-lede"'}>${esc(p)}</p>`).join("")}
+<p class="cp-ctx">${factsHtml(s, esc)}${s.about ? " " + esc(s.about) : ""}</p></div>
+${s.pr ? `<p class="cp-pr"><a href="${esc(s.pr.url)}" target="_blank" rel="noopener noreferrer">${de ? "Änderung auf GitHub" : "Change on GitHub"}: #${s.pr.n} ↗︎</a></p>` : ""}
 <p class="cp-more"><a href="${esc(chirpLink)}">${de ? "Mehr in Chirp" : "More in Chirp"} ›</a></p>
 </article></div>`;
 }
 const SOURCE_ICON = { website: "cat", server: "terminal", pixelwall: "soon", blog: "blog", music: "music", stories: "writing" };
+/** The picture's alt text: the heading drawn on the share card. */
+const SHARE_HEAD = { chirp: ["Chirp: Neuigkeiten von der Seite", "Chirp: news from the site"], blog: ["Blog", "Blog"], music: ["Musik", "Music"], writing: ["Texte", "Writing"] };
 export function changelogDays(lang, today, rows = null, extra = []) {
   const de = lang !== "en";
   const groups = new Map();
@@ -256,7 +315,8 @@ export function changelogDays(lang, today, rows = null, extra = []) {
     if (isCardBoundPost(e)) {
       add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, game:true, ...(e.cover ? { cover:e.cover } : {}) });
     } else if (e.area !== "cardbound" && /^\/(?:en\/)?(?:blog\/|writing\/|music\?)/.test(e.href)) {
-      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, type:"new" });
+      add(e.day, e.area, e.title, e.text, { id:e.id, href:e.href, published_at:e.published_at, type:"new",
+        ...(e.summary ? { summary:e.summary } : {}), ...(e.photo ? { photo:e.photo } : {}) });
     }
   }
   if (rows) for (const r of rows) {
@@ -270,7 +330,7 @@ export function changelogDays(lang, today, rows = null, extra = []) {
   else for (const [iso, t, tde, ten, xde, xen] of SITE_LOG) add(iso, t, de ? tde : ten, de ? xde : xen);
   for (const e of latestEntries(24, undefined, lang, { isoDates: true })) {
     if (!e.date) continue;
-    add(e.date, /\b(?:website|webseite)\b/i.test(e.title + " " + e.sub) ? "website" : "server", e.title, e.sub);
+    add(e.date, /\b(?:website|webseite)\b/i.test(e.title + " " + e.sub) ? "website" : "server", e.title, e.sub, { mirror: true });
   }
   return { groups };
 }
@@ -296,7 +356,7 @@ export function changelog(lang, today = new Date(), rows = null, extra = []) {
   const item = x => {
     const title = x.href ? `<a href="${esc(x.href)}">${esc(x.title)}</a>` : esc(x.title);
     const number = /^https:\/\/github\.com\/NwebNotFound\/NwebNotFoundDOTDev\/pull\/(\d+)$/i.exec(x.pr || "");
-    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗</a>` : "";
+    const link = number ? ` <a class="release-link" href="${esc(x.pr)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub #${number[1]}">#${number[1]} ↗︎</a>` : "";
     const type = Object.hasOwn(TYPES, x.type) ? `<strong class="cl-type">${TYPES[x.type][de ? 0 : 1]}</strong>` : "";
     const detail = type || x.text ? `<p>${type}${type && x.text ? " " : ""}${esc(x.text || "")}</p>` : "";
     return `<li data-t="${x.t}"${x.game ? ' lang="en"' : ""}${x.id ? ` data-entry="${esc(x.id)}"` : ""}><span class="ctag t-${x.t}">${TN[x.t][de ? 0 : 1]}</span><b>${title}${link}</b>${detail}</li>`;
@@ -349,21 +409,32 @@ export function changelogFeed(lang, today = new Date(), rows = null, extra = [],
     const card = NEWS_CARD[e.t];
     // Card Bound covers are pixel art (96 × 80, shown three times as large); their size in bytes is unknown here, so no enclosure.
     const image = e.cover ? { url: e.cover, type: "image/png", width: 288, height: 240, native: false }
-      : card ? { url: `${SITE}/design/share/${card}-${lang}.jpg`, type: "image/jpeg", width: 1200, height: 630, length: SHARE_BYTES[`${card}-${lang}`] } : null;
+      : card ? { url: `${SITE}/design/share/${card}-${lang}.jpg`, type: "image/jpeg", width: 1200, height: 630, length: SHARE_BYTES[`${card}-${lang}`],
+        alt: SHARE_HEAD[card]?.[L] || "" } : null;
     entries.push({ e, url, image, guid: e.game ? id : "changelog:" + id, date: new Date(e.published_at || e.iso + "T12:00:00Z") });
   }
-  // What a reader shows: a short plain line (description / summary) and a small article (content): picture, source,
-  // type, the text, the pull request and the link. Plain text and our own fixed markup only; titles stay as they were.
+  // What a reader shows, like any news site's item: a clean summary sentence (description / summary) and the article
+  // itself (content): the picture first, then real paragraphs, and the way to the page. Release notes carry the same
+  // story as their article page (newsStory); publications carry their own summary or opening and a link to the page.
+  // Plain text and our own fixed markup only; titles stay as they were.
   const by = (e) => newsSource(e.t, lang);
-  const typeOf = (e) => !e.href && Object.hasOwn(TYPES, e.type) ? TYPES[e.type][L] : "";
-  const excerpt = (e) => newsExcerpt(e.text) || [typeOf(e), by(e)].filter(Boolean).join(" · ");
+  const excerpt = (e) => e.href ? newsExcerpt(e.summary || e.text) || by(e) : newsSummary(lang, e) || by(e);
+  const P = (s) => s ? `<p>${x(s)}</p>` : "";
+  const A = (href, label) => `<a href="${x(href)}">${x(label)}</a>`;
+  const PUBLISHED = { blog: ["Ein neuer Blogbeitrag von Nils, veröffentlicht am", "A new blog post by Nils, published on"],
+    music: ["Neu in der Musik-App, veröffentlicht am", "New in the Music app, published on"], stories: ["Neu bei den Texten, veröffentlicht am", "New in Writing, published on"] };
+  const READ = { blog: ["Beitrag lesen", "Read the post"], music: ["In der Musik-App anhören", "Listen in the Music app"], stories: ["Weiterlesen", "Keep reading"] };
   const body = ({ e, url, image }) => {
-    const pr = PR_RE.exec(e.pr || "");
-    return (image ? `<p><img src="${x(image.url)}" width="${image.width}" height="${image.height}" alt=""></p>` : "")
-      + `<p><small>${x([by(e), typeOf(e)].filter(Boolean).join(" · "))}</small></p>`
-      + paras(e.text).map((p) => `<p>${x(p)}</p>`).join("")
-      + (pr ? `<p><a href="${x(e.pr)}">GitHub #${pr[1]}</a></p>` : "")
-      + `<p><a href="${x(url)}">${e.game ? (de ? "Auf Card Bound weiterlesen" : "Read on Card Bound") : de ? "Weiterlesen" : "Read more"}</a></p>`;
+    const pic = e.photo ? { ...e.photo, url: SITE + e.photo.path } : image;
+    const hero = pic ? `<figure><img src="${x(pic.url)}" width="${pic.width}" height="${pic.height}" alt="${x(pic.alt || "")}"></figure>` : "";
+    if (e.game) return hero + paras(e.text).map(P).join("") + `<p>${A(url, de ? "Auf Card Bound weiterlesen" : "Read on Card Bound")}</p>`;
+    if (e.href) return hero + P(e.summary) + `<p><em>${x(e.text)}</em></p>` + P(PUBLISHED[e.t] && e.iso ? `${PUBLISHED[e.t][L]} ${dayLong(e.iso, lang)}.` : "") + P(NEWS_ABOUT[e.t]?.[L])
+      + `<p>${A(url, READ[e.t] ? READ[e.t][L] : de ? "Weiterlesen" : "Read more")}</p>`;
+    const s = newsStory(lang, e);
+    return hero + s.lede.map(P).join("") + `<p>${factsHtml(s, x)}${s.about ? " " + x(s.about) : ""}</p>`
+      + `<p>${A(url, de ? "Auf nwebnotfound.dev lesen" : "Read on nwebnotfound.dev")}`
+      + (s.pr ? ` · ${A(s.pr.url, `${de ? "Änderung auf GitHub" : "Change on GitHub"}: #${s.pr.n}`)}` : "")
+      + ` · ${A(`${SITE}${de ? "" : "/en"}/chirp?post=${encodeURIComponent(newsArticleId(e))}`, de ? "Mehr in Chirp" : "More in Chirp")}</p>`;
   };
   const media = (image) => { if (!image) return ""; const size = image.native === false ? "" : ` width="${image.width}" height="${image.height}"`;
     return `<media:content url="${x(image.url)}" medium="image" type="${image.type}"${size}/><media:thumbnail url="${x(image.url)}"${size}/>`; };
@@ -689,8 +760,8 @@ export function profile(lang, d) {
   const gbCard = e ? `<div class="p3-paper paper"><span class="stamp">${esc(de ? String(e.created_at).slice(0, 10).split("-").reverse().join(".") : new Date(String(e.created_at).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }))}</span><p>${esc(e.message)}</p><small>– ${esc(d.user.name)}</small></div>`
     : `<div class="p3-empty">${PX(ART.heart, 40)}${T("Du hast noch nicht ins Gästebuch geschrieben.", "You haven’t signed the guestbook yet.")}<a class="xpbtn" href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("Gästebuch öffnen", "Open the guestbook")}</a></div>`;
   const link = d.link && d.link.verified ? d.link : null;
-  const mcCard = link ? `<div class="p3-row">${'<span class="p3-ok">✓</span>'}<span><b>${esc(link.mc_name)}</b><small>${T("verknüpft · Rang, Stats und VIP-Welten auf mc.nwebnotfound.dev", "linked · rank, stats and VIP worlds on mc.nwebnotfound.dev")}</small></span><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Öffnen ↗", "Open ↗")}</a></div>`
-    : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗", "Link on mc ↗")}</a>`;
+  const mcCard = link ? `<div class="p3-row">${'<span class="p3-ok">✓</span>'}<span><b>${esc(link.mc_name)}</b><small>${T("verknüpft · Rang, Stats und VIP-Welten auf mc.nwebnotfound.dev", "linked · rank, stats and VIP worlds on mc.nwebnotfound.dev")}</small></span><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Öffnen ↗︎", "Open ↗︎")}</a></div>`
+    : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗︎", "Link on mc ↗︎")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
 <section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
 <section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-stat="streak">${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
@@ -722,7 +793,7 @@ ${grp(T("Per RSS abonnieren", "Subscribe via RSS"), [
   ].map(([key,title]) => row(PX(ART.rss, 24), title, "", "<em>›</em>", { href: FEED_URL[key](lang), attrs: ` data-sub="${key}" role="button"` })))}
 ${grp(T("Verbundene Konten", "Connected accounts"), [
     row(avImg("p3-acc", 24), `Discord · @${esc(d.user.username || d.user.name)}`, T("Name und Bild kommen von Discord", "name and picture come from Discord"), `<span class="p3-ok">✓ ${T("verbunden", "connected")}</span>`),
-    link ? row(PX(ART.mc, 24), `Minecraft · ${esc(link.mc_name)}`, T("verknüpft · auf mc verwalten", "linked · manage on mc"), "<em>↗</em>", { href: "https://mc.nwebnotfound.dev/profile" }) : row(PX(ART.mc, 24), "Minecraft", T("noch nicht verknüpft", "not linked yet"), `<em>${T("Verknüpfen ↗", "Link ↗")}</em>`, { href: "https://mc.nwebnotfound.dev/profile" }),
+    link ? row(PX(ART.mc, 24), `Minecraft · ${esc(link.mc_name)}`, T("verknüpft · auf mc verwalten", "linked · manage on mc"), "<em>↗︎</em>", { href: "https://mc.nwebnotfound.dev/profile" }) : row(PX(ART.mc, 24), "Minecraft", T("noch nicht verknüpft", "not linked yet"), `<em>${T("Verknüpfen ↗︎", "Link ↗︎")}</em>`, { href: "https://mc.nwebnotfound.dev/profile" }),
   ])}
 ${grp(T("Sitzung", "Session"), [row(ic("profile", 24), T("Angemeldet auf diesem Gerät", "Signed in on this device"), since ? `${T("seit", "since")} ${since}${days != null ? ` · ${T("läuft ab in", "expires in")} ${days} ${days === 1 ? T("Tag", "day") : T("Tagen", "days")}` : ""}` : "", `<button type="button" class="xpbtn" data-egg="logout">${T("Abmelden", "Sign out")}</button>`)])}
 ${grp(T("Deine Daten", "Your data"), [

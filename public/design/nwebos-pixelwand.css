@@ -116,10 +116,10 @@
 }
 .pw-track i {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 0;
+  width: calc(var(--pw-progress, 0) * 100%);
+  /* a width, not scaleX: scaling squeezed the segments into hairline stripes */
   background: repeating-linear-gradient(90deg, #7a5fd6 0 6px, #bba8fa 6px 8px);
-  transform: scaleX(var(--pw-progress, 0));
-  transform-origin: left center;
 }
 .pw :focus-visible { outline: 3px solid #ffd23f; outline-offset: -3px; box-shadow: inset 0 0 0 5px #1b2238; }
 .pw [hidden] { display: none; }
@@ -469,7 +469,7 @@
   background: var(--pn);
   box-shadow: inset 1px 1px 2px #0003;
 }
-.pw-app .pw-track i { background: repeating-linear-gradient(90deg, #51b83c 0 7px, transparent 7px 9px); }
+.pw-app .pw-track i { background: repeating-linear-gradient(90deg, transparent 0 7px, var(--pn) 7px 9px), linear-gradient(#4ab42c, #94ed87 30%, #2d992d); }
 .pw-app .pw-status {
   grid-column: 1 / -1;
   grid-row: 4;

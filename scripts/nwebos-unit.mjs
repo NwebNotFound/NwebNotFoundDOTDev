@@ -7,7 +7,7 @@ import fs from "node:fs";
 import { nwebosPage, nwebosChoice, nwebosApp, nwebosRoute, OS_PATHS, APPS, ownerStatus } from "../src/nwebos.js";
 import { SHARE } from "../src/share.js";
 import { cleanBlock } from "../src/admin.js";
-import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text, newsArticle, newsArticlePath, newsPost, newsExcerpt } from "../src/nwebos-apps.js";
+import { blogList, blogPost, notfound, profile, changelog, music, writing, chapter, text, newsArticle, newsArticlePath, newsPost, newsExcerpt, newsSummary, newsAuthorPath, sentence } from "../src/nwebos-apps.js";
 import { chirp, chirpNews, chirpName, chirpOfficial, chirpPost, chirpQuery, chirpView, dayLabel, profileMeta, profilePath, HANDLE, CHIRP_FILTERS, CHIRP_VIEWS } from "../src/chirp.js";
 import { studioCatalog } from "../src/studio.js";
 import { buildSprite } from "./build-nwebos-icons.mjs";
@@ -59,28 +59,58 @@ assert.deepEqual([nwebosRoute("/writing/roman/3").k, nwebosRoute("/writing/roman
   // entries without an ID (the Minecraft changelog mirror) are named by their day and title; the other language redirects
   const mirror = newsArticle("de", now, null, [], "2026-11-06-neue-startseite");
   assert.ok(mirror?.e && !mirror.e.id, "a mirror entry has an article");
+  // with no release table the same title comes from the built-in site log first: no claim about the mc changelog there
+  assert.ok(!newsPost("de", mirror.e).includes("Changelog auf mc."), "a site-log entry makes no claim about the mc changelog");
+  const mirrored = newsArticle("de", now, [], [], "2026-11-06-neue-startseite");
+  assert.ok(mirrored?.e.mirror && newsPost("de", mirrored.e).includes("Sie steht auch im Changelog auf mc.nwebnotfound.dev."), "a mirror entry says where else it is listed");
   const other = newsArticle("en", now, null, [], "2026-11-06-neue-startseite");
   assert.ok(other?.other?.startsWith("/en/chirp/post/2026-11-06-") && newsArticle("en", now, null, [], decodeURIComponent(other.other.slice(15))).e, "the English address of the same entry: " + other?.other);
+  // T-97: the article reads like any news article in a reader (Feeeed, Safari Reader, Readability): one article with an h1,
+  // a byline with the source and a time, the picture with its size, real paragraphs (lede, facts, what the source is).
+  assert.equal(sentence("every entry opens its own page"), "Every entry opens its own page.");
+  assert.equal(sentence("iOS shows it"), "iOS shows it.");
+  assert.equal(sentence("npm runs"), "npm runs.");
+  assert.equal(sentence("Schon fertig!"), "Schon fertig!");
+  assert.equal(sentence(""), "");
   for (const lang of ["de", "en"]) {
-    const { e } = newsArticle(lang, now, rows, extra, "release-980"), html = newsPost(lang, e);
+    const en = lang === "en", { e } = newsArticle(lang, now, rows, extra, "release-980"), html = newsPost(lang, e);
     assert.equal((html.match(/<article/g) || []).length, 1, "one article");
     assert.equal((html.match(/<h1/g) || []).length, 1, "one title");
-    assert.ok(html.includes(lang === "en" ? "<h1 id=\"cp-title\">Chirp profiles</h1>" : "<h1 id=\"cp-title\">Chirp-&lt;Profile&gt;</h1>"), "escaped title");
-    assert.ok(html.includes(lang === "en" ? "<b>NwebOS</b> · <time datetime=\"2026-12-16\">16 Dec 2026</time> · <span class=\"cp-type\">New</span>" : "<b>NwebOS</b> · <time datetime=\"2026-12-16\">16.12.2026</time> · <span class=\"cp-type\">Neu</span>"), "byline in the UI language");
-    assert.ok(html.includes(`/design/share/chirp-${lang}.jpg`) && html.includes("pull/220") && html.includes(`${lang === "en" ? "/en" : ""}/chirp?post=release-980`));
-    if (lang === "de") assert.ok(html.includes("<p>Erste Zeile.</p><p>Zweite Zeile &amp; mehr.</p>"), "one paragraph per line");
+    assert.ok(html.includes(en ? "<h1 id=\"cp-title\">Chirp profiles</h1>" : "<h1 id=\"cp-title\">Chirp-&lt;Profile&gt;</h1>"), "escaped title");
+    assert.ok(html.includes(`<span class="byline author"><a rel="author" href="${en ? "/en" : ""}/chirp/@nwebos">NwebOS</a></span> · <time datetime="2026-12-16">${en ? "16 Dec 2026" : "16.12.2026"}</time> · <span class="cp-type">${en ? "New" : "Neu"}</span>`), "byline in the UI language");
+    const text = /<div class="cp-text">([\s\S]*?)<\/div>/.exec(html)[1];
+    assert.match(text, new RegExp(`^<figure class="cp-fig"><img src="/design/share/chirp-${lang}\\.jpg\\?v=[^"]+" width="1200" height="630" alt="[^"]+"`), "the picture first, with its size and alt text");
+    assert.ok(text.includes(en ? "<p class=\"cp-lede\">Line one.</p>" : "<p class=\"cp-lede\">Erste Zeile.</p><p>Zweite Zeile &amp; mehr.</p>"), "the subline as the lede, one paragraph per line");
+    assert.ok(text.includes(en ? "<p class=\"cp-ctx\">A new feature for NwebOS, released on 16 December 2026. The code is in pull request <a href=\"https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/220\">#220</a> in the public NwebNotFoundDOTDev repository on GitHub. NwebOS is my home on the web"
+      : "<p class=\"cp-ctx\">Eine neue Funktion für NwebOS, veröffentlicht am 16. Dezember 2026. Den Code dazu findest du in Pull Request <a href=\"https://github.com/NwebNotFound/NwebNotFoundDOTDev/pull/220\">#220</a>"), "facts from the real fields");
+    assert.ok(text.includes(en ? "on GitHub. NwebOS is my home on the web" : "auf GitHub. NwebOS ist mein Zuhause im Netz"), "what the source is, in the same paragraph");
+    const plain = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    assert.ok((text.match(/<p[ >]/g) || []).length >= 2 && Math.max(...text.split("</p>").map(p => p.replace(/<[^>]+>/g, "").length)) >= 140 && plain.length >= 250, "enough body text for a reader view: " + plain.length);
+    assert.ok(html.includes(`${en ? "/en" : ""}/chirp?post=release-980`) && html.includes("pull/220"));
     assert.ok(!/ch-row|ch-grp|data-gb-id|ch-thread|ch-compose|data-ch-reply/.test(html), "no timeline, visitor posts, replies or composer");
-    const page = nwebosPage({ lang, app: "chirp-post", path: "/chirp/post/release-980", title: e.title, content: { "chirp-post": html },
-      news: { title: e.title, desc: newsExcerpt(e.text, 200), card: "chirp", author: "NwebOS", published: "2026-12-16T12:00:00.000Z" } });
-    const base = `https://nwebnotfound.dev${lang === "en" ? "/en" : ""}/chirp/post/release-980`;
+    // a fix without a subline still has a body: the facts and the source; no made-up lede
+    const fix = newsPost(lang, newsArticle(lang, now, rows, extra, "release-981").e);
+    assert.ok(!fix.includes("cp-lede") && fix.includes(en ? "A fix for the Minecraft server, released on 16 December 2026." : "Eine Fehlerbehebung für den Minecraft-Server, veröffentlicht am 16. Dezember 2026.")
+      && !/[Cc]hangelog (?:auf|on) mc\./.test(fix), "only entries from the Minecraft changelog mirror say they are listed there");
+    assert.equal(newsSummary(lang, e), en ? "Line one." : "Erste Zeile. Zweite Zeile & mehr.");
+    const news = { title: e.title, desc: newsSummary(lang, e, 200), card: "chirp", author: "NwebOS", authorPath: newsAuthorPath(lang, "website"), section: "NwebOS", id: "release-980", published: "2026-12-16T12:00:00.000Z" };
+    const page = nwebosPage({ lang, app: "chirp-post", path: "/chirp/post/release-980", title: e.title, content: { "chirp-post": html }, news });
+    const base = `https://nwebnotfound.dev${en ? "/en" : ""}/chirp/post/release-980`;
     assert.ok(page.includes(`<link rel="canonical" href="${base}">`) && page.includes(`<meta property="og:url" content="${base}">`), "canonical");
-    assert.ok(page.includes(`<meta property="og:title" content="${lang === "en" ? "Chirp profiles" : "Chirp-&lt;Profile&gt;"}">`) && page.includes('<meta property="og:type" content="article">') && page.includes('<meta name="author" content="NwebOS">'));
-    assert.ok(page.includes(`<meta property="og:image" content="https://nwebnotfound.dev/design/share/chirp-${lang}.jpg`) && page.includes('article:published_time" content="2026-12-16T12:00:00.000Z"'));
-    assert.ok(page.includes(`<title>${lang === "en" ? "Chirp profiles" : "Chirp-&lt;Profile&gt;"} · NwebOS</title>`));
-    // the article's section first and visible; every other window of the desktop is in the page but hidden (shell, readers, no JS)
-    const secs = [...page.matchAll(/<section class="app"( hidden)?[^>]* data-app="([^"]+)"/g)];
-    assert.equal(secs[0][2], "chirp-post"); assert.equal(secs[0][1], undefined);
-    assert.ok(secs.length > 3 && secs.slice(1).every(s => s[1] === " hidden"), "other windows hidden");
+    assert.ok(page.includes(`<meta property="og:title" content="${en ? "Chirp profiles" : "Chirp-&lt;Profile&gt;"}">`) && page.includes('<meta property="og:type" content="article">') && page.includes('<meta name="author" content="NwebOS">'));
+    assert.ok(page.includes(`<meta property="og:image" content="https://nwebnotfound.dev/design/share/chirp-${lang}.jpg`) && page.includes('article:published_time" content="2026-12-16T12:00:00.000Z"') && page.includes('<meta property="article:author" content="NwebOS">'));
+    assert.ok(page.includes(`<meta property="og:description" content="${en ? "Line one." : "Erste Zeile. Zweite Zeile &amp; mehr."}">`), "a clean summary sentence");
+    assert.ok(page.includes(`<title>${en ? "Chirp profiles" : "Chirp-&lt;Profile&gt;"} · NwebOS</title>`));
+    // a document, not the desktop: one section, no shell script, its own light CSS, ways back to the desktop and Chirp
+    assert.ok(page.includes('class="no-js nwebos ndoc"') && page.includes("/design/nwebos-article.css?v=") && !page.includes("/design/nwebos.js") && !page.includes('id="desk"'), "document page");
+    assert.equal((page.match(/<section class="app"/g) || []).length, 1, "only the article");
+    assert.ok(/<main id="apps" class="nd-main"><section class="app" id="app-chirp-post" data-app="chirp-post"/.test(page), "the shell can still open it as a window");
+    assert.ok(page.includes(`href="${en ? "/en" : ""}/chirp?post=release-980"`) && page.includes('hreflang="de"') && page.includes('hreflang="en"') && page.includes(en ? "Open in the NwebOS desktop" : "Im NwebOS-Desktop öffnen"));
+    const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(page)[1]);
+    assert.equal(ld["@type"], "NewsArticle"); assert.equal(ld.headline, e.title); assert.equal(ld.datePublished, "2026-12-16T12:00:00.000Z");
+    assert.equal(ld.author.name, "NwebOS"); assert.equal(ld.author.url, `https://nwebnotfound.dev${en ? "/en" : ""}/chirp/@nwebos`); assert.equal(ld.inLanguage, lang);
+    assert.equal(ld.image[0], `https://nwebnotfound.dev/design/share/chirp-${lang}.jpg`); assert.equal(ld.mainEntityOfPage, base);
+    assert.ok(!/<\/script>[^<]*<\/script>/.test(page) && !ld.headline.includes("</"), "JSON-LD is safe in the page");
   }
   assert.equal(newsExcerpt("a ".repeat(200), 50).length <= 50, true);
   assert.ok(newsExcerpt("word ".repeat(100), 60).endsWith("…"));

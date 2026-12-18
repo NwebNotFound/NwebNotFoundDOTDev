@@ -262,6 +262,7 @@ with sync_playwright() as p:
     assert pg.locator(".win").count() == 1 and path(pg) == "/about", pg.url
     pg.locator("#startb").click()
     assert pg.locator("#startm").is_visible()
+    assert pg.evaluate("[...document.querySelectorAll('#desk .smmid a[target=_blank]')].every(a => getComputedStyle(a, '::after').content.includes('\\uFE0E'))"), "T-98: start menu external-link arrow uses text presentation (U+FE0E)"
     shot(pg, "start-1280.png")
     pg.keyboard.press("Escape")
     pg.locator("#thm").click()
@@ -534,8 +535,13 @@ with sync_playwright() as p:
     closed = pg.locator(".g-mines .c:not(.o)").first   # the first click can flood-open cell 0: flag a closed one
     closed.click(button="right")
     assert "f" in (closed.get_attribute("class") or "").split() and pg.locator("[data-m]").inner_text() in ("009", "010"), "flag"
+    assert pg.locator(".g-mines").evaluate("el => [el, el.querySelector('.c'), el.querySelector('.mngrid'), el.querySelector('progress')].every(n => { const s = getComputedStyle(n); return (s.userSelect || s.webkitUserSelect) === 'none'; })"), "T-98: mines board, cells and bar cannot be selected (no iOS callout on long press)"
+    assert pg.locator(".g-mines .mngrid").evaluate("g => { const e = new Event('selectstart', { bubbles: true, cancelable: true }); g.querySelector('.c').dispatchEvent(e); return e.defaultPrevented; }"), "T-98: selectstart is cancelled on the board"
+    other = pg.locator(".g-mines .c").nth(pg.locator(".g-mines .c:not(.o):not(.f)").first.evaluate("e => [...e.parentElement.children].indexOf(e)")); other.dispatch_event("touchstart"); pg.wait_for_timeout(550)
+    assert "f" in (other.get_attribute("class") or "").split(), "T-98: touch long press plants a flag"
     pg.wait_for_timeout(1300); t1 = pg.locator("[data-t]").inner_text(); assert t1 != "000", "timer runs while playing"
-    pg.locator('.win.focus .mn').click(); pg.wait_for_timeout(2300)
+    pg.locator('.win.focus .mn').click(); pg.wait_for_timeout(300); t1 = pg.locator("[data-t]").inner_text()   # read after minimising: a tick may land between the read and the click
+    pg.wait_for_timeout(2300)
     assert pg.locator("[data-t]").inner_text() == t1, "no timer tick while minimised"
     shot(pg, "games-mines-1280.png")
     pg.locator(".tbb").first.click(); pg.wait_for_timeout(300)
