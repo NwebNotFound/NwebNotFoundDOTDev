@@ -347,15 +347,19 @@ ${post.cover?.key ? `<meta property="og:image" content="https://${MAIN_HOST}${es
   const stBalloon = st ? `<div class="balloon" id="tstb" data-status="${st.key}" hidden><p class="bh">${ic(st.ic)}<b>Nils</b>${st.since ? `<time datetime="${esc(st.since)}" data-since></time>` : ""}</p><p class="bt">${esc(st.text)}</p>${stLink}<button type="button" class="bx" aria-label="${t.stClose}"><span aria-hidden="true">×</span></button></div>` : "";
   const trayIc = (k, cls) => ic(k, 16, "ic " + cls);
   const L = { ...t, lang, path, awards: badgeNames(lang), sprite: `/design/nwebos-icons.svg?v=${AV}`, idx: searchIndex(lang, admin, pixelwand, cardBound), home: href(lang, "/"), login: `/auth/discord/login?next=`, logoutUrl: `/auth/discord/logout?next=`, sitekey, routes, status };
-  return `<!doctype html>
-<html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
+  const meta = `<title>${esc(post?.title || story || title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${alt(oneLang || lang)}">
 ${oneLang ? "" : `<link rel="alternate" hreflang="${lang}" href="${alt(lang)}"><link rel="alternate" hreflang="${other}" href="${alt(other)}"><link rel="alternate" hreflang="x-default" href="${alt("de")}">`}
 ${profile ? `<link rel="alternate" type="application/rss+xml" title="${esc(profile.name)} · Chirp" href="${esc(profile.feed)}">` : ""}<link rel="alternate" type="application/rss+xml" title="Blog · NwebNotFound" href="${FEED_URL.blog(lang)}"><link rel="alternate" type="application/rss+xml" title="${lang === "en" ? "What’s new" : "Neuigkeiten"} · NwebNotFound" href="${lang === "en" ? "/en" : ""}/changelog/feed.xml">${path === "/writing" || path.startsWith("/writing/") ? `<link rel="alternate" type="application/rss+xml" title="NwebNotFound – Texte" href="/writing/feed.xml">` : ""}
 <meta name="theme-color" content="#2463d6"><link rel="icon" type="image/x-icon" href="/favicon.ico?v=${AV}">
 <link rel="apple-touch-icon" sizes="180x180" href="/design/desktop/cat-180.png?v=${AV}">
 <meta property="og:title" content="${esc(app === "blog-post" ? post?.title || "NwebOS" : item ? item.title : story || title)}"><meta property="og:description" content="${esc(desc)}">
-<meta property="og:site_name" content="NwebOS">${share}
+<meta property="og:site_name" content="NwebOS">${share}`;
+  // A news article (/chirp/post/<id>) is what an RSS item opens: a plain document a reader view converts (Safari, Feeeed,
+  // Readability), in the NwebOS look, with the ways back to the desktop and Chirp. Not the desktop shell.
+  if (item) return newsDocument({ lang, meta, item, path, oneLang, section: sec(cur) });
+  return `<!doctype html>
+<html lang="${lang}" class="no-js nwebos"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${meta}
 ${pixelwand ? `<link rel="stylesheet" href="/design/nwebos-pixelwand.css?v=${AV}">` : ""}
 <script src="/design/summer-theme.js?v=${AV}"></script><link rel="preload" href="/design/fonts/pixelify-sans-latin-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/design/nwebos.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-apps.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-polish.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-library.css?v=${AV}"><link rel="stylesheet" href="/design/nwebos-phone.css?v=${AV}">${admin ? `<link rel="stylesheet" href="/design/nwebos-admin.css?v=${AV}">` : ""}<link rel="stylesheet" href="/design/nwebos-profile.css?v=${AV}">
@@ -385,6 +389,37 @@ ${stBalloon}<div class="mbar" role="toolbar" aria-label="${t.dock}"><button type
 <main id="apps">${sections}</main>${tpl}<template id="ic-awards">${trophy()}</template>${admQ}
 <script type="application/json" id="os-l">${JSON.stringify(L).replace(/</g, "\\u003c")}</script>
 <noscript><p class="nojs-note">${t.nojs}</p></noscript>
+</body></html>`;
+}
+
+/**
+ * The page of one news article (/chirp/post/<id>): a document, not the desktop. One article in a Luna window on the
+ * wallpaper, the share metadata of the page plus schema.org NewsArticle, light CSS of its own and no shell script, so
+ * reader views (Safari Reader, Feeeed, Mozilla Readability) find the article and a phone shows it at once.
+ * The article stays in `#apps > section.app` (data-app="chirp-post"), so the shell can still open it as a window.
+ */
+function newsDocument({ lang, meta, item, path, oneLang, section }) {
+  const en = lang === "en", url = `https://${MAIN_HOST}${href(oneLang || lang, path)}`;
+  const ld = { "@context": "https://schema.org", "@type": "NewsArticle", headline: item.title, description: item.desc, inLanguage: lang,
+    image: [`https://${MAIN_HOST}/design/share/${item.card || "chirp"}-${lang}.jpg`], datePublished: item.published, dateModified: item.published,
+    author: { "@type": "Organization", name: item.author, ...(item.authorPath ? { url: `https://${MAIN_HOST}${item.authorPath}` } : {}) },
+    publisher: { "@type": "Organization", name: "NwebNotFound", url: `https://${MAIN_HOST}/`, logo: { "@type": "ImageObject", url: `https://${MAIN_HOST}/design/desktop/cat-180.png` } },
+    mainEntityOfPage: url };
+  const chirp = href(lang, "/chirp"), desk = `${chirp}?post=${encodeURIComponent(item.id || "")}`;
+  return `<!doctype html>
+<html lang="${lang}" class="no-js nwebos ndoc"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${meta}
+<meta property="article:section" content="${esc(item.section || "Chirp")}"><meta property="article:author" content="${esc(item.author)}">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>
+<script src="/design/summer-theme.js?v=${AV}"></script><link rel="stylesheet" href="/design/nwebos-article.css?v=${AV}">
+</head><body class="ndoc">
+<a class="skip" href="#cp-title">${en ? "Skip to the article" : "Zum Artikel springen"}</a>
+<header class="nd-bar"><a class="nd-home" href="${href(lang, "/")}">${ic("cat", 22)}<span><b>Nweb</b>OS</span></a>
+<nav class="nd-nav" aria-label="NwebOS"><a href="${chirp}">${ic("chirp", 16)}<span>Chirp</span></a><span class="nd-lang"><a href="${esc(langHref("de", path))}" hreflang="de" lang="de"${en ? "" : ' aria-current="true"'}>DE</a><a href="${esc(langHref("en", path))}" hreflang="en" lang="en"${en ? ' aria-current="true"' : ""}>EN</a></span></nav></header>
+<div class="nd-win"><div class="nd-tb" aria-hidden="true">${ic("chirp", 16)}<span>Chirp</span></div>
+<main id="apps" class="nd-main">${section}</main></div>
+<footer class="nd-foot"><a class="nd-btn" href="${esc(desk)}">${ic("cat", 16)}<span>${en ? "Open in the NwebOS desktop" : "Im NwebOS-Desktop öffnen"}</span></a>
+<a class="nd-rss" href="${en ? "/en" : ""}/changelog/feed.xml">${en ? "What’s new as RSS" : "Neuigkeiten als RSS"}</a></footer>
 </body></html>`;
 }
 

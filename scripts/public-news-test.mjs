@@ -95,6 +95,18 @@ for (const [lang, items] of [["en", en], ["de", de]]) {
   }
 }
 
+// T-97: a blog item carries the author's summary (in the language shown) and the cover for feed readers, never the body
+db.exec("UPDATE blog_posts SET summary_de='Kurz gesagt.', summary_en='In short.' WHERE slug='entry'");
+db.prepare("INSERT INTO blog_covers (post_id, cover_key, alt, width, height, jpeg) VALUES (?,?,?,?,?,?)").run("secret-entry", "k1", "Ein Foto", 1200, 800, Buffer.from([1, 2, 3]));
+{
+  const [en1, de1] = [await news("en"), await news()].map(list => list.find(e => e.id === "blog-entry"));
+  assert.equal(en1.summary, "In short."); assert.equal(de1.summary, "Kurz gesagt.");
+  assert.deepEqual(de1.photo, { path: "/api/blog/cover/entry?v=k1", width: 1200, height: 800, alt: "Ein Foto" });
+  assert.ok(!("summary" in (await news()).find(e => e.id === "blog-de-only")), "no empty summary");
+  const feed = changelogFeed("en", new Date(), [], await news("en"));
+  assert.ok(feed.includes("<description>In short.</description>") && feed.includes("/api/blog/cover/entry?v=k1") && !/secret-/.test(feed));
+}
+
 db.exec(`UPDATE blog_posts SET status='withdrawn' WHERE slug='entry';
   UPDATE studio_items SET state='draft' WHERE id='birds';
   UPDATE writing_series SET status='draft' WHERE id=1;`);
@@ -114,6 +126,8 @@ const archive = await news();
 assert.equal(archive.length, 30);
 assert.equal(archive[0].id, "blog-de-only");
 assert.equal(archive.at(-1).id, "blog-older-28");
+db.exec("DROP TABLE blog_covers");
+assert.deepEqual(await news(), archive, "a database without blog_covers still lists the posts");
 db.exec("DROP TABLE blog_posts");
 assert.deepEqual(await news(), []);
 db.exec("CREATE TABLE blog_posts (unexpected INTEGER)");
