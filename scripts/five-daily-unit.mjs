@@ -31,8 +31,23 @@ eq(berlinHour(at("2026-12-18T16:23:00+01:00")), 16, "Berlin hour");
 /* ---------- lists, schedule, grading ---------- */
 const real = { de: parseList(fs.readFileSync(ROOT + "public/design/fuenf-words-de.txt", "utf8")), en: parseList(fs.readFileSync(ROOT + "public/design/fuenf-words-en.txt", "utf8")) };
 ok(real.de.sol.length >= 1000 && real.en.sol.length >= 1000, "real solution lists parse");
+/* the curated [daily] lists: only common, pleasant base forms (docs/five-daily.md) */
+const BAD = ["PRINT", "APPLE", "KLAUS", "JUDEN", "HAMAS", "MESSI", "HÖCKE", "HORST", "TESLA", "KRIEG", "MORDE", "TÖTEN", "TOTEN", "OPFER", "TÄTER", "KREBS",
+  "TUMOR", "VIRUS", "BOMBE", "ISLAM", "POLEN", "GROKO", "SKYPE", "LINUX", "EINEM", "IHREN", "WURDE", "POWER", "STORE", "PARTY"];
 for (const lang of ["de", "en"]) {
-  const len = real[lang].sol.length, seen = new Set();
+  const d = real[lang].daily;
+  ok(d.length >= 365, `${lang}: at least a year of daily words (${d.length})`);
+  eq(new Set(d).size, d.length, `${lang}: no duplicate daily words`);
+  eq(d.filter((w) => !(lang === "de" ? /^[A-ZÄÖÜ]{5}$/ : /^[A-Z]{5}$/).test(w)), [], `${lang}: every daily word has five letters`);
+  eq(d.filter((w) => !real[lang].ok.has(w)), [], `${lang}: every daily word is a valid guess`);
+  if (lang === "de") eq(d.filter((w) => BAD.includes(w)), [], "de: blocklisted words are not daily words");
+  else eq(d.filter((w) => ["APPLE", "PRINT", "HENRY", "LAURA", "DEATH", "DRUGS", "CRIME", "BOMBS", "KILLS", "VIRUS", "WALES"].includes(w)), [], "en: blocklisted words are not daily words");
+  for (let i = 1; i <= 30; i++) ok(d.includes(dailyWord(real[lang], lang, i)), `${lang}: day ${i} comes from [daily]`);
+}
+ok(!real.de.daily.some((w) => BAD.includes(w)) && !real.en.daily.includes("APPLE"), "sample bad words absent");
+eq(dailyWord({ sol: ["ALPHA"], ok: new Set(["ALPHA"]), daily: [] }, "de", 1), "ALPHA", "no [daily]: falls back to [solutions]");
+for (const lang of ["de", "en"]) {
+  const len = real[lang].daily.length, seen = new Set();
   for (let d = 1; d <= len; d++) seen.add(dailyIndex(len, lang, d));
   eq(seen.size, len, `${lang}: no word repeats within one cycle`);
   eq(dailyIndex(len, lang, 5), dailyIndex(len, lang, 5), `${lang}: deterministic`);

@@ -55,7 +55,7 @@
   };
 
   /* Fünf word lists (public/design/fuenf-words-<lang>.txt): [solutions] = the words to guess, [allowed] = extra valid
-     guesses. Loaded once per language, on first use. Offline (fetch fails): the small built-in list, every guess counts. */
+     guesses, [daily] = the server's words of the day (not used here; each is already a valid guess). Loaded once per language, on first use. Offline (fetch fails): the small built-in list, every guess counts. */
   var DICT = {};
   function dict(L) {
     if (!DICT[L]) DICT[L] = fetch("/design/fuenf-words-" + L + ".txt?v=" + ver).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (txt) {
@@ -63,6 +63,7 @@
       txt.split("\n").forEach(function (line) {
         line = line.trim(); if (!line || line[0] === "#") return;
         if (line[0] === "[") { sec = line; return; }
+        if (sec === "[daily]") return;
         line.split(/\s+/).forEach(function (w) { if (w.length !== 5) return; ok.add(w); if (sec === "[solutions]") sol.push(w); });
       });
       if (!sol.length) throw new Error("empty");
@@ -536,6 +537,12 @@
     }
     function setSkip(on) { var o = dLocal(); if (on) o.skip = 1; else delete o.skip; ctx.store.set("daily", JSON.stringify(o)); }
     function localStreak() { var s = load(ctx, "daily.streak", null); return s && typeof s === "object" && typeof s.stk === "string" ? s : null; }   // only a streak the Worker signed
+    /* the open profile's day streak counters (header, overview, Games tab) follow a solve without a reload */
+    function dayStreakOut(s) {
+      document.querySelectorAll("[data-p3] [data-five-daily]").forEach(function (node) {
+        var k = node.dataset.fiveDaily; if (k === "current" || k === "best") node.textContent = s[k] || 0;
+      });
+    }
     function streakNow() {
       if (D && D.signed) return D.streak || { current: 0, best: 0, remind: 0 };
       var s = localStreak(), n = D ? D.day : today.n;
@@ -648,7 +655,7 @@
           if (x.s !== 200 || !x.j.state || !x.j.mark) throw new Error(x.s);
           R[L] = x.j.state;
           if (x.j.tok) R[L].tok = x.j.tok;   // guest: the signed round, sent back with the next guess
-          if (x.j.streak) D.streak = x.j.streak;
+          if (x.j.streak) { D.streak = x.j.streak; dayStreakOut(D.streak); }
           say("");
           var res = x.j.mark.split("");
           paint(at, res, true);

@@ -4,12 +4,12 @@ Code: `src/five-daily.js` (server), `public/design/nwebos-games.js` (client, "F�
 
 ## What players see
 
-- Opening Fünf (`/five`, `/en/five`, desktop icon) starts with **Wort des Tages #N** / **Word of the day #N**: one word per Berlin day and language for everyone. #1 is 18 Dec 2026. The DE and EN words differ.
+- Opening Fünf (`/five`, `/en/five`, desktop icon) starts with **Wort des Tages #N** / **Word of the day #N**: one word per Berlin day and language for everyone. #1 is the day in `EPOCH_DATE` at the top of `src/five-daily.js` (currently 18 Dec 2026): set that one constant to the launch day before the release, and never change it afterwards (it renumbers every day and breaks running streaks). The DE and EN words differ.
 - **Endlos** / **Endless** leaves the daily for the endless mode (random words, as before). Fünf remembers that for the rest of the day; the link "‹ Wort des Tages #N" brings it back. Once today's daily in a language is finished, Fünf opens straight in endless with that link (✓ solved, ✗ missed).
 - After the daily: the result, the **day streak** (current and best), its definition, a countdown to the next word, **Ergebnis teilen** / **Share result** (an emoji grid without letters plus the link; Web Share on phones, the clipboard elsewhere) and **Endlos weiterspielen**.
 - The day streak counts **days in a row on which the word of the day was solved**, in German or English. Playing and missing does not count, and solving both languages on one day counts once. The streak stays alive until a whole Berlin day passes without a solve.
 - Solving the daily also unlocks **Wortschmied / Wordsmith** (the existing "solve a round of Five" badge).
-- The Discord reminder is a switch in **Profile > Settings > Fünf**: **"Erinnere mich auf Discord, bevor meine Serie reißt"** / **"Remind me on Discord before my streak breaks"**, styled like the other settings rows. The game itself never asks (Nils, Q-52: no checkbox or prompt in the game). The profile's Games tab shows the day streak.
+- The Discord reminder is a switch in **Profile > Settings > Fünf**: **"Erinnere mich auf Discord, bevor meine Serie reißt"** / **"Remind me on Discord before my streak breaks"**, styled like the other settings rows. The game itself never asks (Nils, Q-52: no checkbox or prompt in the game). The profile header and the overview show the **Tage-Serie / Day streak** (the daily solved in a row); the endless streak (**Serie / streak**) stays in the Games tab, next to the day streak.
 - Once a daily is over, the header says **Gelöst / Solved** or **Nicht gelöst / Not solved** instead of the guess counter, and the streak shows only in the result panel.
 
 ## How the answer stays secret
@@ -18,7 +18,18 @@ The page never receives today's answer. `GET /api/five/daily` returns the day nu
 
 Guests have no server state, so their round and their day streak travel as **signed tokens** (`<value>.<HMAC-SHA-256>`, key derived from `SESSION_SECRET` with its own label, no new secret): each guess returns the round token for the next one, and a solve returns the next streak token. A browser cannot claim guesses it never made or a streak it never earned, so the answer is never one request away. What stays possible, as in any word-of-the-day game: someone can burn six real guesses in a second browser to see the word, then solve it elsewhere. Without `SESSION_SECRET` guests cannot play the daily (they get endless).
 
-The schedule is secret-free but not readable at a glance: each language walks through its whole `[solutions]` list in an order reshuffled every cycle (Fisher-Yates driven by a small PRNG seeded with `fuenf:<lang>:<cycle>:<list length>`). No word repeats within a cycle (1500 days per language with the current lists). The site's code is public, so anyone who reads `src/five-daily.js` can compute future words; the game itself never carries them. **Changing a `[solutions]` list reshuffles the remaining schedule** (and can change today's word): only edit the lists right after midnight, or not at all.
+The schedule is secret-free but not readable at a glance: each language walks through its whole `[daily]` list in an order reshuffled every cycle (Fisher-Yates driven by a small PRNG seeded with `fuenf:<lang>:<cycle>:<list length>`). No word repeats within a cycle (392 days in German, 473 in English with the current lists). The site's code is public, so anyone who reads `src/five-daily.js` can compute future words; the game itself never carries them. **Changing a `[daily]` list reshuffles the remaining schedule** (and can change today's word): only edit it right after midnight, or not at all. `[solutions]` and `[allowed]` can change freely (they only feed endless mode and the guess check), as long as every `[daily]` word stays a valid guess.
+
+## The daily word list
+
+The word of the day comes only from the `[daily]` section at the end of `public/design/fuenf-words-<lang>.txt`, not from `[solutions]`. `[solutions]` is a news-frequency list: fine for endless mode, but it contains names (KLAUS, MESSI), English words and brands in German (PRINT, APPLE), abbreviations (GROKO) and news topics (war, crime, disease, politics, religion). A word of the day is the same for everyone and gets shared, so `[daily]` is curated by hand. The rule for adding a word:
+
+- a common, pleasant, everyday word that any player of that language knows: nouns, verbs, adjectives, preferably the base form (APFEL, LESEN, MUTIG; not EINEM, IHREN, WURDE or plurals like BÄUME);
+- no proper names, places, countries or cities, brands, abbreviations; in German no English words, except loans that are plain German now (SPORT, MUSIK, HOTEL, PIZZA);
+- nothing about death, violence or weapons, illness, religion or ethnicity, politics, sex, drugs or alcohol, and no word with a common rude second meaning;
+- every `[daily]` word must also be a valid guess (in `[solutions]` or `[allowed]`); the client ignores `[daily]`, so it never adds guesses.
+
+`node scripts/five-daily-unit.mjs` checks that each list has at least 365 words, five letters, no duplicates, only valid guesses, and none of a sample blocklist (PRINT, APPLE, KLAUS, JUDEN, HAMAS, MESSI, HÖCKE and more). Current size: 392 German, 473 English words, so the first cycle lasts more than a year in both languages.
 
 ## Guests and accounts
 
@@ -57,7 +68,7 @@ To change the time or the minimum streak without code, set the plain vars `FIVE_
 
 ## Tests
 
-- `node scripts/five-daily-unit.mjs`: calendar and DST, schedule (no repeats, deterministic), grading with double letters, streak rules, all handlers on a local D1 copy (guest tokens incl. forged and replayed ones, account, merge, opt-in, stop page, missing tables) and the cron with a mock Cinder (16:xx only, eligibility, once a day, closed DMs, a failed call cleared for a retry hour, no binding).
+- `node scripts/five-daily-unit.mjs`: calendar and DST, schedule (no repeats, deterministic), the curated `[daily]` lists, grading with double letters, streak rules, all handlers on a local D1 copy (guest tokens incl. forged and replayed ones, account, merge, opt-in, stop page, missing tables) and the cron with a mock Cinder (16:xx only, eligibility, once a day, closed DMs, a failed call cleared for a retry hour, no binding).
 - `scripts/five-daily-ui.py` (in `node scripts/e2e.mjs`): the daily in a real browser at 1280 and 390, DE and EN, guest and signed in, share text, reopening, merge of a signed guest streak, no prompt in the game, focus kept when the on-screen keyboard hides, and the profile switch. The harness hands the script today's answers and signed guest streaks.
 - Card Bound: `node --test checks/five-reminder.cjs` (mock Discord).
 - Checks of the endless mode mark the daily as skipped in their browser (`FIVE_ENDLESS_INIT` in `scripts/browser_routes.py`).

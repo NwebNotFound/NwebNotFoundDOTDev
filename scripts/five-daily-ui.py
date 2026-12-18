@@ -222,7 +222,9 @@ def check(errs):
             r = pg.evaluate("fetch('/api/five/daily').then(r => r.json())")
             assert r["streak"]["remind"] == 0, r
             pg.goto(f"https://{H}/profile?tab=games")
-            expect(pg.locator('.win.focus [data-five-daily="current"]')).to_have_text("3")
+            expect(pg.locator('.win.focus [data-five-daily="current"]')).to_have_text(["3", "3", "3"])   # header, overview, Games tab
+            expect(pg.locator(".win.focus .p3-facts")).to_contain_text("Tage-Serie")
+            expect(pg.locator(".win.focus .p3-facts")).not_to_contain_text("Fünf-Serie")
             close_routed_context(c)
         br.close()
 

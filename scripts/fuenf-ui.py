@@ -171,7 +171,8 @@ def check_scores(br, errs):
         assert writes == [dict(game="five", variant="en", won=True, guesses=2, player=who)]
         if COOKIE:
             card = page.locator("#wins [data-p3]")
-            expect(card.locator('[data-five-stat="streak"]')).to_have_text(["2", "2", "2"])
+            expect(card.locator('[data-five-stat="streak"]')).to_have_text(["2"])   # the endless streak: Games tab only
+            expect(card.locator('[data-five-daily="current"]')).to_have_count(3)   # header + overview + Games tab show the day streak
             expect(card.locator('[data-five-stat="rate"]')).to_have_text(["75 %", "75 %"])
             expect(card.locator("[data-five-distribution] i")).to_have_text(["1", "1", "0", "0", "1", "0"])
         page.locator(".win.focus .wb.x").click()

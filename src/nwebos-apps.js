@@ -743,7 +743,8 @@ export function profile(lang, d) {
   const readDone = (d.reads || []).filter((r) => r.pct >= 100).length;
   const fd = d.fiveDaily || { current: 0, best: 0, today: false, remind: 0 };
   const newest = [...BADGE_SET].filter((b) => got.has(b[0])).sort((a, b) => got.get(b[0]) - got.get(a[0])).slice(0, 3);
-  // Fünf can update the open and cached profile counters without replacing a tab.
+  // Fünf can update the open and cached profile counters without replacing a tab. The header and the overview show the
+  // day streak (word of the day solved in a row, data-five-daily); the endless streak stays in the Games tab.
   const fvStat = (key, n) => `<span data-five-stat="${key}">${n}</span>`;
   const stat = (n, label) => `<span class="p3-stat"><b>${n}</b>${label}</span>`;
   const badgeStat = stat(`<span data-badge-count>${nGot}</span> / ${total}`, T("Abzeichen", "badges"));
@@ -751,7 +752,7 @@ export function profile(lang, d) {
     <div class="tagst p3-tag">${avImg("dav", 44)}
       <div><b dir="auto">${esc(d.user.name)}</b><span class="p3-priv">${PX(ART.lock, 14)}${T("Nur für dich sichtbar", "Only visible to you")}</span></div>
     </div>
-    <div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(fvStat("streak", five ? five.streak : 0), T("Fünf-Serie", "Five streak"))}</div>
+    <div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(`<span data-five-daily="current">${fd.current}</span>`, T("Tage-Serie", "Day streak"))}</div>
   </header>`;
   const tabBar = nav([["over", T("Übersicht", "Overview")], ["games", T("Spiele", "Games")], badgeTab, ["set", T("Einstellungen", "Settings")]]);
   const r0 = (d.reads || [])[0];   /* the last post or chapter (newest first) */
@@ -765,7 +766,7 @@ export function profile(lang, d) {
     : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗︎", "Link on mc ↗︎")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
 <section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
-<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-stat="streak">${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
+<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-daily="current">${fd.current}</b><small>${T("Tage-Serie", "Day streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
 <section class="p3-card"><h3>${trophy(22)}${T("Abzeichen", "Achievements")} <span class="p3-cnt">${nGot} / ${BADGE_SET.length}</span><a href="#p3-badges" data-p3-tab="badges">${T("alle ansehen", "see all")}</a></h3><div class="p3-strip">${newest.length ? newest.map((b) => sticker(b, 1)).join("") : `<p class="p3-mut">${T("Noch keine – schau mal in den Abzeichen-Tab.", "None yet – have a look at the badges tab.")}</p>`}</div></section>
 <section class="p3-card wide"><h3>${PX(ART.mc, 22)}Minecraft</h3>${mcCard}</section></div>`;
   const dist = five ? five.dist : [0, 0, 0, 0, 0, 0], dmax = Math.max(1, ...dist), dtop = dist.indexOf(Math.max(...dist));

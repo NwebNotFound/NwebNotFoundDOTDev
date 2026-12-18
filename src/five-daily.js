@@ -7,7 +7,9 @@
 // Cost (D1 free tier, #126): a guest costs no D1 query at all; a signed-in player one read per open and one batched
 // write per guess. The reminder runs inside the existing hourly cron and does nothing outside 16:00-16:59 Berlin.
 
-/** Wort des Tages #1 is the Berlin day 2026-12-18. */
+/** Wort des Tages #1: the Berlin day of the launch. Set this one constant to the release day before deploying (the
+ *  schedule, the "#N" in the game and the streak day numbers all count from it; changing it after launch renumbers
+ *  every day and breaks running streaks, so set it once). */
 export const EPOCH_DATE = "2026-12-18";
 const EPOCH = Date.parse(EPOCH_DATE + "T00:00:00Z");
 const TZ = "Europe/Berlin";
@@ -43,10 +45,11 @@ export function nextWordAt(now = Date.now()) {
 }
 
 /* ---------- the schedule ----------
-   Secret-free but not guessable at a glance: each language walks through its whole solution list in an order that is
-   reshuffled every cycle (Fisher-Yates driven by a small PRNG seeded from "fuenf:<lang>:<cycle>:<list length>"). No
+   Secret-free but not guessable at a glance: each language walks through its whole [daily] list (a hand-curated subset
+   of the guess list: common, pleasant base forms, see docs/five-daily.md; endless keeps drawing from [solutions]) in an
+   order that is reshuffled every cycle (Fisher-Yates driven by a small PRNG seeded from "fuenf:<lang>:<cycle>:<list length>"). No
    word repeats within a cycle. The code is public, so anyone can compute the schedule from the source; the point is that
-   the game's page and API never carry it. Changing a solution list reshuffles the remaining schedule (see the docs). */
+   the game's page and API never carry it. Changing the [daily] list reshuffles the remaining schedule (see the docs). */
 function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
 function mulberry(a) { return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const PERMS = new Map();
@@ -66,7 +69,8 @@ export function dailyIndex(len, lang, day) {
   const i = Math.max(0, day - 1), cycle = Math.floor(i / len);
   return perm(lang, cycle, len)[i % len];
 }
-export function dailyWord(lists, lang, day) { const sol = lists.sol; return sol[dailyIndex(sol.length, lang, day)]; }
+/** The word of the day: from the curated [daily] list (falls back to [solutions] only for lists without one, e.g. tests). */
+export function dailyWord(lists, lang, day) { const sol = lists.daily && lists.daily.length ? lists.daily : lists.sol; return sol[dailyIndex(sol.length, lang, day)]; }
 
 /** Grade one guess: "t" right place, "o" in the word elsewhere, "s" not in the word (same rule as the client). */
 export function marks(guess, answer) {
@@ -79,14 +83,18 @@ export function marks(guess, answer) {
 /** Parse a word list file (public/design/fuenf-words-<lang>.txt) like the client does. */
 export function parseList(txt) {
   let sec = "";
-  const sol = [], ok = new Set();
+  const sol = [], daily = [], ok = new Set();
   for (let line of String(txt).split("\n")) {
     line = line.trim();
     if (!line || line[0] === "#") continue;
     if (line[0] === "[") { sec = line; continue; }
-    for (const w of line.split(/\s+/)) { if (w.length !== 5) continue; ok.add(w); if (sec === "[solutions]") sol.push(w); }
+    for (const w of line.split(/\s+/)) {
+      if (w.length !== 5) continue;
+      if (sec === "[daily]") { daily.push(w); continue; }   // words of the day only; each is also a guess (unit test)
+      ok.add(w); if (sec === "[solutions]") sol.push(w);
+    }
   }
-  return sol.length ? { sol, ok } : null;
+  return sol.length ? { sol, ok, daily } : null;
 }
 const LISTS = new Map();
 /** The word lists, read once per isolate from the static assets (a free ASSETS binding call, no D1). */
