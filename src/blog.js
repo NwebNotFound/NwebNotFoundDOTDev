@@ -153,6 +153,16 @@ function withCover({ cover_key: key, cover_alt: alt, cover_width: width, cover_h
 }
 const fmtDate = (ms, lang) => (ms ? new Date(ms).toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }) : "");
 
+/** Up to three other published posts for "Read next": same category (except Notizen) and shared tags first, then the
+ *  newest. `all` is the published list (newest first, no bodies). */
+export function relatedPosts(row, all, lang, n = 3) {
+  const tags = new Set(parseTags(row.tags));
+  const score = (r) => (r.category === row.category && r.category !== "notizen" ? 2 : 0) + parseTags(r.tags).filter((x) => tags.has(x)).length;
+  const others = all.filter((r) => r.slug !== row.slug).map((r, i) => ({ r, s: score(r), i }));
+  const pick = [...others.filter((x) => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i), ...others.filter((x) => x.s === 0)].slice(0, n);
+  return pick.map(({ r }) => { const p = localized({ ...r, body_de: "" }, lang); return { slug: p.slug, title: p.title, summary: p.summary, category: p.category, tags: p.tags, cover: p.cover, published_at: p.published_at, body_len: p.lang === "en" ? r.en_len : r.de_len }; });
+}
+
 /** Most reading-progress rows one user can have (every post and chapter they open; Gatekeeper #115). */
 export const READS_CAP = 500;
 
@@ -170,6 +180,10 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
   const deny = (s, e) => json({ error: e }, s);
 
   // ---- reads ----
+  const LIST_CAP = 50;
+  // Newest posts "Read next" picks from (same category and shared tags first).
+  const RELATED_POOL = 12;
+  const olderThan = (env, at) => env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at < ? ORDER BY published_at DESC LIMIT 1").bind(at).first().catch(() => null);
   async function listPublished(env, { q = "", cat = "" } = {}) {
     let sql = `SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published'`;
     const args = [];
@@ -180,7 +194,7 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       sql += " AND (lower(title_de) LIKE ? ESCAPE '\\' OR lower(coalesce(title_en, '')) LIKE ? ESCAPE '\\' OR lower(tags) LIKE ? ESCAPE '\\')";
       args.push(like, like, like);
     }
-    sql += " ORDER BY published_at DESC LIMIT 50";
+    sql += ` ORDER BY published_at DESC LIMIT ${LIST_CAP}`;
     const { results } = await env.DB.prepare(sql).bind(...args).all();
     return results.map(withCover);
   }
@@ -473,14 +487,21 @@ export function makeBlog({ json, getUser, html, sitePage, rand, safeEq, MAIN, no
       const u = await getUser(req, env).catch(() => null);
       const p = postJson(got.row, lang, preview);
       const rx = got.priv ? { heart: 0, star: 0, sun: 0, mine: new Set() } : await reactions(env, got.row.id, u && u.id).catch(() => ({ heart: 0, star: 0, sun: 0, mine: new Set() }));
-      let older = null, newer = null;
+      let older = null, newer = null, related = [];
       if (!got.priv && got.row.published_at) {
-        older = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at < ? ORDER BY published_at DESC LIMIT 1").bind(got.row.published_at).first().catch(() => null);
-        newer = await env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(got.row.published_at).first().catch(() => null);
+        // Two index lookups (one row each) for Older/Newer and one short newest-first read for "Read next":
+        // about RELATED_POOL rows per view instead of the whole 50-post list (Cloudflare free tier).
+        const at = got.row.published_at;
+        [older, newer, related] = await Promise.all([
+          olderThan(env, at),
+          env.DB.prepare("SELECT slug, title_de, title_en FROM blog_posts WHERE status='published' AND published_at > ? ORDER BY published_at ASC LIMIT 1").bind(at).first().catch(() => null),
+          env.DB.prepare(`SELECT ${LIST_COLS}, ${COVER_COLS} FROM ${POST_ROWS} WHERE p.status = 'published' AND p.slug <> ? ORDER BY published_at DESC LIMIT ${RELATED_POOL}`).bind(got.row.slug).all()
+            .then(({ results }) => relatedPosts(got.row, results.map(withCover), lang)).catch(() => []),
+        ]);
       }
       const t = (r) => r && { slug: r.slug, title: lang === "en" && r.title_en ? r.title_en : r.title_de };
       const body = p.lang === "en" ? got.row.body_en : got.row.body_de;
-      return { post: { ...p, body_len: (body || "").length }, rx, older: t(older), newer: t(newer), priv: got.priv, signedIn: !!u };
+      return { post: { ...p, body_len: (body || "").length }, rx, older: t(older), newer: t(newer), related, priv: got.priv, signedIn: !!u };
     },
     /** The signed-in reader's progress, newest first: [{ key, pct }]. */
     async reads(env, uid, limit = 6) {

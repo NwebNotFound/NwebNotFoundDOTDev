@@ -28,6 +28,15 @@ Text autosaves while you write. Editing a published post updates the live text. 
 
 A confirmed public edit refreshes open Blog, reader and search windows in the same browser. Only a change notification crosses tabs. A visitor using a different browser gets current posts on a new visit.
 
+## Reading the blog
+
+The Blog window is the blog's own profile in Chirp's look (Nils preferred it to an early-browser frame). On top: the banner, the cat, **Nils' Blog** with the official mark, `@blog`, the tagline, the number of posts and the latest day, **Open in Chirp** (opens `/chirp/@blog`) and **RSS**. Below: the categories as Chirp-style tabs, then search, the monthly **Archive** and tags. A post opening in the list's window takes its place and size.
+
+- Each post is a timeline row: the cat, Nils with the mark, `@blog`, day, reading time and category; the title, the excerpt, the cover as a large picture (posts without a cover show none), its tags (a tag filters the list) and the actions **Read post**, the blog's own heart count and **Copy link**. Giving a heart, star or sun happens in the post; Chirp's own heart button works only inside Chirp, so the list does not show it.
+- The reader keeps the reading column, the bar with **All posts**, text size, language and link. Its head is a Chirp post (cat, Nils, `@blog`, day, reading time), then the title and tags. At the end: the author box (About me, @blog in Chirp, RSS), **Read next** (up to three posts with the same category or tags, then the newest) and Older/Newer.
+- Without JavaScript the same pages work: tabs, search, archive and tags are one normal form or plain links (`/blog?q=…&topic=…&tag=…&month=YYYY-MM`) filtered on the server. Addresses, feed GUIDs and dates did not change.
+- Cost: the list makes the same single read as before. The reader reads the published list once for Older, Newer and Read next.
+
 ## Chirp
 
 [Chirp](https://nwebnotfound.dev/en/chirp) replaces the What’s New and Guestbook windows. It is one timeline: Card Bound articles, blog posts, music, writing, the pixel wall, website and Minecraft server releases and guestbook posts, newest day first. Each post shows its source’s picture and name, its text and plain actions underneath.

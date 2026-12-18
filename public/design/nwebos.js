@@ -1197,10 +1197,25 @@
   function windowControl(k) {
     if (NwebOS.unlock && realApp(k) && Array.from(open.keys()).filter(realApp).length > 1) NwebOS.unlock("manager");
   }
+  /* The Blog list and the post reader are one browser frame (T-100): a page opened from the other takes its place and size. */
+  var FRAME = { blog: "blog-post", "blog-post": "blog" };
+  function frameOf(k, opt) {
+    var o = FRAME[k] && open.get(FRAME[k]);
+    if (!o || opt.restore || PHONE() || !o.el.classList.contains("focus") || o.el.classList.contains("min")) return null;
+    return { pos: [parseFloat(o.el.style.getPropertyValue("--x")) || 0, parseFloat(o.el.style.getPropertyValue("--y")) || 0], w: parseFloat(o.el.style.width) || o.el.offsetWidth, h: parseFloat(o.el.style.height) || o.el.offsetHeight, max: o.el.classList.contains("max") };
+  }
   function openWin(k, opt) {
     opt = opt || {};
     restoringWindows.delete(k);
     if (!opt.restore) closeStart();
+    var frame = frameOf(k, opt);
+    if (frame && !open.has(k)) { opt.pos = frame.pos; opt.w = frame.w; opt.h = frame.h; opt.max = frame.max; }
+    else if (frame) {
+      var fe = open.get(k).el;
+      fe.style.setProperty("--x", frame.pos[0] + "px"); fe.style.setProperty("--y", frame.pos[1] + "px");
+      fe.style.width = frame.w + "px"; fe.style.height = frame.h + "px";
+      if (fe.classList.contains("max") !== frame.max) { var fr = open.get(k); if (fr.toggleMax) fr.toggleMax(); }
+    }
     // A phone on its side (or any very short screen) has no room for a floating window: fill the workspace.
     if (!opt.restore && !open.has(k) && !PHONE() && workspaceHeight() < 440) opt.max = true;
     if (open.has(k)) {

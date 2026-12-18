@@ -1131,7 +1131,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
     const legacy = items?.length ? {} : await studioCatalog(env.ASSETS, url.origin);
     content.music = osMusic(lang, { ...legacy, items: items || [], owner: isSiteOwner(adm.user, env), unavailable: !items || legacy.unavailable });
   }
-  else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang));
+  else if (k === "blog") content.blog = blogList(lang, await BLOG().os.list(env, lang), Object.fromEntries(url.searchParams));
   else if (k === "blog-post") {
     const d = await BLOG().os.post(req, env, route.m[1], url.searchParams.get("preview"), lang).catch(() => null);
     if (d) {
@@ -1143,7 +1143,7 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
       // from the page of their address and marks the request); drafts (preview) stay the window page.
       blogDoc = !!article && url.searchParams.get("view") !== "desktop" && !req.headers.has("x-nwebos-section");
       content["blog-post"] = blogDoc ? blogArticle(lang, d.post, { older: d.older, newer: d.newer })
-        : blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
+        : blogPost(lang, d.post, d.rx, { signedIn: d.signedIn, older: d.older, newer: d.newer, related: d.related || [], preview: d.priv, previewToken: d.priv ? url.searchParams.get("preview") : "" });
     }
     else k = "notfound";
   } else if (k === "profile") {
@@ -1210,14 +1210,14 @@ async function osResponse(req, env, url, lang, route, pixelwand = false) {
   // Chirp loads its visitor posts itself (chirpSocial); other windows fetch them when Chirp opens.
   const [site, projects, publications] = await Promise.all([
     siteData(env), publicProjects(env),
-    !k || k === "portfolio" ? publicNews(env, lang).catch(() => []) : [],
+    !k || k === "portfolio" || k === "about" ? publicNews(env, lang).catch(() => []) : [],
   ]);
   const liveAreas = new Set(publications.map(p => p.area));
   // /chirp/@blog: the profile page. The route only matches the five handles, so an unknown one is a 404 above.
   const profile = k === "chirp" && route.m ? profileMeta(route.m[1], lang) : null;
   if (k === "chirp") content.chirp = osChirp(lang, { news, view: chirpView(url.searchParams), post: chirpPost(url.searchParams), q: chirpQuery(url.searchParams), profile: profile?.area || "" });
   if (adm.user) priv = true;   // the page carries admin-only markup: never shared
-  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null, doc: blogDoc });
+  const page = nwebosPage({ lang, app: k, path: route.path, sitekey: sitekeyFor(env), content, title, status, oneLang, article, site: { ...site, projects, liveAreas, recent: publications }, admin: !!adm.user, owner: isSiteOwner(adm.user, env), pixelwand, profile, news: k === "chirp-post" ? newsItem : null, doc: blogDoc });
   return html(page, status, { "cache-control": priv ? "private, no-store" : "no-store", vary: "cookie, accept-language, x-nwebos-section", ...(priv ? { "x-robots-tag": "noindex" } : {}) });
 }
 

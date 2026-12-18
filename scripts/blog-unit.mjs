@@ -5,7 +5,18 @@
 // The API part runs against a real SQLite (node:sqlite) loaded with schema.sql behind a tiny D1 shim.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cleanPost, slugify, renderBody, publishProblem, localized, makeBlog, detectLang, postTime } from "../src/blog.js";
+import { cleanPost, slugify, renderBody, publishProblem, localized, makeBlog, relatedPosts, detectLang, postTime } from "../src/blog.js";
+
+// ---- related posts (T-100): same category and shared tags first, then the newest; never the post itself ----
+{
+  const row = (slug, category, tags, t) => ({ slug, category, tags: JSON.stringify(tags), title_de: slug.toUpperCase(), title_en: null, summary_de: "", body_en: "", de_len: 1200, en_len: null, published_at: t, cover: null });
+  const all = [row("e", "musik", [], 5), row("d", "bauen", ["holz"], 4), row("c", "notizen", ["holz", "dach"], 3), row("b", "server", [], 2), row("a", "bauen", [], 1)];
+  const me = row("x", "bauen", ["holz", "dach"], 6);
+  assert.deepEqual(relatedPosts(me, [me, ...all], "de").map((r) => r.slug), ["d", "c", "a"], "category + tag, then two tags, then category");
+  assert.deepEqual(relatedPosts(row("y", "notizen", [], 0), all, "de", 2).map((r) => r.slug), ["e", "d"], "no match: the newest");
+  assert.equal(relatedPosts(me, [me], "de").length, 0);
+  assert.equal(relatedPosts(me, all, "en")[0].title, "D", "English list falls back to the German title");
+}
 
 // ---- pure helpers ----
 assert.equal(slugify("Über Häuser & Bäume!"), "ueber-haeuser-baeume");
@@ -173,6 +184,29 @@ if (sqlite) {
     assert.ok(f.indexOf("english-text") < f.indexOf("mein-haus-b") || first > 1797197305870, "newest first");
     db.exec("DELETE FROM blog_posts WHERE id IN ('nodate', 'eng')"); }
   // Public pages escape everything.
+  // Reader data (T-100): Older/Newer and "Read next" come from the published list only, never a draft or the post itself.
+  {
+    const pubSlugs = (await call("GET", "/api/blog")).j.posts.map((p) => p.slug);
+    const r = await B.os.post(new Request("https://nwebnotfound.dev/blog/mein-haus-b"), env, "mein-haus-b", null, "de");
+    assert.ok(r && Array.isArray(r.related) && r.related.every((x) => x.slug !== "mein-haus-b" && pubSlugs.includes(x.slug)), "related: published others only");
+    assert.ok(!r.older || pubSlugs.includes(r.older.slug));
+    const pv2 = await B.os.post(new Request("https://nwebnotfound.dev/blog/x"), env, "mein-haus-b", null, "de");
+    assert.equal(pv2.related.length, r.related.length);
+  }
+  // Older past the 50-post list cap: the 50th newest still links to the 51st (review of T-100).
+  {
+    const ins = db.prepare("INSERT INTO blog_posts (id, slug, status, category, title_de, body_de, created_at, updated_at, published_at) VALUES (?, ?, 'published', 'notizen', ?, 'b', 1, 1, ?)");
+    for (let i = 0; i < 60; i++) ins.run(`cap-${i}`, `cap-${i}`, `Cap ${i}`, 10 + i);
+    const list = (await call("GET", "/api/blog")).j.posts.map((p) => p.slug);
+    assert.equal(list.length, 50);
+    const edge = list.at(-1), n = Number(edge.slice(4));
+    const r = await B.os.post(new Request(`https://nwebnotfound.dev/blog/${edge}`), env, edge, null, "de");
+    assert.equal(r.older && r.older.slug, `cap-${n - 1}`, "older past the list cap");
+    assert.equal(r.newer && r.newer.slug, `cap-${n + 1}`);
+    const last = await B.os.post(new Request("https://nwebnotfound.dev/blog/cap-0"), env, "cap-0", null, "de");
+    assert.equal(last.older, null, "the oldest post has no Older");
+    db.exec("DELETE FROM blog_posts WHERE id LIKE 'cap-%'");
+  }
   const lp = await page("/blog?q=%3Cscript%3E");
   assert.ok(lp.s === 200 && !lp.t.includes("<script>") && lp.t.includes("&lt;script&gt;"));
 }

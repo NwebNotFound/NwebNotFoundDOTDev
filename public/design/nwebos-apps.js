@@ -47,6 +47,7 @@
     const empty = $(".nohit", bl);
     empty.hidden = count > 0;
     $(".journal-filter",bl).hidden = !names.length;
+    bl.classList.toggle("fl", names.length > 0);
     $("[data-blog-heading]", bl).textContent = names.join(" · ");
     $("[data-blog-count]", bl).textContent = count + " " + T(count === 1 ? "Beitrag" : "Beiträge", count === 1 ? "post" : "posts");
     // A one-post blog needs no toolbar. A bookmarked search must still be editable.
@@ -883,6 +884,7 @@
       return;
     }
     if ((b = t.closest(".bl [data-clear]"))) {
+      e.preventDefault();
       const blog = b.closest(".bl");
       $("[data-bq]", blog).value = "";
       $("[data-filter-tag]", blog).value = "";
@@ -963,7 +965,19 @@
   document.addEventListener("change", function (e) {
     if (e.target.matches(".journal select[data-month], .journal select[data-filter-tag]")) filter(e.target.closest(".bl"));
   });
-  document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch")) e.preventDefault(); });   /* search filters in place */
+  /* A tag under a post filters the list in place (capture phase: before the desktop opens the link as a window).
+     Without JS it is a plain /blog?tag= link the server filters. */
+  window.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest(".bl a[data-tag-go]");
+    if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); e.stopPropagation();
+    var bl = a.closest(".bl"), sel = $("[data-filter-tag]", bl);
+    sel.value = a.dataset.tagGo;
+    if (sel.selectedIndex < 0) sel.value = "";
+    filter(bl);
+    var top = $(".bl-side", bl); if (top && top.scrollIntoView) top.scrollIntoView({ block: "nearest", behavior: RM ? "auto" : "smooth" });
+  }, true);
+  document.addEventListener("submit", function (e) { if (e.target.closest(".bsearch, .bl-side")) e.preventDefault(); });   /* search and categories filter in place (without JS the form loads the filtered list) */
   document.addEventListener("keydown", function (e) {
     if (e.target.matches("[data-trash-file]") && !e.altKey && !e.ctrlKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
       var files = $$("[data-trash-file]", e.target.closest("table")), last = files.length - 1;
