@@ -55,7 +55,7 @@
 #desk .smmid .side :is(a,button){ gap:9px;min-width:0 }
 #desk .smmid .side :is(a,button)>svg{width:20px;height:20px;flex:none}
 #desk .smmid .side li:last-child{border-top:1px solid var(--xp-well);margin:4px 0 0;padding-top:4px}
-#desk .smmid a[target="_blank"]::after{content:"↗";font-weight:400;margin-left:auto}
+#desk .smmid a[target="_blank"]::after{content:"\2197\FE0E";font-family:var(--f);font-weight:400;margin-left:auto}
 #desk .smbot button {display:flex;align-items:center;gap:6px;border-radius:3px;box-shadow:inset 1px 1px #ffffff30;color:#fff}
 #desk .smbot button.sd {background:linear-gradient(#d85328,#a32d12)}
 #desk .smbot button:is(:hover,:focus-visible){border-color:#fff;box-shadow:inset 0 0 0 2px var(--xp-hot)}

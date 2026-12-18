@@ -69,7 +69,7 @@
     var d = /^(?:Digit|Key)(\w)$/.exec(k);
     if (d) return d[1];
     if (ARROWS[k]) return ARROWS[k];
-    if (mac && { Escape: 1, Delete: 1, Enter: 1, Backspace: 1 }[k]) return { Escape: "esc", Delete: "⌦", Enter: "↩", Backspace: "⌫" }[k];
+    if (mac && { Escape: 1, Delete: 1, Enter: 1, Backspace: 1 }[k]) return { Escape: "esc", Delete: "⌦", Enter: "↩︎", Backspace: "⌫" }[k];
     if (NAMES[lang][k]) return NAMES[lang][k];
     return k.length === 1 ? k.toUpperCase() : k;
   }

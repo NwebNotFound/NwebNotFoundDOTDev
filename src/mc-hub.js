@@ -232,7 +232,7 @@ export const WIKI = [
 <tr><td><b>Vault</b></td><td>Economy-Schnittstelle</td></tr>
 <tr><td><b>WorldEdit, WorldGuard</b></td><td>Bauen und Schutz der Lobby</td></tr>
 <tr><td><b>DiscordLink</b></td><td>Verbindung zum Discord (Verknüpfung, Chat-Sync)</td></tr></table>
-<h2>Discord-Bot Creepy</h2><p>Verknüpfung und Auto-Whitelist, Status-Kanal, Chat-Sync Discord ↔ Minecraft, Wochen-Recap jeden Sonntag um 18 Uhr, Events, Admin-Befehle. Er schickt auch die Daten für diese Website (Bestenlisten, Profile, Markt).</p>
+<h2>Discord-Bot Creepy</h2><p>Verknüpfung und Auto-Whitelist, Status-Kanal, Chat-Sync Discord ↔︎ Minecraft, Wochen-Recap jeden Sonntag um 18 Uhr, Events, Admin-Befehle. Er schickt auch die Daten für diese Website (Bestenlisten, Profile, Markt).</p>
 <h2>Technik</h2><p>Paper-Server (Lobby, Survival) hinter einem Velocity-Proxy, in Docker. Die Website läuft auf Cloudflare. Die Server-IP bleibt verborgen, verbunden wird nur über <code>mc.nwebnotfound.dev</code>.</p>` },
   { slug: "regeln", icon: "writable_book", title: "Regeln", sum: "Zugang, Kopfgelder und Schutz deiner Bauten.", body: () => `
 <h2>Was das Spiel prüft</h2><ul><li>Zugang nur mit verknüpftem Discord-Account und Mitglieder-Rolle.</li><li>Kopfgelder nicht auf dich selbst oder Teammitglieder; Kills durch Teammitglieder oder verdächtige Zweit-Accounts zählen nicht.</li><li>Claims schützen Bauten, Truhen und Tiere.</li></ul>` },

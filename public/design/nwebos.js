@@ -186,9 +186,9 @@
     var s = sheet({ cls: "sub", label: F[0] + T(" abonnieren", ": subscribe"), html: '<div class="hero">' + RSSI + "<h2>" + escH(F[0]) + T(" abonnieren", ": subscribe") + '</h2></div><p class="what">' +
       escH(T("Mit RSS landen " + F[1] + " automatisch in deiner Feed-App. Ohne Konto, ohne Newsletter, jederzeit abbestellbar.", "With RSS, " + F[1] + " show up in your feed app on their own. No account, no newsletter, cancel any time.")) + "</p>" +
       '<div class="feedu"><input readonly value="' + escH(url) + '" aria-label="' + T("Feed-URL", "Feed URL") + '"><button type="button" class="xpbtn go" data-copyfeed>' + T("Kopieren", "Copy") + "</button></div>" +
-      '<ul class="rows2"><li><a href="feed:' + escH(url) + '"><span class="ap" style="background:#f2a33a" aria-hidden="true">↗</span><span>' + T("In Feed-App öffnen", "Open in a feed app") + "<small>NetNewsWire, Reeder, Feeeed …</small></span><em>›</em></a></li>" +
-      '<li><a href="https://feedly.com/i/subscription/feed/' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#2bb24c" aria-hidden="true">f</span><span>Feedly<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗</em></a></li>" +
-      '<li><a href="https://www.inoreader.com/?add_feed=' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#1875f3" aria-hidden="true">i</span><span>Inoreader<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗</em></a></li></ul>" +
+      '<ul class="rows2"><li><a href="feed:' + escH(url) + '"><span class="ap" style="background:#f2a33a" aria-hidden="true">↗︎</span><span>' + T("In Feed-App öffnen", "Open in a feed app") + "<small>NetNewsWire, Reeder, Feeeed …</small></span><em>›</em></a></li>" +
+      '<li><a href="https://feedly.com/i/subscription/feed/' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#2bb24c" aria-hidden="true">f</span><span>Feedly<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗︎</em></a></li>" +
+      '<li><a href="https://www.inoreader.com/?add_feed=' + e + '" rel="noopener" target="_blank"><span class="ap" style="background:#1875f3" aria-hidden="true">i</span><span>Inoreader<small>' + T("im Browser oder in der App", "in the browser or the app") + "</small></span><em>↗︎</em></a></li></ul>" +
       (k === "follow" ? '<p class="what" data-follow-note>' + escH(T("Die Adresse enthält deine Auswahl: Sie ändert sich, sobald du folgst oder entfolgst. Dann fügst du sie in deiner Feed-App neu hinzu.", "The address holds your selection: it changes when you follow or unfollow. Then add it to your feed app again.")) + ' <a href="' + escH(url.replace("/feed.xml", "/atom.xml")) + '" target="_blank" rel="noopener">' + T("Als Atom-Feed", "As an Atom feed") + "</a></p>" : "") +
       '<p class="ios"><span><b>' + T("Auf dem iPhone:", "On iPhone:") + "</b> " + T("Link kopieren, dann in deiner Feed-App „Feed hinzufügen“ und einfügen. Safari öffnet RSS nicht selbst.", "copy the link, then “Add feed” in your feed app and paste it. Safari doesn’t open RSS by itself.") + "</span></p>" +
       (showClose ? '<div class="acts"><button type="button" class="xpbtn" data-x>' + L.close + '</button></div>' : "") });
@@ -1488,7 +1488,7 @@
   function bindSearch(inp, list, after) {
     if (!inp || !list) return;
     var sel = 0, res = [];
-    /* phone audit A1: header "N Treffer", icon tile, the query marked, a kind chip (App / Blog / Wiki ↗ / Link ↗),
+    /* phone audit A1: header "N Treffer", icon tile, the query marked, a kind chip (App / Blog / Wiki ↗︎ / Link ↗︎),
        a chevron; no hits = an empty card with chips; focused but empty (home only) = "Schnell öffnen" chips */
     var EN = L.lang === "en", home = list.id === "hres";
     var SUG = L.sug || [["blog", "Blog", "/blog"], ["chirp", "Chirp", "/chirp"], ["guestbook", EN ? "Guestbook" : "Gästebuch", "/chirp?tab=guestbook"], ["music", EN ? "Music" : "Musik", "/music"], ["minecraft", "Minecraft", "https://mc.nwebnotfound.dev/"]];
@@ -1498,7 +1498,7 @@
       SUG.slice(0, n).forEach(function (s) { var c = el("button", "chip"); c.type = "button"; c.dataset.sug = s[2]; c.innerHTML = icon16(s[0]); c.appendChild(document.createTextNode(s[1])); li.appendChild(c); });
       return li;
     };
-    var kindOf = function (r) { return r.url ? (/wiki/i.test(r.d) ? "Wiki ↗" : "Link ↗") : /^Blog/.test(r.d || "") ? "Blog" : "App"; };
+    var kindOf = function (r) { return r.url ? (/wiki/i.test(r.d) ? "Wiki ↗︎" : "Link ↗︎") : /^Blog/.test(r.d || "") ? "Blog" : "App"; };
     var mark = function (b, t, q) {
       var i = t.toLowerCase().indexOf(q.toLowerCase());
       if (!q || i < 0) { b.textContent = t; return; }
@@ -1668,7 +1668,7 @@
         : '<a href="' + (en ? "/en" : "") + '/chirp" data-qopen>' + icon16("chirp") + "Chirp") + "<em>›</em></a></li>" +
       (L.awards ? '<li><a href="' + (en ? "/en" : "") + '/profile?tab=badges" data-qopen data-awards>' + icon16("awards") + (en ? "Achievements" : "Abzeichen") + "<em>›</em></a></li>" : "") +
       '<li><button type="button" data-qabout>' + icon16("about") + (OSS ? (en ? "About NwebOS" : "Über NwebOS") : (en ? "Desktop settings" : "Desktop anpassen")) + "<em>›</em></button></li>" +
-      '<li><a href="https://github.com/NwebNotFound" rel="noopener" target="_blank">' + icon16("terminal") + "GitHub<em>↗</em></a></li></ul>" +
+      '<li><a href="https://github.com/NwebNotFound" rel="noopener" target="_blank">' + icon16("terminal") + "GitHub<em>↗︎</em></a></li></ul>" +
       '<div class="bot">' + (useMe ? '<button type="button" class="xpbtn dz" data-qlogout>' + (en ? "Sign out" : "Abmelden") + "</button>" : '<button type="button" class="xpbtn ghost" data-x>' + (en ? "Close" : "Schließen") + "</button>") + '<button type="button" class="xpbtn ghost" data-qoff>' + (en ? "Shut down" : "Herunterfahren") + "</button></div>" });
     fallbackAvatar($(".acct img", s));
     s.addEventListener("click", function (e) {
