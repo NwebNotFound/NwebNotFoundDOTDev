@@ -7,7 +7,7 @@ import os
 import re
 import sys
 from urllib.parse import urlsplit
-from browser_routes import launch_browser
+from browser_routes import FIVE_ENDLESS_INIT, launch_browser
 from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
@@ -21,6 +21,7 @@ H = "nwebnotfound.dev"
 def ctx_for(br, width, seen, signed=False):
     phone = width < 700
     c = br.new_context(viewport={"width": width, "height": 812 if phone else 800}, device_scale_factor=2 if phone else 1, has_touch=phone, is_mobile=phone)
+    c.add_init_script(FIVE_ENDLESS_INIT)
     c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast')}catch(e){}")
 
     def route(r):
@@ -170,7 +171,8 @@ def check_scores(br, errs):
         assert writes == [dict(game="five", variant="en", won=True, guesses=2, player=who)]
         if COOKIE:
             card = page.locator("#wins [data-p3]")
-            expect(card.locator('[data-five-stat="streak"]')).to_have_text(["2", "2", "2"])
+            expect(card.locator('[data-five-stat="streak"]')).to_have_text(["2"])   # the endless streak: Games tab only
+            expect(card.locator('[data-five-daily="current"]')).to_have_count(3)   # header + overview + Games tab show the day streak
             expect(card.locator('[data-five-stat="rate"]')).to_have_text(["75 %", "75 %"])
             expect(card.locator("[data-five-distribution] i")).to_have_text(["1", "1", "0", "0", "1", "0"])
         page.locator(".win.focus .wb.x").click()

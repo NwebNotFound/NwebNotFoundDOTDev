@@ -22,6 +22,7 @@ import "./gallery-unit.mjs";
 import "./gallery-admin-unit.mjs";
 import "./gallery-encode-unit.mjs";
 import "./nwebos-unit.mjs";
+import "./five-daily-unit.mjs";
 import "./handoff-unit.mjs";
 import "./blog-unit.mjs";
 import { checkBlogCovers } from "./blog-cover-test.mjs";
@@ -567,11 +568,26 @@ try {
         "Sync: offene Spielrunden (games) gespeichert und gelesen, fehlerhafte Runden 400", JSON.stringify([syG.s, syGBad.map((r) => r.s)]));
       const win = await req("/profile", { testHost: "nwebnotfound.dev", os: true, cookie: cd + "; nnf_os=1" });
       ok(win.t.includes('data-p3') && win.t.includes('<span class="p3-stat"><b>1</b>Gruß</span>') && win.t.includes("Minenräumer") && win.t.includes('data-pf-delete') && win.t.includes('href="/api/profile/export"'), "Profil v3: Fenster mit Kennzahlen, Abzeichen, Export und Löschen", win.s);
-      ok(sqlRows(`SELECT badge FROM user_badges WHERE discord_id='${DD}' AND badge='gruss'`).length === 1, "Profil v3: Erster Gruß beim Öffnen nachgetragen (Eintrag von vor v3)"); }
+      ok(sqlRows(`SELECT badge FROM user_badges WHERE discord_id='${DD}' AND badge='gruss'`).length === 1, "Profil v3: Erster Gruß beim Öffnen nachgetragen (Eintrag von vor v3)");
+      // Fünf word of the day (T-101, migration 0036): no answer in GET, a server-graded guess, opt-in, export without the stop token, stop page
+      const H5 = { cookie: cd, testHost: "nwebnotfound.dev" }, P5 = { ...H5, method: "POST", origin: "https://nwebnotfound.dev" };
+      const fd = await req("/api/five/daily", H5);
+      const fg = await req("/api/five/daily/guess", { ...P5, body: { lang: "de", day: fd.j?.day, guess: "SONNE" } });
+      const fgBad = await req("/api/five/daily/guess", { ...P5, body: { lang: "de", day: fd.j?.day, guess: "QQQQQ" } });
+      const fgGuest = await req("/api/five/daily/guess", { testHost: "nwebnotfound.dev", method: "POST", origin: "https://nwebnotfound.dev", body: { lang: "en", day: fd.j?.day, guess: "CLOUD" } });
+      const fr = await req("/api/five/remind", { ...P5, body: { on: true } });
+      const fx = await req("/api/profile/export", H5);
+      const tok = sqlRows(`SELECT stop FROM five_streak WHERE discord_id='${DD}'`)[0]?.stop || "";
+      const fs1 = await req("/five/stop?t=" + tok, { testHost: "nwebnotfound.dev" }), fiveWin = await req("/five", { testHost: "nwebnotfound.dev", os: true });
+      ok(fd.s === 200 && fd.j?.signed === true && fd.j?.state?.de === null && !("answer" in (fd.j?.state || {})) && fg.s === 200 && /^[tos]{5}$/.test(fg.j?.mark || "") && fg.j?.state?.guesses?.[0] === "SONNE"
+        && fgBad.s === 422 && fgGuest.s === 200 && sqlRows(`SELECT COUNT(*) AS n FROM five_daily WHERE discord_id='${DD}'`)[0].n === 1 && fr.j?.remind === 1
+        && ex.s === 200 && fx.j?.five_daily?.rounds?.length === 1 && tok.length >= 16 && !fx.t.includes(tok) && fs1.s === 200 && fs1.t.includes('method="post"') && !fs1.t.includes(DD)
+        && fiveWin.s === 200 && fiveWin.t.includes('data-app="five"') && fiveWin.t.includes("Wort des Tages"),
+        "Fünf: Wort des Tages (GET ohne Lösung, Server prüft, Gast zustandslos, Erinnerung, Export ohne Stopp-Token, Stopp-Seite, /five)", JSON.stringify([fd.s, fd.j?.signed, fg.s, fgBad.s, fgGuest.s, fr.s, fs1.s, fiveWin.s])); }
     const del = await req("/api/profile/delete", { method: "POST", cookie: cd, testHost: "nwebnotfound.dev", origin: "https://nwebnotfound.dev", body: { confirm: "delete" } });
     const after = await req("/api/guestbook", { testHost: "nwebnotfound.dev" }); const me2 = await req("/api/profile", { cookie: cd, testHost: "nwebnotfound.dev" });
     ok(del.s === 200 && !JSON.stringify(after.j).includes("zum-loeschen-e2e") && me2.j?.user === null, "Profil löschen: Einträge und Sitzung entfernt");
-    ok(["user_prefs", "game_stats", "user_badges", "user_sync"].every((t) => sqlRows(`SELECT COUNT(*) AS n FROM ${t} WHERE discord_id='${DD}'`)[0].n === 0), "Profil löschen: auch Einstellungen, Spiele, Abzeichen und der Gerätesync entfernt"); }
+    ok(["user_prefs", "game_stats", "user_badges", "user_sync", "five_daily", "five_streak"].every((t) => sqlRows(`SELECT COUNT(*) AS n FROM ${t} WHERE discord_id='${DD}'`)[0].n === 0), "Profil löschen: auch Einstellungen, Spiele, Abzeichen und der Gerätesync entfernt"); }
   {
     const DID = "999000111222335001", importedID = "999000111222335002";
     sql(`INSERT INTO sessions (id, discord_id, username, global_name, expires_at) VALUES
@@ -2298,6 +2314,15 @@ try {
   phoneGuard("NwebOS-Stil-Wächter (Tippflächen, Browser-Look, alte Leiste, Überlauf) fehlgeschlagen", c1);
   py("Fünf-Wortprüfung (DE/EN, ungültige Wörter, Umlaute) im Browser fehlgeschlagen", "scripts/fuenf-ui.py", BASE, c1);
   py("Spiele fortsetzen (Fünf, Pixelminen; zweites Gerät) im Browser fehlgeschlagen", "scripts/game-resume-ui.py", BASE, c1);
+  sql(`INSERT OR IGNORE INTO sessions (id, discord_id, username, global_name, expires_at) VALUES ('sdaily','100000000000000555','daily','Daily Player',datetime('now','+1 day'))`);
+  { // the browser check must type today's answers; the page never has them, so the harness hands them over (same code as the Worker)
+    const F = await import("../src/five-daily.js"), day = F.dayOf();
+    sql(`INSERT OR REPLACE INTO five_streak (discord_id, current, best, last_day, lang, remind, updated_at) VALUES ('100000000000000555', 2, 4, ${day - 1}, 'en', 0, 1)`);
+    process.env.FIVE_DAILY_ANSWERS = ["de", "en"].map((l) => l + ":" + F.dailyWord(F.parseList(fs.readFileSync(path.join(ROOT, `public/design/fuenf-words-${l}.txt`), "utf8")), l, day)).join(",");
+    // a guest's streak is a token the Worker signed (key from SESSION_SECRET): two signed streaks ending yesterday
+    process.env.FIVE_DAILY_STK = [await F.seal({ SESSION_SECRET: SECRET }, `s1|2|2|${day - 1}`), await F.seal({ SESSION_SECRET: SECRET }, `s1|1|1|${day - 1}`)].join(" ");
+    py("Fünf: Wort des Tages, Tage-Serie, Teilen, Erinnerungs-Schalter im Browser fehlgeschlagen", "scripts/five-daily-ui.py", BASE, await cookieFor("sdaily"));
+    delete process.env.FIVE_DAILY_ANSWERS; delete process.env.FIVE_DAILY_STK; }
   py("Wechsel Block Edition ⇄ Hauptseite fehlgeschlagen", "scripts/site-switch-ui.py", BASE);
   py("NwebOS Block Edition (Fenster, Shell-Look, kein Überlauf, ohne JS) im Browser fehlgeschlagen", "scripts/nwebos-mc-ui.py", BASE);
   py("3D-Viewer: Pause/Fortsetzen fehlgeschlagen", "scripts/player3d-ui.py", BASE);

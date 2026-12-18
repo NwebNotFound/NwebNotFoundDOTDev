@@ -9,7 +9,7 @@ import json
 import os
 import sys
 from urllib.parse import urlsplit
-from browser_routes import launch_browser
+from browser_routes import FIVE_ENDLESS_INIT, launch_browser
 from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1]
@@ -27,6 +27,7 @@ def ctx_for(br, width, signed=False, reduced=False):
     phone = width < 700
     c = br.new_context(viewport={"width": width, "height": 812 if phone else 800}, device_scale_factor=2 if phone else 1, has_touch=phone, is_mobile=phone,
                        reduced_motion="reduce" if reduced else "no-preference")
+    c.add_init_script(FIVE_ENDLESS_INIT)
     c.add_init_script("try{localStorage.setItem('nwebos.booted','1');localStorage.setItem('nwebos.user','gast')}catch(e){}")
     posts = []
 

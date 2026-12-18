@@ -11,6 +11,7 @@ Signed in with Discord, these follow you to every device you sign in on:
 | Theme, sound, boot animation, reduced motion | `user_prefs` (since profile v3) | The account wins. Every change is saved at once. |
 | Language | `user_prefs.lang` | See "Language" below. |
 | Game stats (Five, Pixel Mines), the badges the server awards (first hello, five in a row, Pixel Wall, ...) | `game_stats`, `user_badges` (since profile v3) | Unchanged. Every finished round is saved by the server. |
+| Five word of the day: today's rounds and the day streak (T-101) | `five_daily`, `five_streak` (migration 0036, `src/five-daily.js`) | Not a sync namespace: the server grades every daily guess and keeps the round, so every device sees the same board. A guest keeps it in this browser (`nwebos.five.daily`, `nwebos.five.daily.streak`); after sign-in Five sends it once to `POST /api/five/daily/merge` and removes the local streak. See `docs/five-daily.md`. |
 | Badges found on a device (Terminal secrets, Studio B, Music, "First boot", ...), and their progress | `user_sync`, namespace `badges` | Union. The earliest date wins, progress takes the larger value, the Studio B bits add up. |
 | Chirp follows and saved posts | `user_sync`, namespace `chirp` | The newer change wins per source or post. Unfollowing and unsaving travel too. |
 | Wallpaper (a desktop paper or a Gallery picture) | `user_sync`, namespace `desk`, key `w` | The newer choice wins. |

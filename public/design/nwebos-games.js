@@ -17,7 +17,16 @@
       newWord: "Neues Wort", start: "Errate das Wort mit 5 Buchstaben", five: "Bitte fünf Buchstaben", bad: "Kein gültiges Wort", loading: "Wörter laden …", got: "Geschafft!", was: "Das Wort war ",
       right: "richtig", other: "anderer Platz", no: "nicht drin", enter: "Eingabe", back: "Löschen", lang: "Sprache", letter: "Buchstabe", empty5: "leer",
       score: { loading: "Spielstand laden …", saving: "Speichern …", read: "Spielstand nicht verfügbar.", save: "Speichern nicht bestätigt.", retry: "Neu laden", memory: "Nur in diesem Tab", device: "Anmeldung nicht bestätigt. Lokal gespeichert." },
-      fstats: function (p, w, s, b) { return "Gespielt " + p + " · Gewonnen " + w + " · Serie " + s + " (Best " + b + ")"; }
+      fstats: function (p, w, s, b) { return "Gespielt " + p + " · Gewonnen " + w + " · Serie " + s + " (Best " + b + ")"; },
+      dTitle: function (n) { return "Wort des Tages #" + n; }, endless: "Endlos", dBack: function (n, mark) { return "‹ Wort des Tages #" + n + (mark ? " " + mark : ""); },
+      dLoading: "Wort des Tages laden …", dOffline: "Wort des Tages gerade nicht erreichbar. Hier geht es endlos weiter.", dNewDay: "Ein neuer Tag, ein neues Wort des Tages.",
+      dSolved: function (n) { return "Gelöst mit " + n + " von 6 Versuchen"; }, busy: "Prüfen …", serverDown: "Nicht geprüft. Nochmal Enter drücken.",
+      dStreak: function (c, b) { return "Tage-Serie " + c + " · Beste " + b; },
+      dDef: "Die Serie zählt Tage in Folge, an denen du das Wort des Tages löst (Deutsch oder Englisch). Nur spielen reicht nicht.",
+      dNext: function (h, m) { return "Nächstes Wort des Tages in " + (h ? h + " h " : "") + m + " min"; }, dNow: "Das neue Wort des Tages ist da.", dLoad: "Laden",
+      share: "Ergebnis teilen", copied: "Ergebnis kopiert. Ohne Buchstaben, nichts wird verraten.", copyFail: "Kopieren ging nicht.", playEndless: "Endlos weiterspielen",
+      shareHead: function (n, l, sc) { return "Fünf · Wort des Tages #" + n + " (" + l + ") " + sc + "/6"; },
+      dDone: function (ok) { return ok ? "Gelöst" : "Nicht gelöst"; }
     },
     en: {
       mines: "Pixel Mines", grid: "Board 9 by 9", cell: "Cell", row: "row", col: "column", hidden: "hidden", flag: "flag", mine: "mine", near: "mines nearby", empty: "empty",
@@ -28,7 +37,16 @@
       newWord: "New word", start: "Guess the 5-letter word", five: "Five letters, please", bad: "Not in word list", loading: "Loading words …", got: "Got it!", was: "The word was ",
       right: "right", other: "wrong place", no: "not in word", enter: "Enter", back: "Delete", lang: "Language", letter: "letter", empty5: "empty",
       score: { loading: "Loading scores …", saving: "Saving …", read: "Scores unavailable.", save: "Save not confirmed.", retry: "Refresh", memory: "This tab only", device: "Sign-in unconfirmed. Saved on this device." },
-      fstats: function (p, w, s, b) { return "Played " + p + " · Won " + w + " · Streak " + s + " (best " + b + ")"; }
+      fstats: function (p, w, s, b) { return "Played " + p + " · Won " + w + " · Streak " + s + " (best " + b + ")"; },
+      dTitle: function (n) { return "Word of the day #" + n; }, endless: "Endless", dBack: function (n, mark) { return "‹ Word of the day #" + n + (mark ? " " + mark : ""); },
+      dLoading: "Loading the word of the day …", dOffline: "The word of the day is unavailable right now. Playing endless instead.", dNewDay: "A new day, a new word of the day.",
+      dSolved: function (n) { return "Solved in " + n + " of 6 guesses"; }, busy: "Checking …", serverDown: "Not checked. Press Enter again.",
+      dStreak: function (c, b) { return "Day streak " + c + " · best " + b; },
+      dDef: "The streak counts days in a row on which you solve the word of the day (German or English). Just playing doesn’t count.",
+      dNext: function (h, m) { return "Next word of the day in " + (h ? h + " h " : "") + m + " min"; }, dNow: "The new word of the day is here.", dLoad: "Load",
+      share: "Share result", copied: "Result copied. No letters, nothing is spoiled.", copyFail: "Couldn’t copy.", playEndless: "Keep playing endless",
+      shareHead: function (n, l, sc) { return "Five · Word of the day #" + n + " (" + l + ") " + sc + "/6"; },
+      dDone: function (ok) { return ok ? "Solved" : "Not solved"; }
     }
   };
   var WORDS = {
@@ -37,7 +55,7 @@
   };
 
   /* Fünf word lists (public/design/fuenf-words-<lang>.txt): [solutions] = the words to guess, [allowed] = extra valid
-     guesses. Loaded once per language, on first use. Offline (fetch fails): the small built-in list, every guess counts. */
+     guesses, [daily] = the server's words of the day (not used here; each is already a valid guess). Loaded once per language, on first use. Offline (fetch fails): the small built-in list, every guess counts. */
   var DICT = {};
   function dict(L) {
     if (!DICT[L]) DICT[L] = fetch("/design/fuenf-words-" + L + ".txt?v=" + ver).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (txt) {
@@ -45,6 +63,7 @@
       txt.split("\n").forEach(function (line) {
         line = line.trim(); if (!line || line[0] === "#") return;
         if (line[0] === "[") { sec = line; return; }
+        if (sec === "[daily]") return;
         line.split(/\s+/).forEach(function (w) { if (w.length !== 5) return; ok.add(w); if (sec === "[solutions]") sol.push(w); });
       });
       if (!sol.length) throw new Error("empty");
@@ -383,28 +402,49 @@
     resume(false);
   }
 
-  /* ---------------- Fünf ---------------- */
+  /* ---------------- Fünf ----------------
+     Word of the day first (T-101, src/five-daily.js, docs/five-daily.md): one word per Berlin day and language for
+     everyone. The page never has the answer: the Worker grades each daily guess and names the word only when the round
+     is over. A guest keeps the round and the day streak in this browser (ctx.store "daily", "daily.streak"); signed in,
+     both live on the server and a guest's progress joins the account once (POST /api/five/daily/merge).
+     After the daily (or "Endless") the endless mode below runs exactly as before. */
   var fiveOff = new WeakMap();
   let pausedFive = null;
+  var EPOCH5 = Date.UTC(2026, 11, 19);   // Wort des Tages #1 (src/five-daily.js EPOCH_DATE); days before it count as #1 too
+  function berlinDay() {
+    var d = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    // date stays the real Berlin day (this browser's daily state is kept per day); n is never below #1, as on the server
+    return { date: d, n: Math.max(1, Math.round((Date.parse(d + "T00:00:00Z") - EPOCH5) / 864e5) + 1) };
+  }
   function five(el, ctx) {
     css();
     var L = lang(ctx), t = S[L], win = ctx.window, ans, row, col, done, grid, kmark;
+    // mode: "daily" | "endless". D = today's daily from the server ({ day, date, next, skew, signed, streak }), R = the rounds.
+    var mode = "endless", D = null, R = { de: null, en: null }, today = berlinDay(), busy = false, dGen = 0, tick = 0, pendingResume = null;
     el.classList.add("g-five");
     el.innerHTML = '<div class="fv"><div class="fvtop"><span class="seg2" role="group" aria-label="' + t.lang + '"><button type="button" data-v="de">DE</button><button type="button" data-v="en">EN</button></span>' +
-      '<span class="fvcount"></span><button type="button" class="fvnew"></button></div><span class="fvmsg" role="status"></span><span class="fvscore" role="status"></span>' +
+      '<span class="fvcount"></span><button type="button" class="fvnew"></button></div>' +
+      '<div class="fvday"><b class="fvdt"></b><button type="button" class="fvback" hidden></button></div>' +
+      '<span class="fvmsg" role="status"></span><span class="fvscore" role="status"></span>' +
       '<div class="fvgrid" role="group"></div><div class="kb"></div>' +
+      '<div class="fvend" hidden><p class="fvres"></p><p class="fvser"></p><p class="fvdef"></p><p class="fvnext"></p>' +
+      '<div class="fvacts"><button type="button" class="xpbtn fvshare"></button><button type="button" class="xpbtn fvplay"></button></div></div>' +
       '<p class="fvhelp"><i class="lg t"></i><span data-h1></span><i class="lg o"></i><span data-h2></span><i class="lg s"></i><span data-h3></span></p><p class="mnstat" role="status"></p></div>';
     var G = el.querySelector(".fvgrid"), K = el.querySelector(".kb"), msg = el.querySelector(".fvmsg"), sl = el.querySelector(".mnstat");
+    var END = el.querySelector(".fvend"), HELP = el.querySelector(".fvhelp"), q = function (s) { return el.querySelector(s); };
     var day = Math.floor(Date.now() / 864e5), words = null, gen = 0, savedAt = 0;   // words: null = loading, false = offline (no check), else { sol, ok }
     function say(s, bad) { msg.textContent = s; msg.classList.toggle("err", !!bad); }
     function markGuess() {
       var current = G.querySelector("[aria-current]");
       if (current) current.removeAttribute("aria-current");
       if (!done) G.children[row].setAttribute("aria-current", "step");
-      el.querySelector(".fvcount").textContent = t.guess + " " + Math.min(row + 1, 6) + " / 6";
+      var fin = mode === "daily" && done && R[L];   // a finished daily says how it ended, not "Guess 2 / 6"
+      el.querySelector(".fvcount").textContent = fin ? t.dDone(!!R[L].solved) : t.guess + " " + Math.min(row + 1, 6) + " / 6";
     }
     function nope(s) { say(s, true); var r = G.children[row]; r.classList.remove("shake"); void r.offsetWidth; r.classList.add("shake"); setTimeout(function () { r.classList.remove("shake"); }, 400); }
     function showStats() {
+      // The daily's streak shows here while playing; once the end panel is up, it shows there (not twice).
+      if (mode === "daily") { var ds = streakNow(); sl.textContent = R[L] && R[L].done ? "" : t.dStreak(ds.current, ds.best); return; }
       const { totals: s, saving, error } = fiveStats, text = S[L].score;
       if (saving) { sl.textContent = text.saving; return; }
       if (error === "save" || error === "read" || error === "device") {
@@ -422,9 +462,23 @@
     }
     function tile(y, x) { return G.children[y].children[x]; }
     function tlabel(y, x) { var v = grid[y][x]; return S[L].letter + " " + (x + 1) + (v ? ": " + v : ", " + S[L].empty5); }
+    /* an empty board and keyboard in the current language (both modes) */
+    function board() {
+      t = S[L]; row = 0; col = 0; done = false;
+      grid = []; for (var y = 0; y < 6; y++) grid.push(["", "", "", "", ""]);
+      G.innerHTML = ""; for (y = 0; y < 6; y++) { var r = document.createElement("div"); r.className = "fr"; r.setAttribute("role", "group"); r.setAttribute("aria-label", t.guess + " " + (y + 1)); for (var x = 0; x < 5; x++) { var s = document.createElement("span"); s.className = "ft"; s.setAttribute("role", "img"); r.appendChild(s); } G.appendChild(r); }
+      for (y = 0; y < 6; y++) for (x = 0; x < 5; x++) tile(y, x).setAttribute("aria-label", tlabel(y, x));
+      var rows = L === "en" ? ["QWERTYUIOP", "ASDFGHJKL", "↵ZXCVBNM⌫"] : (matchMedia("(max-width:700px)").matches ? ["QWERTZUIOP", "ASDFGHJKL", "↵YXCVBNM⌫", "ÄÖÜ"] : ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "↵YXCVBNM⌫"])   /* phone: umlauts in their own row, 10 keys a row at most (#124 QA) */;
+      K.innerHTML = rows.map(function (r) { return "<div>" + r.split("").map(function (k) { var w = k === "↵" || k === "⌫"; return '<button type="button" data-k="' + k + '"' + (w ? ' class="wide" aria-label="' + (k === "↵" ? t.enter : t.back) + '"' : "") + ">" + k + "</button>"; }).join("") + "</div>"; }).join("");
+      kmark = {}; [].forEach.call(el.querySelectorAll("[data-v]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === L)); b.classList.toggle("on", b.dataset.v === L); });
+      G.setAttribute("aria-label", t.start);
+      el.querySelector("[data-h1]").textContent = t.right; el.querySelector("[data-h2]").textContent = t.other; el.querySelector("[data-h3]").textContent = t.no;
+    }
     function start(next, paused) {
       if (paused) L = paused.lang;
-      t = S[L]; row = 0; col = 0; done = false; words = null; var my = ++gen, last = ans;
+      mode = "endless"; dGen++; busy = false; clearTimeout(tick);
+      words = null; var my = ++gen, last = ans;
+      board();
       function pick(list) {
         if (!next) return list[(day + (L === "en" ? 3 : 0)) % list.length];
         var i = Math.floor(Math.random() * list.length);
@@ -433,13 +487,6 @@
       ans = paused?.answer || pick(WORDS[L]);
       if (paused && paused.words !== null) words = paused.words;
       else dict(L).then(function (d) { if (my !== gen) return; words = d || false; if (d && !row) ans = pick(d.sol);   /* nothing rated yet: the real list decides */ });
-      grid = []; for (var y = 0; y < 6; y++) grid.push(["", "", "", "", ""]);
-      G.innerHTML = ""; for (y = 0; y < 6; y++) { var r = document.createElement("div"); r.className = "fr"; r.setAttribute("role", "group"); r.setAttribute("aria-label", t.guess + " " + (y + 1)); for (var x = 0; x < 5; x++) { var s = document.createElement("span"); s.className = "ft"; s.setAttribute("role", "img"); r.appendChild(s); } G.appendChild(r); }
-      for (y = 0; y < 6; y++) for (x = 0; x < 5; x++) tile(y, x).setAttribute("aria-label", tlabel(y, x));
-      var rows = L === "en" ? ["QWERTYUIOP", "ASDFGHJKL", "↵ZXCVBNM⌫"] : (matchMedia("(max-width:700px)").matches ? ["QWERTZUIOP", "ASDFGHJKL", "↵YXCVBNM⌫", "ÄÖÜ"] : ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "↵YXCVBNM⌫"])   /* phone: umlauts in their own row, 10 keys a row at most (#124 QA) */;
-      K.innerHTML = rows.map(function (r) { return "<div>" + r.split("").map(function (k) { var w = k === "↵" || k === "⌫"; return '<button type="button" data-k="' + k + '"' + (w ? ' class="wide" aria-label="' + (k === "↵" ? t.enter : t.back) + '"' : "") + ">" + k + "</button>"; }).join("") + "</div>"; }).join("");
-      kmark = {}; [].forEach.call(el.querySelectorAll("[data-v]"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === L)); b.classList.toggle("on", b.dataset.v === L); });
-      G.setAttribute("aria-label", t.start); el.querySelector(".fvnew").textContent = t.newWord;
       // Resume within this desktop only. Paint guesses without submitting
       // them, playing sounds, or persisting what the player typed.
       if (paused) {
@@ -457,13 +504,230 @@
       }
       say(paused?.message ?? t.start, paused?.bad);
       el.querySelector(".fvscore").textContent = paused?.score ?? t.start;
-      markGuess();
-      el.querySelector("[data-h1]").textContent = t.right; el.querySelector("[data-h2]").textContent = t.other; el.querySelector("[data-h3]").textContent = t.no; showStats();
+      markGuess(); chrome(); showStats();
     }
+    /* what changes between the two modes: the button labels, the day bar, the end panel in place of the keyboard */
+    function chrome() {
+      var daily = mode === "daily", n = D ? D.day : today.n, r = R[L] || dLocal()[L];
+      q(".fv").classList.toggle("fv-daily", daily);
+      q(".fvnew").textContent = daily ? t.endless : t.newWord;
+      q(".fvdt").textContent = daily ? t.dTitle(n) : "";
+      q(".fvdt").hidden = !daily;
+      var back = q(".fvback");
+      back.hidden = daily;
+      back.textContent = t.dBack(n, r && r.done ? (r.solved ? "✓" : "✗") : "");
+      var fin = daily && !!(R[L] && R[L].done);
+      var played = fin ? Math.max(1, R[L].guesses.length) : 6;
+      q(".fv").style.setProperty("--g-rows", played);
+      [].forEach.call(G.children, function (r, y) { r.hidden = y >= played; });
+      var had = END.contains(document.activeElement);
+      K.hidden = fin; HELP.hidden = fin; END.hidden = !fin;
+      // On-screen keys hand focus back to the window on every click (K's handler), so hiding them loses nothing.
+      if (fin) paintEnd(); else { clearTimeout(tick); if (had) win.focus({ preventScroll: true }); }
+    }
+
+    /* ---- the daily ---- */
+    function dLocal() {
+      var o = load(ctx, "daily", null);
+      return o && o.date === today.date ? o : { date: today.date, n: today.n };
+    }
+    function dSave() {
+      var o = dLocal();
+      ["de", "en"].forEach(function (l) { if (R[l]) o[l] = Object.assign({}, R[l], { guest: !(D && D.signed) }); });
+      ctx.store.set("daily", JSON.stringify(o));
+    }
+    function setSkip(on) { var o = dLocal(); if (on) o.skip = 1; else delete o.skip; ctx.store.set("daily", JSON.stringify(o)); }
+    function localStreak() { var s = load(ctx, "daily.streak", null); return s && typeof s === "object" && typeof s.stk === "string" ? s : null; }   // only a streak the Worker signed
+    /* the open profile's day streak counters (header, overview, Games tab) follow a solve without a reload */
+    function dayStreakOut(s) {
+      document.querySelectorAll("[data-p3] [data-five-daily]").forEach(function (node) {
+        var k = node.dataset.fiveDaily; if (k === "current" || k === "best") node.textContent = s[k] || 0;
+      });
+    }
+    function streakNow() {
+      if (D && D.signed) return D.streak || { current: 0, best: 0, remind: 0 };
+      var s = localStreak(), n = D ? D.day : today.n;
+      if (!s) return { current: 0, best: 0 };
+      return { current: s.last != null && s.last >= n - 1 ? s.cur || 0 : 0, best: s.best || 0 };
+    }
+    /* a guest's solve: the Worker counted it and signed the new streak (stk); the browser only keeps it */
+    function solveLocal(n, j) {
+      if (!j.stk || !j.streak) return;
+      ctx.store.set("daily.streak", JSON.stringify({ cur: j.streak.current, best: j.streak.best, last: n, stk: j.stk }));
+    }
+    function paint(y, res, animate) {
+      var g = grid[y];
+      for (var i = 0; i < 5; i++) {
+        var c = tile(y, i);
+        c.classList.add(res[i]);
+        if (animate) { c.style.animationDelay = i * 90 + "ms"; c.classList.add("flip"); }
+        c.setAttribute("aria-label", tlabel(y, i) + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no));
+        var kb = K.querySelector('[data-k="' + g[i] + '"]'), rank = { s: 1, o: 2, t: 3 };
+        if (kb && (kmark[g[i]] || 0) < rank[res[i]]) { kmark[g[i]] = rank[res[i]]; kb.classList.remove("o", "s", "t"); kb.classList.add(res[i]); kb.setAttribute("aria-label", g[i] + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no)); }
+      }
+    }
+    function paintRound() {
+      var r = R[L];
+      if (!r) return;
+      r.guesses.forEach(function (w, y) {
+        grid[y] = w.split("");
+        grid[y].forEach(function (ch, x) { var cell = tile(y, x); cell.textContent = ch; cell.classList.add("in"); });
+        paint(y, r.marks[y].split(""), false);
+      });
+      done = !!r.done; row = done ? r.guesses.length - 1 : r.guesses.length; col = 0;
+    }
+    function startDaily(note) {
+      mode = "daily"; gen++; busy = false;
+      var my = ++dGen;
+      today = berlinDay();
+      if (D && D.day !== today.n) D = null;
+      board(); ans = null; words = null;
+      dict(L).then(function (d) { if (my === dGen) words = d || false; });   // a word that is not listed is refused here, without a request
+      if (D) paintRound();
+      say(note || (D ? (R[L] && R[L].guesses.length && !R[L].done ? t.resume : t.start) : t.dLoading));
+      el.querySelector(".fvscore").textContent = t.start;
+      markGuess(); chrome(); showStats();
+      if (!D) fetchDaily(my, note);
+    }
+    function fetchDaily(my, note) {
+      busy = true;
+      var asked = Date.now();
+      fetch("/api/five/daily", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10000) })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(r.status)); })
+        .then(function (j) {
+          if (!j || !j.day) throw new Error("no day");
+          D = { day: j.day, date: j.date, next: j.next, skew: (j.now || asked) - asked, signed: !!j.signed, streak: j.streak || null };
+          var local = load(ctx, "daily", null);
+          if (!local || local.n !== j.day) local = { date: j.date, n: j.day };
+          if (D.signed) {
+            R = { de: j.state && j.state.de || null, en: j.state && j.state.en || null };
+            merge(local);
+          } else R = { de: local.de || null, en: local.en || null };
+          dSave();
+          if (my !== dGen || mode !== "daily") return;
+          busy = false;
+          board(); paintRound();
+          say(note || (R[L] && R[L].guesses.length && !R[L].done ? t.resume : t.start));
+          markGuess(); chrome(); showStats();
+        })
+        .catch(function () {
+          if (my !== dGen || mode !== "daily") return;
+          busy = false;
+          start(false, resumeNote(pendingResume)); pendingResume = null;
+          say(t.dOffline);
+        });
+    }
+    /* a guest who signs in: today's rounds and the local streak join the account once, then the local copies go */
+    function merge(local) {
+      // Only the Worker's signed tokens travel: today's round tokens and the signed guest streak.
+      var toks = {}, any = false, s = localStreak();
+      ["de", "en"].forEach(function (l) { if (local[l] && local[l].guest && local[l].tok) { toks[l] = local[l].tok; any = true; } });
+      if (!any && !s) return;
+      fetch("/api/five/daily/merge", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stk: s ? s.stk : null, tok: toks, lang: L }), signal: AbortSignal.timeout(10000) })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(r.status)); })
+        .then(function (j) {
+          ctx.store.set("daily.streak", null);
+          if (j.state) R = { de: j.state.de || null, en: j.state.en || null };
+          if (j.streak && D) D.streak = j.streak;
+          dSave();
+          (j.unlocked || []).forEach(function (id) { NwebOS.unlock?.(id, { account: true }); });
+          if (mode === "daily" && !busy) { var n = dGen; board(); paintRound(); markGuess(); chrome(); showStats(); dGen = n; }
+        }).catch(function () {});
+    }
+    function submitDaily() {
+      if (done || busy) return;
+      if (col < 5) return nope(t.five);
+      if (!D) { say(t.dLoading); return; }
+      var g = grid[row].join("");
+      if (words && !words.ok.has(g)) return nope(t.bad);   // not a word: the row stays, nothing is used up
+      busy = true; say(t.busy);
+      var r = R[L] || { guesses: [] }, my = dGen, at = row;
+      var body = { lang: L, day: D.day, guess: g };
+      if (!D.signed) { if (r.tok) body.tok = r.tok; var ls = localStreak(); if (ls && ls.stk) body.stk = ls.stk; }
+      fetch("/api/five/daily/guess", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) })
+        .then(function (res) { return res.json().catch(function () { return {}; }).then(function (j) { return { s: res.status, j: j }; }); })
+        .then(function (x) {
+          if (my !== dGen) return;
+          busy = false;
+          if (x.s === 422) return nope(t.bad);
+          if (x.s === 409 && x.j.error === "day") { D = null; return startDaily(t.dNewDay); }
+          if (x.s === 409 && x.j.state) { R[L] = x.j.state; if (x.j.streak) D.streak = x.j.streak; dSave(); return startDaily(); }
+          if (x.s !== 200 || !x.j.state || !x.j.mark) throw new Error(x.s);
+          R[L] = x.j.state;
+          if (x.j.tok) R[L].tok = x.j.tok;   // guest: the signed round, sent back with the next guess
+          if (x.j.streak) { D.streak = x.j.streak; dayStreakOut(D.streak); }
+          say("");
+          var res = x.j.mark.split("");
+          paint(at, res, true);
+          if (x.j.state.done) return endDaily(x.j);
+          row++; col = 0; dSave();
+          el.querySelector(".fvscore").textContent = g + " · " + res.filter(function (c) { return c === "t"; }).length + " " + t.right + " · " + res.filter(function (c) { return c === "o"; }).length + " " + t.other;
+          markGuess();
+        })
+        .catch(function () { if (my !== dGen) return; busy = false; say(t.serverDown, true); });
+    }
+    function endDaily(j) {
+      var r = R[L];
+      done = true;
+      if (r.solved && !D.signed) { solveLocal(D.day, j); NwebOS.unlock?.("wordsmith"); }
+      (j.unlocked || []).forEach(function (id) { NwebOS.unlock?.(id, { account: true }); });
+      dSave(); markGuess();
+      say(r.solved ? t.got : t.was + r.answer);
+      if (r.solved) { ctx.sound.tone(660, 0, .12, "square", .08); ctx.sound.tone(880, .12, .12, "square", .08); ctx.sound.tone(1175, .24, .2, "square", .08); }
+      chrome(); showStats();
+    }
+    function paintEnd() {
+      var r = R[L], s = streakNow();
+      q(".fvres").textContent = r.solved ? t.dSolved(r.guesses.length) : t.was + r.answer;
+      q(".fvser").textContent = t.dStreak(s.current, s.best);
+      q(".fvdef").textContent = t.dDef;
+      q(".fvshare").textContent = t.share; q(".fvplay").textContent = t.playEndless;
+      countdown();
+    }
+    function countdown() {
+      clearTimeout(tick); tick = 0;
+      var nx = q(".fvnext");
+      if (!D || END.hidden) return;
+      var left = D.next - (Date.now() + D.skew);
+      if (left <= 0) {
+        nx.textContent = t.dNow + " ";
+        var b = document.createElement("button"); b.type = "button"; b.className = "xpbtn fvreload"; b.textContent = t.dLoad;
+        nx.appendChild(b);
+        return;
+      }
+      var mins = Math.ceil(left / 6e4);
+      nx.textContent = t.dNext(Math.floor(mins / 60), mins % 60);
+      tick = setTimeout(countdown, (left % 6e4) || 6e4);   // once a minute while the end panel shows, nothing else
+    }
+    function shareText() {
+      var r = R[L], lines = r.marks.map(function (m) { return m.replace(/t/g, "🟩").replace(/o/g, "🟨").replace(/s/g, "⬛"); });
+      return t.shareHead(D.day, L.toUpperCase(), r.solved ? r.guesses.length : "X") + "\n" + lines.join("\n") + "\nhttps://nwebnotfound.dev" + (L === "en" ? "/en" : "") + "/five";
+    }
+    END.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      if (b.classList.contains("fvshare")) {
+        var text = shareText();
+        if (navigator.share && matchMedia("(pointer: coarse)").matches) { navigator.share({ text: text }).catch(function () {}); return; }
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard")))
+          .then(function () { say(t.copied); }, function () { say(t.copyFail, true); });
+      } else if (b.classList.contains("fvplay")) { leaveDaily(); }
+      else if (b.classList.contains("fvreload")) { D = null; startDaily(); }
+    });
+    /* daily -> endless: remembered for today, so the next open starts in endless. An endless round saved earlier resumes. */
+    function leaveDaily() {
+      setSkip(true);
+      var c = rGet("five"), p = c && c[0] ? fromSave(c) : null;
+      if (p) start(false, resumeNote(p)); else if (pendingResume) start(false, resumeNote(pendingResume)); else start(true);
+      pendingResume = null;
+      win.focus({ preventScroll: true });
+    }
+
     function key(k) {
-      if (done) return;
+      if (done || (busy && mode === "daily")) return;
       if (k === "⌫" || k === "BACKSPACE") { if (col) { if (msg.classList.contains("err")) say(""); col--; grid[row][col] = ""; var b = tile(row, col); b.textContent = ""; b.classList.remove("in"); b.setAttribute("aria-label", tlabel(row, col)); } return; }
-      if (k === "↵" || k === "ENTER") return submit();
+      if (k === "↵" || k === "ENTER") return mode === "daily" ? submitDaily() : submit();
       if ((L === "de" ? /^[A-ZÄÖÜ]$/ : /^[A-Z]$/).test(k) && col < 5) { if (msg.classList.contains("err")) say(""); grid[row][col] = k; var c = tile(row, col); c.textContent = k; c.classList.add("in"); c.setAttribute("aria-label", tlabel(row, col)); col++; ctx.sound.click(); }
     }
     function end(good) {
@@ -503,14 +767,7 @@
       var g = grid[y], i, a = ans.split(""), res = ["s", "s", "s", "s", "s"];
       for (i = 0; i < 5; i++) if (g[i] === a[i]) { res[i] = "t"; a[i] = null; }
       for (i = 0; i < 5; i++) if (res[i] !== "t") { var j = a.indexOf(g[i]); if (j > -1) { res[i] = "o"; a[j] = null; } }
-      for (i = 0; i < 5; i++) {
-        var c = tile(y, i);
-        c.classList.add(res[i]);
-        if (animate) { c.style.animationDelay = i * 90 + "ms"; c.classList.add("flip"); }
-        c.setAttribute("aria-label", tlabel(y, i) + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no));
-        var kb = K.querySelector('[data-k="' + g[i] + '"]'), rank = { s: 1, o: 2, t: 3 };
-        if (kb && (kmark[g[i]] || 0) < rank[res[i]]) { kmark[g[i]] = rank[res[i]]; kb.classList.remove("o", "s", "t"); kb.classList.add(res[i]); kb.setAttribute("aria-label", g[i] + ", " + (res[i] === "t" ? t.right : res[i] === "o" ? t.other : t.no)); }
-      }
+      paint(y, res, animate);
       return res;
     }
     /* ---- resume: the submitted guesses of an unfinished round (typed letters stay in this tab only) ---- */
@@ -542,10 +799,17 @@
     }
     K.addEventListener("click", function (e) { var b = e.target.closest("[data-k]"); if (b) { key(b.dataset.k); win.focus({ preventScroll: true }); } });
     win.addEventListener("keydown", onkey);
-    el.querySelector(".seg2").onclick = function (e) { var b = e.target.closest("button"); if (b && b.dataset.v !== L) { L = b.dataset.v; start(); } win.focus({ preventScroll: true }); };
-    el.querySelector(".fvnew").onclick = function () { start(true); win.focus({ preventScroll: true }); };   // typing + Enter work right away
-    // New word or the other language abandons the saved round (capture: before those buttons' own handlers run).
+    el.querySelector(".seg2").onclick = function (e) {
+      var b = e.target.closest("button");
+      if (b && b.dataset.v !== L) { L = b.dataset.v; if (mode === "daily") startDaily(); else start(); }
+      win.focus({ preventScroll: true });
+    };
+    // In the daily, the button leaves it for endless; in endless it is a new random word (typing + Enter work right away).
+    el.querySelector(".fvnew").onclick = function () { if (mode === "daily") leaveDaily(); else start(true); win.focus({ preventScroll: true }); };
+    el.querySelector(".fvback").onclick = function () { setSkip(false); startDaily(); win.focus({ preventScroll: true }); };
+    // New word or the other language abandons the saved endless round (capture: before those buttons' own handlers run).
     el.addEventListener("click", function (e) {
+      if (mode !== "endless") return;
       var b = e.target.closest && e.target.closest(".fvnew, .seg2 [data-v]");
       if (b && (b.classList.contains("fvnew") || b.dataset.v !== L)) savedAt = rPut("five", null);
     }, true);
@@ -555,6 +819,7 @@
       const c = rGet("five");
       if (!c || c[1] <= savedAt) return;
       savedAt = c[1];
+      if (mode !== "endless") return;   // the daily is not a synced round; the endless one resumes when the player gets there
       const p = fromSave(c);
       if (p) start(false, resumeNote(p));
       else if (!c[0] && !done && row > 0) start(false);
@@ -562,11 +827,15 @@
     document.addEventListener("nwebos:sync", synced);
     const recovered = () => readFive(ctx);
     document.addEventListener("nwebos:session-recovered", recovered);
+    const reminded = (e) => { if (D && D.streak && e.detail) D.streak.remind = e.detail.remind; };
+    document.addEventListener("nwebos:five-remind", reminded);
     fiveOff.set(el, function () {
       document.removeEventListener("nwebos:session-recovered", recovered);
       document.removeEventListener("nwebos:sync", synced);
-      gen++; // Ignore a word list arriving after close.
-      pausedFive = {
+      document.removeEventListener("nwebos:five-remind", reminded);
+      clearTimeout(tick);
+      gen++; dGen++; // Ignore a word list or a daily answer arriving after close.
+      pausedFive = mode === "daily" ? { daily: true, date: today.date, lang: L } : {
         day, lang: L, answer: ans, words, row, col, done, grid: grid.map(letters => letters.slice()),
         message: words === null ? t.start : msg.textContent, bad: msg.classList.contains("err"),
         score: el.querySelector(".fvscore").textContent, at: Date.now()
@@ -576,13 +845,19 @@
     });
     fiveStats.render = showStats;
     // This tab's paused round (it keeps typed letters and a finished board) unless a newer save exists, e.g. from another device.
-    const saved = rGet("five"), here = pausedFive?.day === day ? pausedFive : null;
+    const paused = pausedFive; pausedFive = null;
+    const saved = rGet("five"), here = paused && !paused.daily && paused.day === day ? paused : null;
     let resumeFrom = here;
     if (saved && saved[0] && (!here || saved[1] > (here.at || 0))) resumeFrom = fromSave(saved) || here;
     if (saved) savedAt = saved[1];
     if (saved && saved[0] && resumeFrom === here && !fromSave(saved)) savedAt = rPut("five", null);   // damaged: drop it
-    start(false, resumeNote(resumeFrom));
-    pausedFive = null;
+    // The daily comes first, unless today's daily in this language is finished or was skipped, or this tab was in
+    // endless a moment ago. No request at all in those cases.
+    const local = dLocal(), lr = local[paused && paused.daily ? paused.lang : L];
+    if (paused && paused.daily && paused.date === today.date) L = paused.lang;
+    const goDaily = !(here && paused && paused.day === day) && !local.skip && !(lr && lr.done);
+    if (goDaily) { pendingResume = resumeFrom; startDaily(); }
+    else start(false, resumeNote(resumeFrom));
     readFive(ctx);
   }
 

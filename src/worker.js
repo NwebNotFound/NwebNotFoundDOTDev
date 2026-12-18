@@ -31,6 +31,7 @@ import { FEEDS } from "./generated/feeds.js";
 import { feedFor, matchesEtag } from "./feed.js";
 import { epubPath, seriesEpubPath } from "./epub.js";
 import { makeProfile } from "./profile-v3.js";
+import { makeFiveDaily, fiveReminders, fivePurge } from "./five-daily.js";
 import { makePublicProfile, PUB_TABLE } from "./public-profile.js";
 import { makeAdmin, siteData, publicProjects, purgeSite } from "./admin.js";
 import { makeChangelogIngest } from "./changelog-ingest.js";
@@ -459,6 +460,8 @@ async function profileDelete(req, env, ctx) {
   ]);
   // profile v3 (migration 0018): settings, game stats, badges — own batch, so the old deletes never depend on it
   await env.DB.batch(["user_prefs", "game_stats", "user_badges", "post_hearts", "user_sync"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
+  // Fünf word of the day (migration 0036): own batch, the tables may not exist yet
+  await env.DB.batch(["five_daily", "five_streak"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE discord_id = ?`).bind(String(u.id)))).catch(() => {});
   await PUB().remove(env, ctx, u.id);   // the public profile (migration 0037) and this location's cached page
   return json({ ok: true }, 200, { "set-cookie": sessCookie("", 0) });
 }
@@ -838,6 +841,7 @@ async function mcIngest(req, env) {
 }
 let _fb; const FB = () => _fb || (_fb = makeFeedback({ json, getUser, safeEq, MAIN, MCD }));
 let _trade; const TRADE = () => _trade || (_trade = makeTrade({ json, getUser, safeEq, MAIN, MCD }));
+let _five; const FIVE = () => _five || (_five = makeFiveDaily({ json, getUser, MAIN }));   // Fünf word of the day (src/five-daily.js)
 let _p3; const P3 = () => _p3 || (_p3 = makeProfile({ json, getUser, MAIN }));   // "Mein Profil" v3 (src/profile-v3.js)
 let _pub; const PUB = () => _pub || (_pub = makePublicProfile({ json, html, getUser, MAIN, isOwner: isSiteOwner, projects: publicProjects, music: releases, news: publicNews }));   // /u/<handle> (src/public-profile.js)
 let _clIngest; const CL_INGEST = (req, env) => (_clIngest || (_clIngest = makeChangelogIngest({ json, safeEq, onWrite: purgeSite, logWrites })))(req, env);
@@ -1433,6 +1437,11 @@ async function route(req, env, ctx) {
     if (p === "/api/profile/prefs") return P3().prefs(req, env);
     if (p === "/api/profile/sync") return P3().sync(req, env);
     if (p === "/api/profile/games/five") return P3().five(req, env);
+    if (p === "/api/five/daily") return FIVE().today(req, env);
+    if (p === "/api/five/daily/guess") return FIVE().guess(req, env);
+    if (p === "/api/five/daily/merge") return FIVE().merge(req, env);
+    if (p === "/api/five/remind") return FIVE().remind(req, env);
+    if (p === "/five/stop" && !isMc) return FIVE().stop(req, env, url, url.searchParams.get("lang") === "en" ? "en" : url.searchParams.get("lang") === "de" ? "de" : pickLang(req.headers.get("accept-language"), cookies(req)[LANG_COOKIE]));
     if (p === "/api/profile/games/run") return P3().run(req, env);
     if (p === "/api/profile/games/merge") return P3().merge(req, env);
     if (p === "/api/profile/badges/night") return P3().night(req, env);
@@ -1592,5 +1601,8 @@ export default {
       if (notes) console.log("gallery notes", notes);
     }
     catch (e) { console.error("purge failed", e && e.stack || e); throw e; }
+    // Fünf: old daily rounds (04:xx Berlin) and the streak reminders (16:xx Berlin; off without the CINDER binding).
+    try { await fivePurge(env); const r = await fiveReminders(env); if (r.day) console.log("five reminders", JSON.stringify(r)); }
+    catch (e) { console.error("five reminders failed", e && e.stack || e); }
   },
 };

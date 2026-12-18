@@ -391,8 +391,8 @@
 
   var MINES_HELP = ["Decke sichere Felder auf und markiere vermutete Minen. Nutze die Flaggentaste am Touchscreen, einen Rechtsklick oder F. Die Pfeiltasten wechseln das Feld.",
     "Reveal safe cells and flag suspected mines. To flag, use the on-screen flag button, right-click a cell, or press F. Arrow keys move between cells."];
-  var FIVE_HELP = ["Errate das Wort mit fünf Buchstaben in sechs Versuchen. Tippe auf die Bildschirmtasten oder nutze die Tastatur und bestätige mit Enter. Die Farben zeigen passende Buchstaben und Positionen.",
-    "Guess the five-letter word in six tries. Use the on-screen keys or type, then press Enter. The colors show which letters are in the word and in the right place."];
+  var FIVE_HELP = ["Errate das Wort mit fünf Buchstaben in sechs Versuchen. Tippe auf die Bildschirmtasten oder nutze die Tastatur und bestätige mit Enter. Die Farben zeigen passende Buchstaben und Positionen. Zuerst kommt das Wort des Tages, für alle dasselbe. Wer es löst, verlängert seine Tage-Serie. Danach geht es endlos weiter.",
+    "Guess the five-letter word in six tries. Use the on-screen keys or type, then press Enter. The colors show which letters are in the word and in the right place. First comes the word of the day, the same for everyone. Solving it extends your day streak. After that, play on endlessly."];
   var howTo = function (ctx, text) { return { id: "how", label: ["&Spielanleitung", "&How to play"], run: function () { ctx.help(T(ctx, text[0], text[1])); } }; };
   register("mines", function (ctx) {
     return { menus: [
@@ -403,8 +403,12 @@
   });
   register("five", function (ctx) {
     return { menus: [
-      { id: "file", items: [{ id: "new", label: ["&Neues Wort", "&New word"], keys: "F2", enabled: function () { var b = ctx.$(".fvnew"); return !!b && !b.disabled && !b.hidden; }, run: function () { ctx.$(".fvnew").click(); } }] },
+      { id: "file", items: [{ id: "new", label: ["&Neues Wort", "&New word"], keys: "F2", enabled: function () { var b = ctx.$(".fvnew"); return !!b && !b.disabled && !b.hidden; }, run: function () { ctx.$(".fvnew").click(); } },
+        { id: "share", label: ["Ergebnis &teilen", "&Share result"], visible: function () { var e = ctx.$(".fvend"); return !!e && !e.hidden; }, run: function () { ctx.$(".fvshare").click(); } }] },
       { id: "view", items: [
+        { id: "daily", type: "radio", label: ["&Wort des Tages", "&Word of the day"], visible: function () { return !!ctx.$(".fvback"); }, checked: function () { return !!ctx.$(".fv-daily"); }, run: function () { if (!ctx.$(".fv-daily")) ctx.$(".fvback").click(); } },
+        { id: "endless", type: "radio", label: ["E&ndlos", "E&ndless"], visible: function () { return !!ctx.$(".fvback"); }, checked: function () { return !ctx.$(".fv-daily"); }, run: function () { if (ctx.$(".fv-daily")) ctx.$(".fvnew").click(); } },
+        sep,
         { id: "de", type: "radio", label: ["&Deutsche Wörter", "&German words"], visible: function () { return !!ctx.$('[data-v="de"]'); }, checked: function () { return ctx.$('[data-v="de"]').getAttribute("aria-pressed") === "true"; }, run: function () { ctx.$('[data-v="de"]').click(); } },
         { id: "en", type: "radio", label: ["&Englische Wörter", "&English words"], visible: function () { return !!ctx.$('[data-v="en"]'); }, checked: function () { return ctx.$('[data-v="en"]').getAttribute("aria-pressed") === "true"; }, run: function () { ctx.$('[data-v="en"]').click(); } }
       ] },

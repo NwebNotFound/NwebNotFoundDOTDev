@@ -7,7 +7,7 @@ import sys
 from urllib.parse import urlsplit, unquote
 
 from playwright.sync_api import sync_playwright, expect
-from browser_routes import close_routed_context, launch_browser
+from browser_routes import FIVE_ENDLESS_INIT, close_routed_context, launch_browser
 
 # The first session check of a page asks /api/me?sync=1 (docs/profile-sync.md): fixtures answer both addresses.
 API_ME = re.compile(r"/api/me(\?|$)")
@@ -23,6 +23,7 @@ PUBLIC = Path(__file__).resolve().parents[1] / "public"
 def window(browser, width, height, night, signed=False):
     ctx = browser.new_context(viewport={"width":width,"height":height}, has_touch=width<700,
                               is_mobile=width<700, reduced_motion="reduce", service_workers="block")
+    ctx.add_init_script(FIVE_ENDLESS_INIT)
     theme = "summer-night" if night else "summer-day"
     ctx.add_init_script("localStorage.setItem('summer-theme', '"+theme+"');localStorage.setItem('nwebos.mute','1')")
     if signed:

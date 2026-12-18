@@ -872,8 +872,10 @@ export function profile(lang, d) {
   const fv = ["five:de", "five:en"].map((k) => games[k]).filter(Boolean);
   const five = fv.length ? fv.reduce((a, r) => ({ played: a.played + r.played, won: a.won + r.won, streak: Math.max(a.streak, r.streak), best_streak: Math.max(a.best_streak, r.best_streak), dist: [0, 1, 2, 3, 4, 5].map((i) => (a.dist[i] || 0) + ((r.dist || [])[i] || 0)) }), { played: 0, won: 0, streak: 0, best_streak: 0, dist: [0, 0, 0, 0, 0, 0] }) : null;
   const readDone = (d.reads || []).filter((r) => r.pct >= 100).length;
+  const fd = d.fiveDaily || { current: 0, best: 0, today: false, remind: 0 };
   const newest = [...BADGE_SET].filter((b) => got.has(b[0])).sort((a, b) => got.get(b[0]) - got.get(a[0])).slice(0, 3);
-  // Fünf can update the open and cached profile counters without replacing a tab.
+  // Fünf can update the open and cached profile counters without replacing a tab. The header and the overview show the
+  // day streak (word of the day solved in a row, data-five-daily); the endless streak stays in the Games tab.
   const fvStat = (key, n) => `<span data-five-stat="${key}">${n}</span>`;
   const stat = (n, label) => `<span class="p3-stat"><b>${n}</b>${label}</span>`;
   const badgeStat = stat(`<span data-badge-count>${nGot}</span> / ${total}`, T("Abzeichen", "badges"));
@@ -881,7 +883,7 @@ export function profile(lang, d) {
     <div class="tagst p3-tag">${avImg("dav", 44)}
       <div><b dir="auto">${esc(d.user.name)}</b><span class="p3-priv">${PX(ART.lock, 14)}${T("Nur für dich sichtbar", "Only visible to you")}</span></div>
     </div>
-    <div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(fvStat("streak", five ? five.streak : 0), T("Fünf-Serie", "Five streak"))}</div>
+    <div class="p3-facts">${stat(d.gbCount, d.gbCount === 1 ? T("Gruß", "hello") : T("Grüße", "hellos"))}${stat(readDone, T("Texte gelesen", "texts read"))}${badgeStat}${stat(`<span data-five-daily="current">${fd.current}</span>`, T("Tage-Serie", "Day streak"))}</div>
   </header>`;
   const tabBar = nav([["over", T("Übersicht", "Overview")], ["games", T("Spiele", "Games")], badgeTab, ["pub", T("Öffentlich", "Public")], ["set", T("Einstellungen", "Settings")]]);
   const r0 = (d.reads || [])[0];   /* the last post or chapter (newest first) */
@@ -895,7 +897,7 @@ export function profile(lang, d) {
     : `<p class="p3-mut">${T("Noch nicht verknüpft. Auf dem Server <b>/link</b> eingeben, dann im Discord bestätigen.", "Not linked yet. Type <b>/link</b> on the server, then confirm in Discord.")}</p><a class="xpbtn" href="https://mc.nwebnotfound.dev/profile" rel="noopener">${T("Verknüpfen auf mc ↗︎", "Link on mc ↗︎")}</a>`;
   const over = `<div class="p3-grid"><section class="p3-card"><h3>${ic("blog", 22)}${T("Weiterlesen", "Continue reading")}</h3>${readCard}</section>
 <section class="p3-card"><h3>${ic("guestbook", 22)}${T("Dein Gästebuch-Eintrag", "Your guestbook entry")}${e ? `<a href="${href(lang, "/chirp")}?tab=guestbook" data-open="chirp">${T("öffnen", "open")}</a>` : ""}</h3>${gbCard}</section>
-<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-stat="streak">${five ? five.streak : 0}</b><small>${T("Fünf-Serie", "Five streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
+<section class="p3-card"><h3>${PX(ART.five, 22)}${T("Spiele", "Games")}<a href="#p3-games" data-p3-tab="games">${T("alle Werte", "all stats")}</a></h3><div class="p3-mini"><div><b>${mmss(mines ? mines.best : null)}</b><small>${T("Pixelminen-Bestzeit", "Pixel Mines best")}</small></div><div><b data-five-daily="current">${fd.current}</b><small>${T("Tage-Serie", "Day streak")}</small></div><div><b data-five-stat="rate">${five ? pctOf(five.won, five.played) : "–"}</b><small>${T("Fünf gewonnen", "Five won")}</small></div></div></section>
 <section class="p3-card"><h3>${trophy(22)}${T("Abzeichen", "Achievements")} <span class="p3-cnt">${nGot} / ${BADGE_SET.length}</span><a href="#p3-badges" data-p3-tab="badges">${T("alle ansehen", "see all")}</a></h3><div class="p3-strip">${newest.length ? newest.map((b) => sticker(b, 1)).join("") : `<p class="p3-mut">${T("Noch keine – schau mal in den Abzeichen-Tab.", "None yet – have a look at the badges tab.")}</p>`}</div></section>
 <section class="p3-card wide"><h3>${PX(ART.mc, 22)}Minecraft</h3>${mcCard}</section></div>`;
   const dist = five ? five.dist : [0, 0, 0, 0, 0, 0], dmax = Math.max(1, ...dist), dtop = dist.indexOf(Math.max(...dist));
@@ -904,6 +906,7 @@ export function profile(lang, d) {
   const gamesV = `<div class="p3-grid"><section class="p3-card"><h3>${ic("mines", 22)}${T("Pixelminen", "Pixel Mines")}${sync(T("mit Konto synchronisiert", "synced to your account"))}</h3>${gm([[mines ? mines.played : 0, T("gespielt", "played")], [mines ? mines.won : 0, T("gewonnen", "won")], [mines ? pctOf(mines.won, mines.played) : "–", T("Quote", "win rate")], [mmss(mines ? mines.best : null), T("Bestzeit", "best time")]])}
 <div class="p3-play"><span>9 × 9 · 10 ${T("Minen", "mines")}</span><button type="button" class="xpbtn" data-open="mines">${T("Pixelminen spielen", "Play Pixel Mines")}</button></div></section>
 <section class="p3-card"><h3>${ic("five", 22)}${T("Fünf", "Five")}${sync(T("synchronisiert", "synced"))}</h3>${gm([[fvStat("played", five ? five.played : 0), T("gespielt", "played")], [fvStat("rate", five ? pctOf(five.won, five.played) : "–"), T("gewonnen", "won")], [fvStat("streak", five ? five.streak : 0), T("Serie", "streak")], [fvStat("best", five ? five.best_streak : 0), T("beste Serie", "best streak")]])}
+<p class="p3-cap">${T("Wort des Tages: Tage in Folge gelöst", "Word of the day: days solved in a row")}</p>${gm([[`<span data-five-daily="current">${fd.current}</span>`, T("Tage-Serie", "day streak")], [`<span data-five-daily="best">${fd.best}</span>`, T("beste Tage-Serie", "best day streak")], [fd.today ? "✓" : "–", T("heute gelöst", "solved today")]])}
 <p class="p3-cap">${T("Versuche bis zum Wort", "Guesses to solve")}</p><div class="p3-dist" data-five-distribution>${dist.map((n, i) => `<div${n && i === dtop ? ' class="on"' : ""}><span>${i + 1}</span><i style="--w:${Math.max(8, Math.round((n / dmax) * 100))}%">${n}</i></div>`).join("")}</div>
 <div class="p3-play"><button type="button" class="xpbtn" data-open="five">${T("Fünf spielen", "Play Five")}</button></div></section>
 <section class="p3-card wide p3-merge" data-p3-merge hidden><h3>${T("Auf diesem Gerät gespeichert", "Saved on this device")}</h3><p class="p3-mut" data-p3-merge-text></p><div class="p3-acts"><button type="button" class="xpbtn go" data-p3-merge-yes>${T("Übernehmen", "Add them")}</button><button type="button" class="xpbtn" data-p3-merge-no>${T("Verwerfen", "Discard")}</button></div></section></div>`;
@@ -918,7 +921,11 @@ export function profile(lang, d) {
     row(ic("about", 24), T("Sprache", "Language"), "", `<span class="p3-seg" role="group" aria-label="${T("Sprache", "Language")}"><a href="/de/profile?tab=settings" hreflang="de" aria-pressed="${de}" data-p3-lang="de">DE</a><a href="/en/profile?tab=settings" hreflang="en" aria-pressed="${!de}" data-p3-lang="en">EN</a></span>`),
     row(PX(ART.sun, 24), T("Design", "Theme"), T("Automatisch folgt deinem Gerät", "Auto follows your device"), `<span class="p3-seg" role="group" aria-label="${T("Design", "Theme")}">${[["day", T("Tag", "Day")], ["night", T("Nacht", "Night")], ["auto", "Auto"]].map(([k, t]) => `<button type="button" data-p3-theme="${k}" aria-pressed="${(p.theme || "day") === k}">${t}</button>`).join("")}</span>`),
     row(PX(ART.pixel, 24), T("Bewegung reduzieren", "Reduce motion"), T("keine Fenster-, Wolken- und Pop-Animationen", "no window, cloud and pop animations"), sw("reduced_motion", p.reduced_motion === 1, T("Bewegung reduzieren", "Reduce motion"))),
-  ])}${grp(T("Ton", "Sound"), [row(PX(ART.note, 24), T("Klänge", "Sounds"), T("Klicks, Start-Jingle, Spiele", "clicks, start jingle, games"), sw("sound", p.sound !== 0, T("Klänge", "Sounds")))])}
+  ])}${grp(T("Fünf", "Five"), [row(ic("five", 24), T("Erinnere mich auf Discord, bevor meine Serie reißt", "Remind me on Discord before my streak breaks"),
+    fd.remind === 2 ? T("Pausiert: Cinder konnte dir keine Direktnachricht schicken. Erlaube DMs vom Server und schalte es neu ein.", "Paused: Cinder couldn’t send you a direct message. Allow DMs from the server and switch it on again.")
+      : T("Eine Nachricht von Cinder gegen 16 Uhr, wenn das Wort des Tages dann noch offen ist und deine Serie mindestens 2 Tage lang ist", "One message from Cinder around 4 pm (Berlin time) when the word of the day is still open then and your streak is at least 2 days"),
+    `<button type="button" class="p3s" role="switch" aria-checked="${fd.remind === 1}" aria-label="${esc(T("Discord-Erinnerung für Fünf", "Discord reminder for Five"))}" data-five-remind></button>`)])}
+${grp(T("Ton", "Sound"), [row(PX(ART.note, 24), T("Klänge", "Sounds"), T("Klicks, Start-Jingle, Spiele", "clicks, start jingle, games"), sw("sound", p.sound !== 0, T("Klänge", "Sounds")))])}
 ${grp(T("Per RSS abonnieren", "Subscribe via RSS"), [
     ["blog", "Blog"], ["changelog", T("Neuigkeiten", "What’s new")], ["cardbound", "Card Bound"], ["writing", T("Texte", "Writing")],
   ].map(([key,title]) => row(PX(ART.rss, 24), title, "", "<em>›</em>", { href: FEED_URL[key](lang), attrs: ` data-sub="${key}" role="button"` })))}

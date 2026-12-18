@@ -132,7 +132,7 @@
 #wins .g-five .fv{cursor:default}   /* a game board, not text: no I-beam over tiles and labels */
 #wins .g-five :is(.fvgrid,.kb){-webkit-user-select:none;user-select:none}
 #wins .g-five .fv{
-  --g-keyheight:35px;--g-tile:clamp(28px,min(16cqi,(100cqh - 309px) / 6),58px);
+  --g-keyheight:35px;--g-tile:clamp(28px,min(16cqi,(100cqh - 335px) / 6),58px);
   --g-good:#137353;--g-close:#f3be47;--g-miss:#566279;
 }
 #wins .g-five .fvtop{
@@ -154,6 +154,34 @@
   min-height:26px;box-shadow:var(--g-inset);background:var(--pn);
   text-align:center;font-size:13px;font-weight:bold;
 }
+/* Word of the day (T-101): a slim bar under the top row; in endless it holds the way back to the daily. */
+#wins .g-five .fvday{
+  display:flex;align-items:center;justify-content:center;gap:6px;width:100%;max-width:502px;min-height:20px;
+  font-size:12px;line-height:1.2;text-align:center;
+}
+#wins .g-five .fvdt{font-weight:bold;letter-spacing:.2px}
+#wins .g-five .fv-daily .fvdt::before{content:"";display:inline-block;width:8px;height:8px;margin-inline-end:6px;vertical-align:1px;background:var(--g-close);box-shadow:inset 0 0 0 1px #0004}
+#wins .g-five .fvback{
+  min-height:20px;padding:0 8px;border:1px solid transparent;border-radius:3px;background:none;color:var(--link,#0b4fb3);
+  font:400 12px/1.2 var(--f);text-decoration:underline;text-underline-offset:2px;
+}
+#wins .g-five .fvback:hover{border-color:var(--xp-border);text-decoration:none}
+#wins .g-five .fvend{
+  display:grid;gap:5px;width:100%;max-width:502px;padding:8px 10px;box-shadow:var(--g-inset);background:var(--pn);
+  text-align:center;font-size:12px;line-height:1.35;
+}
+#wins .g-five .fvend[hidden],#wins .g-five .fvacts[hidden],#wins .g-five .fvhelp[hidden],#wins .g-five .kb[hidden],#wins .g-five .fvdt[hidden],#wins .g-five .fvback[hidden]{display:none}
+#wins .g-five .fvend p{margin:0}
+#wins .g-five .fvres{font-size:14px;font-weight:bold}
+#wins .g-five .fvser{font-weight:bold;font-variant-numeric:tabular-nums}
+#wins .g-five .fvdef{font-size:11px;opacity:.85}
+#wins .g-five .fvnext{font-variant-numeric:tabular-nums}
+#wins .g-five .fvacts{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+#wins .g-five .fvend .xpbtn{min-height:30px;padding:0 10px;font-size:12px}
+/* A finished daily shows only the rows that were played (--g-rows) above the result panel, which takes the
+   keyboard's place; the tiles keep a readable size. */
+#wins .g-five .fvgrid .fr[hidden]{display:none}
+#wins .g-five .fv.fv:has(.fvend:not([hidden])){--g-tile:clamp(30px,min(14cqi,(100cqh - 345px) / var(--g-rows,6) - 4px),50px)}
 #wins .g-five .fvmsg:not(.err){color:var(--txt)}
 #wins .g-five .fvmsg.err{background:#b3261e;color:white}
 #wins .g-five .fvmsg:empty,#wins .g-five .fvmsg:not(:empty)+.fvscore{display:none}
@@ -212,8 +240,10 @@
   font:700 11px/1 Arial,sans-serif;
 }
 @media (max-width:700px),(pointer:coarse){
-  #wins .g-five .fv{--g-keyheight:48px;--g-tile:clamp(26px,min(16cqi,(100cqh - 363px) / 6),61px)}
-  #wins .g-five .fv:has(.kb div:nth-child(4)){--g-tile:clamp(26px,min(16cqi,(100cqh - 415px) / 6),61px)}
+  #wins .g-five :is(.fvback,.fvend .xpbtn){min-height:44px}
+  #wins .g-five .fv.fv:has(.fvend:not([hidden])){--g-tile:clamp(30px,min(14cqi,(100cqh - 380px) / var(--g-rows,6) - 4px),56px)}
+  #wins .g-five .fv{--g-keyheight:48px;--g-tile:clamp(26px,min(16cqi,(100cqh - 389px) / 6),61px)}
+  #wins .g-five .fv:has(.kb div:nth-child(4)){--g-tile:clamp(26px,min(16cqi,(100cqh - 441px) / 6),61px)}
   #wins .g-five .fvtop button{min-height:44px;min-width:44px}
   #wins .g-five .kb div button{font-size:16px}
   /* Extend the hit targets across the small gaps without expanding the keyboard. */

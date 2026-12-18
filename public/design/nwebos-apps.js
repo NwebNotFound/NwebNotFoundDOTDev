@@ -824,6 +824,17 @@
       if (window.NwebOS && NwebOS.setPref) NwebOS.setPref(pr);
       return;
     }
+    if ((b = t.closest("[data-five-remind]"))) {   /* Fünf: opt-in Discord reminder (src/five-daily.js) */
+      var want = b.getAttribute("aria-checked") !== "true", sw5 = b;
+      sw5.setAttribute("aria-checked", String(want)); sw5.disabled = true;
+      post("/api/five/remind", { on: want, lang: EN ? "en" : "de" }).then(function (r) {
+        sw5.disabled = false;
+        if (r.s !== 200) { sw5.setAttribute("aria-checked", String(!want)); if (window.NwebOS && NwebOS.toast) NwebOS.toast("err", T("Nicht gespeichert – nochmal versuchen.", "Not saved – try again.")); return; }
+        document.dispatchEvent(new CustomEvent("nwebos:five-remind", { detail: { remind: r.j.remind } }));
+        if (window.NwebOS && NwebOS.toast) NwebOS.toast("ok", want ? T("Erinnerung an", "Reminder on") : T("Erinnerung aus", "Reminder off"));
+      }).catch(function () { sw5.disabled = false; sw5.setAttribute("aria-checked", String(!want)); });
+      return;
+    }
     if ((b = t.closest("[data-p3-theme]"))) {
       $$("[data-p3-theme]", b.parentElement).forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
       if (window.NwebOS && NwebOS.setPref) NwebOS.setPref({ theme: b.dataset.p3Theme });
