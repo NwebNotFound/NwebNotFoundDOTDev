@@ -52,7 +52,7 @@ export const APPS = [
   { k: "writing", path: "/writing", de: "Texte", en: "Writing", w: 600, h: 546, x: 300, y: 50, win: true },
   // Chirp (src/chirp.js) replaced the Guestbook icon in this slot and the What’s New window. /guestbook and /changelog
   // redirect to it (worker.js), so old links, feeds and bookmarks land on the matching tab.
-  { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
+  { k: "chirp", path: "/chirp", re: /^\/chirp\/@(nwebos|minecraft|pixelwall|music|blog|writing|cardbound)$/, de: "Chirp", en: "Chirp", w: 580, h: 560, x: 680, y: 24, win: true, keywords: "chirp neuigkeiten news whats new what’s new changelog updates gästebuch guestbook rss feed abonnieren subscribe" },
   { k: "minecraft", path: "", de: "Minecraft-Server", en: "Minecraft server", short: "Minecraft", href: `https://${MC_HOST}/` },
   { k: "trash", path: "/trash", de: "Papierkorb", en: "Recycle bin", w: 560, h: 366, x: 520, y: 220, win: true, inline: true },
   { k: "mines", path: "", de: "Pixelminen", en: "Pixel Mines", w: 300, h: 570, x: 560, y: 60, win: true, inline: true, module: "/design/nwebos-games.js" },

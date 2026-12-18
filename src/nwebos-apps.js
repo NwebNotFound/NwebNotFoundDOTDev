@@ -267,7 +267,7 @@ export const factsHtml = (s, x) => { const t = x(s.facts); return s.pr ? t.repla
 /** A clean one-line summary for a reader's grey line and og:description: the lede, else the facts. */
 export const newsSummary = (lang, e, max = 240) => { const s = newsStory(lang, e); return newsExcerpt(s.lede.join(" ") || s.facts, max); };
 /** The Chirp profile of a source (/chirp/@nwebos …): the byline's link. */
-const SOURCE_HANDLE = { website: "nwebos", server: "nwebos", pixelwall: "nwebos", blog: "blog", music: "music", stories: "writing" };
+const SOURCE_HANDLE = { website: "nwebos", server: "minecraft", pixelwall: "pixelwall", blog: "blog", music: "music", stories: "writing" };
 export const newsAuthorPath = (lang, t) => SOURCE_HANDLE[t] ? `${lang === "en" ? "/en" : ""}/chirp/@${SOURCE_HANDLE[t]}` : "";
 
 /**
